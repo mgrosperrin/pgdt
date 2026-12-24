@@ -1,0 +1,3 @@
+CREATE TABLE t (a int CONSTRAINT used UNIQUE, b int CONSTRAINT x CHECK (b > 0));
+CREATE TABLE u (a int);
+CREATE TABLE z (a int);

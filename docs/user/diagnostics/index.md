@@ -59,6 +59,13 @@ Every problem that PGDT reports has a code. The first digit tells what it is abo
 | [PGDT1024](PGDT1024.md) | error | A comment on a column without its table |
 | [PGDT1025](PGDT1025.md) | error | A column is there twice |
 | [PGDT1026](PGDT1026.md) | error | A clause needs a newer PostgreSQL |
+| [PGDT1027](PGDT1027.md) | error | Two constraints of a table have the same name |
+| [PGDT1028](PGDT1028.md) | error | A table has two primary keys |
+| [PGDT1029](PGDT1029.md) | error | A column is twice in a key |
+| [PGDT1030](PGDT1030.md) | error | A clause is at a place where it means nothing |
+| [PGDT1031](PGDT1031.md) | error | Two keys have the same columns |
+| [PGDT1032](PGDT1032.md) | error | `ON DELETE` changes a column that is not in the foreign key |
+| [PGDT1033](PGDT1033.md) | information | PostgreSQL names some constraints |
 | [PGDT2001](PGDT2001.md) | error | A name is too long |
 | [PGDT2002](PGDT2002.md) | error | An object is defined twice |
 | [PGDT2003](PGDT2003.md) | error | A statement is about an object that is not in the project |
@@ -76,6 +83,10 @@ Every problem that PGDT reports has a code. The first digit tells what it is abo
 | [PGDT2015](PGDT2015.md) | error | A default value uses a column |
 | [PGDT2016](PGDT2016.md) | error | A generated column uses another one |
 | [PGDT2017](PGDT2017.md) | error | A type has no collation |
+| [PGDT2018](PGDT2018.md) | error | Something is not a table |
+| [PGDT2019](PGDT2019.md) | error | No key matches a foreign key |
+| [PGDT2020](PGDT2020.md) | error | A foreign key has the wrong number of columns |
+| [PGDT2021](PGDT2021.md) | error | A table is a copy of itself |
 | [PGDT3001](PGDT3001.md) | error | An extension is not referenced |
 | [PGDT3002](PGDT3002.md) | warning | Another version of an extension |
 | [PGDT3003](PGDT3003.md) | error | An extension needs another |

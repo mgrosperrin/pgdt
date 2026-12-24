@@ -119,8 +119,7 @@ public static class DeploymentPlanner
                 hasChanged = false;
                 var operations = _operations.OrderBy(item => item.Key).SelectMany(item => item.Value).ToList();
                 var changed = operations.Select(operation => operation.Element).ToHashSet();
-                var dropped = operations.Where(operation => operation.Kind == OperationKind.Drop).Select(operation => ToTarget(operation.Element)).OfType<ElementId>()
-                    .SelectMany(id => Target.Find(id)!.SelfAndDescendants()).Select(element => element.Id).ToHashSet();
+                var dropped = DroppedBy(operations);
                 AddCarried(dropped);
 
                 // What belongs to an element goes with it, and does not mind a change.
@@ -188,8 +187,7 @@ public static class DeploymentPlanner
         /// </summary>
         private void ForgetCarried()
         {
-            var dropped = _operations.Values.SelectMany(operations => operations).Where(operation => operation.Kind == OperationKind.Drop)
-                .Select(operation => ToTarget(operation.Element)).OfType<ElementId>().SelectMany(id => Target.Find(id)!.SelfAndDescendants()).Select(element => element.Id).ToHashSet();
+            var dropped = DroppedBy(_operations.Values.SelectMany(operations => operations));
             var carried = AddCarried(dropped);
             foreach (var id in _differences.Where(item => item.Value is { Kind: DifferenceKind.Drop, Target: { } target } && carried.Contains(target.Id)).Select(item => item.Key).ToList())
             {
@@ -199,6 +197,11 @@ public static class DeploymentPlanner
 
             _kept = _kept.RemoveAll(item => carried.Contains(item.Difference.Target!.Id));
         }
+
+        /// <summary>The elements of the Target that some operations drop, with all that they contain.</summary>
+        private HashSet<ElementId> DroppedBy(IEnumerable<Operation> operations) =>
+            [.. operations.Where(operation => operation.Kind == OperationKind.Drop).Select(operation => ToTarget(operation.Element)).OfType<ElementId>()
+                .SelectMany(id => Target.Find(id)!.SelfAndDescendants()).Select(element => element.Id)];
 
         /// <summary>Adds what PostgreSQL drops with something else, and says what was added.</summary>
         private HashSet<ElementId> AddCarried(HashSet<ElementId> dropped)
@@ -322,14 +325,23 @@ public static class DeploymentPlanner
         private void CheckNames()
         {
             var operations = _operations.OrderBy(item => item.Key).SelectMany(item => item.Value).ToList();
-            var freed = operations.Where(operation => operation.Kind is OperationKind.Drop or OperationKind.Rename).Select(operation => ToTarget(operation.Element)).ToHashSet();
-            var kept = Target.Elements.Where(element => !freed.Contains(element.Id)).ToLookup(element => NameKey(_kinds, element.Id));
+            var renamed = operations.Where(operation => operation.Kind == OperationKind.Rename).Select(operation => ToTarget(operation.Element)).OfType<ElementId>().ToHashSet();
+            var gone = DroppedBy(operations);
+            AddCarried(gone);
+            var kept = Target.Elements.SelectMany(element => element.SelfAndDescendants())
+
+                // The parts of an element that gets another name keep theirs.
+                .Where(element => !gone.Contains(element.Id) && !renamed.Contains(element.Id)).SelectMany(element => OwnNamesOf(_kinds, element)).ToLookup(item => item.Name, item => item.Id);
             foreach (var operation in operations.Where(operation => operation.Kind is OperationKind.Create or OperationKind.Rename))
             {
-                if (Source.ParentOf(operation.Element) is null
-                    && kept[NameKey(_kinds, operation.Element)].FirstOrDefault(element => !element.Id.Equals(ToTarget(operation.Element))) is { } other)
+                var isNew = operation.Kind == OperationKind.Create;
+                var created = Source.Find(operation.Element);
+                foreach (var (name, id) in created is null ? [] : isNew ? NamesOf(_kinds, created) : OwnNamesOf(_kinds, created))
                 {
-                    _diagnostics.Add(new(DeploymentPlan.NameTaken, null, DeploymentMessages.PGDT4005(DisplayName(operation.Element), operation.Element, DisplayName(other.Id))));
+                    if (kept[name].FirstOrDefault(other => !other.Equals(ToTarget(id))) is { } other)
+                    {
+                        _diagnostics.Add(new(DeploymentPlan.NameTaken, null, DeploymentMessages.PGDT4005(DisplayName(id), id, DisplayName(other))));
+                    }
                 }
             }
         }
@@ -349,7 +361,17 @@ public static class DeploymentPlanner
         }
     }
 
-    /// <summary>What two elements cannot both have.</summary>
-    internal static (string Scope, string Name) NameKey(ElementKindRegistry kinds, ElementId id) =>
-        (kinds.Get(id.Kind).NameScope, $"{id.Name}({id.Signature})");
+    /// <summary>What two elements cannot both have: the names of an element and of all that it contains.</summary>
+    internal static IEnumerable<((string Scope, string Name) Name, ElementId Id)> NamesOf(ElementKindRegistry kinds, Element element) =>
+        element.SelfAndDescendants().SelectMany(item => OwnNamesOf(kinds, item));
+
+    /// <summary>The names of an element, without those of what it contains.</summary>
+    internal static IEnumerable<((string Scope, string Name) Name, ElementId Id)> OwnNamesOf(ElementKindRegistry kinds, Element element)
+    {
+        var kind = kinds.Get(element.Id.Kind);
+        return kind.GetOtherNames(element).Where(name => name.IsExclusive).Select(name => (Key(name.Scope, name.Name, null), element.Id))
+            .Prepend((Key(kind.NameScope, element.Id.Name, element.Id.Signature), element.Id));
+
+        static (string, string) Key(string scope, QualifiedName name, string? signature) => (scope, $"{name}({signature})");
+    }
 }

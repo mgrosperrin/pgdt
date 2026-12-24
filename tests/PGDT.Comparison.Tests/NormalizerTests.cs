@@ -1,3 +1,4 @@
+using System.Text.Json;
 using PGDT.Comparison.Normalization;
 using PGDT.Core.Kinds;
 
@@ -102,16 +103,66 @@ public sealed class NormalizerTests(PostgresFixture postgres)
         ExpressionNormalizer.Compare(right, left).Should().Be(ComparisonResult.Unverifiable);
     }
 
-    [Fact, UnitTest]
-    public void Casts_can_be_transparent()
+    // What PostgreSQL makes of it with n integer, s smallint, m numeric, d double precision, t text, v character varying,
+    // c character, z timestamp with time zone.
+    [Theory, UnitTest]
+    [InlineData("v = 'x' AND n > 1", "((v)::text = 'x'::text) AND (n > 1)")]
+    [InlineData("v IN ('x', 'y')", "(v)::text = ANY ((ARRAY['x'::character varying, 'y'::character varying])::text[])")]
+    [InlineData("m > 5", "m > (5)::numeric")]
+    [InlineData("n > 1.5", "(n)::numeric > 1.5")]
+    [InlineData("d > 0.5", "d > (0.5)::double precision")]
+    [InlineData("m IN (1, 2)", "m = ANY (ARRAY[(1)::numeric, (2)::numeric])")]
+    [InlineData("n * m > d", "(((n)::numeric * m))::double precision > d")]
+    [InlineData("length(v) > 2", "length((v)::text) > 2")]
+    [InlineData("c || 'x' = t", "((c)::text || 'x'::text) = t")]
+    [InlineData("t || 1 = v", "(t || 1) = (v)::text")]
+    [InlineData("n + s > m", "((n + s))::numeric > m")]
+    [InlineData("v::varchar", "(v)::character varying")]
+    [InlineData("a = '{1}'", "a = '{1}'::integer[]")]
+    [InlineData("e = 'new' OR e IN ('x', 'y')", "(e = 'new'::app.status) OR (e = ANY (ARRAY['x'::app.status, 'y'::app.status]))")]
+    [InlineData("coalesce(n, 0) > d", "(COALESCE(n, 0))::double precision > d")]
+    [InlineData("coalesce(m, 0) BETWEEN 1 AND 5", "(COALESCE(m, (0)::numeric) >= (1)::numeric) AND (COALESCE(m, (0)::numeric) <= (5)::numeric)")]
+    [InlineData("CASE WHEN v = 'x' THEN 1 ELSE m END > 2", "CASE WHEN ((v)::text = 'x'::text) THEN (1)::numeric ELSE m END > (2)::numeric")]
+    [InlineData("v COLLATE \"C\" < t", "((v)::text COLLATE \"C\") < t")]
+    [InlineData("v = ANY (ARRAY['x', 'y'])", "(v)::text = ANY (ARRAY['x'::text, 'y'::text])")]
+    public void Casts_that_postgresql_adds_do_not_count(string written, string stored)
     {
-        ExpressionNormalizer.Compare("a = 'x' AND b", "((a)::text = 'x'::text) AND b", castsAreTransparent: true).Should().Be(ComparisonResult.Equal);
-        ExpressionNormalizer.Compare("a = 'x'", "a = 'y'::text", castsAreTransparent: true).Should().Be(ComparisonResult.Unverifiable);
-        ExpressionNormalizer.Compare("a IN ('x', 'y')", "a = ANY (ARRAY['x'::text, 'y'::text])", castsAreTransparent: true).Should().Be(ComparisonResult.Equal);
-        ExpressionNormalizer.Compare("a::varchar", "(a::varchar)::text", castsAreTransparent: true).Should().Be(ComparisonResult.Equal);
-        ExpressionNormalizer.Compare("a::numeric(10,2)", "a::numeric(10,3)", castsAreTransparent: true).Should().NotBe(ComparisonResult.Equal);
-        ExpressionNormalizer.Compare("a::interval year", "a::interval month", castsAreTransparent: true).Should().NotBe(ComparisonResult.Equal);
+        ExpressionNormalizer.Compare(written, stored, Types).Should().Be(ComparisonResult.Equal);
+        ExpressionNormalizer.Compare(stored, written, Types).Should().Be(ComparisonResult.Equal);
     }
+
+    [Theory, UnitTest]
+    [InlineData("n / 2", "(n)::numeric / 2")]
+    [InlineData("n / 2", "n / (2)::numeric")]
+    [InlineData("m > 5", "(m)::integer > 5")]
+    [InlineData("c = 'x'", "(c)::text = 'x'::text")]
+    [InlineData("length(c) > 2", "length((c)::text) > 2")]
+    [InlineData("v = 'x'", "(v)::character varying(1) = 'x'")]
+    [InlineData("n = 5", "(n)::text = '5'")]
+    [InlineData("z > '2020-01-01'", "(z)::date > '2020-01-01'")]
+    [InlineData("other > 1.5", "(other)::numeric > 1.5")]
+    [InlineData("a::numeric(10,2)", "a::numeric(10,3)")]
+    [InlineData("a::interval year", "a::interval month")]
+    [InlineData("v = 'x'", "v = 'y'::text")]
+    public void Other_casts_count(string left, string right)
+    {
+        ExpressionNormalizer.Compare(left, right, Types).Should().NotBe(ComparisonResult.Equal);
+        ExpressionNormalizer.Compare(right, left, Types).Should().NotBe(ComparisonResult.Equal);
+    }
+
+    private static readonly ExpressionTypes Types = new(new Dictionary<string, string>
+    {
+        ["n"] = "integer",
+        ["s"] = "smallint",
+        ["m"] = "numeric(10,2)",
+        ["d"] = "double precision",
+        ["t"] = "text",
+        ["v"] = "character varying(5)",
+        ["c"] = "character(3)",
+        ["z"] = "timestamp with time zone",
+        ["a"] = "integer[]",
+        ["e"] = "app.status",
+    });
 
     [Theory, UnitTest]
     [InlineData("1, 2")]
@@ -155,6 +206,84 @@ public sealed class NormalizerTests(PostgresFixture postgres)
         results.Should().BeEmpty();
     }
 
+    /// <summary>A cast that PGDT ignores is one that the server adds: with and without it, the server stores the same.</summary>
+    [Theory, PostgresVersionData, IntegrationTest]
+    public async Task Only_the_casts_that_the_server_adds_are_ignored(int version)
+    {
+        var token = TestContext.Current.CancellationToken;
+        string[] values = ["n", "m", "d", "v", "c", "e", "1.5", "'1'", "coalesce(n, 0)"];
+        string[] operators = ["=", "/", "||"];
+        string[] types = ["integer", "numeric", "text", "character varying", "character(3)"];
+
+        // Each group has the same operands, with and without casts. Add values and types to look for more.
+        var groups = (from left in values from right in values from symbol in operators select Variants(left).SelectMany(first => Variants(right).Select(second => $"({first} {symbol} {second}) IS NULL")).ToArray()).ToArray();
+        await using var database = await postgres.CreateDatabaseAsync(version, cancellationToken: token);
+        await database.ExecuteAsync("""
+            CREATE TABLE t (n int, s smallint, l bigint, m numeric, d double precision, t text, v varchar, c char(3), z timestamptz, w timestamp, e date);
+            CREATE FUNCTION stored(expression text) RETURNS text LANGUAGE plpgsql AS $$
+            DECLARE result text;
+            BEGIN
+              EXECUTE format('ALTER TABLE t ADD CONSTRAINT c CHECK (%s)', expression);
+              SELECT pg_get_expr(conbin, conrelid) INTO result FROM pg_constraint WHERE conname = 'c';
+              ALTER TABLE t DROP CONSTRAINT c;
+              RETURN result;
+            EXCEPTION WHEN OTHERS THEN RETURN NULL;
+            END $$;
+            """, token);
+        var known = new ExpressionTypes(new Dictionary<string, string>
+        {
+            ["n"] = "integer",
+            ["s"] = "smallint",
+            ["l"] = "bigint",
+            ["m"] = "numeric",
+            ["d"] = "double precision",
+            ["t"] = "text",
+            ["v"] = "character varying",
+            ["c"] = "character(3)",
+            ["z"] = "timestamp with time zone",
+            ["w"] = "timestamp without time zone",
+            ["e"] = "date",
+        });
+
+        var wrong = new List<string>();
+        var (same, unsure) = (0, new List<string>());
+        foreach (var chunk in groups.Chunk(100))
+        {
+            var list = string.Join(", ", chunk.SelectMany(group => group).Select(expression => $"('{expression.Replace("'", "''", StringComparison.Ordinal)}')"));
+            var stored = JsonSerializer.Deserialize<Dictionary<string, string?>>((await database.ScalarAsync<string>($"SELECT json_object_agg(e, stored(e))::text FROM (SELECT DISTINCT e FROM (VALUES {list}) v (e)) x", token))!)!;
+            foreach (var group in chunk)
+            {
+                var valid = group.Where(expression => stored[expression] is not null).ToArray();
+                foreach (var written in valid)
+                {
+                    foreach (var other in valid.DistinctBy(expression => stored[expression]))
+                    {
+                        var isEqual = ExpressionNormalizer.Compare(written, stored[other]!, known) == ComparisonResult.Equal;
+                        if (isEqual && stored[written] != stored[other])
+                        {
+                            wrong.Add($"{written} / {stored[other]} but {stored[written]}");
+                        }
+                        else if (stored[written] == stored[other])
+                        {
+                            same++;
+                            if (!isEqual)
+                            {
+                                unsure.Add($"{written} / {stored[other]}");
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        wrong.Should().BeEmpty();
+
+        // Only what the server computes, such as the number in '1'.
+        (unsure.Count * 100 / same).Should().BeLessThan(3, "{0}", string.Join('\n', unsure.Take(50)));
+
+        IEnumerable<string> Variants(string value) => types.Select(type => $"({value})::{type}").Prepend(value);
+    }
+
     /// <summary>A thread of .NET has little stack on Windows, and code that is not optimised yet needs a lot.</summary>
     [Fact, UnitTest]
     public void Deep_expressions_do_not_need_a_large_stack()
@@ -165,7 +294,7 @@ public sealed class NormalizerTests(PostgresFixture postgres)
         var thread = new Thread(
             () => results =
             [
-                ExpressionNormalizer.Compare(left, left), ExpressionNormalizer.Compare(left, right), ExpressionNormalizer.Compare(left, right, castsAreTransparent: true),
+                ExpressionNormalizer.Compare(left, left), ExpressionNormalizer.Compare(left, right), ExpressionNormalizer.Compare(left, right, ExpressionTypes.None),
             ],
             maxStackSize: 256 * 1024);
         thread.Start();

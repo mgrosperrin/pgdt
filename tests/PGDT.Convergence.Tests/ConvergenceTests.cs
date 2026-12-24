@@ -21,7 +21,7 @@ public class ConvergenceTests(PostgresFixture postgres, ConvergenceReport report
 
         report.Add(name, version, result);
         result.Differences.Should().BeEmpty("{0}", string.Join("\n", result.Differences));
-        result.Unmanaged.Should().Equal(convergenceCase.Unmanaged, "unmanaged.txt says what the scripts leave to the database");
+        result.Unmanaged.Should().Equal(convergenceCase.UnmanagedIn(version), "unmanaged.txt says what the scripts leave to the database");
         ProductAssemblies.Render(result.Diagnostics).Should().BeEmpty();
     }
 

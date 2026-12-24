@@ -128,9 +128,19 @@ internal sealed class ColumnPlan(Difference difference, PlanningContext context)
             };
         }
 
+        if (difference.Find(ColumnKind.IsNotNull) is null && wanted.Get(ColumnKind.IsNotNull) && difference.Find(ColumnKind.NotNullName) is not null
+            && wanted.Get(ColumnKind.NotNullName) is { } name)
+        {
+            var previousName = current.Get(ColumnKind.NotNullName) ?? ColumnKind.UsualNotNullName(current.Id);
+            yield return new(_id, OperationKind.Alter, $"{_table} RENAME CONSTRAINT {SqlIdentifier.Quote(previousName)} TO {SqlIdentifier.Quote(name)}", TableMessages.PlanRenameNotNull(_id));
+        }
+
         if (difference.Find(ColumnKind.IsNotNull) is not null && wanted.Get(ColumnKind.IsNotNull))
         {
-            yield return Change("SET NOT NULL", TableMessages.PlanSetNotNull(_id)) with
+            var setNotNull = Change("SET NOT NULL", TableMessages.PlanSetNotNull(_id));
+            yield return (wanted.Get(ColumnKind.NotNullName) is { } newName
+                ? setNotNull with { Sql = $"{_table} ADD CONSTRAINT {SqlIdentifier.Quote(newName)} NOT NULL {_column}" }
+                : setNotNull) with
             {
                 RequiresExclusiveLock = true,
                 DataLoss = TableMessages.RiskNull(_id),

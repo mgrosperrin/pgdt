@@ -258,7 +258,7 @@ One line per step; the agent of a step edits only its own row.
 | 07 | done | #40 |
 | 08 | done | #41 |
 | 09 | done | #42 |
-| 10 | in review (sequences and tables; constraints follow) | |
+| 10 | done | #43, #44 |
 | 11 | not started | |
 | 12 | not started | |
 | 13 | not started | |

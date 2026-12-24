@@ -1,0 +1,5 @@
+CREATE TABLE a (id int PRIMARY KEY, x int);
+CREATE TABLE b (id int PRIMARY KEY, x int NOT NULL);
+CREATE TABLE c (id int CONSTRAINT old_name PRIMARY KEY, a int REFERENCES a, b int REFERENCES b);
+CREATE TABLE d (id int);
+CREATE TABLE e (id int PRIMARY KEY, x int);

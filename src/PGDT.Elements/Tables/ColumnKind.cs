@@ -5,6 +5,7 @@ using PGDT.Core.Diagnostics;
 using PGDT.Core.Kinds;
 using PGDT.Core.Messages;
 using PGDT.Core.Modeling;
+using PGDT.Elements.Constraints;
 using PGDT.Elements.Expressions;
 using PGDT.Elements.Sequences;
 using PGDT.Parsing;
@@ -37,6 +38,10 @@ public sealed class ColumnKind : IElementKind, IStatementBinder, IReferenceResol
     /// <summary>Whether NULL is refused.</summary>
     public static readonly ElementProperty<bool> IsNotNull = ElementProperty.Flag("isNotNull", TableMessages.ColumnPropertyNotNull());
 
+    /// <summary>The name of the constraint that refuses NULL, since PostgreSQL 18. A script that does not say it leaves it as it is.</summary>
+    public static readonly ElementProperty<string?> NotNullName =
+        ElementProperty.Text("notNullName", TableMessages.ColumnPropertyNotNullName(), absence: PropertyAbsence.Unmanaged);
+
     /// <summary>The default value.</summary>
     public static readonly ElementProperty<string?> Default = ElementProperty.Sql("default", TableMessages.ColumnPropertyDefault());
 
@@ -56,6 +61,10 @@ public sealed class ColumnKind : IElementKind, IStatementBinder, IReferenceResol
     /// <summary>The type of a <c>serial</c> column, until its sequence has a name.</summary>
     internal static readonly ElementProperty<string?> SerialType =
         ElementProperty.Text("serialType", TableMessages.ColumnPropertyType(), PropertyComparison.NotCompared);
+
+    /// <summary>The <c>serial</c> column whose sequence gives the default value: <c>LIKE</c> does not make another sequence.</summary>
+    internal static readonly ElementProperty<string?> SerialColumn =
+        ElementProperty.Text("serialColumn", TableMessages.ColumnPropertyDefault(), PropertyComparison.NotCompared);
 
     /// <summary>PGDT1022: clauses that exclude each other.</summary>
     public static readonly DiagnosticDescriptor Conflict = new("PGDT1022", DiagnosticSeverity.Error);
@@ -77,7 +86,7 @@ public sealed class ColumnKind : IElementKind, IStatementBinder, IReferenceResol
 
     /// <inheritdoc />
     public ImmutableArray<ElementProperty> Properties =>
-        [Position, Type, Collation, IsNotNull, Default, Generated, IsVirtual, Identity, IdentityOptions, SerialType];
+        [Position, Type, Collation, IsNotNull, NotNullName, Default, Generated, IsVirtual, Identity, IdentityOptions, SerialType, SerialColumn];
 
     /// <inheritdoc />
     public string DocumentationPage => "objects/tables.md";
@@ -110,12 +119,20 @@ public sealed class ColumnKind : IElementKind, IStatementBinder, IReferenceResol
         column.Set(generated.Length == 0 ? Default : Generated, expression).Set(IsVirtual, generated == "v");
         if (row.GetString(10) is { Length: > 0 } identity)
         {
-            var options = new SequenceOptions(row.GetString(12), row.GetInt64(13), row.GetInt64(14), row.GetInt64(15), row.GetInt64(16), row.GetInt64(17), row.GetBoolean(18));
+            // The type of the sequence is not always the one of the column (LIKE), but its limits are.
+            var options = new SequenceOptions(row.GetString(4), row.GetInt64(12), row.GetInt64(13), row.GetInt64(14), row.GetInt64(15), row.GetInt64(16), row.GetBoolean(17));
             column.Set(Identity, identity == "a" ? AlwaysIdentity : DefaultIdentity).Set(IdentityOptions, [.. options.ToSql(hasType: false)]);
         }
 
         column.Comment = row.IsDBNull(11) ? null : row.GetString(11);
-    })];
+    }), CatalogQuery.FromFile(typeof(ColumnKind), "not-null.sql", (row, context) =>
+    {
+        // Nobody has to hear about the name that PostgreSQL gives.
+        if (context.Find(new(row.GetFieldValue<uint>(0), row.GetFieldValue<uint>(1), row.GetInt32(2))) is { } column && row.GetString(3) is var name && !IsUsualNotNullName(column.Id, name))
+        {
+            column.Set(NotNullName, name);
+        }
+    }, minimumVersion: 18)];
 
     /// <summary>The id of a column.</summary>
     public static ElementId IdOf(QualifiedName table, string column)
@@ -180,13 +197,8 @@ public sealed class ColumnKind : IElementKind, IStatementBinder, IReferenceResol
                     Claim("null", "NULL", constraint);
                     break;
                 case ConstrType.ConstrNotnull:
-                    if (constraint.Conname.Length > 0 || constraint.IsNoInherit)
-                    {
-                        UnsupportedClause.Report(constraint.IsNoInherit ? "NO INHERIT" : "CONSTRAINT", constraint.Location, statement, context);
-                    }
-
                     Claim("null", "NOT NULL", constraint);
-                    column.Set(IsNotNull, true);
+                    SetNotNull(column, constraint, statement, context);
                     break;
                 case ConstrType.ConstrDefault:
                     Claim("value", "DEFAULT", constraint);
@@ -206,15 +218,17 @@ public sealed class ColumnKind : IElementKind, IStatementBinder, IReferenceResol
                     Claim("value", "GENERATED", constraint);
                     BindIdentity(column, type, constraint, statement, context);
                     break;
-                default:
-                    UnsupportedClause.Report(ClauseOf(constraint), constraint.Location, statement, context);
-                    break;
             }
         }
 
         if (column.Get(Identity) is not null)
         {
             column.Set(IsNotNull, true);
+        }
+
+        if (seen.GetValueOrDefault("null") == "NULL" && definition.Constraints.Any(node => node.Constraint.Contype == ConstrType.ConstrPrimary))
+        {
+            context.Diagnostics.Add(new(Conflict, column.Origin, TableMessages.PGDT1022(column.Id.Name.Name, "NULL", "PRIMARY KEY")));
         }
 
         if (seen.GetValueOrDefault("null") == "NULL" && (column.Get(Identity) is not null || serial is not null))
@@ -233,17 +247,36 @@ public sealed class ColumnKind : IElementKind, IStatementBinder, IReferenceResol
         }
     }
 
-    /// <summary>The SQL key words of a constraint.</summary>
-    internal static string ClauseOf(Constraint constraint) => constraint.Contype switch
+    /// <summary>Reads <c>NOT NULL a</c>, which PostgreSQL 18 accepts among the constraints of the table.</summary>
+    internal static void BindNotNull(ElementBuilder table, Constraint constraint, ParsedStatement statement, BindingContext context)
     {
-        ConstrType.ConstrPrimary => "PRIMARY KEY",
-        ConstrType.ConstrUnique => "UNIQUE",
-        ConstrType.ConstrCheck => "CHECK",
-        ConstrType.ConstrForeign => "FOREIGN KEY",
-        ConstrType.ConstrExclusion => "EXCLUDE",
-        ConstrType.ConstrNotnull => "NOT NULL",
-        _ => "CONSTRAINT",
-    };
+        UnsupportedClause.RequireVersion(18, "NOT NULL", constraint.Location, statement, context);
+        var id = IdOf(table.Id.Name, constraint.Keys[0].String.Sval);
+        if (table.HasChild(id))
+        {
+            SetNotNull(table.Child(id), constraint, statement, context);
+        }
+        else
+        {
+            context.Diagnostics.Add(new(ExpressionResolver.UnknownColumn, context.Locate(statement.GetTokenSpan(constraint.Location) ?? statement.Span), ExpressionMessages.PGDT2012(id.Name.Name, table.Id)));
+        }
+    }
+
+    private static void SetNotNull(ElementBuilder column, Constraint constraint, ParsedStatement statement, BindingContext context)
+    {
+        if (constraint.IsNoInherit)
+        {
+            UnsupportedClause.Report("NO INHERIT", constraint.Location, statement, context);
+        }
+
+        column.Set(IsNotNull, true);
+        if (constraint.Conname.Length > 0)
+        {
+            // Before, PostgreSQL accepts the name and forgets it.
+            UnsupportedClause.RequireVersion(18, "CONSTRAINT ... NOT NULL", constraint.Location, statement, context);
+            column.Set(NotNullName, constraint.Conname);
+        }
+    }
 
     /// <inheritdoc />
     public void Resolve(ElementBuilder element, ResolutionContext context)
@@ -259,13 +292,20 @@ public sealed class ColumnKind : IElementKind, IStatementBinder, IReferenceResol
             values.CheckCollation(element.Get(Type)!);
         }
 
-        if (element.Get(SerialType) is not null)
+        if (element.Get(SerialType) is not null || element.Get(SerialColumn) is not null)
         {
             // The name that the sequence got, which can have a number.
-            var schema = table.Name.Qualifier!;
-            var name = GeneratedName.Find(table.Name.Name, element.Id.Name.Name, "seq", candidate =>
-                context.Symbols.Find(TableKind.RelationScope, schema.Append(candidate)).Select(context.Symbols.Find).FirstOrDefault() is { } found && !element.Id.Equals(found.ImpliedBy));
-            element.Set(Default, $"nextval({SqlLiteral.Quote(schema.Append(name).ToString())}::regclass)").Set(SerialType, null);
+            var owner = element.Get(SerialColumn) is { } other ? new ElementId(KindId, QualifiedName.Parse(other)) : element.Id;
+            var (column, relation) = (owner.Name.Name, owner.Name.Qualifier!);
+            var schema = relation.Qualifier!;
+            var name = GeneratedName.Find(relation.Name, column, "seq", candidate =>
+                context.Symbols.Find(TableKind.RelationScope, schema.Append(candidate)).Select(context.Symbols.Find).FirstOrDefault() is { } found && !owner.Equals(found.ImpliedBy));
+            element.Set(Default, $"nextval({SqlLiteral.Quote(schema.Append(name).ToString())}::regclass)").Set(SerialType, null).Set(SerialColumn, null);
+        }
+
+        if (context.Parent.Children.Any(child => child.Get(ConstraintKind.Type) == ConstraintKind.PrimaryKey && child.Get(ConstraintKind.Columns).Contains(element.Id)))
+        {
+            element.Set(IsNotNull, true);
         }
 
         if (element.Get(Default) is { } value)
@@ -284,6 +324,11 @@ public sealed class ColumnKind : IElementKind, IStatementBinder, IReferenceResol
     {
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(target);
+        if (ReferenceEquals(definition, NotNullName) && source.Get(NotNullName) is { } name && target.Get(NotNullName) is null && IsUsualNotNullName(target.Id, name))
+        {
+            return ComparisonResult.Equal;
+        }
+
         if (!ReferenceEquals(definition, Default) && !ReferenceEquals(definition, Generated))
         {
             return null;
@@ -298,13 +343,32 @@ public sealed class ColumnKind : IElementKind, IStatementBinder, IReferenceResol
         var type = TypeNameNormalizer.Normalize(source.Get(Type)!);
         var currentType = TypeNameNormalizer.Normalize(target.Get(Type)!);
 
-        // A cast from character(n) to text removes spaces.
-        var result = ExpressionNormalizer.Compare(WithType(wanted, type), WithType(current, currentType), castsAreTransparent: !type.StartsWith("character(", StringComparison.Ordinal));
+        var types = (ReferenceEquals(definition, Default) ? ExpressionTypes.None : TypesFor(source, target, context)) with { Result = type };
+        var result = ExpressionNormalizer.Compare(WithType(wanted, type), WithType(current, currentType), types);
 
         // With another type, the plan sets the default value again anyway.
         return result == ComparisonResult.Unverifiable && ReferenceEquals(definition, Default) && type != currentType
             ? ComparisonResult.Different
             : result;
+    }
+
+    /// <summary>The name that PostgreSQL 18 gives to the constraint of a column that refuses NULL.</summary>
+    internal static string UsualNotNullName(ElementId column) => GeneratedName.Make(column.Name.Qualifier!.Name, column.Name.Name, "not_null");
+
+    /// <summary>Also when another constraint of the schema had the name, which adds a number.</summary>
+    private static bool IsUsualNotNullName(ElementId column, string name)
+    {
+        var label = "not_null" + name[name.AsSpan().TrimEnd("0123456789").Length..];
+        return name == GeneratedName.Make(column.Name.Qualifier!.Name, column.Name.Name, label);
+    }
+
+    /// <summary>The types that the expressions of a column or of a constraint start from: those of the database, which added the casts.</summary>
+    internal static ExpressionTypes TypesFor(Element source, Element target, ComparisonContext context)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        var table = context.IsTargetProject ? context.Source.ParentOf(source.Id) : context.Target.ParentOf(target.Id);
+        return new((table?.Children ?? []).Where(child => child.Id.Kind == KindId)
+            .ToDictionary(column => column.Id.Name.Name, column => TypeNameNormalizer.Normalize(column.Get(Type)!), StringComparer.Ordinal));
     }
 
     /// <summary>PostgreSQL reads a text as a value of the type of the column, without its length.</summary>
@@ -349,7 +413,7 @@ public sealed class ColumnKind : IElementKind, IStatementBinder, IReferenceResol
         column.Get(Default) is { } value ? $" DEFAULT {DefaultOf(value)}" : "",
         column.Get(Generated) is { } expression ? $" GENERATED ALWAYS AS ({expression}) {(column.Get(IsVirtual) ? "VIRTUAL" : "STORED")}" : "",
         column.Get(Identity) is null ? "" : $" {IdentityOf(column)}",
-        column.Get(IsNotNull) && column.Get(Identity) is null ? " NOT NULL" : "");
+        !column.Get(IsNotNull) ? "" : column.Get(NotNullName) is { } name ? $" CONSTRAINT {SqlIdentifier.Quote(name)} NOT NULL" : column.Get(Identity) is null ? " NOT NULL" : "");
 
     /// <summary>A default value as <c>DEFAULT</c> accepts it: only simple expressions can be without parentheses.</summary>
     internal static string DefaultOf(string value) =>

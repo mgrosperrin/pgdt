@@ -17,7 +17,7 @@ A Model is always there, even with errors: it has what could be understood. Use 
 | Load: read files, in UTF-8, and references | `SourceFile`, `BuildManifest`, `ReferenceLoader` | the disk |
 | Parse, reject, bind | `BoundFile`, `StatementRules` | one file |
 | Provide: the objects of PostgreSQL and of extensions | `ProvidedCatalogs` | the elements whose kind is an `ICatalogSource`, those of referenced Packages included |
-| Assemble: signatures, children defined elsewhere, generated names, implicit elements, supplements | `Assembler` | all files |
+| Assemble: signatures, children defined elsewhere, generated names, copies of templates, implicit elements, supplements | `Assembler` | all files |
 | Resolve names, collect dependencies | `ResolvedElements` | one element, and the names that it looks for |
 | Validate | `ProjectCompilation` | the Model |
 | Order | `DependencyGraph.Order` | the Model |

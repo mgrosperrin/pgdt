@@ -1,0 +1,6 @@
+CREATE TABLE one (id int PRIMARY KEY, code text UNIQUE, label text CONSTRAINT one_label UNIQUE);
+CREATE TABLE two (a int, b int, c text, CONSTRAINT two_key PRIMARY KEY (b, a), UNIQUE (c, a), UNIQUE NULLS NOT DISTINCT (c));
+CREATE TABLE three (id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY DEFERRABLE INITIALLY DEFERRED, x int UNIQUE DEFERRABLE, y int UNIQUE);
+CREATE TABLE "Four" ("Id" serial PRIMARY KEY, "a b" uuid UNIQUE);
+COMMENT ON CONSTRAINT two_key ON two IS 'Both together.';
+COMMENT ON CONSTRAINT one_pkey ON one IS 'It''s the id.';

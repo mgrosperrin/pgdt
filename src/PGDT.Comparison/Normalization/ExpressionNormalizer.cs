@@ -24,18 +24,18 @@ public sealed class ExpressionNormalizer : IPropertyNormalizer
     /// <summary>Compares two texts.</summary>
     /// <param name="source">The wanted SQL.</param>
     /// <param name="target">The current SQL.</param>
-    /// <param name="castsAreTransparent">
-    /// Whether a cast that only one side has counts. For a caller that knows the types: PostgreSQL adds casts to what a
-    /// script says, such as <c>'new'::text</c>.
+    /// <param name="types">
+    /// For a caller that knows them, the types of the columns. PostgreSQL adds casts to what a script says, such as
+    /// <c>'new'::text</c>: with the types, those that it adds do not count.
     /// </param>
-    public static ComparisonResult Compare(string source, string target, bool castsAreTransparent = false)
+    public static ComparisonResult Compare(string source, string target, ExpressionTypes? types = null)
     {
         if (SqlTree.Parse(source) is not { } left || SqlTree.Parse(target) is not { } right)
         {
             return source == target ? ComparisonResult.Equal : ComparisonResult.Unverifiable;
         }
 
-        return left.Equals(right) || (castsAreTransparent && left.EqualsButForAddedCasts(right)) ? ComparisonResult.Equal
+        return left.Equals(right) || (types is not null && new AddedCasts(types).Remove(left).Equals(new AddedCasts(types).Remove(right))) ? ComparisonResult.Equal
             : FindDifference(left, right) == true || (ContentOf(left) is { } content && ContentOf(right) is { } other && !content.SetEquals(other)) ? ComparisonResult.Different
             : ComparisonResult.Unverifiable;
     }

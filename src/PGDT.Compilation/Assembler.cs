@@ -16,6 +16,7 @@ internal sealed class Assembler(CompilationSettings settings, DiagnosticBag diag
     private readonly Dictionary<ElementId, Slot> _slots = [];
     private readonly Dictionary<(string Scope, QualifiedName Name), List<Slot>> _names = [];
     private readonly ILookup<string, IElementKind> _kindsByScope = settings.Kinds.Kinds.ToLookup(kind => kind.NameScope, StringComparer.Ordinal);
+    private readonly List<(ElementId Template, ElementId From, ElementId Copy, ElementId To)> _comments = [];
     private SymbolTable? _symbols;
 
     /// <summary>Puts bound elements together.</summary>
@@ -41,9 +42,16 @@ internal sealed class Assembler(CompilationSettings settings, DiagnosticBag diag
         cancellationToken.ThrowIfCancellationRequested();
         var names = new HashSet<(string Scope, QualifiedName Name)>();
         var unnamed = new List<Slot>();
+        var copies = new HashSet<ElementId>();
         foreach (var slot in _slots.Values)
         {
-            if (AddNames(slot.Build(), names))
+            var element = slot.Build();
+            var hasProvisional = AddNames(element, names);
+            if (slot.Provider is null && _kinds.Get(slot.Id.Kind) is ITemplateExpander expander && !expander.GetTemplates(element).IsEmpty)
+            {
+                copies.Add(slot.Id);
+            }
+            else if (hasProvisional)
             {
                 unnamed.Add(slot);
             }
@@ -51,12 +59,16 @@ internal sealed class Assembler(CompilationSettings settings, DiagnosticBag diag
 
         var context = new NamingContext((scope, name) => names.Contains((scope, name)), settings.Services);
         GenerateNames(unnamed, names, context);
+        ExpandTemplates(copies, names, context);
         AddImplicitElements(names, context);
+        CheckOtherNames();
         cancellationToken.ThrowIfCancellationRequested();
         foreach (var supplement in bound.Where(item => item.IsSupplement))
         {
             Complete(supplement.Element, supplement.Target!);
         }
+
+        CopyComments();
 
         return [.. _slots.Values.Select(slot => slot.Build()).OrderBy(element => element.Id)];
 
@@ -131,12 +143,99 @@ internal sealed class Assembler(CompilationSettings settings, DiagnosticBag diag
         // A Package has the final names.
         var hasProvisional = element is { IsNameGenerated: true, Provider: null };
         names.Add(Key(element.Id));
+        if (!hasProvisional)
+        {
+            AddOtherNames(element, names);
+        }
+
         foreach (var child in element.Children)
         {
             hasProvisional |= AddNames(child, names);
         }
 
         return hasProvisional;
+    }
+
+    private void AddOtherNames(Element element, HashSet<(string Scope, QualifiedName Name)> names) =>
+        names.UnionWith(_kinds.Get(element.Id.Kind).GetOtherNames(element).Select(name => (name.Scope, name.Name)));
+
+    /// <summary>Reports an element that takes the name of another one, such as a primary key with the name of a table.</summary>
+    private void CheckOtherNames()
+    {
+        var taken = new Dictionary<(string Scope, QualifiedName Name), Element>();
+        foreach (var element in _slots.Values.OrderBy(slot => slot.Id).SelectMany(slot => slot.Build().SelfAndDescendants()))
+        {
+            foreach (var name in _kinds.Get(element.Id.Kind).GetOtherNames(element).Where(name => name.IsExclusive))
+            {
+                var key = (name.Scope, name.Name);
+                if (_names.GetValueOrDefault(key) is [var slot, ..])
+                {
+                    ReportDuplicate(element, slot.Origin, slot.Provider, slot.Id);
+                }
+                else if (!taken.TryAdd(key, element))
+                {
+                    ReportDuplicate(element, taken[key].Origin, taken[key].Provider, taken[key].Id);
+                }
+            }
+        }
+    }
+
+    /// <summary>Copies what elements take from others, which are complete before that.</summary>
+    private void ExpandTemplates(HashSet<ElementId> copies, HashSet<(string Scope, QualifiedName Name)> names, NamingContext naming)
+    {
+        var isDone = new Dictionary<ElementId, bool>();
+        foreach (var id in copies.Order())
+        {
+            if (!isDone.ContainsKey(id))
+            {
+                Expand(_slots[id]);
+            }
+        }
+
+        void Expand(Slot slot)
+        {
+            isDone.Add(slot.Id, false);
+            var expander = (ITemplateExpander)_kinds.Get(slot.Id.Kind);
+            foreach (var target in expander.GetTemplates(slot.Build()))
+            {
+                if (!TryFind(target, out var template, out _) || !copies.Contains(template.Id))
+                {
+                    continue;
+                }
+
+                if (!isDone.TryGetValue(template.Id, out var isComplete))
+                {
+                    Expand(template);
+                }
+                else if (!isComplete)
+                {
+                    diagnostics.Add(new(CompilationDiagnostics.CopyOfItself, slot.Origin, CompilationMessages.PGDT2021(slot.Id, template.Id)));
+                }
+            }
+
+            slot.IsChanged = true;
+            expander.Expand(slot.Builder, new(
+                target => TryFind(target, out var template, out _) ? template.Build() : null,
+                (template, from, to) => _comments.Add((template.Id, from, slot.Id, to)),
+                diagnostics));
+            if (AddNames(slot.Build(), names))
+            {
+                GenerateNames([slot], names, naming);
+            }
+
+            isDone[slot.Id] = true;
+        }
+    }
+
+    /// <summary>In the order of the copies, since one can be the template of another.</summary>
+    private void CopyComments()
+    {
+        foreach (var (template, from, copy, to) in _comments)
+        {
+            // What a script says about the copy wins.
+            var child = _slots[copy].Builder.Child(to);
+            child.Comment ??= _slots[template].Build().Children.First(item => item.Id.Equals(from)).Comment;
+        }
     }
 
     /// <summary>The names that PostgreSQL chooses, once those that the scripts give are known.</summary>
@@ -150,6 +249,7 @@ internal sealed class Assembler(CompilationSettings settings, DiagnosticBag diag
             names.Remove(Key(slot.Id));
             var id = new ElementId(slot.Id.Kind, Generate(element, parent: null), slot.Id.Signature);
             Add(new(element.ToBuilder().WithId(id).Build()));
+            AddOtherNames(_slots[id].Build(), names);
             renamed.Add(id);
         }
 
@@ -166,7 +266,9 @@ internal sealed class Assembler(CompilationSettings settings, DiagnosticBag diag
                 parent.RemoveChild(child.Id);
                 names.Remove(Key(child.Id));
                 var id = new ElementId(child.Id.Kind, Generate(child.Build(), parent.Build()), child.Id.Signature);
-                parent.AddChild(child.WithId(id));
+                var named = child.WithId(id);
+                parent.AddChild(named);
+                AddOtherNames(named.Build(), names);
             }
 
             foreach (var child in parent.Children)
@@ -349,9 +451,13 @@ internal sealed class Assembler(CompilationSettings settings, DiagnosticBag diag
 
     private (string Scope, QualifiedName Name) Key(ElementId id) => (_kinds.Get(id.Kind).NameScope, id.Name);
 
-    private void ReportDuplicate(Element element, SourceLocation? first, ElementProvider? provider) => diagnostics.Add(provider is null
-        ? new(CompilationDiagnostics.Duplicate, element.Origin, CompilationMessages.PGDT2002(element.Id, first!))
-        : new(CompilationDiagnostics.AlreadyProvided, element.Origin, CompilationMessages.PGDT3008(provider.Name, element.Id)));
+    /// <param name="element">The second one.</param>
+    /// <param name="first">Where the first one is.</param>
+    /// <param name="provider">What provides the first one.</param>
+    /// <param name="other">The first one, when it is something else that has the name.</param>
+    private void ReportDuplicate(Element element, SourceLocation? first, ElementProvider? provider, ElementId? other = null) => diagnostics.Add(provider is null
+        ? new(CompilationDiagnostics.Duplicate, element.Origin, CompilationMessages.PGDT2002(other ?? element.Id, first!))
+        : new(CompilationDiagnostics.AlreadyProvided, element.Origin, CompilationMessages.PGDT3008(provider.Name, other ?? element.Id)));
 
     /// <summary>Whether a Package that the project does not deploy provides an element; then nothing can change it.</summary>
     private bool IsExternal(Element change, ElementBuilder element)

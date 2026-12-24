@@ -1,0 +1,2 @@
+CREATE TABLE t (a int CONSTRAINT given NOT NULL, b int CONSTRAINT t_b_not_null NOT NULL, c int NOT NULL, d int, e serial, CONSTRAINT other NOT NULL d, NOT NULL e);
+CREATE TABLE u (a int CONSTRAINT given NOT NULL PRIMARY KEY);

@@ -6,6 +6,7 @@ using PGDT.Comparison.Normalization;
 using PGDT.Core.Diagnostics;
 using PGDT.Core.Kinds;
 using PGDT.Core.Modeling;
+using PGDT.Elements.Constraints;
 using PGDT.Elements.Tables;
 using PGDT.Parsing;
 using PgSqlParser;
@@ -224,12 +225,22 @@ internal sealed class ExpressionResolver(ElementBuilder element, ElementId? tabl
 
     private void Resolve(ColumnRef column)
     {
-        if (column.Fields.Any(field => field.NodeCase != Node.NodeOneofCase.String))
+        var isRow = column.Fields is [.., { NodeCase: Node.NodeOneofCase.AStar }];
+        if (isRow && column.Fields.Count == 1)
         {
             return;
         }
 
-        var name = NameOf(column.Fields);
+        var name = NameOf(column.Fields.Where(field => field.String is not null));
+        if (table is not null && (name.Equals(table.Name) || name.Equals(new(table.Name.Name)))
+            && (isRow || context.Symbols.Find(ColumnKind.IdOf(table.Name, name.Name)) is null))
+        {
+            // The whole row, which PostgreSQL writes t.*.
+            Replace(column.Fields, new(name.Name));
+            column.Fields.Add(new Node { AStar = new() });
+            return;
+        }
+
         var isOwn = table is not null && (name.Qualifier is not { } qualifier
             || qualifier.Equals(table.Name) || (qualifier.Parts.Length == 1 && qualifier.Name == table.Name.Name));
         if (isOwn && context.Symbols.Find(ColumnKind.IdOf(table!.Name, name.Name)) is { } found)
@@ -240,7 +251,8 @@ internal sealed class ExpressionResolver(ElementBuilder element, ElementId? tabl
             }
             else if (!found.Id.Equals(element.Id))
             {
-                context.AddDependency(element.Id, found.Id, location: element.Origin);
+                // PostgreSQL drops a check with its columns, but not a generated column.
+                context.AddDependency(element.Id, found.Id, element.Id.Kind == ConstraintKind.KindId ? DependencyKind.Automatic : DependencyKind.Normal, location: element.Origin);
             }
 
             Replace(column.Fields, new(name.Name));

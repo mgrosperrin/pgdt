@@ -60,36 +60,26 @@ public sealed record SqlTree(string Label, string? Value, ImmutableArray<SqlTree
     /// <returns><see langword="null"/> when the parser cannot read it: a syntax of a later version, for example.</returns>
     public static SqlTree? Parse(string sql) => ParseNode(sql) is { } node ? Convert(node) : null;
 
-    /// <summary>The text in the usual layout, or as it is when the parser cannot read it.</summary>
-    public static string Format(string sql) => ParseNode(sql) is { } node ? PostgresSqlParser.Instance.Deparse(node) : sql;
-
-    /// <summary>
-    /// Whether two trees are the same but for casts that only one of them has, which PostgreSQL can have added. Two casts
-    /// to other types at the same place are not.
-    /// </summary>
-    public bool EqualsButForAddedCasts(SqlTree other)
+    /// <summary>The names of the columns that the tree uses, each as many times as it is there.</summary>
+    public IEnumerable<QualifiedName> Columns()
     {
-        ArgumentNullException.ThrowIfNull(other);
-        if (!DeepRecursion.HasRoom)
+        var next = new Stack<SqlTree>([this]);
+        while (next.TryPop(out var node))
         {
-            return Elsewhere(this, other);
-        }
+            if (node.Label == Column)
+            {
+                yield return QualifiedName.Parse(node.Value!);
+            }
 
-        return (Label == Cast, other.Label == Cast) switch
-        {
-            (true, true) when Children[1].Value == other.Children[1].Value => Children[0].EqualsButForAddedCasts(other.Children[0]),
-            (true, true) => (Children[0].Label == Cast && Children[0].EqualsButForAddedCasts(other))
-                || (other.Children[0].Label == Cast && EqualsButForAddedCasts(other.Children[0])),
-            (true, false) => Children[0].EqualsButForAddedCasts(other),
-            (false, true) => EqualsButForAddedCasts(other.Children[0]),
-            _ => (Label == other.Label || (Label is InList or nameof(A_ArrayExpr) && other.Label is InList or nameof(A_ArrayExpr)))
-                && Value == other.Value && Children.Length == other.Children.Length
-                && Children.Zip(other.Children).All(pair => pair.First.EqualsButForAddedCasts(pair.Second)),
-        };
+            foreach (var child in node.Children)
+            {
+                next.Push(child);
+            }
+        }
     }
 
-    // Apart, so that the usual case does not create a delegate.
-    private static bool Elsewhere(SqlTree left, SqlTree right) => DeepRecursion.Run(() => left.EqualsButForAddedCasts(right));
+    /// <summary>The text in the usual layout, or as it is when the parser cannot read it.</summary>
+    public static string Format(string sql) => ParseNode(sql) is { } node ? PostgresSqlParser.Instance.Deparse(node) : sql;
 
     /// <inheritdoc />
     public bool Equals(SqlTree? other) => DeepRecursion.HasRoom
@@ -150,7 +140,10 @@ public sealed record SqlTree(string Label, string? Value, ImmutableArray<SqlTree
                 return new(Boolean, constant.Boolval.Boolval ? "true" : "false", []);
 
             case A_Const { Isnull: false, ValCase: A_Const.ValOneofCase.Fval } constant:
-                return new(Decimal, constant.Fval.Fval, []);
+                // PostgreSQL writes 1e10 with all its digits.
+                return constant.Fval.Fval.Contains('e', StringComparison.OrdinalIgnoreCase) && decimal.TryParse(constant.Fval.Fval, NumberStyles.Float, CultureInfo.InvariantCulture, out var power)
+                    ? ConvertCast(new(Literal, power.ToString(CultureInfo.InvariantCulture), []), "numeric")
+                    : new(Decimal, constant.Fval.Fval, []);
 
             case A_Const { Isnull: false, ValCase: A_Const.ValOneofCase.Sval } constant:
                 return new(Literal, constant.Sval.Sval, []);

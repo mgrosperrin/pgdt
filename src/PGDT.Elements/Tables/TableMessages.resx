@@ -60,6 +60,10 @@
     <value>refusal of NULL</value>
     <comment>Shown in sentences and lists.</comment>
   </data>
+  <data name="column.property.notNullName" xml:space="preserve">
+    <value>name of the constraint that refuses NULL</value>
+    <comment>Shown in sentences and lists.</comment>
+  </data>
   <data name="column.property.position" xml:space="preserve">
     <value>position</value>
     <comment>Shown in sentences and lists.</comment>
@@ -127,6 +131,10 @@
   <data name="plan.renameColumn" xml:space="preserve">
     <value>Rename the column {previous} to {column}</value>
     <comment>previous, column: names.</comment>
+  </data>
+  <data name="plan.renameNotNull" xml:space="preserve">
+    <value>Rename the constraint that refuses NULL in the column {column}</value>
+    <comment>column: a name.</comment>
   </data>
   <data name="plan.renameTable" xml:space="preserve">
     <value>Rename the table {previous} to {table}</value>

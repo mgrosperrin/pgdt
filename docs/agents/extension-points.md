@@ -9,6 +9,7 @@ Working examples: `SchemaKind` and `ExtensionKind` in `src/PGDT.Elements`, and f
 1. **Create a class** that implements `IElementKind`, without state, with a constructor without parameters.
    - `Id` is stable: Packages store it.
    - `NameScope` is the set of names it shares with other kinds. Tables, views, indexes and sequences share one, because PostgreSQL refuses a view with the name of a table.
+   - `GetOtherNames` gives the names that an element takes besides its own, such as the one of the index of a primary key. Give `IsExclusive: false` for a name that only the generated names avoid.
    - `ParentKinds` lists what can contain it: a table for a column, a table or a view for a trigger.
 2. **Declare the properties** as `public static readonly` fields, and return them in `Properties`:
 
@@ -25,6 +26,7 @@ Working examples: `SchemaKind` and `ExtensionKind` in `src/PGDT.Elements`, and f
    | `IStatementBinder` | Turns a statement into elements, or into additions to an element that another statement creates |
    | `ISignatureResolver` | For ids with a signature: writes its types in the one canonical way |
    | `INameGenerator` | Names an element that the script does not name, as PostgreSQL would |
+   | `ITemplateExpander` | Copies parts of another element, as `CREATE TABLE a (LIKE b)` does |
    | `IImplicitElementSource` | Gives the elements PostgreSQL creates along with this one |
    | `IReferenceResolver` | Finds what the names mean, sets reference properties and adds dependencies |
    | `IElementValidator` | Checks the other rules |

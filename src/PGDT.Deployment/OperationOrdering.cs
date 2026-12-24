@@ -113,7 +113,8 @@ internal sealed class OperationOrdering
         {
             for (var current = id; current is not null; current = _context.Source.ParentOf(current)?.Id)
             {
-                var places = current.Equals(id) ? _makers[current] : _makers[current].Where(place => _operations[place].Kind == OperationKind.Create);
+                // What follows the creation of its parent, such as a comment, is not what others need.
+                var places = current.Equals(id) && !IsCreatedWithParent(id) ? _makers[current] : _makers[current].Where(place => _operations[place].Kind == OperationKind.Create);
                 if (places.Any())
                 {
                     return places;
@@ -130,6 +131,19 @@ internal sealed class OperationOrdering
         }
 
         return [];
+    }
+
+    private bool IsCreatedWithParent(ElementId id)
+    {
+        for (var parent = _context.Source.ParentOf(id)?.Id; parent is not null; parent = _context.Source.ParentOf(parent)?.Id)
+        {
+            if (_makers[parent].Any(place => _operations[place].Kind == OperationKind.Create))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private void AddTargetRules()
@@ -179,20 +193,24 @@ internal sealed class OperationOrdering
     /// <summary>A name must be free before something else takes it.</summary>
     private void AddNameRules()
     {
-        var freed = _operations.Select((operation, place) => (operation, place)).Where(item => item.operation.Kind is OperationKind.Drop or OperationKind.Rename)
-            .ToLookup(
-                item => DeploymentPlanner.NameKey(_kinds, item.operation.Kind == OperationKind.Drop ? item.operation.Element : _toTarget(item.operation.Element) ?? item.operation.Element),
-                item => item.place);
+        var freed = _operations.Select((operation, place) => (operation, place))
+            .SelectMany(item => (item.operation.Kind is OperationKind.Drop or OperationKind.Rename && _toTarget(item.operation.Element) is { } id
+                ? Names(_context.Target.Find(id), item.operation.Kind) : []).Select(name => (name, item.place)))
+            .ToLookup(item => item.name, item => item.place);
         for (var place = 0; place < _operations.Length; place++)
         {
             if (_operations[place].Kind is OperationKind.Create or OperationKind.Rename)
             {
-                foreach (var drop in freed[DeploymentPlanner.NameKey(_kinds, _operations[place].Element)])
+                foreach (var drop in Names(_context.Source.Find(_operations[place].Element), _operations[place].Kind).SelectMany(name => freed[name]).Distinct())
                 {
                     Add(drop, place);
                 }
             }
         }
+
+        // The parts of an element that gets another name keep theirs.
+        IEnumerable<(string Scope, string Name)> Names(Element? element, OperationKind operation) => (element is null ? []
+            : operation == OperationKind.Rename ? DeploymentPlanner.OwnNamesOf(_kinds, element) : DeploymentPlanner.NamesOf(_kinds, element)).Select(item => item.Name);
     }
 
     private void Add(int before, int after, bool isPreference = false)
