@@ -26,7 +26,10 @@ bld/
 # .NET Core
 project.lock.json
 project.fragment.lock.json
-artifacts/
+artifacts/*
+!artifacts/local-feed/
+artifacts/local-feed/*
+!artifacts/local-feed/.gitkeep
 
 # ASP.NET Scaffolding
 ScaffoldingReadMe.txt
@@ -55,3 +58,6 @@ CodeCoverage/
 *.VisualState.xml
 TestResult.xml
 nunit-*.xml
+
+# Snapshots that differ from the accepted ones
+*.received.*

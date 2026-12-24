@@ -1,0 +1,85 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+
+jobs:
+  unit:
+    name: Build and unit tests (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-dotnet@v5
+        with:
+          global-json-file: global.json
+      - run: dotnet build PGDT.slnx --configuration Release
+      - run: dotnet test PGDT.slnx --configuration Release --no-build --filter Category=Unit --logger trx --results-directory artifacts/test-results -- RunConfiguration.TreatNoTestsAsError=true
+      - name: Check formatting
+        if: runner.os == 'Linux'
+        run: dotnet format PGDT.slnx --verify-no-changes --no-restore
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: test-results-unit-${{ matrix.os }}
+          path: |
+            artifacts/test-results/**/*.trx
+            tests/**/*.received.*
+
+  integration:
+    name: Integration tests (PostgreSQL ${{ matrix.postgres }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        postgres: [15, 16, 17, 18, 19]
+    env:
+      PGDT_PG_VERSIONS: ${{ matrix.postgres }}
+      PGDT_REQUIRE_DOCKER: 1
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-dotnet@v5
+        with:
+          global-json-file: global.json
+      - run: dotnet build PGDT.slnx --configuration Release
+      - run: dotnet test PGDT.slnx --configuration Release --no-build --filter Category=Integration --logger trx --results-directory artifacts/test-results
+      # A project may have no integration test, but a filter that matches nothing at all is a mistake.
+      - name: Check that tests ran
+        run: grep -hoE 'executed="[1-9][0-9]*"' -r artifacts/test-results --include='*.trx'
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: test-results-integration-pg${{ matrix.postgres }}
+          path: |
+            artifacts/test-results/**/*.trx
+            tests/**/*.received.*
+
+  # One stable check name to require in branch protection, whatever the matrices contain.
+  ci:
+    name: CI
+    needs: [unit, integration]
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - if: ${{ needs.unit.result != 'success' || needs.integration.result != 'success' }}
+        run: exit 1

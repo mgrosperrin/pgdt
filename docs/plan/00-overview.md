@@ -52,7 +52,7 @@ Proposed by the planner and approved with the plan (agents follow them unless an
 | P4 | The CLI's JSON output is the contract used by IDE UIs and CI tasks; they never reimplement comparison logic | step 21 |
 | P5 | The package is a deterministic zip of JSON, extension `.pgpac` | step 06 |
 | P6 | Definition scripts are declarative and order-independent; one `pgdt` binary serves the SDK, the CLI and CI | step 05 |
-| P7 | Tools target .NET 10; the MSBuild task assembly targets `netstandard2.0` | step 01, 06 |
+| P7 | Tools target .NET 11 (changed from .NET 10 by the owner on 2026-12-24); the MSBuild task assembly targets `netstandard2.0` | step 01, 06 |
 | P8 | Function bodies: `LANGUAGE sql` is validated strictly, PL/pgSQL is validated best-effort as warnings | step 14 |
 | P9 | Column order differences never trigger a rebuild; new columns are appended | step 10 |
 | P10 | Deployments run in one transaction by default; statements that cannot are isolated in their own batches | step 09 |
@@ -203,27 +203,11 @@ Milestones: **M0** steps 01–03 (foundation). **M1** steps 04–21 (a complete 
 
 **After M4: localization.** Translating the tools is a later phase, not a numbered step, because it needs the owner's choice of how translations are stored and managed (section 10). Until then every step keeps the seam of ADR 0010 and rule C13 and English is the only shipped language, so the later phase adds translated resources per surface, a completeness check in CI and a contributor guide, and touches no element kind, compiler, comparison or planner code. `docs/agents/localization.md` (created in step 03, extended by the steps that own a surface) says how each surface will receive its translations.
 
-How to run a step: give an agent the instruction "Implement `docs/plan/NN-slug.md`". Every step ends with a pull request; nothing is merged by the agent.
+How to run a step: give an agent the instruction "Implement `docs/plan/NN-slug.md`". Every step ends with a pull request; the agent merges it only when the owner has told that session to, and only after a review by a different model and green CI.
 
 ## 7. Rules for every step
 
-These rules are authoritative until step 01 moves them to `docs/agents/conventions.md` and `docs/agents/testing.md`; after that, this section keeps only a pointer.
-
-- **C1 Orient.** Read `AGENTS.md`, `GLOSSARY.md`, every ADR, this overview, your step, and the "Hand-off" sections of the steps you depend on.
-- **C2 Method.** Write the failing test first for logic. Commit in small Conventional Commits on branch `plan/NN-slug`. Open one pull request to `main` per step; do not merge it. The PR body lists: summary, documentation files updated, known limitations, open questions, how it was verified.
-- **C3 Verify.** `dotnet build` with warnings as errors and `dotnet test` pass. Integration tests pass on PostgreSQL 17 locally and on the 15–19 matrix in CI. Slices also pass their convergence and oracle suites.
-- **C4 Scope.** Do your step only. If an earlier step's area needs a change, make the smallest one and call it out in the PR. A contract change needs an ADR and updating every consumer in the same PR.
-- **C5 Ambiguity.** When behaviour is observable and neither this plan nor an ADR settles it, pick the most conservative option and list it under "Open questions" in the PR. Stop and ask only when blocked on an owner-only decision.
-- **C6 Contracts are versioned.** The `.pgpac` format, JSON outputs, Publish profile schema and diagnostic codes carry versions; changing one means bumping it and documenting it.
-- **C7 Names and licensing.** No `SSDT`, `DacFx`, `dacpac` or `sqlproj` in code, identifiers, package metadata or user docs; the README may carry one sentence of inspiration. Third-party code or data needs a licence check and an entry in `THIRD-PARTY-NOTICES.md`.
-- **C8 Baseline.** .NET 10 pinned in `global.json`, nullable enabled, warnings as errors, central package management, deterministic builds, UTF-8 and LF, `.editorconfig`. Tests use xUnit, Verify for snapshots, Testcontainers for PostgreSQL, and an assertion library with a permissive licence. JSON uses System.Text.Json with source generation. Step 01 pins exact versions.
-- **C9 Portable.** CI runs Windows and Linux. No path separator or culture assumptions; use ordinal comparisons and invariant culture explicitly.
-- **C10 Secrets.** Passwords, tokens and connection-string secrets never appear in logs, reports, scripts, diagnostics or committed files.
-- **C11 Scale.** Design for 10,000 elements: no quadratic work over element counts, streaming where data is large.
-- **C12 Surface.** Types are `internal` unless another project needs them; public APIs have XML docs.
-- **C13 Language and text.** Code, comments, identifiers, documentation, commit messages, issues and developer logs are English. Anything a tool shows to a user is a Message in the neutral English catalog (ADR 0010): an ID and arguments, never a sentence assembled in code and never fragments concatenated. A Message is rendered only where it is presented, with the culture passed down from the entry point; an analyzer bans ambient cultures in product code. Codes, command and option names, JSON keys and enum values, SARIF rule ids, SQL, Packages and Deployment scripts (comments and in-script guard text included) are never translated and never culture-dependent. Step 03 builds the catalog, the pseudo-locale and the mechanical checks; every later step adds its Messages to the catalog and tests them under the pseudo-locale.
-
-Test layers: unit; golden or snapshot (Verify) for generated scripts and outputs; oracle tests that run scripts on real PostgreSQL and require that the analyzer errors exactly where PostgreSQL does (no false errors, few misses); convergence tests; corpus tests over real-world schemas; LSP and extension tests; a manual Visual Studio checklist run by the owner. Integration tests need Docker; in CI `PGDT_REQUIRE_DOCKER=1` makes a missing Docker a failure rather than a skip.
+Rules C1 to C13 are in [`docs/agents/conventions.md`](../agents/conventions.md), and the test layers in [`docs/agents/testing.md`](../agents/testing.md). They are authoritative: read both before starting a step.
 
 ## 8. Documentation rules
 
@@ -265,7 +249,7 @@ One line per step; the agent of a step edits only its own row.
 
 | # | Status | Pull request |
 |---|---|---|
-| 01 | not started | |
+| 01 | done | #33 |
 | 02 | not started | |
 | 03 | not started | |
 | 04 | not started | |

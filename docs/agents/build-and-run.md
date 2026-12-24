@@ -1,0 +1,32 @@
+# Build and run
+
+## Toolchain
+
+- .NET 11 SDK; `global.json` accepts any 11.0 feature band. Docker is needed for integration tests only.
+- Package versions are in `Directory.Packages.props`, and nowhere else.
+- All build output goes to `artifacts/` (`artifacts/bin/<project>/<configuration>`), not to `bin` and `obj` folders in each project.
+
+## Commands
+
+| Goal | Command |
+|---|---|
+| Build | `dotnet build` |
+| Unit tests | `dotnet test --filter Category=Unit` |
+| Integration tests on PostgreSQL 17 | `dotnet test --filter Category=Integration` |
+| Integration tests on one other version | `PGDT_PG_VERSIONS=19 dotnet test --filter Category=Integration` |
+| All supported versions, as CI does | `PGDT_PG_VERSIONS=15,16,17,18,19 PGDT_REQUIRE_DOCKER=1 dotnet test --filter Category=Integration` |
+| Fix formatting | `dotnet format` |
+| Format, build, unit tests, and integration tests on all versions | `eng/build.sh all` or `eng/build.ps1 all`; Docker is required |
+
+## Gotchas
+
+- `dotnet test` uses VSTest, through the `xunit.v3.mtp-off` package. The plain `xunit.v3` package switches to Microsoft.Testing.Platform, where `--filter` does not exist and a project with no matching test fails the run.
+- `artifacts/local-feed` is a NuGet source for packages built here, used to test the SDK before publication. `nuget.config` maps every `PGDT.*` package to it, so such a package is never downloaded from nuget.org.
+- In a cloud agent session the .NET 11 SDK may be missing. If `builds.dotnet.microsoft.com` is blocked, copy `/usr/share/dotnet` out of the `mcr.microsoft.com/dotnet/sdk:11.0` image. The Docker daemon may also need starting: `dockerd &`.
+
+## Workflows
+
+| Workflow | Runs |
+|---|---|
+| `ci.yml` | Build, unit tests and format on Windows and Linux; integration tests on PostgreSQL 15 to 19. The job `CI` sums them up: require that one in branch protection |
+| `codeql.yml` | Code scanning, skipped while the repository is private |

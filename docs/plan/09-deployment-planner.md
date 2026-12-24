@@ -40,7 +40,7 @@ Out: kind-specific alter logic for other families, partial deployment by differe
 
 ## Acceptance criteria
 
-- Golden-script tests (Verify) per scenario, stable across runs.
+- Golden-script tests (`Snapshot.Sql`) per scenario, stable across runs.
 - Dependency ordering tests with toy kinds: replace with dependents, deep chains, a breakable cycle, and an unbreakable cycle reported with its members.
 - Phase tests: a toy foreign-key kind proves that every foreign key drop precedes all `Main` operations and every foreign key creation follows them, including two tables that reference each other (no cycle remains) and a column type change under a foreign key.
 - Transaction batching test with a non-transactional operation in the middle.

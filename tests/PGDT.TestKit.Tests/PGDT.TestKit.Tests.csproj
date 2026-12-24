@@ -1,0 +1,5 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Everything a test project needs comes from Directory.Build.props and Directory.Build.targets. -->
+
+</Project>

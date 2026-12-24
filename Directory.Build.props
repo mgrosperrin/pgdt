@@ -1,0 +1,44 @@
+<Project>
+
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <AnalysisLevel>latest-recommended</AnalysisLevel>
+    <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
+    <!-- Public APIs need XML docs (rule C12); the unused-using check also depends on this. -->
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <NeutralLanguage>en</NeutralLanguage>
+    <UseArtifactsOutput>true</UseArtifactsOutput>
+    <ArtifactsPath>$(MSBuildThisFileDirectory)artifacts</ArtifactsPath>
+  </PropertyGroup>
+
+  <PropertyGroup Label="Reproducible builds">
+    <Deterministic>true</Deterministic>
+    <ContinuousIntegrationBuild Condition="'$(CI)' == 'true'">true</ContinuousIntegrationBuild>
+    <EmbedUntrackedSources>true</EmbedUntrackedSources>
+    <DebugType>embedded</DebugType>
+  </PropertyGroup>
+
+  <PropertyGroup Label="Package metadata">
+    <Authors>PGDT contributors</Authors>
+    <Product>PostgreSQL Data Tools (PGDT)</Product>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <PackageProjectUrl>https://github.com/mgrosperrin/pgdt</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/mgrosperrin/pgdt</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
+    <!-- A project opts in to being a NuGet package. -->
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <!-- Test projects are recognised by their name: PGDT.<Area>.Tests. -->
+  <PropertyGroup>
+    <IsPgdtTestProject>$(MSBuildProjectName.EndsWith('.Tests'))</IsPgdtTestProject>
+    <!-- xUnit v3 test projects are executables. -->
+    <OutputType Condition="'$(IsPgdtTestProject)' == 'true'">Exe</OutputType>
+    <NoWarn Condition="'$(IsPgdtTestProject)' == 'true'">$(NoWarn);CS1591</NoWarn>
+  </PropertyGroup>
+
+</Project>
