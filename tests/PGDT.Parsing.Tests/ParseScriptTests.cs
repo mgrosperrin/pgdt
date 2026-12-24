@@ -69,6 +69,8 @@ public class ParseScriptTests
         Remaining("CREATE TABL a (x int)); CREATE FUNCTION f() RETURNS int BEGIN ATOMIC SELECT 1 AS end; SELECT t.case FROM t; END;")
             .Should().Be(1);
 
+        Remaining("CREATE FUNCTION f() RETURNS int LANGUAGE sql BEGIN ATOMIC SELECT 1 END;").Should().Be(1);
+
         static int Remaining(string before)
         {
             var script = Parse(before + " CREATE TABLE ok (a int); SELECT 'y';");

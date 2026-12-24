@@ -1,3 +1,4 @@
+using System.Collections.Frozen;
 using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -24,6 +25,12 @@ namespace PGDT.Parsing;
 internal sealed partial class PlpgsqlReader
 {
     private const string TemporaryPrefix = "pgdt_type_";
+
+    // The reserved words of PL/pgSQL (pl_reserved_kwlist.h), which cannot start a declaration.
+    private static readonly FrozenSet<string> ReservedWords = FrozenSet.Create(
+        StringComparer.OrdinalIgnoreCase,
+        "all", "begin", "by", "case", "declare", "else", "end", "execute", "for", "foreach", "from", "if", "in", "into",
+        "loop", "not", "null", "or", "strict", "then", "to", "using", "when", "while");
 
     private readonly CreateFunctionStmt _routine;
     private readonly string _body;
@@ -127,7 +134,7 @@ internal sealed partial class PlpgsqlReader
     [GeneratedRegex("""near line ([0-9]{1,9})""", RegexOptions.CultureInvariant)]
     private static partial Regex NearLine();
 
-    [GeneratedRegex("^record variable cannot be part of|is not a scalar variable$|^collations are not supported", RegexOptions.CultureInvariant)]
+    [GeneratedRegex("""^record variable cannot be part of|is not a scalar variable$|^syntax error at or near ","$|^collations are not supported""", RegexOptions.CultureInvariant)]
     private static partial Regex RecordNotAllowed();
 
     [GeneratedRegex("""( at or near "(?<token>.*)"$)|(^"(?<token>.*)" is not a known variable$)""", RegexOptions.CultureInvariant | RegexOptions.Singleline)]
@@ -229,7 +236,8 @@ internal sealed partial class PlpgsqlReader
         for (var index = Next(-1); index < count; previous = index, index = Next(index))
         {
             // After the first BEGIN, the word can also be the name of a column.
-            if (tokens.IsWord(index, "declare") && (!hasBegun || StartsStatement(previous)))
+            if (tokens.IsWord(index, "declare") && (!hasBegun || StartsStatement(previous))
+                && Next(index) < count && !ReservedWords.Contains(tokens.TextOf(Next(index)).ToString()))
             {
                 isDeclaring = true;
             }
@@ -249,7 +257,10 @@ internal sealed partial class PlpgsqlReader
         }
 
         var end = count == tokens.Count ? _body.Length : count == 0 ? 0 : tokens[count - 1].Span.End;
-        return replaced.Append(_body, copied, end - copied).ToString();
+        replaced.Append(_body, copied, end - copied);
+
+        // The deparser refuses a body that ends with a dollar sign.
+        return replaced.Append(replaced.Length > 0 && replaced[^1] == '$' ? "\n" : "").ToString();
 
         int Next(int index) => Math.Min(QualifiedName.NextSignificant(tokens, index), count);
 

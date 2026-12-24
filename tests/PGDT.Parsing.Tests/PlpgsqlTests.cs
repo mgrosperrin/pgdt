@@ -62,11 +62,13 @@ public class PlpgsqlTests
         (result.Error?.Detail ?? result.UnsupportedReason).Should().BeNull();
     }
 
-    [Fact]
-    public void A_doubt_about_a_type_is_not_an_error()
+    // "a.x" is a column here, but makes "a" look like a record.
+    [Theory]
+    [InlineData("SELECT a.x, 2 INTO a, b FROM a;")]
+    [InlineData("FOR a, b IN SELECT 'x', 1 LOOP END LOOP; PERFORM a.x FROM a;")]
+    public void A_doubt_about_a_type_is_not_an_error(string body)
     {
-        // "a.x" is a column here, but makes "a" look like a record.
-        var result = Parse("CREATE PROCEDURE f() LANGUAGE plpgsql AS $$ DECLARE a app.status; b int; BEGIN SELECT a.x, 2 INTO a, b FROM a; END $$");
+        var result = Parse($"CREATE PROCEDURE f() LANGUAGE plpgsql AS $$ DECLARE a app.status; b int; BEGIN {body} END $$");
 
         result.Error.Should().BeNull();
         result.UnsupportedReason.Should().NotBeNull();
@@ -100,9 +102,10 @@ public class PlpgsqlTests
     [Fact]
     public void Declare_can_be_the_name_of_a_column()
     {
-        var result = Parse("CREATE PROCEDURE f() LANGUAGE plpgsql AS $$ #variable_conflict use_column\nDECLARE x int; BEGIN SELECT t.declare FROM app.t AS t INTO x; PERFORM declare FROM app.t; END $$");
+        var result = Parse("CREATE PROCEDURE f() LANGUAGE plpgsql AS $$ #variable_conflict use_column\nDECLARE x int; BEGIN SELECT t.declare FROM app.t AS t INTO x; PERFORM declare FROM app.t; PERFORM CASE WHEN true THEN declare END FROM app.t; END $$");
 
-        result.Function!.Queries().Should().Equal("SELECT t.declare FROM app.t AS t", "SELECT declare FROM app.t");
+        result.Function!.Queries().Should().Equal("SELECT t.declare FROM app.t AS t", "SELECT declare FROM app.t",
+            "SELECT CASE WHEN true THEN declare END FROM app.t");
         result.Variables.Should().ContainSingle();
     }
 
@@ -201,6 +204,14 @@ public class PlpgsqlTests
         var result = Parse("CREATE FUNCTION f() RETURNS text LANGUAGE plpgsql AS $a$ BEGIN RETURN $$x$$; END $a$");
 
         result.Function!.Queries().Should().Equal("$$x$$");
+    }
+
+    [Fact]
+    public void A_body_that_ends_with_a_dollar_quote_is_read()
+    {
+        Parse("CREATE PROCEDURE f() LANGUAGE plpgsql AS $a$ BEGIN END; -- $$$a$").Function.Should().NotBeNull();
+
+        Parse("CREATE PROCEDURE f() LANGUAGE plpgsql AS $a$ BEGIN nope $$x$$; END $a$").Error.Should().NotBeNull();
     }
 
     private static PlpgsqlParseResult Parse(string sql)

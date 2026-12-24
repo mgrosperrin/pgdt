@@ -59,13 +59,15 @@ internal static class StatementSplitter
             }
             else if (isRoutine && !tokens.IsSymbol(previous, ".") && !tokens.IsWord(previous, "as"))
             {
-                // Block 1 is the body, whose END starts a statement; the others are CASE expressions.
+                // Block 1 is the body, whose END starts a statement; the others are CASE expressions. An END before a
+                // semicolon also closes the body: a forgotten semicolon must not swallow the rest of the script.
                 if (tokens.IsWord(index, "case"))
                 {
                     blocks++;
                 }
                 else if (tokens.IsWord(index, "end")
-                    && (blocks > 1 || tokens.IsSymbol(previous, ";") || tokens.IsWord(previous, "atomic")))
+                    && (blocks > 1 || tokens.IsSymbol(previous, ";") || tokens.IsWord(previous, "atomic")
+                        || QualifiedName.NextSignificant(tokens, index) is var next && (next == tokens.Count || tokens.IsSymbol(next, ";"))))
                 {
                     blocks--;
                 }

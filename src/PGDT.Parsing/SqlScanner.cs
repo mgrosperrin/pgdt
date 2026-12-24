@@ -75,7 +75,7 @@ internal static partial class SqlScanner
             }
 
             var start = FindInvalidToken(window, error, position, tokens);
-            var end = EndOfInvalidToken(window, start);
+            var end = EndOfInvalidToken(window, start, isCut);
             if (isCut && end == window.Length)
             {
                 // The error may come from the cut.
@@ -142,7 +142,7 @@ internal static partial class SqlScanner
     /// A string, a quoted name or a comment runs to its end, or to the end of the text. Any other invalid token stops
     /// at the next space or separator.
     /// </summary>
-    private static int EndOfInvalidToken(string text, int start)
+    private static int EndOfInvalidToken(string text, int start, bool isCut)
     {
         var quote = start;
         while (quote < text.Length && (char.IsAsciiLetter(text[quote]) || text[quote] == '&') && quote < start + 2)
@@ -161,12 +161,18 @@ internal static partial class SqlScanner
                 }
                 else if (text[index] == text[quote])
                 {
-                    if (index + 1 == text.Length || text[index + 1] != text[quote])
+                    if (index + 1 < text.Length && text[index + 1] == text[quote])
+                    {
+                        index++;
+                    }
+                    else if (NextPart(text, index + 1) is { } next && (isCut || next < text.Length))
+                    {
+                        index = next;
+                    }
+                    else
                     {
                         return index + 1;
                     }
-
-                    index++;
                 }
             }
 
@@ -185,6 +191,34 @@ internal static partial class SqlScanner
         }
 
         return end;
+    }
+
+    /// <summary>
+    /// The quote that continues a string after its closing quote: a string goes on when only spaces and comments, with
+    /// at least one new line, are between two parts. The length of the text when it ends before this is known.
+    /// </summary>
+    private static int? NextPart(string text, int index)
+    {
+        var hasNewLine = false;
+        while (index < text.Length)
+        {
+            if (char.IsWhiteSpace(text[index]))
+            {
+                hasNewLine |= text[index] is '\n' or '\r';
+                index++;
+            }
+            else if (text.AsSpan(index).StartsWith("--"))
+            {
+                var length = text.AsSpan(index).IndexOfAny('\n', '\r');
+                index = length < 0 ? text.Length : index + length;
+            }
+            else
+            {
+                return hasNewLine && text[index] == '\'' ? index : null;
+            }
+        }
+
+        return index;
     }
 
     [GeneratedRegex("""\G\$([A-Za-z_\u0080-\uFFFF][A-Za-z_0-9\u0080-\uFFFF]*)?\$""", RegexOptions.CultureInvariant)]

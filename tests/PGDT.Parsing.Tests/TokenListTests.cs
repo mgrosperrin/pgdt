@@ -22,6 +22,8 @@ public class TokenListTests
     [InlineData("a \"\" b", "Identifier:a Error:\"\" Identifier:b")]
     [InlineData("E'\\u12';x", "Error:E'\\u12' Punctuation:; Identifier:x")]
     [InlineData("E'a \\u12 \\' b; '' c'; 'd'", "Error:E'a \\u12 \\' b; '' c' Punctuation:; StringLiteral:'d'")]
+    [InlineData("E'\\u12' \n ", "Error:E'\\u12'")]
+    [InlineData("E'\\u12' \n 'b'", "Error:E'\\u12' \n 'b'")]
     [InlineData("a \0 'b'", "Identifier:a Error:\0 StringLiteral:'b'")]
     public void An_invalid_token_does_not_hide_the_others(string sql, string expected)
     {
@@ -48,7 +50,7 @@ public class TokenListTests
     public void Tokens_are_the_same_wherever_an_invalid_text_is_read_in_parts()
     {
         // Each kind of token falls on a limit between two parts for some of the lengths.
-        const string Tokens = "\"é 😀\" 'a''b' /* c */ x>=y::int $q$ d $q$ E'\\'' 1.5e3 😀x := -- fin\n";
+        const string Tokens = "'x'\n'y' -- c\n 'z' \"é 😀\" 'a''b' /* c */ x>=y::int $q$ d $q$ E'\\'' 1.5e3 😀x := -- fin\n";
         var expected = Kinds(Tokens);
         for (var padding = 4096 - Tokens.Length; padding <= 4096; padding++)
         {
