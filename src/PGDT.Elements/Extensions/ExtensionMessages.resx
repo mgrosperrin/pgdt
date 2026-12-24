@@ -48,4 +48,32 @@
     <value>Dropping the extension {extension} also drops its objects, and the columns that use its types.</value>
     <comment>extension: a name.</comment>
   </data>
+  <data name="plan.createExtension" xml:space="preserve">
+    <value>Create the extension {extension}</value>
+    <comment>What a step does. extension: a name.</comment>
+  </data>
+  <data name="plan.dropExtension" xml:space="preserve">
+    <value>Drop the extension {extension}</value>
+    <comment>What a step does. extension: a name.</comment>
+  </data>
+  <data name="plan.updateExtension" xml:space="preserve">
+    <value>Update the extension {extension} to version {version}</value>
+    <comment>What a step does. extension: a name. version: such as 1.6.</comment>
+  </data>
+  <data name="plan.moveExtension" xml:space="preserve">
+    <value>Move the extension {extension} to the schema {schema}</value>
+    <comment>What a step does. extension, schema: names.</comment>
+  </data>
+  <data name="plan.commentExtension" xml:space="preserve">
+    <value>Set the comment of the extension {extension}</value>
+    <comment>What a step does. extension: a name.</comment>
+  </data>
+  <data name="loss.dropExtension" xml:space="preserve">
+    <value>The tables of the extension {extension} go with it.</value>
+    <comment>A whole sentence. extension: a name.</comment>
+  </data>
+  <data name="risk.createExtension" xml:space="preserve">
+    <value>The server can refuse to create the extension {extension} to a user who is not a superuser.</value>
+    <comment>A whole sentence. extension: a name.</comment>
+  </data>
 </root>

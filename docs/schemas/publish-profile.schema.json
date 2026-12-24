@@ -1,0 +1,85 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://raw.githubusercontent.com/mgrosperrin/pgdt/main/docs/schemas/publish-profile.schema.json",
+  "title": "Publish profile of PGDT",
+  "description": "How to deploy to an environment. It never has a secret, so it can be in the repository.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "$schema": { "type": "string" },
+    "connection": {
+      "type": "string",
+      "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+      "description": "The name of the environment variable that has the connection string of the target. Not the connection string itself."
+    },
+    "variables": {
+      "type": "object",
+      "description": "The values of ${Name} in the pre- and post-deployment scripts. Give secrets with --var instead.",
+      "propertyNames": { "pattern": "^[A-Za-z_][A-Za-z0-9_]*$" },
+      "additionalProperties": { "type": "string" }
+    },
+    "dropObjectsNotInSource": {
+      "type": "boolean",
+      "default": false,
+      "description": "Drop the objects that only the target has."
+    },
+    "blockOnPossibleDataLoss": {
+      "type": "boolean",
+      "default": true,
+      "description": "Stop before the first change when data would be destroyed."
+    },
+    "transactionMode": {
+      "enum": ["single", "perBatch", "none"],
+      "default": "single",
+      "description": "One transaction for everything, one for each step, or none."
+    },
+    "lockTimeout": {
+      "type": "integer",
+      "minimum": 0,
+      "default": 0,
+      "description": "How many seconds a statement waits for a lock. 0: no limit of PGDT."
+    },
+    "statementTimeout": {
+      "type": "integer",
+      "minimum": 0,
+      "default": 0,
+      "description": "How many seconds the server lets a statement run. 0: no limit of PGDT."
+    },
+    "commandTimeout": {
+      "type": "integer",
+      "minimum": 0,
+      "default": 0,
+      "description": "How many seconds PGDT waits for the answer to a statement. 0: no limit."
+    },
+    "onUnverifiable": {
+      "enum": ["warn", "ignore", "fail"],
+      "default": "warn",
+      "description": "What to do when PGDT cannot tell whether two objects are the same."
+    },
+    "includeSchemas": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "Only deploy these schemas."
+    },
+    "excludeSchemas": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "Leave these schemas out."
+    },
+    "excludeObjectTypes": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "Leave these types of objects out, such as extension."
+    },
+    "excludeObjects": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "Leave these objects out, such as app.orders."
+    },
+    "ignoreComments": {
+      "type": "boolean",
+      "default": false,
+      "description": "Do not look at comments."
+    }
+  }
+}

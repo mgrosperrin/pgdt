@@ -1,0 +1,333 @@
+{
+  "schemaVersion": 1,
+  "source": {
+    "type": "package",
+    "name": "Shop",
+    "postgresVersion": 18,
+    "version": "1.0.0"
+  },
+  "target": {
+    "type": "database",
+    "name": "db:5432/shop\nDROP TABLE x;",
+    "postgresVersion": 17,
+    "serverVersion": "17.2"
+  },
+  "summary": {
+    "steps": 11,
+    "create": 5,
+    "alter": 1,
+    "rename": 0,
+    "drop": 3,
+    "dataLoss": 1,
+    "nonTransactional": 1,
+    "exclusiveLock": 1,
+    "kept": 1
+  },
+  "steps": [
+    {
+      "number": 1,
+      "type": "preDeployment",
+      "messageId": "step.preDeployment",
+      "arguments": {
+        "path": "scripts/before.sql"
+      },
+      "message": "Run the pre-deployment script scripts/before.sql"
+    },
+    {
+      "number": 2,
+      "type": "operation",
+      "messageId": "toy.plan.drop",
+      "arguments": {
+        "kind": {
+          "messageId": "toy.foreignKey.displayName",
+          "arguments": {}
+        },
+        "name": "app.orders.fk"
+      },
+      "message": "Drop the foreign key app.orders.fk",
+      "operation": "drop",
+      "element": "toy-foreign-key:app.orders.fk",
+      "sql": "ALTER TABLE \"app\".\"orders\" DROP CONSTRAINT \"fk\"",
+      "nonTransactional": true,
+      "exclusiveLock": false,
+      "reason": {
+        "messageId": "reason.dependent",
+        "arguments": {
+          "kind": {
+            "messageId": "toy.table.displayName",
+            "arguments": {}
+          },
+          "element": "app.customers"
+        },
+        "message": "It needs the table app.customers, which is dropped or changed."
+      }
+    },
+    {
+      "number": 3,
+      "type": "operation",
+      "messageId": "toy.plan.drop",
+      "arguments": {
+        "kind": {
+          "messageId": "toy.view.displayName",
+          "arguments": {}
+        },
+        "name": "app.names"
+      },
+      "message": "Drop the view app.names",
+      "operation": "drop",
+      "element": "toy-view:app.names",
+      "sql": "DROP VIEW \"app\".\"names\"",
+      "nonTransactional": false,
+      "exclusiveLock": false,
+      "reason": {
+        "messageId": "reason.dependent",
+        "arguments": {
+          "kind": {
+            "messageId": "toy.table.displayName",
+            "arguments": {}
+          },
+          "element": "app.customers"
+        },
+        "message": "It needs the table app.customers, which is dropped or changed."
+      }
+    },
+    {
+      "number": 4,
+      "type": "operation",
+      "messageId": "toy.plan.drop",
+      "arguments": {
+        "kind": {
+          "messageId": "toy.table.displayName",
+          "arguments": {}
+        },
+        "name": "app.customers"
+      },
+      "message": "Drop the table app.customers",
+      "operation": "drop",
+      "element": "toy-table:app.customers",
+      "sql": "DROP TABLE \"app\".\"customers\"",
+      "nonTransactional": false,
+      "exclusiveLock": false,
+      "reason": {
+        "messageId": "toy.plan.partitionKeyChanged",
+        "arguments": {},
+        "message": "PostgreSQL cannot change the partition key of an existing table."
+      },
+      "dataLoss": {
+        "messageId": "toy.dataLoss.rows",
+        "arguments": {
+          "table": "app.customers"
+        },
+        "message": "All rows of app.customers are lost."
+      }
+    },
+    {
+      "number": 5,
+      "type": "operation",
+      "messageId": "toy.plan.create",
+      "arguments": {
+        "kind": {
+          "messageId": "toy.routine.displayName",
+          "arguments": {}
+        },
+        "name": "app.f()"
+      },
+      "message": "Create the routine app.f()",
+      "operation": "create",
+      "element": "toy-routine:app.f()",
+      "sql": "CREATE FUNCTION \"app\".\"f\"() RETURNS text LANGUAGE sql AS $toy$SELECT 'it''s'$toy$",
+      "nonTransactional": false,
+      "exclusiveLock": false
+    },
+    {
+      "number": 6,
+      "type": "operation",
+      "messageId": "toy.plan.create",
+      "arguments": {
+        "kind": {
+          "messageId": "toy.table.displayName",
+          "arguments": {}
+        },
+        "name": "app.customers"
+      },
+      "message": "Create the table app.customers",
+      "operation": "create",
+      "element": "toy-table:app.customers",
+      "sql": "CREATE TABLE \"app\".\"customers\" (\"id\" integer) PARTITION BY RANGE (\"id\")",
+      "nonTransactional": false,
+      "exclusiveLock": false,
+      "reason": {
+        "messageId": "toy.plan.partitionKeyChanged",
+        "arguments": {},
+        "message": "PostgreSQL cannot change the partition key of an existing table."
+      }
+    },
+    {
+      "number": 7,
+      "type": "operation",
+      "messageId": "toy.plan.alter",
+      "arguments": {
+        "kind": {
+          "messageId": "toy.column.displayName",
+          "arguments": {}
+        },
+        "name": "app.orders.customer"
+      },
+      "message": "Change the column app.orders.customer",
+      "operation": "alter",
+      "element": "toy-column:app.orders.customer",
+      "sql": "ALTER TABLE \"app\".\"orders\" ALTER COLUMN \"customer\" TYPE bigint",
+      "nonTransactional": false,
+      "exclusiveLock": true
+    },
+    {
+      "number": 8,
+      "type": "operation",
+      "messageId": "toy.plan.create",
+      "arguments": {
+        "kind": {
+          "messageId": "toy.column.displayName",
+          "arguments": {}
+        },
+        "name": "app.orders.note"
+      },
+      "message": "Create the column app.orders.note",
+      "operation": "create",
+      "element": "toy-column:app.orders.note",
+      "sql": "ALTER TABLE \"app\".\"orders\" ADD COLUMN \"note\" text",
+      "nonTransactional": false,
+      "exclusiveLock": false
+    },
+    {
+      "number": 9,
+      "type": "operation",
+      "messageId": "toy.plan.create",
+      "arguments": {
+        "kind": {
+          "messageId": "toy.view.displayName",
+          "arguments": {}
+        },
+        "name": "app.names"
+      },
+      "message": "Create the view app.names",
+      "operation": "create",
+      "element": "toy-view:app.names",
+      "sql": "CREATE VIEW \"app\".\"names\" AS SELECT id FROM app.customers",
+      "nonTransactional": false,
+      "exclusiveLock": false,
+      "reason": {
+        "messageId": "reason.dependent",
+        "arguments": {
+          "kind": {
+            "messageId": "toy.table.displayName",
+            "arguments": {}
+          },
+          "element": "app.customers"
+        },
+        "message": "It needs the table app.customers, which is dropped or changed."
+      }
+    },
+    {
+      "number": 10,
+      "type": "operation",
+      "messageId": "toy.plan.create",
+      "arguments": {
+        "kind": {
+          "messageId": "toy.foreignKey.displayName",
+          "arguments": {}
+        },
+        "name": "app.orders.fk"
+      },
+      "message": "Create the foreign key app.orders.fk",
+      "operation": "create",
+      "element": "toy-foreign-key:app.orders.fk",
+      "sql": "ALTER TABLE \"app\".\"orders\" ADD CONSTRAINT \"fk\" FOREIGN KEY (\"customer\") REFERENCES \"app\".\"customers\"",
+      "nonTransactional": false,
+      "exclusiveLock": false,
+      "reason": {
+        "messageId": "reason.dependent",
+        "arguments": {
+          "kind": {
+            "messageId": "toy.table.displayName",
+            "arguments": {}
+          },
+          "element": "app.customers"
+        },
+        "message": "It needs the table app.customers, which is dropped or changed."
+      }
+    },
+    {
+      "number": 11,
+      "type": "postDeployment",
+      "messageId": "step.postDeployment",
+      "arguments": {
+        "path": "scripts/after.sql"
+      },
+      "message": "Run the post-deployment script scripts/after.sql"
+    }
+  ],
+  "kept": [
+    {
+      "element": "toy-table:app.old",
+      "messageId": "difference.drop",
+      "arguments": {
+        "kind": {
+          "messageId": "toy.table.displayName",
+          "arguments": {}
+        },
+        "element": "app.old"
+      },
+      "message": "The table app.old is only in the target."
+    }
+  ],
+  "risks": [],
+  "checks": [
+    {
+      "messageId": "preflight.roles",
+      "arguments": {},
+      "message": "The roles exist",
+      "passed": true
+    },
+    {
+      "messageId": "preflight.dataLoss",
+      "arguments": {},
+      "message": "No data would be destroyed",
+      "passed": false
+    }
+  ],
+  "diagnostics": [
+    {
+      "code": "PGDT4001",
+      "severity": "warning",
+      "messageId": "PGDT4001",
+      "arguments": {
+        "step": {
+          "messageId": "toy.plan.drop",
+          "arguments": {
+            "kind": {
+              "messageId": "toy.table.displayName",
+              "arguments": {}
+            },
+            "name": "app.customers"
+          }
+        },
+        "loss": {
+          "messageId": "toy.dataLoss.rows",
+          "arguments": {
+            "table": "app.customers"
+          }
+        }
+      },
+      "message": "This step can destroy data: Drop the table app.customers. All rows of app.customers are lost."
+    },
+    {
+      "code": "PGDT4009",
+      "severity": "error",
+      "messageId": "PGDT4009",
+      "arguments": {
+        "role": "bob"
+      },
+      "message": "The role bob does not exist in the target. PGDT never creates a role: create it first."
+    }
+  ]
+}

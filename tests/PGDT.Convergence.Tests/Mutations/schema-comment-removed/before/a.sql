@@ -1,0 +1,4 @@
+CREATE SCHEMA app;
+COMMENT ON SCHEMA app IS 'Orders';
+CREATE SCHEMA public;
+COMMENT ON SCHEMA public IS 'Mine';

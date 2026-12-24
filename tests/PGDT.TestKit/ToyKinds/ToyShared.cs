@@ -50,6 +50,13 @@ public sealed class ToyViewKind : IElementKind, IStatementBinder, IReferenceReso
             if (Toy.Find(Toy.NameOf(range), element, context, Toy.Relation) is { } relation)
             {
                 context.AddDependency(element.Id, relation, location: element.Origin);
+
+                // The columns too: a change of one of them only breaks the views that use it.
+                var names = ToyRoutineKind.Nodes<ColumnRef>(element.Get(Query)!).Select(column => column.Fields[^1].String?.Sval).ToHashSet();
+                foreach (var column in context.Symbols.Find(relation)?.Children.Where(child => child.Id.Kind == ToyColumnKind.KindId && names.Contains(child.Id.Name.Name)) ?? [])
+                {
+                    context.AddDependency(element.Id, column.Id, location: element.Origin);
+                }
             }
         }
     }
@@ -57,7 +64,8 @@ public sealed class ToyViewKind : IElementKind, IStatementBinder, IReferenceReso
     /// <inheritdoc />
     public IEnumerable<Operation> Plan(Difference difference, PlanningContext context) => difference.Kind == DifferenceKind.Drop
         ? [new(difference.Id, OperationKind.Drop, $"DROP VIEW {difference.Id.Name.ToSql()}", ToyMessages.ToyPlanDrop(DisplayName, difference.Id))]
-        : [new(difference.Id, OperationKind.Create, $"CREATE VIEW {difference.Id.Name.ToSql()} AS {difference.Source!.Get(Query)}", ToyMessages.ToyPlanCreate(DisplayName, difference.Id))];
+        : [new(difference.Id, difference.Kind == DifferenceKind.Alter ? OperationKind.Replace : OperationKind.Create,
+            $"CREATE {(difference.Kind == DifferenceKind.Alter ? "OR REPLACE " : "")}VIEW {difference.Id.Name.ToSql()} AS {difference.Source!.Get(Query)}", ToyMessages.ToyPlanCreate(DisplayName, difference.Id))];
 }
 
 /// <summary>A child of two kinds, created by its own statement. Neither of the two knows about it.</summary>

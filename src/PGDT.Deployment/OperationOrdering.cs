@@ -1,0 +1,258 @@
+using System.Collections.Immutable;
+using PGDT.Core.Kinds;
+using PGDT.Core.Modeling;
+
+namespace PGDT.Deployment;
+
+/// <summary>
+/// Orders operations. The phase comes first. Inside a phase, the Source says what must exist before something is made,
+/// and the Target what must go before something is dropped.
+/// </summary>
+internal sealed class OperationOrdering
+{
+    private readonly ElementKindRegistry _kinds;
+    private readonly PlanningContext _context;
+    private readonly ImmutableArray<Operation> _operations;
+    private readonly Func<ElementId, ElementId?> _toTarget;
+
+    // The places of the operations that make an element of the Source, and that drop one of the Target.
+    private readonly ILookup<ElementId, int> _makers;
+    private readonly ILookup<ElementId, int> _droppers;
+    private readonly HashSet<(int Before, int After)> _hard = [];
+    private readonly HashSet<(int Before, int After)> _soft = [];
+
+    public OperationOrdering(
+        ElementKindRegistry kinds, PlanningContext context, ImmutableArray<Operation> operations, Func<ElementId, ElementId?> toTarget)
+    {
+        (_kinds, _context, _operations, _toTarget) = (kinds, context, operations, toTarget);
+        var places = operations.Select((operation, place) => (operation, place)).ToList();
+        _makers = places.Where(item => item.operation.Kind != OperationKind.Drop).ToLookup(item => item.operation.Element, item => item.place);
+        _droppers = places.Where(item => item.operation.Kind == OperationKind.Drop && toTarget(item.operation.Element) is not null)
+            .ToLookup(item => toTarget(item.operation.Element)!, item => item.place);
+    }
+
+    /// <summary>The operations in order.</summary>
+    /// <param name="cycle">The elements that need each other, when no order works.</param>
+    public ImmutableArray<Operation> Order(out ImmutableArray<ElementId> cycle)
+    {
+        var creation = _context.Source.CreationOrder();
+        AddElementRules();
+        AddSourceRules(creation.Broken.Select(dependency => (dependency.Dependent, dependency.DependsOn)).ToHashSet());
+        AddTargetRules();
+        AddNameRules();
+        var removal = _context.Target.CreationOrder().Order.Reverse();
+        var made = creation.Order.Select((id, rank) => (id, rank)).ToDictionary(item => item.id, item => item.rank);
+        var gone = removal.Select((id, rank) => (id, rank)).ToDictionary(item => item.id, item => item.rank);
+        var ranks = _operations.Select((operation, place) => operation.Kind == OperationKind.Drop
+            ? (operation.NonTransactional, 0, _toTarget(operation.Element) is { } id ? gone.GetValueOrDefault(_context.Target.TopLevelOf(id)) : 0, place)
+            : (operation.NonTransactional, 1, made.GetValueOrDefault(_context.Source.TopLevelOf(operation.Element)), place)).ToArray();
+
+        // A soft dependency, such as a table in the body of a function, is only a preference.
+        var order = Sort([.. _hard, .. _soft], ranks) ?? Sort(_hard, ranks);
+        cycle = order is null ? FindCycle() : [];
+        return [.. (order ?? Enumerable.Range(0, _operations.Length)).Select(place => _operations[place])];
+    }
+
+    /// <summary>The operations of one element stay in the order of its kind, inside those of what contains it.</summary>
+    private void AddElementRules()
+    {
+        foreach (var group in _operations.Select((operation, place) => (operation, place)).GroupBy(item => item.operation.Element))
+        {
+            int[] places = [.. group.Select(item => item.place)];
+            foreach (var (first, second) in places.Zip(places.Skip(1)))
+            {
+                Add(first, second);
+            }
+
+            for (var parent = ParentOf(group.Key); parent is not null; parent = ParentOf(parent))
+            {
+                foreach (var around in _makers[parent].Concat(_toTarget(parent) is { } id ? _droppers[id] : []))
+                {
+                    foreach (var place in places)
+                    {
+                        switch (_operations[around].Kind)
+                        {
+                            // It has another name from then on.
+                            case OperationKind.Rename:
+                            case OperationKind.Create when _operations[place].Kind != OperationKind.Drop:
+                                Add(around, place);
+                                break;
+                            case OperationKind.Drop when _operations[place].Kind == OperationKind.Drop:
+                                Add(place, around);
+                                break;
+                        }
+                    }
+                }
+            }
+        }
+
+        ElementId? ParentOf(ElementId id) => _context.Source.ParentOf(id)?.Id
+            ?? (_toTarget(id) is { } target && _context.Target.ParentOf(target) is { } parent ? _context.ToSource(parent.Id) : null);
+    }
+
+    private void AddSourceRules(HashSet<(ElementId Dependent, ElementId DependsOn)> broken)
+    {
+        var source = _context.Source;
+        foreach (var dependency in source.Dependencies.Dependencies)
+        {
+            var isPreference = dependency.Kind == DependencyKind.Soft || dependency.IsBreakable && broken.Contains((source.TopLevelOf(dependency.Dependent), source.TopLevelOf(dependency.DependsOn)));
+            foreach (var needed in MakersOf(dependency.DependsOn))
+            {
+                foreach (var dependent in MakersOf(dependency.Dependent))
+                {
+                    Add(needed, dependent, isPreference);
+                }
+            }
+        }
+    }
+
+    /// <summary>The operations after which an element of the Source is there, as it must be.</summary>
+    private IEnumerable<int> MakersOf(ElementId id)
+    {
+        for (var steps = 0; steps < 100; steps++)
+        {
+            for (var current = id; current is not null; current = _context.Source.ParentOf(current)?.Id)
+            {
+                var places = current.Equals(id) ? _makers[current] : _makers[current].Where(place => _operations[place].Kind == OperationKind.Create);
+                if (places.Any())
+                {
+                    return places;
+                }
+            }
+
+            // It comes with another element.
+            if (_context.Source.Find(_context.Source.TopLevelOf(id))?.ImpliedBy is not { } origin)
+            {
+                break;
+            }
+
+            id = origin;
+        }
+
+        return [];
+    }
+
+    private void AddTargetRules()
+    {
+        var target = _context.Target;
+        var breakers = _operations.Select((operation, place) => (operation, place))
+            .Where(item => item.operation is { BreaksDependents: true, Kind: not OperationKind.Drop } && _toTarget(item.operation.Element) is not null)
+            .ToLookup(item => _toTarget(item.operation.Element)!, item => item.place);
+        foreach (var dependency in target.Dependencies.Dependencies.Where(dependency => dependency.Kind != DependencyKind.Soft))
+        {
+            var after = DroppersOf(dependency.DependsOn).Concat(breakers[dependency.DependsOn]).ToList();
+            if (after.Count == 0)
+            {
+                continue;
+            }
+
+            // What stays was changed so that it does not need the other one any more.
+            var before = DroppersOf(dependency.Dependent).ToList();
+            foreach (var place in before.Count > 0 ? before : _makers[_context.ToSource(dependency.Dependent)])
+            {
+                foreach (var other in after)
+                {
+                    Add(place, other);
+                }
+            }
+        }
+
+        IEnumerable<int> DroppersOf(ElementId id)
+        {
+            for (var current = id; current is not null; current = target.ParentOf(current)?.Id)
+            {
+                if (_droppers[current].Any())
+                {
+                    return _droppers[current];
+                }
+            }
+
+            return [];
+        }
+    }
+
+    /// <summary>A name must be free before something else takes it.</summary>
+    private void AddNameRules()
+    {
+        var freed = _operations.Select((operation, place) => (operation, place)).Where(item => item.operation.Kind == OperationKind.Drop)
+            .ToLookup(item => DeploymentPlanner.NameKey(_kinds, item.operation.Element), item => item.place);
+        for (var place = 0; place < _operations.Length; place++)
+        {
+            if (_operations[place].Kind is OperationKind.Create or OperationKind.Rename)
+            {
+                foreach (var drop in freed[DeploymentPlanner.NameKey(_kinds, _operations[place].Element)])
+                {
+                    Add(drop, place);
+                }
+            }
+        }
+    }
+
+    private void Add(int before, int after, bool isPreference = false)
+    {
+        // The phases already order the others, and win over everything.
+        if (before != after && _operations[before].Phase == _operations[after].Phase)
+        {
+            (isPreference ? _soft : _hard).Add((before, after));
+        }
+    }
+
+    /// <summary>Takes the best operation that waits for nothing, again and again.</summary>
+    /// <returns><see langword="null"/> when some wait for each other.</returns>
+    private List<int>? Sort(IReadOnlyCollection<(int Before, int After)> rules, (bool, int, int, int)[] ranks)
+    {
+        var next = rules.ToLookup(rule => rule.Before, rule => rule.After);
+        var missing = new int[_operations.Length];
+        foreach (var (_, after) in rules)
+        {
+            missing[after]++;
+        }
+
+        var order = new List<int>(_operations.Length);
+        var ready = new PriorityQueue<int, (OperationPhase, (bool, int, int, int))>();
+        foreach (var place in Enumerable.Range(0, _operations.Length).Where(place => missing[place] == 0))
+        {
+            Enqueue(place);
+        }
+
+        while (ready.TryDequeue(out var place, out _))
+        {
+            order.Add(place);
+            foreach (var after in next[place])
+            {
+                if (--missing[after] == 0)
+                {
+                    Enqueue(after);
+                }
+            }
+        }
+
+        // Every rule is inside a phase.
+        return order.Count < _operations.Length ? null : order;
+
+        void Enqueue(int place) => ready.Enqueue(place, (_operations[place].Phase, ranks[place]));
+    }
+
+    private ImmutableArray<ElementId> FindCycle()
+    {
+        // What waits, without what only waits for a cycle: from there, going back always ends in one.
+        var before = _hard.ToLookup(rule => rule.After, rule => rule.Before);
+        var waiting = Enumerable.Range(0, _operations.Length).ToHashSet();
+        while (waiting.RemoveWhere(place => !before[place].Any(waiting.Contains)) > 0)
+        {
+        }
+
+        var path = new List<int> { waiting.Min() };
+        while (true)
+        {
+            var previous = before[path[^1]].Where(waiting.Contains).Min();
+            var start = path.IndexOf(previous);
+            if (start >= 0)
+            {
+                return [.. path.Skip(start).Select(place => _operations[place].Element).Distinct()];
+            }
+
+            path.Add(previous);
+        }
+    }
+}

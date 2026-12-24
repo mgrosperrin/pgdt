@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Text.Json;
 using PGDT.Core.Modeling;
 
 namespace PGDT.Core.Options;
@@ -35,5 +36,13 @@ public sealed class OptionSet
         ArgumentNullException.ThrowIfNull(option);
         ArgumentNullException.ThrowIfNull(text);
         return option.TryParse(text, out var value) ? new(_values.SetItem(option, value)) : null;
+    }
+
+    /// <summary>The same options, with one changed to a value of a Publish profile.</summary>
+    /// <returns><see langword="null"/> when the option cannot have this value.</returns>
+    public OptionSet? WithJson(OptionDefinition option, JsonElement json)
+    {
+        ArgumentNullException.ThrowIfNull(option);
+        return option.TryRead(json, out var value) ? new(_values.SetItem(option, value)) : null;
     }
 }

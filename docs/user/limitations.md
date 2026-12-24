@@ -21,6 +21,14 @@ Projects can contain [schemas and extensions](objects/schemas-extensions.md). St
 - When someone removed the comment that PostgreSQL gives to `public` or to an extension, a comparison with a project that has the object but does not mention this comment does not show it.
 - PGDT cannot always tell whether two expressions mean the same: see [what PGDT cannot tell](guides/comparing.md#what-pgdt-cannot-tell).
 
+## Deploying
+
+- Nothing stops two publishes to the same database at the same moment.
+- A deployment creates a schema with the owner of the source, but does not change the owner of a schema that exists.
+- When the source is a database, the roles that own its new schemas must exist in the target.
+- Renames are not detected: an object with a new name is a new object, and the old one is only in the target.
+- `pgdt publish --dry-run` cannot try a step that PostgreSQL refuses in a transaction, or a script with `COMMIT`.
+
 ## SQL syntax
 
 PGDT reads SQL with the grammar of PostgreSQL 18, whatever the version of your database.

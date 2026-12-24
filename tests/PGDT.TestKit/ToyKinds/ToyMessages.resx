@@ -78,19 +78,19 @@
     <value>body</value>
   </data>
   <data name="toy.plan.create" xml:space="preserve">
-    <value>Create the {kind} {name}.</value>
+    <value>Create the {kind} {name}</value>
     <comment>kind: the name of an element kind. name: a name.</comment>
   </data>
   <data name="toy.plan.alter" xml:space="preserve">
-    <value>Change the {kind} {name}.</value>
+    <value>Change the {kind} {name}</value>
     <comment>kind: the name of an element kind. name: a name.</comment>
   </data>
   <data name="toy.plan.drop" xml:space="preserve">
-    <value>Drop the {kind} {name}.</value>
+    <value>Drop the {kind} {name}</value>
     <comment>kind: the name of an element kind. name: a name.</comment>
   </data>
   <data name="toy.plan.rename" xml:space="preserve">
-    <value>Rename the {kind} {old} to {name}.</value>
+    <value>Rename the {kind} {old} to {name}</value>
     <comment>kind: the name of an element kind. old and name: names.</comment>
   </data>
   <data name="toy.plan.partitionKeyChanged" xml:space="preserve">
@@ -132,15 +132,15 @@
     <value>function</value>
   </data>
   <data name="toy.plan.owner" xml:space="preserve">
-    <value>Change the owner of {name}.</value>
+    <value>Change the owner of {name}</value>
     <comment>name: a name.</comment>
   </data>
   <data name="toy.plan.comment" xml:space="preserve">
-    <value>Change the comment of {name}.</value>
+    <value>Change the comment of {name}</value>
     <comment>name: a name.</comment>
   </data>
   <data name="toy.plan.storage" xml:space="preserve">
-    <value>Change the storage of {name}.</value>
+    <value>Change the storage of {name}</value>
     <comment>name: a name.</comment>
   </data>
 </root>

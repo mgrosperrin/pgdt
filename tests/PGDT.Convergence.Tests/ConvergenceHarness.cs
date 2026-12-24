@@ -6,6 +6,7 @@ using PGDT.Core.Diagnostics;
 using PGDT.Core.Modeling;
 using PGDT.Core.Options;
 using PGDT.Database;
+using PGDT.Deployment;
 using PGDT.Elements;
 using PGDT.Parsing;
 
@@ -57,6 +58,34 @@ public static class ConvergenceHarness
             .Where(statement => statement.Element is not { Id: var id } || !ElementKinds.All.Get(id.Kind).IsInNewDatabase(id))
             .OrderBy(statement => statement.Element is null ? int.MaxValue : ranks[statement.Element.Id])
             .Select(statement => statement.Text);
+    }
+
+    /// <summary>Publishes a project, as <c>pgdt publish</c> does, and gives the script that ran.</summary>
+    /// <remarks>Everything that only the database has is dropped. The version of each extension is the default one.</remarks>
+    public static async Task<string> PublishAsync(Model project, PostgresDatabase database)
+    {
+        ArgumentNullException.ThrowIfNull(database);
+        var token = TestContext.Current.CancellationToken;
+        var options = OptionSet.Default.With(DeploymentOptions.DropObjectsNotInSource, true).With(DeploymentOptions.BlockOnPossibleDataLoss, false);
+        var problems = new DiagnosticBag();
+        await using var target = DatabaseConnection.Create(database.ConnectionString, null, _ => null, problems);
+        var snapshot = await DatabaseReader.ReadAsync(target!, ElementKinds.All, DatabaseReadOptions.All, problems, token);
+        await using var connection = await target!.OpenAsync(problems, token);
+        var content = new ScriptContent("1.0.0", new("project", database.MajorVersion), new(target.Description, database.MajorVersion));
+        var deployment = await PreparedDeployment.CreateAsync(
+            ElementKinds.All, ModelComparer.Compare(ElementKinds.All, project, snapshot!.Model, options), content, ProductAssemblies.Messages, connection, isPublish: true, token);
+        problems.AddRange(deployment.Diagnostics.Where(diagnostic => diagnostic.Descriptor != DeploymentPlan.PossibleDataLoss));
+        deployment.Script.Should().NotBeNull(ProductAssemblies.Render(problems.ToImmutable()));
+
+        // Nothing in a script can rely on the search path.
+        await using (var command = new Npgsql.NpgsqlCommand("SET search_path = ''", connection))
+        {
+            await command.ExecuteNonQueryAsync(token);
+        }
+
+        await DeploymentExecutor.RunAsync(target, connection!, deployment.Script!, options, isTrial: false, _ => { }, problems, token);
+        ProductAssemblies.Render(problems.ToImmutable()).Should().BeEmpty("{0}", deployment.Script);
+        return deployment.Script!.ToString();
     }
 
     /// <summary>Compares a project and a database in both directions.</summary>

@@ -1,0 +1,4 @@
+CREATE EXTENSION citext SCHEMA two;
+COMMENT ON EXTENSION citext IS 'Text without case';
+CREATE SCHEMA two;
+CREATE EXTENSION pg_trgm SCHEMA two;

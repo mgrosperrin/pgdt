@@ -13,6 +13,10 @@ Code: `src/PGDT.Elements/Schemas` and `Extensions`. For users: [schemas-extensio
 - **A version that the pack does not have is a warning**, where PostgreSQL has an error: PGDT cannot know which versions the server offers.
 - **An extension without a pack** is an error (PGDT3001). Its names are then unknown, not absent, so that one mistake gives one error.
 
+- **A new schema has its owner in `CREATE SCHEMA`.** The owner of an existing one does not change until the step for security: `OwnerFacet` plans nothing.
+- **A default comment is written when PostgreSQL would not give it**: a schema `public` that a deployment creates gets the one of a new database.
+- **An extension that changes version** uses `ALTER EXTENSION ... UPDATE TO`, even to an older version: PostgreSQL knows whether a path exists. One that cannot move to another schema fails the deployment, with the words of PostgreSQL.
+
 ## For the next steps
 
 - Reading a database (step 07): the extension `plpgsql` and the schema `public` are in every database. An extension gets its comment from its control file: this is not a difference with a project that says nothing.

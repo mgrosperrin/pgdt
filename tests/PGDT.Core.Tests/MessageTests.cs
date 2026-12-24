@@ -25,8 +25,8 @@ public class MessageTests
     {
         var operation = ToyProject.Plan(ToyProject.Compile("CREATE TABLE app.orders (id int)"), Model.Empty)[0];
 
-        ProductAssemblies.Render(operation.Description).Should().Be("Create the table app.orders.");
-        ProductAssemblies.Render(operation.Description, PseudoLocale.Culture).Should().Be("[Çrééààtéé théé [tààbléé] app.orders.]");
+        ProductAssemblies.Render(operation.Description).Should().Be("Create the table app.orders");
+        ProductAssemblies.Render(operation.Description, PseudoLocale.Culture).Should().Be("[Çrééààtéé théé [tààbléé] app.orders]");
     }
 
     [Fact]

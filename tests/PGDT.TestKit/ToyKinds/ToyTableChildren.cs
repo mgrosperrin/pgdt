@@ -118,6 +118,7 @@ public sealed class ToyColumnKind : IElementKind, IStatementBinder, IReferenceRe
                     ToyMessages.ToyPlanAlter(DisplayName, id))
                 {
                     RequiresExclusiveLock = true,
+                    BreaksDependents = true,
                 };
                 break;
         }
@@ -203,6 +204,11 @@ public sealed class ToyForeignKeyKind : INameGenerator, IReferenceResolver, IEle
         {
             element.Set(References, table);
             context.AddDependency(element.Id, table, isBreakable: true, location: element.Origin);
+        }
+
+        foreach (var column in element.Get(Columns))
+        {
+            context.AddDependency(element.Id, new(ToyColumnKind.KindId, element.Id.Name.Qualifier!.Append(column)), location: element.Origin);
         }
     }
 

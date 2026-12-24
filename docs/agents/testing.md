@@ -8,7 +8,7 @@
 | Snapshot | `Unit` | Generated scripts and outputs are exactly the accepted ones |
 | SDK | `Build` | A project of a user is built, by `dotnet` and by the MSBuild of Visual Studio, with the packages of this repository |
 | Oracle | `Integration` | The analyzer reports an error exactly where a real PostgreSQL does: no false error, few misses |
-| Convergence | `Integration` | A database made from a project is not different from it, whatever the version ([comparison.md](comparison.md#convergence)) |
+| Convergence | `Integration` | A database made from a project, or published from it, is not different from it, whatever the version ([comparison.md](comparison.md#convergence)) |
 | Corpus | `Corpus` | Real-world schemas go through without a crash or a false error |
 | LSP and extensions | `Unit` | Protocol exchanges and extension behaviour |
 | Visual Studio | manual | A checklist run by the owner |
@@ -51,7 +51,7 @@ The official images exist for 15 to 19. If a tag is missing for a future version
 
 ## Models, kinds and messages
 
-- `ToyProject.Compile(scripts)` gives a Model from SQL, with the simplified kinds of `PGDT.TestKit.ToyKinds`. It runs the real compiler. `Compare` and `Plan` go on from there. Use them to test generic code without real kinds.
+- `ToyProject.Compile(scripts)` gives a Model from SQL, with the simplified kinds of `PGDT.TestKit.ToyKinds`. It runs the real compiler. `Compare` and `Plan` go on from there, without the real planner: `DeploymentPlannerTests` uses that one. Use them to test generic code without real kinds.
 - `ProductAssemblies.Render` gives the English wording of a Message, or of Diagnostics, one per line. Pass `PseudoLocale.Culture` to test that an output is localizable.
 - `AmbientCulture.ForEach` runs code under `en-US`, `fr-FR` and `tr-TR`, to prove that its result does not depend on the machine.
 - `tests/Shared/ProductAssemblyRules.cs` runs in every test project and checks the PGDT assemblies it uses: Diagnostics have a message and a page, messages are used, kinds and options are consistent.

@@ -195,6 +195,19 @@
     },
     {
       "dependent": "toy-foreign-key:app.\"É t\".\"É t_parent_fkey\"",
+      "dependsOn": "toy-column:app.\"É t\".parent",
+      "location": {
+        "path": "1.sql",
+        "offset": 102,
+        "length": 5,
+        "line": 1,
+        "column": 103,
+        "endLine": 1,
+        "endColumn": 108
+      }
+    },
+    {
+      "dependent": "toy-foreign-key:app.\"É t\".\"É t_parent_fkey\"",
       "dependsOn": "toy-table:app.b",
       "isBreakable": true,
       "location": {

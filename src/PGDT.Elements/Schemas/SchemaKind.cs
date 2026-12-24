@@ -13,13 +13,15 @@ namespace PGDT.Elements.Schemas;
 /// <c>public</c> is a schema like any other: a project that does not define it leaves it alone. References to it are
 /// valid in both cases, because a new database has it.
 /// </remarks>
-public sealed class SchemaKind : IElementKind, IStatementBinder, IElementValidator, ICatalogReader, IPropertyComparer
+public sealed class SchemaKind : IElementKind, IStatementBinder, IElementValidator, ICatalogReader, IPropertyComparer, IElementPlanner
 {
     /// <summary>The id of the kind.</summary>
     public const string KindId = "schema";
 
     private const string ReservedPrefix = "pg_";
 
+    // schemas.sql has it too.
+    private const string DefaultPublicComment = "standard public schema";
     private const string InformationSchema = "information_schema";
 
     /// <summary>
@@ -89,6 +91,40 @@ public sealed class SchemaKind : IElementKind, IStatementBinder, IElementValidat
     /// <summary>Two comments that nobody chose are the same, although only a database knows what they say.</summary>
     internal static ComparisonResult? CompareComment(ElementProperty definition, Element source, Element target) =>
         ReferenceEquals(definition, ElementProperty.Comment) && !source.Get(HasOwnComment) && !target.Get(HasOwnComment) ? ComparisonResult.Equal : null;
+
+    /// <inheritdoc />
+    public IEnumerable<Operation> Plan(Difference difference, PlanningContext context)
+    {
+        ArgumentNullException.ThrowIfNull(difference);
+        var name = SqlIdentifier.Quote(difference.Id.Name.Name);
+        if (difference.Kind == DifferenceKind.Drop)
+        {
+            yield return new(difference.Id, OperationKind.Drop, $"DROP SCHEMA {name}", SchemaMessages.PlanDropSchema(difference.Id));
+            yield break;
+        }
+
+        var schema = difference.Source!;
+        if (difference.Kind == DifferenceKind.Create)
+        {
+            var owner = schema.Get(OwnerFacet.Owner);
+            yield return new(difference.Id, OperationKind.Create, $"CREATE SCHEMA {name}{(owner is null ? "" : $" AUTHORIZATION {SqlIdentifier.Quote(owner)}")}", SchemaMessages.PlanCreateSchema(difference.Id))
+            {
+                Roles = owner is null ? [] : [owner],
+            };
+        }
+
+        if (difference.RenamedFrom is { } previous)
+        {
+            yield return new(difference.Id, OperationKind.Rename, $"ALTER SCHEMA {SqlIdentifier.Quote(previous.Name.Name)} RENAME TO {name}", SchemaMessages.PlanRenameSchema(previous, difference.Id));
+        }
+
+        var isDefault = difference.Id.Name.Name == "public" && !schema.Get(HasOwnComment);
+        if (difference.Find(ElementProperty.Comment) is not null || (difference.Kind == DifferenceKind.Create && (schema.Comment is not null || isDefault)))
+        {
+            var comment = schema.Comment ?? (isDefault ? DefaultPublicComment : null);
+            yield return new(difference.Id, OperationKind.Alter, $"COMMENT ON SCHEMA {name} IS {SqlLiteral.Quote(comment)}", SchemaMessages.PlanCommentSchema(difference.Id));
+        }
+    }
 
     /// <inheritdoc />
     public void Bind(ParsedStatement statement, BindingContext context)

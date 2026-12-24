@@ -21,6 +21,7 @@ pgdt <command> [options]
 | 0 | The command did its work. There can be warnings |
 | 1 | The project has errors |
 | 2 | `compare --fail-on-diff` found differences |
+| 3 | `publish` would destroy data, and changed nothing |
 | 4 | The command could not work: wrong arguments, no connection, a file that cannot be written |
 
 ## compile
@@ -76,3 +77,26 @@ Says what is different between two structures. A side is a package, a project or
 | `--exclude-object-types <a,b>` | Does not compare these types of objects, such as `extension` |
 | `--exclude-objects <a,b>` | Does not compare these objects. `*` replaces any text, as in `app.tmp_*` |
 | `--ignore-comments` | Does not compare comments |
+
+## script, report and publish
+
+```
+pgdt script  --source <side> [--target <side>] [--profile <path>] [--output <path>] [options]
+pgdt report  --source <side> [--target <side>] [--profile <path>] [--format text|json|markdown] [--output <path>] [options]
+pgdt publish --source <side> [--target <side>] [--profile <path>] [--dry-run] [options]
+```
+
+`script` writes the SQL that gives the target the structure of the source, `report` says what it does, and `publish` runs it: see [Deploy to a database](../guides/deploying.md).
+
+| Option | Commands | Meaning |
+|---|---|---|
+| `--source <side>` | all | The wanted structure: a package, a project or a connection string |
+| `--target <side>` | all | The current structure. For `publish`, a connection string. Without it: the `connection` of the profile |
+| `--profile <path>` | all | A [publish profile](publish-profile.md) |
+| `--var <name>=<value>` | all | The value of a [variable](../guides/deploying.md#variables). Repeat it for several |
+| `--password-stdin` | all | As for `compare` |
+| `--output <path>` | `script`, `report` | Writes to this file and not to the screen |
+| `--format` | `report` | See [output formats](output-formats.md#pgdt-report). Without it: `text` |
+| `--dry-run` | `publish` | Runs everything in a transaction, then cancels it |
+
+Every option of the [publish profile](publish-profile.md) is also an option of the three commands: `lockTimeout` is `--lock-timeout`.

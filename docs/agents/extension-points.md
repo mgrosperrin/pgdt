@@ -31,11 +31,11 @@ Working examples: `SchemaKind` and `ExtensionKind` in `src/PGDT.Elements`, and f
    | `ICatalogReader` | Reads the same elements from a live database ([database-reader.md](database-reader.md)) |
    | `IPropertyComparer` | Compares some properties in its own way; return `null` for the others |
    | `IRiskAssessor` | Says what can go wrong with a `Difference`, for reports |
-   | `IElementPlanner` | Turns a `Difference` into `Operation`s: SQL, description, phase, Data loss, locks |
+   | `IElementPlanner` | Turns a `Difference` into `Operation`s: SQL, description, phase, Data loss, locks ([deployment.md](deployment.md#what-an-operation-says)) |
 
 4. **Write its messages** in a `<Family>Messages.resx` next to the class: display name, one entry per property, descriptions of operations ([localization.md](localization.md)).
 5. **Write its page** in `docs/user/objects` and return it in `DocumentationPage`. A test fails when it is missing. Decisions that the next agent needs go to `docs/agents/element-kinds/`.
-6. **Add convergence cases** in `tests/PGDT.Convergence.Tests/Cases` ([comparison.md](comparison.md#convergence)).
+6. **Add convergence cases** in `tests/PGDT.Convergence.Tests`: `Cases` for what exists, `Mutations` for each change ([comparison.md](comparison.md#convergence)). Add a snapshot of its scripts to `ElementKindScriptTests`.
 7. **Add a template** to `src/PGDT.Templates/templates` ([sdk-and-package.md](sdk-and-package.md#templates)).
 
 ### Bind a statement
@@ -57,7 +57,7 @@ A target is a name in a `NameScope`, as written: `t` can be a table or a view, i
 
 - **Resolving, validating and planning reach children by themselves.** Do not walk through them: a kind does not know all kinds of children it can have.
 - **A child says how it is planned with its parent**: `IsCreatedWithParent` for a column, `IsDroppedWithParent` returning `false` for a foreign key. `PlanCreatedWithParent` gives what the statement of the parent cannot say, such as the comment of a column.
-- **An element that cannot change in place** gives a `Drop` and a `Create` operation, with a `Reason`. Its children and facets are then created again without your help. What depends on it is the work of the planner.
+- **An element that cannot change in place** gives a `Drop` and a `Create` operation, with a `Reason`. Its children and facets are then created again without your help. What depends on it is the work of the [planner](deployment.md#the-planner).
 - **Read what to create from `difference.Source`, never from the Model.** It also has the current value of each unmanaged property that the project does not specify, so that nothing is lost when the element is created again.
 - **Two names while a rename is planned.** `difference.Id` is right once the parent is renamed, so for the phase `Main`. An operation of the phase `Early` runs before: it uses `difference.Target.Id`.
 - **Cycles.** Mark a dependency `isBreakable` only if the kind really creates the dependent first and completes it later: a foreign key in the phase `Late`, or a sequence `OWNED BY` a column whose default uses it.
@@ -93,7 +93,11 @@ public static readonly OptionDefinition<int> LockTimeout =
     OptionDefinition.Number("lockTimeout", OptionScope.Deployment, DeployMessages.OptionLockTimeout(), defaultValue: 30);
 ```
 
-`OptionRegistry` finds it. Its name serves the Publish profile (`lockTimeout`) and the command line (`--lock-timeout`), so it is stable. Read it with `options.Get(LockTimeout)`. An option of scope `Comparison` that ignores properties is `OptionDefinition.Ignore(...)`: nothing else is needed. Settings of the project itself (`ProjectOptions`) are plain properties.
+`OptionRegistry` finds it. Its name serves the Publish profile (`lockTimeout`) and the command line (`--lock-timeout`), so it is stable. Read it with `options.Get(LockTimeout)`. An option of scope `Comparison` that ignores properties is `OptionDefinition.Ignore(...)`: nothing else is needed. Then add it to `docs/schemas/publish-profile.schema.json` and to `docs/user/reference/publish-profile.md`: a test fails until both have it. Settings of the project itself (`ProjectOptions`) are plain properties.
+
+## Add a preflight check
+
+See [deployment.md](deployment.md#preflight-checks).
 
 ## Add a Message
 

@@ -1,0 +1,81 @@
+# Deployment
+
+`src/PGDT.Deployment` turns a comparison into operations, a script, a report, and a run. For users: [deploying.md](../user/guides/deploying.md).
+
+```mermaid
+flowchart LR
+  C[ModelComparison] --> P[DeploymentPlanner] --> L[DeploymentPlan]
+  L --> F[Preflight] --> R[PreparedDeployment]
+  L --> S[DeploymentScript] --> R
+  R --> T[DeploymentReport]
+  S --> E[DeploymentExecutor]
+```
+
+`PreparedDeployment.CreateAsync` is the entry point for every tool: the command line today, the editors and CI later. It never changes the database. `DeploymentExecutor.RunAsync` does.
+
+## The planner
+
+1. **Choose.** What only the Target has is kept (`DeploymentPlan.Kept`), unless `dropObjectsNotInSource`. This is about top-level elements only: a kind of children decides for its own parts, as the columns of a table will.
+2. **Ask the kinds** for the operations of each Difference (`PlanningContext.Plan`).
+3. **Create dependents again.** When an operation breaks what depends on its element, each dependent is dropped before and created after, and so on until nothing changes. A dependent that has its own change, and does not need the element any more, only has to change first. One that is not in the Source, or that the user left out, is an error (PGDT4003).
+4. **Check names** (PGDT4005) and Unverifiable properties.
+5. **Order** (`OperationOrdering`).
+
+A dependent is created again with a `Difference` whose `Recreation` says why. `PlanningContext.Plan` turns it into a drop from the Target and a creation from the Source, children and facets included, so a kind has nothing to do.
+
+### Order
+
+The phase comes first, and no rule crosses it: `Early`, `Main`, `Late`. This is what makes foreign keys work: a cycle between two tables has no rule inside `Main`.
+
+| Rule | From |
+|---|---|
+| What an element needs is made before it | dependencies of the Source |
+| What needs an element is dropped, or changed, before it goes | dependencies of the Target |
+| A parent is made before its children, and dropped after them | the ids |
+| A name is free before something else takes it | `NameScope` |
+
+A soft dependency is a preference: it is forgotten if no order respects it. Among the operations that wait for nothing, drops come first, then the order of the dependency graph. Those that cannot run in a transaction come as late as they can, so that there are fewer transactions. The result depends only on the two Models.
+
+A cycle that remains is an error with its members (PGDT4004).
+
+## What an operation says
+
+| Property | Set it when |
+|---|---|
+| `Phase` | `Early` for a foreign key that goes, `Late` for one that comes. Otherwise leave `Main` |
+| `BreaksDependents` | PostgreSQL refuses the change while something uses the element, such as the type of a column that a view shows. Always true for a `Drop` |
+| `DataLoss` | It can destroy stored data. The Message says what |
+| `DataLossCondition` | An SQL condition can tell whether there is data. It uses the names of the **Target**, because it runs before any change, and must work with an empty `search_path`. Without it, PGDT supposes that there is |
+| `Roles` | The statement names roles. They are checked before anything runs (ADR 0004) |
+| `NonTransactional` | PostgreSQL refuses it in a transaction |
+| `RequiresExclusiveLock` | It stops all use of the table for a time that grows with the data |
+| `Reason` | The Difference does not show why it is needed |
+
+Its description has no final period, because it is also a title. Rules for `Sql`: one statement, no final semicolon, every name with its schema and quotes (`ToSql()`, `SqlIdentifier.Quote`), every text with `SqlLiteral.Quote` or `SqlLiteral.DollarQuote`, and never `CASCADE`. `Element` can be a part, such as a column: only what depends on that part is then created again. This needs the dependency on the column in both Models.
+
+## The script
+
+`DeploymentScript.Steps` and its text are the same thing: the executor runs the first, `psql` the second. A test proves it, so change both or none.
+
+- It is an artifact and not a screen: always in English, the same bytes on every machine. Its comments are the English texts of the Messages.
+- The preparation, step 0, has the settings, the check of the roles and one guard for each operation with `DataLoss`. The guards are in the script too because it can run later, on other data.
+- `-- pgdt: step N/M` marks each step. The number is the one of the report, of the progress and of errors.
+- A name in a comment goes through `OneLine`: a line break in it would end the comment.
+- User scripts are kept as written, except variables. They cannot control the transaction (PGDT4012).
+- Variable values can be secret. They are in the script, because they must be, and nowhere else: not in its header, a Message or a report.
+
+## Preflight checks
+
+An `IPreflightCheck` looks at the plan and at the Target before anything runs, and reports Diagnostics: an error stops the deployment. Add it to `Preflight.Checks`. The report lists every check. One that reads the data of users sets `ReadsData`, and only runs for a publish.
+
+They run after planning, and not before as the plan of step 09 said: both checks need to know the operations.
+
+## The executor
+
+- It runs the statements of the script one by one, and tells which step starts.
+- After a failure it cancels the open transaction, and says what stays applied (PGDT4010).
+- A trial (`--dry-run`) is one transaction around everything, cancelled at the end. It skips what cannot run in one (PGDT4011).
+
+## Tests
+
+`tests/PGDT.Deployment.Tests` uses the toy kinds for planning and order, and snapshots for scripts. `ElementKindScriptTests` has a snapshot for each family of real kinds. The convergence harness publishes every case and every mutation ([comparison.md](comparison.md#convergence)).

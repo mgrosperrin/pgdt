@@ -50,6 +50,21 @@ public sealed record Operation(ElementId Element, OperationKind Kind, string Sql
     /// <summary>What stored data it can destroy, or <see langword="null"/>. Blocked by default.</summary>
     public Message? DataLoss { get; init; }
 
+    /// <summary>
+    /// The SQL condition that tells whether there is data to destroy, such as <c>EXISTS (SELECT FROM "app"."t")</c>. It
+    /// runs before any change, so it uses the names of the Target. Without it, the data is supposed to be there.
+    /// </summary>
+    public string? DataLossCondition { get; init; }
+
+    /// <summary>The roles that must exist, by name. PGDT never creates one (ADR 0004).</summary>
+    public ImmutableArray<string> Roles { get; init; } = [];
+
+    /// <summary>
+    /// Whether PostgreSQL refuses it while something depends on the element, or on the part of it that
+    /// <see cref="Element"/> is. The dependents are then dropped before and created again after. Always so for a Drop.
+    /// </summary>
+    public bool BreaksDependents { get; init; } = Kind == OperationKind.Drop;
+
     /// <summary>Why it is needed when the Difference does not show it, such as a view that must be created again.</summary>
     public Message? Reason { get; init; }
 
@@ -128,6 +143,18 @@ public sealed class PlanningContext(ElementKindRegistry kinds, ComparisonContext
             difference = difference with { Source = complete.Build() };
         }
 
+        if (difference is { Recreation: { } reason, Source: { } created, Target: { } replaced })
+        {
+            // An element that has another name too is dropped with the old one: nothing renames it before.
+            var droppedId = difference.IsRenamed ? replaced.Id : ToSource(replaced.Id);
+            return
+            [
+                .. Plan(new(DifferenceKind.Drop, null, replaced, [], []) { Id = droppedId })
+                    .Concat(Plan(new(DifferenceKind.Create, created, null, [], [])))
+                    .Select(operation => operation with { Reason = operation.Reason ?? reason }),
+            ];
+        }
+
         var id = difference.Id;
         var parts = kinds.PartsOf(id.Kind);
         ImmutableArray<Operation> own = IsFor(parts[0], isKind: true) ? [.. PlannerOf(parts[0]).Plan(difference, this)] : [];
@@ -149,7 +176,6 @@ public sealed class PlanningContext(ElementKindRegistry kinds, ComparisonContext
         bool IsFor(IElementPart part, bool isKind) =>
             (isKind && (difference.Kind != DifferenceKind.Alter || difference.IsRenamed || difference.Find(ElementProperty.Comment) is not null))
             || part.Properties.Any(property => difference.Find(property) is not null);
-
     }
 
     /// <summary>What completes an element that now exists: its facets, then its children.</summary>
