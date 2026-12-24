@@ -90,7 +90,7 @@ public sealed class BuildManifest
             () => CompilationMessages.ManifestValue("properties.postgresVersion", Text(properties.PostgresVersion)));
         Check(
             properties.SearchPath.Any(schema => schema != CatalogPack.SystemSchema) && properties.SearchPath.All(schema => schema is { Length: > 0 }),
-            () => CompilationMessages.ManifestValue("properties.searchPath", string.Join(", ", properties.SearchPath)));
+            () => CompilationMessages.ManifestValue("properties.searchPath", string.Join(", ", properties.SearchPath.Select(schema => schema ?? "null"))));
         foreach (var (item, index) in content.Items.Select((item, index) => (item, index)))
         {
             if (item is null)

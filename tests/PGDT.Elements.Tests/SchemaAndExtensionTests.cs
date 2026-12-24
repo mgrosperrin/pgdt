@@ -122,6 +122,26 @@ public class SchemaAndExtensionTests
         result.CreationOrder.Order.Select(id => id.ToString()).Should().Equal("extension:c", "schema:zz", "extension:a", "extension:b");
     }
 
+    [Theory]
+    [InlineData("a:p,r p:q d:q,r r: q:", "a d", "a>p a>r p>q", "a d")]
+    [InlineData("a:p p:q d:q,p q:", "a d", "a>p p>q", "a d")]
+    [InlineData("a:x,d d:x x:", "a d", "d>x", "d a")]
+    [InlineData("a:x,p p:d d:x x:", "a d", "a>p d>x", "d a")]
+    public void An_extension_belongs_to_the_first_cascade_that_installs_it(string packs, string created, string implied, string order)
+    {
+        var extensions = packs.Split(' ').Select(pack => pack.Split(':')).Select(pack => Pack(pack[0],
+            $"\"requires\":[{string.Join(',', pack[1].Split(',', StringSplitOptions.RemoveEmptyEntries).Select(name => $"\"{name}\""))}]"));
+        var script = string.Concat(created.Split(' ').Select(name => $"CREATE EXTENSION {name} CASCADE;"));
+
+        var result = ProjectCompilation.Create(ElementKinds.All, new(), extensions).WithAddedFile("1.sql", SourceText.From(script))
+            .GetResult(TestContext.Current.CancellationToken);
+
+        result.Diagnostics.Should().BeEmpty();
+        string.Join(' ', result.Model.Elements.Where(element => element.ImpliedBy is not null)
+            .Select(element => $"{element.ImpliedBy!.Name}>{element.Id.Name}").Order(StringComparer.Ordinal)).Should().Be(implied);
+        string.Join(' ', result.CreationOrder.Order.Where(id => result.Model.Find(id)!.IsDeployed).Select(id => id.Name)).Should().Be(order);
+    }
+
     [Fact]
     public void An_incremental_result_is_the_one_of_a_new_project()
     {

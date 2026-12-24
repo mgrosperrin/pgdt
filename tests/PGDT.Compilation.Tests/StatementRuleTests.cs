@@ -82,6 +82,7 @@ public class StatementRuleTests
     [InlineData("IMPORT FOREIGN SCHEMA a FROM SERVER b INTO c;", "PGDT1016(statement: IMPORT FOREIGN SCHEMA)")]
     [InlineData("SECURITY LABEL ON TABLE a IS 'b';", "PGDT1016(statement: SECURITY LABEL)")]
     [InlineData("ALTER VIEW a ALTER COLUMN b SET DEFAULT 1;", "PGDT1016(statement: ALTER VIEW)")]
+    [InlineData("ALTER VIEW a OWNER TO b;", "PGDT1016(statement: ALTER VIEW ... OWNER TO)")]
     [InlineData("ALTER INDEX a ATTACH PARTITION b;", "PGDT1016(statement: ALTER INDEX)")]
     [InlineData("ALTER INDEX a SET (fillfactor = 50);", "PGDT1015(statement: ALTER INDEX, create: CREATE INDEX)")]
     public void A_statement_that_defines_nothing_is_reported(string script, string expected)

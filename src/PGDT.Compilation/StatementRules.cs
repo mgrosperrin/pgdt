@@ -62,7 +62,7 @@ internal static class StatementRules
         var name = StatementName.Of(statement);
         return CreateCanSay(statement, shape)
             ? new(CompilationDiagnostics.Alter, Locate(statement, path), CompilationMessages.PGDT1015(name, "CREATE" + name["ALTER".Length..]))
-            : new(CompilationDiagnostics.Unsupported, Locate(statement, path), CompilationMessages.PGDT1016(StatementName.Of(shape) ?? name));
+            : new(CompilationDiagnostics.Unsupported, Locate(statement, path), CompilationMessages.PGDT1016(name + StatementName.CommandOf(shape)));
     }
 
     /// <summary>The first word: a whole function underlined in an editor does not help.</summary>

@@ -169,21 +169,36 @@ internal sealed class Assembler(CompilationSettings settings, DiagnosticBag diag
         }
     }
 
+    /// <summary>
+    /// Adds what comes with other elements, and says which one brings it. When a project defines two extensions that
+    /// bring a third one, the first one to be created brings it: an element that others need is visited before them.
+    /// </summary>
     private void AddImplicitElements(HashSet<(string Scope, QualifiedName Name)> names, NamingContext context)
     {
-        var queue = new Queue<Slot>(_slots.Values.Where(IsSource).OrderBy(slot => slot.Id));
-        while (queue.TryDequeue(out var source))
+        var visited = new HashSet<ElementId>();
+        foreach (var source in _slots.Values.Where(IsSource).OrderBy(slot => slot.Id).ToArray())
         {
-            foreach (var builder in ((IImplicitElementSource)_kinds.Get(source.Id.Kind)).GetImplicitElements(source.Build(), context))
+            Visit(source);
+        }
+
+        void Visit(Slot source)
+        {
+            if (!visited.Add(source.Id))
             {
-                // A project can also define it, as an extension that another one would install.
-                if (_slots.ContainsKey(builder.Id))
+                return;
+            }
+
+            var brought = new List<Slot>();
+            Expand(source, brought);
+            foreach (var slot in brought)
+            {
+                // Another source, visited since, can have brought it.
+                visited.Add(slot.Id);
+                if (_slots.ContainsKey(slot.Id))
                 {
                     continue;
                 }
 
-                builder.Origin ??= source.Origin;
-                var slot = new Slot(builder.Build());
                 if (_names.TryGetValue(Key(slot.Id), out var others) && others.Find(other => other.Id.Signature == slot.Id.Signature) is { } first)
                 {
                     ReportDuplicate(slot.Build(), first.Origin);
@@ -191,10 +206,36 @@ internal sealed class Assembler(CompilationSettings settings, DiagnosticBag diag
                 }
 
                 Add(slot);
+            }
+        }
+
+        void Expand(Slot source, List<Slot> brought)
+        {
+            foreach (var builder in ((IImplicitElementSource)_kinds.Get(source.Id.Kind)).GetImplicitElements(source.Build(), context))
+            {
+                // A project can also define it, as an extension that another one would install.
+                if (_slots.TryGetValue(builder.Id, out var known))
+                {
+                    if (IsSource(known))
+                    {
+                        Visit(known);
+                    }
+
+                    continue;
+                }
+
+                if (brought.Exists(other => other.Id == builder.Id))
+                {
+                    continue;
+                }
+
+                builder.Origin ??= source.Origin;
+                var slot = new Slot(builder.Build());
+                brought.Add(slot);
                 names.Add(Key(slot.Id));
                 if (IsSource(slot))
                 {
-                    queue.Enqueue(slot);
+                    Expand(slot, brought);
                 }
             }
         }

@@ -46,7 +46,10 @@ public sealed class SchemaKind : IElementKind, IStatementBinder, IElementValidat
     /// <summary>The id of a schema.</summary>
     public static ElementId IdOf(string name) => new(KindId, new(name));
 
-    /// <summary>Whether PostgreSQL refuses to create a schema of this name.</summary>
+    /// <summary>
+    /// Whether PostgreSQL keeps a schema for itself: it refuses to create it. It lets a superuser add objects to
+    /// <c>information_schema</c>, but PGDT does not read the objects of these schemas, so a project cannot have any.
+    /// </summary>
     internal static bool IsReserved(string name) => name.StartsWith(ReservedPrefix, StringComparison.Ordinal) || name == InformationSchema;
 
     /// <inheritdoc />

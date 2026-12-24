@@ -44,6 +44,16 @@ internal static class StatementSplitter
                 first = endOfLine = -1;
             }
 
+            // Nothing in SQL starts with a backslash, so this is a command even in the middle of a statement.
+            if (tokens.TextOf(index).StartsWith('\\'))
+            {
+                AddStatement();
+                var rest = tokens.Source.Text.AsSpan(tokens[index].Span.Start).IndexOfAny('\r', '\n');
+                endOfLine = rest < 0 ? tokens.Source.Length : tokens[index].Span.Start + rest;
+                first = last = index;
+                continue;
+            }
+
             if (parentheses == 0 && blocks == 0 && tokens.IsSymbol(index, ";"))
             {
                 AddStatement();
@@ -54,14 +64,6 @@ internal static class StatementSplitter
             if (first < 0)
             {
                 first = index;
-                if (tokens.TextOf(index).StartsWith('\\'))
-                {
-                    var rest = tokens.Source.Text.AsSpan(tokens[index].Span.Start).IndexOfAny('\r', '\n');
-                    endOfLine = rest < 0 ? tokens.Source.Length : tokens[index].Span.Start + rest;
-                    last = index;
-                    continue;
-                }
-
                 var kind = CreatedObject(tokens, index);
                 isRoutine = tokens.IsWord(kind, "function") || tokens.IsWord(kind, "procedure");
                 isRule = tokens.IsWord(kind, "rule");

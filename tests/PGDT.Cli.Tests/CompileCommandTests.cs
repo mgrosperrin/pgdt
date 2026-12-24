@@ -168,6 +168,7 @@ public sealed class CompileCommandTests : IDisposable
     [InlineData("""{ "schemaVersion": 1, "output": "" }""", "output is missing.")]
     [InlineData("""{ "schemaVersion": 1, "output": "o", "properties": { "postgresVersion": 14 } }""", "properties.postgresVersion cannot be 14.")]
     [InlineData("""{ "schemaVersion": 1, "output": "o", "properties": { "searchPath": ["pg_catalog"] } }""", "properties.searchPath cannot be pg_catalog.")]
+    [InlineData("""{ "schemaVersion": 1, "output": "o", "properties": { "searchPath": [null] } }""", "properties.searchPath cannot be null.")]
     [InlineData("""{ "schemaVersion": 1, "output": "o", "items": [{ "kind": "build", "path": "" }] }""", "items[0].path is missing.")]
     [InlineData("""{ "schemaVersion": 1, "output": "o", "items": [{ "kind": "postDeploy", "path": "a" }] }""",
         "This version of PGDT does not support the value postDeploy of items[0].kind yet.")]

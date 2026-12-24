@@ -81,22 +81,22 @@ internal static class StatementName
         return verb;
     }
 
-    /// <summary>A command of <c>ALTER TABLE</c> that <c>CREATE TABLE</c> cannot say, or <see langword="null"/>.</summary>
-    public static string? Of(StatementShape shape) => shape.Command switch
+    /// <summary>What a command of <c>ALTER TABLE</c>, <c>ALTER VIEW</c>... does, after their name, when <c>CREATE</c> cannot say it.</summary>
+    public static string? CommandOf(StatementShape shape) => shape.Command switch
     {
-        AlterTableType.AtChangeOwner => "ALTER TABLE ... OWNER TO",
-        AlterTableType.AtClusterOn or AlterTableType.AtDropCluster => "ALTER TABLE ... CLUSTER",
-        AlterTableType.AtReplicaIdentity => "ALTER TABLE ... REPLICA IDENTITY",
-        AlterTableType.AtSetStatistics => "ALTER TABLE ... SET STATISTICS",
-        AlterTableType.AtSetOptions or AlterTableType.AtResetOptions => "ALTER TABLE ... ALTER COLUMN ... SET (...)",
-        AlterTableType.AtValidateConstraint => "ALTER TABLE ... VALIDATE CONSTRAINT",
+        AlterTableType.AtChangeOwner => " ... OWNER TO",
+        AlterTableType.AtClusterOn or AlterTableType.AtDropCluster => " ... CLUSTER",
+        AlterTableType.AtReplicaIdentity => " ... REPLICA IDENTITY",
+        AlterTableType.AtSetStatistics => " ... SET STATISTICS",
+        AlterTableType.AtSetOptions or AlterTableType.AtResetOptions => " ... ALTER COLUMN ... SET (...)",
+        AlterTableType.AtValidateConstraint => " ... VALIDATE CONSTRAINT",
         AlterTableType.AtEnableRowSecurity or AlterTableType.AtDisableRowSecurity or AlterTableType.AtForceRowSecurity
-            or AlterTableType.AtNoForceRowSecurity => "ALTER TABLE ... ROW LEVEL SECURITY",
+            or AlterTableType.AtNoForceRowSecurity => " ... ROW LEVEL SECURITY",
         AlterTableType.AtEnableTrig or AlterTableType.AtEnableAlwaysTrig or AlterTableType.AtEnableReplicaTrig or AlterTableType.AtDisableTrig
             or AlterTableType.AtEnableTrigAll or AlterTableType.AtDisableTrigAll or AlterTableType.AtEnableTrigUser
-            or AlterTableType.AtDisableTrigUser => "ALTER TABLE ... TRIGGER",
+            or AlterTableType.AtDisableTrigUser => " ... TRIGGER",
         AlterTableType.AtEnableRule or AlterTableType.AtEnableAlwaysRule or AlterTableType.AtEnableReplicaRule
-            or AlterTableType.AtDisableRule => "ALTER TABLE ... RULE",
+            or AlterTableType.AtDisableRule => " ... RULE",
         _ => null,
     };
 }
