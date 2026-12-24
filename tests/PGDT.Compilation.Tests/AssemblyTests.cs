@@ -27,6 +27,10 @@ public class AssemblyTests
     [InlineData("CREATE TRIGGER t AFTER INSERT ON app.v EXECUTE FUNCTION f()", "PGDT2003(element: app.v) at 1.sql(1,1)")]
     [InlineData("CREATE TABLE a (x int); COMMENT ON TABLE a IS 'b'; COMMENT ON TABLE a IS 'b'; COMMENT ON TABLE a IS 'c'",
         "PGDT2004(property: property.comment(), element: public.a) at 1.sql(1,79)")]
+    [InlineData("CREATE TABLE a (x int); COMMENT ON TABLE a IS NULL; COMMENT ON TABLE a IS 'b'",
+        "PGDT2004(property: property.comment(), element: public.a) at 1.sql(1,53)")]
+    [InlineData("CREATE TABLE a (x int); COMMENT ON TABLE a IS 'b'; COMMENT ON TABLE a IS ''",
+        "PGDT2004(property: property.comment(), element: public.a) at 1.sql(1,52)")]
     [InlineData("CREATE TABLE a (x int); ALTER TABLE a OWNER TO b; ALTER TABLE a OWNER TO c",
         "PGDT2004(property: toy.property.owner(), element: public.a) at 1.sql(1,63)")]
     [InlineData("CREATE VIEW a AS SELECT * FROM b; CREATE VIEW b AS SELECT * FROM a", "PGDT2006(elements: public.a → public.b → public.a) at 1.sql(1,13)")]

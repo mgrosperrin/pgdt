@@ -20,12 +20,14 @@ public sealed class CompileCommandTests : IDisposable
         WriteFile("project.json", """
             {
               "schemaVersion": 1,
-              "output": "obj/new folder/model.json",
+              "projectDirectory": "obj\\..",
+              "output": "obj\\new folder/model.json",
               "properties": { "postgresVersion": 17, "searchPath": ["app", "public"] },
               "items": [
                 { "kind": "build", "path": "schemas\\app.sql" },
                 { "kind": "build", "path": "Extensions.sql" },
-                { "kind": "build", "path": "schemas/app.sql" }
+                { "kind": "build", "path": "schemas/app.sql" },
+                { "kind": "build", "path": "./schemas/../schemas/app.sql" }
               ],
               "references": [ { "kind": "extension", "name": "pg_trgm" } ]
             }
@@ -131,6 +133,8 @@ public sealed class CompileCommandTests : IDisposable
     [InlineData("build is not a command.", "build")]
     [InlineData("--manifest is missing.", "compile")]
     [InlineData("--manifest needs a value.", "compile", "--manifest", "--locale", "fr")]
+    [InlineData("--manifest needs a value.", "compile", "--manifest", "")]
+    [InlineData("--manifest needs a value.", "compile", "--manifest=")]
     [InlineData("--Manifest=a is not an option of this command.", "compile", "--Manifest=a")]
     [InlineData("a.json is not an option of this command.", "compile", "a.json")]
     [InlineData("--help=no is not an option of this command.", "compile", "--help=no")]
@@ -150,6 +154,11 @@ public sealed class CompileCommandTests : IDisposable
 
     [Theory]
     [InlineData("", "Its JSON is not right near $, line 1.")]
+    [InlineData("""{ "schemaVersion": 1, "output": "o", "items": [], "items": [] }""", "Its JSON is not right near $.items, line 1.")]
+    [InlineData("""{ "schemaVersion": 1, "output": "o", "items": [null] }""", "items[0] cannot be null.")]
+    [InlineData("""{ "schemaVersion": 1, "output": "o", "references": [null] }""", "references[0] cannot be null.")]
+    [InlineData("""{ "schemaVersion": 1, "output": "o\u0000" }""", "output cannot be NUL.")]
+    [InlineData("""{ "schemaVersion": 1, "output": "o", "items": [{ "kind": "build", "path": "\u0000" }] }""", "items[0].path cannot be NUL.")]
     [InlineData("null", "Its JSON is not right near $, line 1.")]
     [InlineData("""{ "schemaVersion": 1 }""", "Its JSON is not right near $, line 1.")]
     [InlineData("{ \"schemaVersion\": 1,\n \"output\": \"o\", \"itemz\": [] }", "Its JSON is not right near $.itemz, line 2.")]
@@ -178,6 +187,7 @@ public sealed class CompileCommandTests : IDisposable
     {
         WriteFile("old.pack", """{"formatVersion":1,"content":{"info":{"postgresVersion":16,"serverVersion":"16.0","extension":"mine","extensionVersion":"1.0"}}}""");
         WriteFile("wrong.pack", "{}");
+        WriteFile("twice.pack", """{"formatVersion":1,"content":{"info":{"postgresVersion":18,"serverVersion":"18.0","extension":"twice","extensionVersion":"1.0"},"types":[{"name":"@.a"},{"name":"@.a"}]}}""");
         File.WriteAllBytes(Path.Combine(_directory, "latin.sql"), [.. "-- "u8, 0xE9, .. "\n"u8]);
         WriteFile("project.json", """
             {
@@ -188,6 +198,7 @@ public sealed class CompileCommandTests : IDisposable
                 { "kind": "extension", "name": "postgis" },
                 { "kind": "extension", "path": "old.pack" },
                 { "kind": "extension", "path": "wrong.pack" },
+                { "kind": "extension", "path": "twice.pack" },
                 { "kind": "extension", "path": "nowhere.pack" }
               ]
             }
@@ -202,6 +213,7 @@ public sealed class CompileCommandTests : IDisposable
             nowhere.pack(1,1): error PGDT0001: The file cannot be read. It does not exist.
             nowhere/a.sql(1,1): error PGDT0001: The file cannot be read. It does not exist.
             old.pack(1,1): error PGDT3006: The catalog pack describes mine for PostgreSQL 16, and the project is for PostgreSQL 18. Use the pack of this version.
+            twice.pack(1,1): error PGDT3005: The file is not a catalog pack of an extension that this version of PGDT can read. Make it again from a database that has the extension.
             wrong.pack(1,1): error PGDT3005: The file is not a catalog pack of an extension that this version of PGDT can read. Make it again from a database that has the extension.
 
             """);
@@ -218,6 +230,7 @@ public sealed class CompileCommandTests : IDisposable
         var (code, _, error) = Run("compile", "--manifest", "project.json");
         code.Should().Be(ExitCode.ToolFailure);
         error.Should().Contain("PGDT0006").And.Contain("model.json").And.NotContain("   at ");
+        File.Exists(Path.Combine(_directory, "model.json.tmp")).Should().BeFalse();
     }
 
     [Fact]

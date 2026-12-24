@@ -37,8 +37,15 @@ public sealed class ReferencedExtension
     public static ReferencedExtension Read(byte[] pack)
     {
         ArgumentNullException.ThrowIfNull(pack);
-        var extension = new ReferencedExtension((schema, required) => CatalogPackFormat.Read(new MemoryStream(pack), schema, required));
-        return extension.Info.Extension is null ? throw new JsonException("The pack does not describe an extension.") : extension;
+        try
+        {
+            var extension = new ReferencedExtension((schema, required) => CatalogPackFormat.Read(new MemoryStream(pack), schema, required));
+            return extension.Info.Extension is null ? throw new JsonException("The pack does not describe an extension.") : extension;
+        }
+        catch (ArgumentException exception)
+        {
+            throw new JsonException("The pack describes an object twice.", exception);
+        }
     }
 
     /// <summary>The objects of the extension.</summary>

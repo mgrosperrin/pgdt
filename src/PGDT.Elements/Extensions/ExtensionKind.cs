@@ -67,8 +67,7 @@ public sealed class ExtensionKind : ICatalogSource, IStatementBinder, IImplicitE
         var span = statement.GetNameSpanAfter("EXTENSION");
         if (statement.Statement is CommentStmt comment)
         {
-            context.Supplement(new(KindId, new(comment.Object.String.Sval)), span).Comment =
-                comment.Comment.Length == 0 ? null : comment.Comment;
+            context.Supplement(new(KindId, new(comment.Object.String.Sval)), span).Comment = comment.Comment;
             return;
         }
 
@@ -138,7 +137,14 @@ public sealed class ExtensionKind : ICatalogSource, IStatementBinder, IImplicitE
         ArgumentNullException.ThrowIfNull(element);
         ArgumentNullException.ThrowIfNull(context);
         var extensions = context.Services.Get<ReferencedExtensions>();
+        var written = element.Get(Schema)?.Name.Name;
         var schema = SchemaOf(element.Id, element.Get(Schema), element.Get(InstallsRequired), context.Options, extensions);
+        if (written is not null && written != schema)
+        {
+            // PostgreSQL looks for it even when it ends up in another one.
+            SchemaMembership.AddDependency(element, written, context);
+        }
+
         element.Set(Schema, SchemaKind.IdOf(schema));
         SchemaMembership.AddDependency(element, schema, context);
 

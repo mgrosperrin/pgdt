@@ -45,7 +45,7 @@ A binder sees one statement, and other files may not be read yet. So it never de
 | Creates a top-level element: `CREATE TABLE t` | `Define(id, span)`, with `QualifyNew` for the schema |
 | Creates a part of that element: its columns | `DefineChild(parent, id, span)` |
 | Creates a part of an element from another statement: `CREATE TRIGGER tr ON t` | `DefineChild(target, kind, name, span)` |
-| Completes an element from another statement: `COMMENT ON`, `GRANT`, `OWNER TO` | `Supplement(target, span)` |
+| Completes an element from another statement: `COMMENT ON`, `GRANT`, `OWNER TO` | `Supplement(target, span)`. Set only what the statement says: a default value or an empty comment counts as said, and conflicts with another statement that says something else |
 
 A target is a name in a `NameScope`, as written: `t` can be a table or a view, in any schema of the search path. It is resolved when all statements are read, and one that means nothing is an error. An element without a name gets a provisional one that is unique in the statement, and `IsNameGenerated`.
 

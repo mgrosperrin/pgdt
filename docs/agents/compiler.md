@@ -80,7 +80,7 @@ The references of the project are in the service `ReferencedExtensions`.
 
 - `schemaVersion`, `output`, and the `kind` and `path` of an item are required. A member that PGDT does not know is an error: it would be a setting without effect.
 - `projectDirectory` is relative to the manifest, and is its folder by default. All other paths are relative to `projectDirectory`, and Diagnostics show them as written, with `/`.
-- A file listed twice is compiled once: MSBuild patterns often overlap.
+- A file listed twice is compiled once, even when its path is written in two ways: MSBuild patterns often overlap. Every path of the manifest can have the separator of Windows.
 - An extension has a `name` for a built-in pack, or a `path` for another one.
 - Kinds of items: `build`; `preDeploy`, `postDeploy` and `refactorlog` are reserved. Kinds of references: `extension`; `project` and `package`, with the `mode` `external` or `merge`, are reserved. A reserved kind is an error for now.
 

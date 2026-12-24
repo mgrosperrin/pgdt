@@ -120,20 +120,33 @@ internal sealed class CommandLineTool(TextWriter output, TextWriter error, strin
             return ExitCode.ProjectErrors;
         }
 
+        // A reader never sees half a file.
         var content = ModelJson.Serialize(result.Model);
+        var temporary = manifest.OutputPath + ".tmp";
         try
         {
-            // A reader never sees half a file.
             Directory.CreateDirectory(Path.GetDirectoryName(manifest.OutputPath)!);
-            var temporary = manifest.OutputPath + ".tmp";
             File.WriteAllBytes(temporary, content);
             File.Move(temporary, manifest.OutputPath, overwrite: true);
             return ExitCode.Success;
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
+            DeleteIfPossible(temporary);
             diagnostics = [.. diagnostics, new(UnwritableOutput, null, CliMessages.PGDT0006(manifest.OutputPath))];
             return ExitCode.ToolFailure;
+        }
+    }
+
+    private static void DeleteIfPossible(string path)
+    {
+        try
+        {
+            File.Delete(path);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            // The user already learns that the disk refuses the result.
         }
     }
 

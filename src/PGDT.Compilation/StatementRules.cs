@@ -39,7 +39,7 @@ internal static class StatementRules
                 Report(CompilationDiagnostics.TableFromQuery, CompilationMessages.PGDT1007("CREATE TABLE AS")),
             DoStmt => Report(CompilationDiagnostics.DoBlock, CompilationMessages.PGDT1006()),
             TransactionStmt => Report(CompilationDiagnostics.TransactionControl, CompilationMessages.PGDT1010(StatementName.Of(statement))),
-            VariableSetStmt { Kind: VariableSetKind.VarResetAll } or VariableSetStmt { Name: "search_path" } =>
+            VariableSetStmt set when set.Kind == VariableSetKind.VarResetAll || set.Name.Equals("search_path", StringComparison.OrdinalIgnoreCase) =>
                 Report(CompilationDiagnostics.SetSearchPath, CompilationMessages.PGDT1011(StatementName.Of(statement))),
             VariableSetStmt set => Report(CompilationDiagnostics.IgnoredSetting, CompilationMessages.PGDT1012(set.Name)),
             _ when DefinesNothing(statement) =>
@@ -103,6 +103,10 @@ internal static class StatementRules
 
     private static bool CreateCanSay(ParsedStatement statement, StatementShape shape) => statement.Statement switch
     {
+        // CREATE INDEX or CREATE VIEW has options, but no word for a column or a partition.
+        AlterTableStmt when shape.ObjectType is not (ObjectType.ObjectTable or ObjectType.ObjectForeignTable or ObjectType.ObjectType) =>
+            shape.Command is AlterTableType.AtSetRelOptions or AlterTableType.AtResetRelOptions or AlterTableType.AtSetTableSpace
+                or AlterTableType.AtSetAccessMethod or AlterTableType.AtSetLogged or AlterTableType.AtSetUnLogged,
         AlterTableStmt => shape.Command is AlterTableType.AtAddColumn or AlterTableType.AtDropColumn or AlterTableType.AtColumnDefault
             or AlterTableType.AtSetNotNull or AlterTableType.AtDropNotNull or AlterTableType.AtSetExpression or AlterTableType.AtDropExpression
             or AlterTableType.AtSetStorage or AlterTableType.AtSetCompression or AlterTableType.AtAddConstraint or AlterTableType.AtAlterConstraint

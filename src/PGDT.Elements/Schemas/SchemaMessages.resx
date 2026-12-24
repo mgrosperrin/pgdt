@@ -24,7 +24,7 @@
     <comment>schema: a name.</comment>
   </data>
   <data name="PGDT2007" xml:space="preserve">
-    <value>The name {schema} is reserved: PostgreSQL keeps the schemas that start with pg_ for itself. Choose another one.</value>
+    <value>The name {schema} is reserved: PostgreSQL keeps it for its own schemas. Choose another one.</value>
     <comment>schema: a name.</comment>
   </data>
   <data name="property.owner" xml:space="preserve">

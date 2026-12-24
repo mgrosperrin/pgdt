@@ -19,6 +19,7 @@ public sealed class SchemaKind : IElementKind, IStatementBinder, IElementValidat
     public const string KindId = "schema";
 
     private const string ReservedPrefix = "pg_";
+    private const string InformationSchema = "information_schema";
 
     /// <summary>PGDT1017: objects inside <c>CREATE SCHEMA</c>.</summary>
     public static readonly DiagnosticDescriptor NestedObjects = new("PGDT1017", DiagnosticSeverity.Error);
@@ -45,8 +46,8 @@ public sealed class SchemaKind : IElementKind, IStatementBinder, IElementValidat
     /// <summary>The id of a schema.</summary>
     public static ElementId IdOf(string name) => new(KindId, new(name));
 
-    /// <summary>Whether PostgreSQL refuses to create a schema of this name, or objects in it.</summary>
-    internal static bool IsReserved(string name) => name.StartsWith(ReservedPrefix, StringComparison.Ordinal);
+    /// <summary>Whether PostgreSQL refuses to create a schema of this name.</summary>
+    internal static bool IsReserved(string name) => name.StartsWith(ReservedPrefix, StringComparison.Ordinal) || name == InformationSchema;
 
     /// <inheritdoc />
     public void Bind(ParsedStatement statement, BindingContext context)
@@ -54,7 +55,7 @@ public sealed class SchemaKind : IElementKind, IStatementBinder, IElementValidat
         if (statement.Statement is CommentStmt comment)
         {
             context.Supplement(new(KindId, new(comment.Object.String.Sval)), statement.GetNameSpanAfter("SCHEMA"))
-                .Comment = comment.Comment.Length == 0 ? null : comment.Comment;
+                .Comment = comment.Comment;
             return;
         }
 

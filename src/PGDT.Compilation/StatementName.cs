@@ -51,7 +51,13 @@ internal static class StatementName
             .Where(index => tokens[index].Kind != SqlTokenKind.Comment)
             .Take(12).Select(index => tokens.TextOf(index).ToString().ToUpperInvariant()).ToArray();
         var isComment = words is ["COMMENT", "ON", ..];
-        var verb = isComment ? "COMMENT ON" : words[0];
+        var verb = words switch
+        {
+            ["COMMENT", "ON", ..] => "COMMENT ON",
+            ["SECURITY", "LABEL", ..] => "SECURITY LABEL",
+            ["IMPORT", "FOREIGN", "SCHEMA", ..] => "IMPORT FOREIGN SCHEMA",
+            _ => words[0],
+        };
         if (!isComment && verb is not ("CREATE" or "ALTER" or "DROP"))
         {
             return verb;

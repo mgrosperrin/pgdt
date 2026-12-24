@@ -46,6 +46,10 @@ public class SchemaAndExtensionTests
     [InlineData("CREATE SCHEMA a AUTHORIZATION current_user;", "1.sql(1,31): PGDT1018(role: CURRENT_USER)")]
     [InlineData("CREATE SCHEMA AUTHORIZATION SESSION_USER;", "1.sql(1,29): PGDT1018(role: SESSION_USER)")]
     [InlineData("CREATE SCHEMA pg_app;", "1.sql(1,15): PGDT2007(schema: pg_app)")]
+    [InlineData("CREATE SCHEMA information_schema;", "1.sql(1,15): PGDT2007(schema: information_schema)")]
+    [InlineData("CREATE SCHEMA a; COMMENT ON SCHEMA a IS 'x'; COMMENT ON SCHEMA a IS NULL;", "1.sql(1,64): PGDT2004(property: property.comment(), element: a)")]
+    [InlineData("CREATE EXTENSION plpgsql SCHEMA nowhere CASCADE;", "1.sql(1,18): PGDT2005(schema: nowhere)")]
+    [InlineData("CREATE EXTENSION earthdistance SCHEMA nowhere CASCADE;", "1.sql(1,18): PGDT2005(schema: nowhere)")]
     [InlineData("COMMENT ON SCHEMA a IS 'b';", "1.sql(1,19): PGDT2003(element: a)")]
     [InlineData("COMMENT ON SCHEMA public IS 'b';", "1.sql(1,19): PGDT2003(element: public)")]
     [InlineData("CREATE EXTENSION hstore;", "1.sql(1,18): PGDT3001(extension: hstore)")]
@@ -105,12 +109,70 @@ public class SchemaAndExtensionTests
     }
 
     [Fact]
+    public void What_a_cascade_needs_comes_first()
+    {
+        var compilation = ProjectCompilation.Create(
+            ElementKinds.All, new(), [Pack("a", "\"requires\":[\"b\"]"), Pack("b", "\"fixedSchema\":\"zz\",\"requires\":[\"c\"]"), Pack("c", "\"requires\":[]")]);
+
+        // PostgreSQL would create c and zz with a, so what the project says about them must run before.
+        var result = compilation.WithAddedFile("1.sql", SourceText.From("CREATE EXTENSION a CASCADE; CREATE EXTENSION c; CREATE SCHEMA zz AUTHORIZATION bob"))
+            .GetResult(TestContext.Current.CancellationToken);
+
+        result.Diagnostics.Should().BeEmpty();
+        result.CreationOrder.Order.Select(id => id.ToString()).Should().Equal("extension:c", "schema:zz", "extension:a", "extension:b");
+    }
+
+    [Fact]
+    public void An_incremental_result_is_the_one_of_a_new_project()
+    {
+        string[] texts =
+        [
+            "CREATE SCHEMA a; CREATE EXTENSION cube SCHEMA a",
+            "CREATE EXTENSION earthdistance CASCADE",
+            "CREATE EXTENSION earthdistance SCHEMA a CASCADE; COMMENT ON EXTENSION cube IS 'c'",
+            "CREATE EXTENSION cube; CREATE SCHEMA b AUTHORIZATION c",
+            "CREATE EXTENSION topology; COMMENT ON SCHEMA topology IS 'd'",
+            "CREATE SCHEMA topology; CREATE SCHEMA a",
+            "CREATE EXTENSION hstore SCHEMA b",
+            "\n\nCREATE EXTENSION earthdistance CASCADE",
+            "COMMENT ON SCHEMA a IS NULL; COMMENT ON SCHEMA b IS 'e'",
+            "",
+        ];
+        var token = TestContext.Current.CancellationToken;
+        ReferencedExtension[] extensions = [.. Referenced.Select(name => ReferencedExtension.BuiltIn(18, name)!), Pack("topology", "\"fixedSchema\":\"topology\"")];
+        var empty = ProjectCompilation.Create(ElementKinds.All, new(), extensions);
+        Parallel.For(0, 40, seed =>
+        {
+            var random = new Random(seed);
+            var compilation = empty;
+            for (var step = 0; step < 30; step++)
+            {
+                var path = $"{random.Next(4)}.sql";
+                var text = SourceText.From(texts[random.Next(texts.Length)]);
+                compilation = compilation.GetText(path) is null ? compilation.WithAddedFile(path, text) : compilation.WithChangedFile(path, text);
+
+                var actual = compilation.GetResult(token);
+                var expected = empty.WithAddedFiles(compilation.Paths.Select(name => KeyValuePair.Create(name, compilation.GetText(name)!))).GetResult(token);
+
+                actual.Diagnostics.Should().Equal(expected.Diagnostics);
+                ModelJson.Serialize(actual.Model).Should().Equal(ModelJson.Serialize(expected.Model));
+                actual.CreationOrder.Order.Should().Equal(expected.CreationOrder.Order);
+                Provided(actual).Should().Be(Provided(expected));
+            }
+        });
+
+        // No kind looks for these names yet, but the next ones will.
+        static string Provided(CompilationResult result) => string.Join(' ',
+            from schema in "a b public topology".Split(' ')
+            from type in "cube earth hstore".Split(' ')
+            where result.Resolved.Provided.Services.Get<ICatalog>().FindTypes(new(schema, type)).IsFound
+            select $"{schema}.{type}");
+    }
+
+    [Fact]
     public void An_extension_can_create_its_schema()
     {
-        const string Pack = """
-            {"formatVersion":1,"content":{"info":{"postgresVersion":18,"serverVersion":"18.0","extension":"topology","extensionVersion":"1.0","fixedSchema":"topology"}}}
-            """;
-        var compilation = ProjectCompilation.Create(ElementKinds.All, new(), [ReferencedExtension.Read(System.Text.Encoding.UTF8.GetBytes(Pack))]);
+        var compilation = ProjectCompilation.Create(ElementKinds.All, new(), [Pack("topology", "\"fixedSchema\":\"topology\"")]);
 
         var result = compilation.WithAddedFile("1.sql", SourceText.From("CREATE EXTENSION topology")).GetResult(TestContext.Current.CancellationToken);
         result.Diagnostics.Should().BeEmpty();
@@ -135,6 +197,9 @@ public class SchemaAndExtensionTests
 
         text.Should().ContainAll("9.9", "1.6", "nowhere", "pg_a", "PGDT2005: [", "PGDT2007: [", "PGDT3002: [").And.NotContain("schema ");
     }
+
+    private static ReferencedExtension Pack(string name, string more) => ReferencedExtension.Read(System.Text.Encoding.UTF8.GetBytes(
+        $$"""{ "formatVersion": 1, "content": { "info": { "postgresVersion": 18, "serverVersion": "18.0", "extension": "{{name}}", "extensionVersion": "1.0", {{more}} } } }"""));
 
     internal static CompilationResult Compile(params string[] scripts) => Compile(new(), scripts);
 

@@ -4,7 +4,8 @@ namespace PGDT.Parsing;
 
 /// <summary>
 /// Cuts a script at the semicolons that end a statement. Two statements contain semicolons of their own: the actions
-/// of <c>CREATE RULE</c>, in parentheses, and the <c>BEGIN ATOMIC ... END</c> body of a routine.
+/// of <c>CREATE RULE</c>, in parentheses, and the <c>BEGIN ATOMIC ... END</c> body of a routine. The commands of psql,
+/// which start with a backslash, end with their line.
 /// </summary>
 /// <remarks>
 /// The splitter of the parser library is not used: it cuts <c>BEGIN ATOMIC</c> bodies. Unlike psql, a missing
@@ -21,12 +22,26 @@ internal static class StatementSplitter
         var blocks = 0;
         var isRoutine = false;
         var isRule = false;
+        var endOfLine = -1;
 
         for (var index = 0; index < tokens.Count; index++)
         {
             if (tokens[index].Kind == SqlTokenKind.Comment)
             {
                 continue;
+            }
+
+            if (endOfLine >= 0)
+            {
+                // A command of psql ends with its line, and what follows is SQL again.
+                if (tokens[index].Span.Start < endOfLine)
+                {
+                    last = index;
+                    continue;
+                }
+
+                AddStatement();
+                first = endOfLine = -1;
             }
 
             if (parentheses == 0 && blocks == 0 && tokens.IsSymbol(index, ";"))
@@ -39,6 +54,14 @@ internal static class StatementSplitter
             if (first < 0)
             {
                 first = index;
+                if (tokens.TextOf(index).StartsWith('\\'))
+                {
+                    var rest = tokens.Source.Text.AsSpan(tokens[index].Span.Start).IndexOfAny('\r', '\n');
+                    endOfLine = rest < 0 ? tokens.Source.Length : tokens[index].Span.Start + rest;
+                    last = index;
+                    continue;
+                }
+
                 var kind = CreatedObject(tokens, index);
                 isRoutine = tokens.IsWord(kind, "function") || tokens.IsWord(kind, "procedure");
                 isRule = tokens.IsWord(kind, "rule");

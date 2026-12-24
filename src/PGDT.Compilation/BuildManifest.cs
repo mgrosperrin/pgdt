@@ -38,7 +38,7 @@ public sealed class BuildManifest
     private BuildManifest(string directory, string output, ProjectOptions options, ImmutableArray<string> scripts, ImmutableArray<ManifestReference> references)
     {
         _directory = directory;
-        OutputPath = Path.GetFullPath(output, directory);
+        OutputPath = Path.GetFullPath(ToSlash(output), directory);
         Options = options;
         Scripts = scripts;
         _references = references;
@@ -82,7 +82,8 @@ public sealed class BuildManifest
 
         var isValid = true;
         Check(content.SchemaVersion == SchemaVersion, () => CompilationMessages.ManifestVersion(content.SchemaVersion, SchemaVersion));
-        Check(content.Output.Length > 0, () => CompilationMessages.ManifestMissing("output"));
+        CheckPath(content.Output, "output");
+        Check(!content.ProjectDirectory.Contains('\0', StringComparison.Ordinal), () => CompilationMessages.ManifestValue("projectDirectory", "NUL"));
         var properties = content.Properties;
         Check(
             properties.PostgresVersion is >= ProjectOptions.MinimumPostgresVersion and <= ProjectOptions.MaximumPostgresVersion,
@@ -92,12 +93,29 @@ public sealed class BuildManifest
             () => CompilationMessages.ManifestValue("properties.searchPath", string.Join(", ", properties.SearchPath)));
         foreach (var (item, index) in content.Items.Select((item, index) => (item, index)))
         {
-            Check(item.Path.Length > 0, () => CompilationMessages.ManifestMissing($"items[{Text(index)}].path"));
+            if (item is null)
+            {
+                Check(false, () => CompilationMessages.ManifestValue($"items[{Text(index)}]", "null"));
+                continue;
+            }
+
+            CheckPath(item.Path, $"items[{Text(index)}].path");
             Check(item.Kind is ManifestItemKind.Build, () => CompilationMessages.ManifestLater(JsonNamingPolicy.CamelCase.ConvertName(item.Kind.ToString()), $"items[{Text(index)}].kind"));
         }
 
         foreach (var (reference, index) in content.References.Select((reference, index) => (reference, index)))
         {
+            if (reference is null)
+            {
+                Check(false, () => CompilationMessages.ManifestValue($"references[{Text(index)}]", "null"));
+                continue;
+            }
+
+            if (reference.Path is { Length: > 0 })
+            {
+                CheckPath(reference.Path, $"references[{Text(index)}].path");
+            }
+
             Check(reference.Kind is ManifestReferenceKind.Extension,
                 () => CompilationMessages.ManifestLater(JsonNamingPolicy.CamelCase.ConvertName(reference.Kind.ToString()), $"references[{Text(index)}].kind"));
             Check(reference.Name is { Length: > 0 } || reference.Path is { Length: > 0 },
@@ -120,11 +138,21 @@ public sealed class BuildManifest
                 NoWarn = [.. properties.NoWarn],
             },
         };
-        var directory = Path.GetFullPath(content.ProjectDirectory, Path.GetDirectoryName(fullPath)!);
+        var directory = Path.GetFullPath(ToSlash(content.ProjectDirectory), Path.GetDirectoryName(fullPath)!);
 
-        // MSBuild items can name a file twice, in a pattern and alone. That is not two definitions.
-        var scripts = content.Items.Select(item => item.Path.Replace('\\', '/')).Distinct(StringComparer.Ordinal).ToImmutableArray();
+        // MSBuild items can name a file twice, in a pattern and alone. That is not two definitions. Diagnostics show the
+        // shortest path, whatever the order.
+        var scripts = content.Items.Select(item => ToSlash(item.Path))
+            .GroupBy(item => Path.GetFullPath(item, directory), OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal)
+            .Select(file => file.OrderBy(item => item.Length).ThenBy(item => item, StringComparer.Ordinal).First())
+            .ToImmutableArray();
         return new(directory, content.Output, options, scripts, content.References);
+
+        void CheckPath(string value, string member)
+        {
+            Check(value.Length > 0, () => CompilationMessages.ManifestMissing(member));
+            Check(!value.Contains('\0', StringComparison.Ordinal), () => CompilationMessages.ManifestValue(member, "NUL"));
+        }
 
         void Check(bool condition, Func<Message> message)
         {
@@ -165,7 +193,7 @@ public sealed class BuildManifest
             return extension;
         }
 
-        var path = reference.Path.Replace('\\', '/');
+        var path = ToSlash(reference.Path);
         if (!SourceFile.TryReadBytes(Path.GetFullPath(path, _directory), path, out var bytes, diagnostics))
         {
             return null;
@@ -189,6 +217,9 @@ public sealed class BuildManifest
 
         return null;
     }
+
+    // MSBuild writes what the project file has, often with the separator of Windows.
+    private static string ToSlash(string path) => path.Replace('\\', '/');
 
     private static SourceLocation Start(string path) => SourceLocation.Create(path, SourceText.From(""), new(0, 0));
 }
@@ -267,6 +298,7 @@ internal sealed record ManifestReference
     PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase,
     UseStringEnumConverter = true,
     RespectNullableAnnotations = true,
+    AllowDuplicateProperties = false,
     UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow)]
 [JsonSerializable(typeof(ManifestContent))]
 [SuppressMessage("ApiDesign", "RS0030", Justification = "The other part of the class comes from the generator of System.Text.Json.")]
