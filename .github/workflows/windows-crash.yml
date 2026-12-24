@@ -1,0 +1,33 @@
+# Temporary: finds why the parsing tests sometimes crash on Windows. Removed before the merge.
+name: Windows crash
+on:
+  push:
+    branches: [main-31xa5k]
+    paths: [.github/workflows/windows-crash.yml]
+permissions:
+  contents: read
+jobs:
+  repeat:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-dotnet@v5
+        with:
+          global-json-file: global.json
+      - run: dotnet build tests/PGDT.Parsing.Tests -c Release
+        shell: bash
+      - name: Repeat the tests
+        shell: bash
+        run: |
+          exe=artifacts/bin/PGDT.Parsing.Tests/release/PGDT.Parsing.Tests.exe
+          failed=0
+          for i in $(seq 1 40); do
+            if ! $exe -trait Category=Unit -showliveoutput -reporter verbose > run.log 2>&1; then
+              failed=$((failed + 1))
+              echo "=== run $i"
+              tail -n 80 run.log
+              [ $failed -ge 3 ] && break
+            fi
+          done
+          echo "$failed failed of $i"
