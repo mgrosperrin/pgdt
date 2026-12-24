@@ -13,7 +13,7 @@ namespace PGDT.Elements.Schemas;
 /// <c>public</c> is a schema like any other: a project that does not define it leaves it alone. References to it are
 /// valid in both cases, because a new database has it.
 /// </remarks>
-public sealed class SchemaKind : IElementKind, IStatementBinder, IElementValidator
+public sealed class SchemaKind : IElementKind, IStatementBinder, IElementValidator, ICatalogReader
 {
     /// <summary>The id of the kind.</summary>
     public const string KindId = "schema";
@@ -42,6 +42,14 @@ public sealed class SchemaKind : IElementKind, IStatementBinder, IElementValidat
     /// <inheritdoc />
     public ImmutableArray<StatementShape> Statements =>
         [StatementShape.Of<CreateSchemaStmt>(), StatementShape.Of<CommentStmt>(ObjectType.ObjectSchema)];
+
+    /// <inheritdoc />
+    public ImmutableArray<CatalogQuery> Queries { get; } =
+    [
+        CatalogQuery.FromFile(typeof(SchemaKind), "schemas.sql", (row, context) =>
+            context.Define(IdOf(row.GetString(2)), new(row.GetFieldValue<uint>(0), row.GetFieldValue<uint>(1)))
+                .Comment = row.IsDBNull(3) ? null : row.GetString(3)),
+    ];
 
     /// <summary>The id of a schema.</summary>
     public static ElementId IdOf(string name) => new(KindId, new(name));

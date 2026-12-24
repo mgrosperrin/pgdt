@@ -15,3 +15,4 @@ All notable changes to this project are documented here. The format follows [Kee
 - Packages (`.pgpac`), and references to other projects, to packages and to extensions.
 - `PGDT.Sdk`: builds a database project with `dotnet build` or MSBuild.
 - `PGDT.Templates`: `dotnet new` templates of a project, a schema and an extension.
+- `pgdt extract`: reads the structure of a database, from PostgreSQL 15 to 19, and writes it as a package.

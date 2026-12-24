@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using PGDT.Core.Diagnostics;
 using PGDT.Core.Messages;
 
 namespace PGDT.Cli;
@@ -8,6 +9,18 @@ namespace PGDT.Cli;
 /// <param name="Value">What to put after it, for the help; <see langword="null"/> when it takes nothing.</param>
 /// <param name="Description">What it does.</param>
 internal sealed record CommandOption(string Name, string? Value, Message Description);
+
+/// <summary>Does the work of a command, and says what is wrong.</summary>
+internal delegate ExitCode CommandAction(
+    IReadOnlyDictionary<CommandOption, string> values, CancellationToken cancellationToken, out ImmutableArray<Diagnostic> diagnostics);
+
+/// <summary>A command.</summary>
+/// <param name="Name">What to type.</param>
+/// <param name="Description">What it does.</param>
+/// <param name="Options">Its own options, without those of all commands. A required one comes first in the help.</param>
+/// <param name="Required">Those that it cannot work without.</param>
+/// <param name="Run">What it does.</param>
+internal sealed record Command(string Name, Message Description, ImmutableArray<CommandOption> Options, ImmutableArray<CommandOption> Required, CommandAction Run);
 
 /// <summary>
 /// Reads arguments, as <c>--name value</c> or <c>--name=value</c>. No library does it, because their messages follow

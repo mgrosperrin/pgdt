@@ -12,7 +12,7 @@ using PgSqlParser;
 namespace PGDT.Elements.Extensions;
 
 /// <summary>Extensions. Their objects are not elements: they come from a Catalog pack.</summary>
-public sealed class ExtensionKind : ICatalogSource, IStatementBinder, IImplicitElementSource, IReferenceResolver, IElementValidator
+public sealed class ExtensionKind : ICatalogSource, IStatementBinder, IImplicitElementSource, IReferenceResolver, IElementValidator, ICatalogReader
 {
     /// <summary>The id of the kind.</summary>
     public const string KindId = "extension";
@@ -55,6 +55,16 @@ public sealed class ExtensionKind : ICatalogSource, IStatementBinder, IImplicitE
     /// <inheritdoc />
     public ImmutableArray<StatementShape> Statements =>
         [StatementShape.Of<CreateExtensionStmt>(), StatementShape.Of<CommentStmt>(ObjectType.ObjectExtension)];
+
+    /// <inheritdoc />
+    public ImmutableArray<CatalogQuery> Queries { get; } =
+    [
+        CatalogQuery.FromFile(typeof(ExtensionKind), "extensions.sql", (row, context) =>
+            context.Define(IdOf(row.GetString(2)), new(row.GetFieldValue<uint>(0), row.GetFieldValue<uint>(1)))
+                .Set(Schema, SchemaKind.IdOf(row.GetString(3)))
+                .Set(Version, row.GetString(4))
+                .Comment = row.IsDBNull(5) ? null : row.GetString(5)),
+    ];
 
     /// <summary>The id of an extension.</summary>
     public static ElementId IdOf(string name) => new(KindId, new(name));

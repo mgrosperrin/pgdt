@@ -44,6 +44,7 @@ public static class PackageWriter
             Version = content.Version,
             PostgresVersion = content.PostgresVersion,
             ToolVersion = ToolVersion,
+            ServerVersion = content.ServerVersion,
             SearchPath = content.SearchPath,
             PreDeploymentScripts = AddFiles(PackageEntries.PreDeployment, content.PreDeploymentScripts),
             PostDeploymentScripts = AddFiles(PackageEntries.PostDeployment, content.PostDeploymentScripts),

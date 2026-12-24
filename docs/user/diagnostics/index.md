@@ -23,6 +23,12 @@ Every problem that PGDT reports has a code. The first digit tells what it is abo
 | [PGDT0006](PGDT0006.md) | error | The result cannot be written |
 | [PGDT0007](PGDT0007.md) | error | The .NET runtime is missing |
 | [PGDT0008](PGDT0008.md) | error | A value in the project file is wrong |
+| [PGDT0009](PGDT0009.md) | error | The connection string cannot be read |
+| [PGDT0010](PGDT0010.md) | error | No connection to the database |
+| [PGDT0011](PGDT0011.md) | error | A version of PostgreSQL that is not supported |
+| [PGDT0012](PGDT0012.md) | error | The database cannot be read |
+| [PGDT0013](PGDT0013.md) | error | A schema that does not exist |
+| [PGDT0014](PGDT0014.md) | warning | Objects that the result does not have |
 | [PGDT1001](PGDT1001.md) | error | A syntax error |
 | [PGDT1002](PGDT1002.md) | error | A NUL character in a script |
 | [PGDT1003](PGDT1003.md) | error | A statement is nested too deeply |

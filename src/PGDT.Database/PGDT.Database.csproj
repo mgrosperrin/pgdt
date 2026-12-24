@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <Description>Connects to PostgreSQL and reads the structure of a database into a Model.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Npgsql" />
+    <ProjectReference Include="../PGDT.Core/PGDT.Core.csproj" />
+  </ItemGroup>
+
+</Project>

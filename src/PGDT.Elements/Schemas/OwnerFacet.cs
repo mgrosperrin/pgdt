@@ -11,7 +11,7 @@ namespace PGDT.Elements.Schemas;
 /// The role that owns an object. Only schemas have it for now, because <c>CREATE SCHEMA</c> can say it; step 15 adds
 /// <c>ALTER ... OWNER TO</c> and the other kinds.
 /// </summary>
-public sealed class OwnerFacet : IElementFacet
+public sealed class OwnerFacet : IElementFacet, ICatalogReader
 {
     /// <summary>The name of the role. A project that does not say it leaves the owner alone.</summary>
     public static readonly ElementProperty<string?> Owner =
@@ -22,6 +22,13 @@ public sealed class OwnerFacet : IElementFacet
 
     /// <inheritdoc />
     public ImmutableArray<ElementProperty> Properties => [Owner];
+
+    /// <inheritdoc />
+    public ImmutableArray<CatalogQuery> Queries { get; } =
+    [
+        CatalogQuery.FromFile(typeof(OwnerFacet), "owners.sql", (row, context) =>
+            context.Find(new(row.GetFieldValue<uint>(0), row.GetFieldValue<uint>(1)))?.Set(Owner, row.GetString(2))),
+    ];
 
     /// <inheritdoc />
     public bool AppliesTo(IElementKind kind) => kind is SchemaKind;

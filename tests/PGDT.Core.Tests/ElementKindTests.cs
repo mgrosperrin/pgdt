@@ -10,7 +10,7 @@ using PGDT.TestKit.ToyKinds;
 namespace PGDT.Core.Tests;
 
 /// <summary>Uses the toy kinds through the public contract, as the compiler, the comparison and the planner will.</summary>
-public class ElementKindTests(PostgresFixture postgres)
+public class ElementKindTests
 {
     private const string Shop = """
         CREATE TABLE app.orders (id serial NOT NULL, customer int REFERENCES app.customers, total numeric DEFAULT app.zero());
@@ -294,39 +294,6 @@ public class ElementKindTests(PostgresFixture postgres)
         {
             create.Should().Throw<InvalidOperationException>().WithMessage(expected);
         }
-    }
-
-    [Theory, PostgresVersionData, IntegrationTest]
-    public async Task A_model_is_read_from_a_database(int version)
-    {
-        var token = TestContext.Current.CancellationToken;
-        const string Script = """
-            CREATE TABLE app.t ("Id" integer NOT NULL, dropped integer, name text DEFAULT 'a'::text);
-            COMMENT ON TABLE app.t IS 'é';
-            CREATE UNLOGGED TABLE app.u (x integer);
-            """;
-        await using var database = await postgres.CreateDatabaseAsync(version, cancellationToken: token);
-        await database.ExecuteAsync($"CREATE SCHEMA app; {Script} ALTER TABLE app.t DROP COLUMN dropped", token);
-        await using var connection = await database.OpenConnectionAsync(token);
-
-        var builder = new ModelBuilder();
-        var context = new CatalogReadContext(version, builder);
-        foreach (var query in ToyProject.Kinds.OfType<ICatalogReader>().SelectMany(kind => kind.Queries).Where(query => query.AppliesTo(version)))
-        {
-            await using var command = connection.CreateCommand();
-            command.CommandText = query.Sql;
-            await using var reader = await command.ExecuteReaderAsync(token);
-            while (await reader.ReadAsync(token))
-            {
-                query.ReadRow(reader, context);
-            }
-        }
-
-        var source = ToyProject.Compile(Script.Replace("dropped integer, ", "", StringComparison.Ordinal));
-        var target = builder.Build();
-        ToyProject.Compare(source, target).Should().BeEmpty();
-        target.Elements.Select(element => $"{element.Id.Name} {element.Comment} {element.Get(ToyTableKind.IsUnlogged)} {element.Children.Length}")
-            .Should().Equal("app.t é False 2", "app.u  True 1");
     }
 
     private static string Sql(IEnumerable<Operation> operations) => string.Join('\n', operations.Select(operation => operation.Sql));

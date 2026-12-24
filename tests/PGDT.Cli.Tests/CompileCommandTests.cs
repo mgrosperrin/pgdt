@@ -231,7 +231,8 @@ public sealed class CompileCommandTests : IDisposable
         var (code, output, error) = Run(arguments);
 
         (code, error).Should().Be((ExitCode.Success, ""));
-        output.Should().ContainAll("--manifest <path>", "--diagnostics-format text|json", "--locale <tag>", "--help", "compile");
+        output.Should().ContainAll("--diagnostics-format text|json", "--locale <tag>", "--help", "compile", "Checks the scripts of a project");
+        output.Contains("--manifest <path>", StringComparison.Ordinal).Should().Be(arguments[0] == "compile");
         output.Split('\n').Should().OnlyContain(line => line.TrimEnd('\r') == line.TrimEnd());
     }
 
@@ -255,7 +256,7 @@ public sealed class CompileCommandTests : IDisposable
         var (code, output, _) = Run();
 
         code.Should().Be(ExitCode.ToolFailure);
-        output.Should().Contain("pgdt compile");
+        output.Should().Contain("Usage: pgdt <command>").And.Contain("extract");
     }
 
     [Theory]
@@ -399,7 +400,7 @@ public sealed class CompileCommandTests : IDisposable
     {
         using var output = new StringWriter();
         using var error = new StringWriter();
-        var code = new CommandLineTool(output, error, _directory, language).Run(arguments, cancellationToken);
+        var code = new CommandLineTool(output, error, TextReader.Null, _directory, name => name == CommandLineTool.LanguageVariable ? language : null).Run(arguments, cancellationToken);
         return (code, output.ToString(), error.ToString());
     }
 }

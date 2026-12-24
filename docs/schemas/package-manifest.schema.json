@@ -34,6 +34,11 @@
       "minimum": 15,
       "description": "The PostgreSQL major version that it is for."
     },
+    "serverVersion": {
+      "type": "string",
+      "minLength": 1,
+      "description": "The full version of the server, when the package comes from a database."
+    },
     "toolVersion": {
       "type": "string",
       "description": "The version of PGDT that made it."

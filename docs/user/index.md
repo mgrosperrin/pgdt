@@ -7,8 +7,10 @@ PGDT is in early development: no version is released yet. The pages below are ad
 - **Guides**: tasks such as importing a database, publishing from CI, or sharing a package
   - [Writing definition scripts](guides/writing-definition-scripts.md)
   - [Extensions and catalogs](guides/extensions-and-catalogs.md)
+  - [Connect to a database](guides/connecting.md)
   - [Build problems](guides/build-problems.md)
-- **Reference**: command line, publish profile and output formats will come with their features
+- **Reference**: publish profile and output formats will come with their features
+  - [Command line](reference/cli.md)
   - [Project file](reference/project-file.md)
   - [Package format](reference/package-format.md)
 - **Database objects**: supported syntax for each object, how changes are applied, what can lose data
