@@ -25,7 +25,7 @@ PostgreSQL compares a value of a domain as one of its base type. `IN` with a dom
 
 ## Replacing a type
 
-`TypeNames.SetAside` renames the old version to a free name (`<name>_pgdt`). `RangeTypeKind` also renames the multirange and the constructors of both, in a `DO` block: their arguments can have new names by then, and only the server knows which.
+`TypeNames.SetAside` renames the old version to a free name (`<name>_pgdt`). `RangeTypeKind` also renames the multirange and the constructors of both, in a `DO` block: their arguments can have new names by then, and only the server knows which. The same happens when only the name of the multirange changes. The constructors of a multirange are in the schema of the range, whatever the schema of the multirange: `RangeTypeKind.ConstructorScope` has their names, and `ProjectCatalog.FindRoutines` looks there.
 
 `ColumnKind.GetReattached` tells the planner that a column can move to the new version. `ColumnPlan` drops the default value, converts the column and sets the default value again. `TypeConversion` writes the conversion:
 

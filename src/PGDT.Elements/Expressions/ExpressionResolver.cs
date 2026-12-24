@@ -359,7 +359,7 @@ internal sealed class ExpressionResolver(ElementBuilder element, ElementId? tabl
             var routine = Choose(answer.Items, function);
             Replace(function.Funcname, routine.Name);
             _catalog.Use(_catalog.FindRoutines(routine.Name));
-            if (routine.Returns is { } returned && routine.Name.Equals(returned) && _catalog.FindOwner(returned) is { } range)
+            if (routine.Returns is { } returned && _catalog.FindOwner(returned) is { } range)
             {
                 // The function comes with the range.
                 context.AddDependency(element.Id, range.Id, location: element.Origin);

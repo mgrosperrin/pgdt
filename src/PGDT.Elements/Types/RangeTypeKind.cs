@@ -82,11 +82,23 @@ public sealed class RangeTypeKind : IElementKind, IStatementBinder, IReferenceRe
     /// <summary>The name of the multirange of a range.</summary>
     internal static QualifiedName MultirangeNameOf(Element range) => QualifiedName.Parse(range.Get(Multirange)!);
 
+    /// <summary>
+    /// The names of the functions that make a range or a multirange. Both are in the schema of the range, even when the
+    /// multirange is in another one.
+    /// </summary>
+    internal const string ConstructorScope = "range-constructor";
+
     /// <summary>The multirange is a type too.</summary>
     public IEnumerable<TakenName> GetOtherNames(Element element)
     {
         ArgumentNullException.ThrowIfNull(element);
-        return [new(NameScope, MultirangeNameOf(element)) { IsReference = true }];
+        var multirange = MultirangeNameOf(element);
+        return
+        [
+            new(NameScope, multirange) { IsReference = true },
+            new(ConstructorScope, element.Id.Name, IsExclusive: false) { IsReference = true },
+            new(ConstructorScope, element.Id.Name.Qualifier!.Append(multirange.Name), IsExclusive: false) { IsReference = true },
+        ];
     }
 
     /// <inheritdoc />
@@ -229,7 +241,7 @@ public sealed class RangeTypeKind : IElementKind, IStatementBinder, IReferenceRe
     }
 
     /// <summary>
-    /// The functions that make a range keep their name when the type gets another one, and the new type has the same. Their
+    /// The functions that make a range keep their name when the type gets another one. Their
     /// arguments can have new names too by then: only the server can tell them.
     /// </summary>
     private static Operation RenameConstructors(ElementId id, QualifiedName type, QualifiedName name) => new(
@@ -272,7 +284,9 @@ public sealed class RangeTypeKind : IElementKind, IStatementBinder, IReferenceRe
         }
         else if (difference.Find(Multirange) is not null)
         {
-            yield return RenameMultirange(id, MultirangeNameOf(difference.Target!), MultirangeNameOf(difference.Source!));
+            var (from, to) = (MultirangeNameOf(difference.Target!), MultirangeNameOf(difference.Source!));
+            yield return RenameConstructors(id, from, to);
+            yield return RenameMultirange(id, from, to);
         }
 
         foreach (var operation in TypeOperations.RenameAndComment(difference, "TYPE"))

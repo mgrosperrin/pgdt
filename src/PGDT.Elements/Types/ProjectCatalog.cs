@@ -49,7 +49,13 @@ internal sealed class ProjectCatalog(ElementBuilder element, ResolutionContext c
     {
         ArgumentNullException.ThrowIfNull(name);
         var known = _catalog.FindRoutines(name);
-        if (FindElement(name) is not { } range || range.Id.Kind != RangeTypeKind.KindId || Describe(range, name).Element is not { } element)
+        if (name.Parts.Length != 2 || context.Symbols.Find(RangeTypeKind.ConstructorScope, name).Select(context.Symbols.Find).FirstOrDefault(found => found is not null) is not { } range)
+        {
+            return known;
+        }
+
+        var returned = name.Equals(range.Id.Name) ? name : RangeTypeKind.MultirangeNameOf(range);
+        if (Describe(range, returned).Element is not { } element)
         {
             return known;
         }
@@ -60,7 +66,7 @@ internal sealed class ProjectCatalog(ElementBuilder element, ResolutionContext c
             : [[], [Argument(element)], [new() { Type = ArrayOf(element), Mode = CatalogArgumentMode.Variadic }]];
         return known with
         {
-            Items = [.. known.Items, .. signatures.Select(arguments => new CatalogRoutine { Name = name, Arguments = arguments, Returns = name, Volatility = CatalogVolatility.Immutable })],
+            Items = [.. known.Items, .. signatures.Select(arguments => new CatalogRoutine { Name = name, Arguments = arguments, Returns = returned, Volatility = CatalogVolatility.Immutable })],
         };
 
         static CatalogArgument Argument(QualifiedName type) => new() { Type = type };
