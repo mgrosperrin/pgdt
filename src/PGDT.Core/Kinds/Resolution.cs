@@ -81,7 +81,12 @@ public sealed class SymbolTable
             _elements.TryAdd(element.Id, element);
         }
 
-        _ids = _elements.Keys.Order().ToLookup(id => (kinds.Get(id.Kind).NameScope, id.Name));
+        _ids = _elements.Values.OrderBy(element => element.Id).SelectMany(element =>
+        {
+            var kind = kinds.Get(element.Id.Kind);
+            return kind.GetOtherNames(element).Where(name => name.IsReference).Select(name => (Key: (name.Scope, name.Name), element.Id))
+                .Prepend((Key: (kind.NameScope, element.Id.Name), element.Id));
+        }).ToLookup(item => item.Key, item => item.Id);
     }
 
     private SymbolTable(SymbolTable table, SymbolTrace trace)

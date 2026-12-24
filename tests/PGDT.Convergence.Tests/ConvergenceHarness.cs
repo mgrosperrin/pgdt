@@ -8,6 +8,7 @@ using PGDT.Core.Options;
 using PGDT.Database;
 using PGDT.Deployment;
 using PGDT.Elements;
+using PGDT.Elements.Types;
 using PGDT.Parsing;
 
 namespace PGDT.Convergence.Tests;
@@ -68,12 +69,12 @@ public static class ConvergenceHarness
     }
 
     /// <summary>Publishes a project, as <c>pgdt publish</c> does, and gives the script that ran.</summary>
-    /// <remarks>Everything that only the database has is dropped. The version of each extension is the default one.</remarks>
+    /// <remarks>Everything that only the database has is dropped, and enumerations are replaced. The version of each extension is the default one.</remarks>
     public static async Task<string> PublishAsync(Model project, PostgresDatabase database, Func<OptionSet, OptionSet>? configure = null)
     {
         ArgumentNullException.ThrowIfNull(database);
         var token = TestContext.Current.CancellationToken;
-        var options = OptionSet.Default.With(DeploymentOptions.DropObjectsNotInSource, true).With(DeploymentOptions.BlockOnPossibleDataLoss, false);
+        var options = OptionSet.Default.With(DeploymentOptions.DropObjectsNotInSource, true).With(DeploymentOptions.BlockOnPossibleDataLoss, false).With(EnumKind.ReplaceEnums, true);
         options = configure?.Invoke(options) ?? options;
         var problems = new DiagnosticBag();
         await using var target = DatabaseConnection.Create(database.ConnectionString, null, _ => null, problems);

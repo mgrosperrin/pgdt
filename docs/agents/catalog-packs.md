@@ -16,6 +16,8 @@ Ask an `ICatalog`:
 
 **An answer is not only yes or no.** `IsAbsent` means that the name certainly means nothing: only then can it be an error. When `IsComplete` is `false`, or `Contains` gives `null`, something else could have the name, so report nothing. Kinds do not build the composite: `context.Services.Get<ICatalog>()` has PostgreSQL and the extensions of the project ([compiler.md](compiler.md#catalogs-from-elements)).
 
+`Extensions` says which extension brings the items, or could bring a name that was not found. A resolver depends on it with `ProjectCatalog.Use`. Resolvers do not ask the service directly: `ProjectCatalog` adds the types of the project ([type.md](element-kinds/type.md#the-types-of-a-project-in-expressions)).
+
 Things that surprise:
 
 - **SQL names are not catalog names.** The parser already turns `integer` into `pg_catalog.int4`, but a user can also write `int4`. For a type written in text, use `SqlTypeNames.FromSql`; to show one, `ToDisplay`.

@@ -1,0 +1,14 @@
+{
+  "$schema": "../../../../docs/schemas/template.schema.json",
+  "name": "PostgreSQL Range Type",
+  "description": "A script that defines a type for all the values between two bounds.",
+  "kind": "range-type",
+  "defaultName": "price_range",
+  "parameters": [
+    {
+      "name": "schema",
+      "description": "The schema of the type.",
+      "default": "public"
+    }
+  ]
+}

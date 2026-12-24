@@ -8,6 +8,7 @@ using PGDT.Core.Modeling;
 using PGDT.Elements.Constraints;
 using PGDT.Elements.Expressions;
 using PGDT.Elements.Sequences;
+using PGDT.Elements.Types;
 using PGDT.Parsing;
 using PgSqlParser;
 
@@ -129,7 +130,7 @@ public sealed class ColumnKind : IElementKind, IStatementBinder, IReferenceResol
             .Set(IsNotNull, row.GetBoolean(7));
         var expression = row.IsDBNull(8) ? null : row.GetString(8);
         var generated = row.GetString(9);
-        if (generated.Length == 0 && expression is not null && IsNull(expression))
+        if (generated.Length == 0 && expression is not null && !row.GetBoolean(18) && IsNull(expression))
         {
             // As in a script: it changes nothing.
             expression = null;
@@ -313,12 +314,7 @@ public sealed class ColumnKind : IElementKind, IStatementBinder, IReferenceResol
         ArgumentNullException.ThrowIfNull(context);
         var table = context.Parent!.Id;
         var values = new ExpressionResolver(element, table: null, context);
-        element.Set(Type, values.ResolveType(element.Get(Type)!));
-        if (element.Get(Collation) is { } collation)
-        {
-            element.Set(Collation, values.ResolveCollation(collation));
-            values.CheckCollation(element.Get(Type)!);
-        }
+        TypeNames.Resolve(element, Type, Collation, values);
 
         if (element.Get(SerialType) is not null || element.Get(SerialColumn) is not null)
         {
@@ -338,7 +334,8 @@ public sealed class ColumnKind : IElementKind, IStatementBinder, IReferenceResol
 
         if (element.Get(Default) is { } value)
         {
-            element.Set(Default, IsNull(value) ? null : values.Resolve(value));
+            // It hides the default value of a domain.
+            element.Set(Default, IsNull(value) && !values.IsDomain(element.Get(Type)!) ? null : values.Resolve(value));
         }
 
         if (element.Get(Generated) is { } expression)
@@ -368,16 +365,25 @@ public sealed class ColumnKind : IElementKind, IStatementBinder, IReferenceResol
             return null;
         }
 
-        var type = TypeNameNormalizer.Normalize(source.Get(Type)!);
-        var currentType = TypeNameNormalizer.Normalize(target.Get(Type)!);
+        ArgumentNullException.ThrowIfNull(context);
+        var type = TypeNames.BaseOf(source.Get(Type)!, context.Source);
+        var currentType = TypeNames.BaseOf(target.Get(Type)!, context.Target);
+        return ReferenceEquals(definition, Default) ? CompareDefaults(wanted, type, current, currentType, context)
+            : ExpressionNormalizer.Compare(WithType(wanted, type), WithType(current, currentType), TypesFor(source, target, context) with { Result = type });
+    }
 
-        var types = (ReferenceEquals(definition, Default) ? ExpressionTypes.None : TypesFor(source, target, context)) with { Result = type };
-        var result = ExpressionNormalizer.Compare(WithType(wanted, type), WithType(current, currentType), types);
+    /// <summary>Compares two default values.</summary>
+    /// <param name="wanted">The one of the Source.</param>
+    /// <param name="type">The type of the column, or the one under its domain.</param>
+    /// <param name="current">The one of the Target.</param>
+    /// <param name="currentType">The type in the Target.</param>
+    /// <param name="context">The two sides.</param>
+    internal static ComparisonResult CompareDefaults(string wanted, string type, string current, string currentType, ComparisonContext context)
+    {
+        var result = ExpressionNormalizer.Compare(WithType(wanted, type), WithType(current, currentType), TypeNames.WithDomains(ExpressionTypes.None with { Result = type }, context));
 
         // With another type, the plan sets the default value again anyway.
-        return result == ComparisonResult.Unverifiable && ReferenceEquals(definition, Default) && type != currentType
-            ? ComparisonResult.Different
-            : result;
+        return result == ComparisonResult.Unverifiable && type != currentType ? ComparisonResult.Different : result;
     }
 
     /// <summary>The types that the expressions of a column or of a constraint start from: those of the database, which added the casts.</summary>
@@ -385,8 +391,8 @@ public sealed class ColumnKind : IElementKind, IStatementBinder, IReferenceResol
     {
         ArgumentNullException.ThrowIfNull(context);
         var table = context.IsTargetProject ? context.Source.ParentOf(source.Id) : context.Target.ParentOf(target.Id);
-        return new((table?.Children ?? []).Where(child => child.Id.Kind == KindId)
-            .ToDictionary(column => column.Id.Name.Name, column => TypeNameNormalizer.Normalize(column.Get(Type)!), StringComparer.Ordinal));
+        return TypeNames.WithDomains(new((table?.Children ?? []).Where(child => child.Id.Kind == KindId)
+            .ToDictionary(column => column.Id.Name.Name, column => TypeNameNormalizer.Normalize(column.Get(Type)!), StringComparer.Ordinal)), context);
     }
 
     /// <summary>Compares the expressions of two constraints or indexes.</summary>
@@ -407,13 +413,15 @@ public sealed class ColumnKind : IElementKind, IStatementBinder, IReferenceResol
         }
 
         // The length counts for nothing in the casts.
-        var types = previous.Children.Where(child => child.Id.Kind == KindId).ToDictionary(column => context.ToSource(column.Id), TypeOf);
+        var types = previous.Children.Where(child => child.Id.Kind == KindId).ToDictionary(column => context.ToSource(column.Id), column => TypeOf(column, context.Target));
         return SqlTree.Parse(expression)?.Columns().Select(column => table.Children.FirstOrDefault(child => child.Id.Equals(IdOf(table.Id.Name, column.Name)))).OfType<Element>()
-            .Any(column => types.TryGetValue(column.Id, out var type) && type != TypeOf(column)) == true;
+            .Any(column => types.TryGetValue(column.Id, out var type) && type != TypeOf(column, context.Source)) == true;
 
-        static string TypeOf(Element column)
+        static string TypeOf(Element column, Model model)
         {
-            var type = TypeNameNormalizer.Normalize(column.Get(Type)!);
+            // A domain can have another type under the same name.
+            var written = TypeNameNormalizer.Normalize(column.Get(Type)!);
+            var type = TypeNames.BaseOf(written, model) is var under && under != written ? $"{written} {under}" : written;
             var (start, end) = (type.IndexOf('(', StringComparison.Ordinal), type.IndexOf(')', StringComparison.Ordinal));
             return start < 0 ? type : type.Remove(start, end - start + 1);
         }
@@ -436,6 +444,17 @@ public sealed class ColumnKind : IElementKind, IStatementBinder, IReferenceResol
 
     /// <summary>The next row gets the same default value.</summary>
     public bool CanSetAgain(ElementProperty definition) => ReferenceEquals(definition, Default);
+
+    /// <summary>The values stay when only their type is replaced. PostgreSQL computes those of a generated column again.</summary>
+    public ImmutableArray<ElementProperty> GetReattached(Element current, Element replaced, PlanningContext context)
+    {
+        ArgumentNullException.ThrowIfNull(current);
+        ArgumentNullException.ThrowIfNull(replaced);
+        return current.Get(Generated) is not null ? []
+            : TypeNames.IsAbout(current.Get(Type)!, replaced) ? [Type]
+            : current.Get(Default) is not null ? [Default]
+            : [];
+    }
 
     /// <inheritdoc />
     public bool IsCreatedWithParent(Element child) => true;
@@ -497,7 +516,7 @@ public sealed class ColumnKind : IElementKind, IStatementBinder, IReferenceResol
     }
 
     /// <summary>A default value that is NULL is no default value. PostgreSQL stores it only when it has another type.</summary>
-    private static bool IsNull(string expression)
+    internal static bool IsNull(string expression)
     {
         if (!expression.Contains("NULL", StringComparison.OrdinalIgnoreCase))
         {

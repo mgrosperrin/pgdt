@@ -68,6 +68,10 @@
     <value>The script {path} is not in UTF-8.</value>
     <comment>path: a file.</comment>
   </data>
+  <data name="PGDT4015" xml:space="preserve">
+    <value>The trial stopped before step {number}, because it uses a new value of an enumeration: {step}. PostgreSQL only accepts it once the value is committed.</value>
+    <comment>number: from 1. step: what the step does.</comment>
+  </data>
   <data name="failed.stopped" xml:space="preserve">
     <value>you stopped the deployment</value>
     <comment>Ends the sentence "Step 3 of 12 (create the schema app) failed: ".</comment>
@@ -162,6 +166,9 @@
   <data name="planReport.kept" xml:space="preserve">
     <value>Only in the target, and kept</value>
     <comment>A title.</comment>
+  </data>
+  <data name="planReport.first" xml:space="preserve">
+    <value>This step is committed before the others, which can need it. If the deployment fails later, it stays applied.</value>
   </data>
   <data name="planReport.nonTransactional" xml:space="preserve">
     <value>This step cannot run in a transaction. If the deployment fails later, it stays applied.</value>

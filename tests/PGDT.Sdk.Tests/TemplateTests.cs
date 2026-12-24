@@ -88,6 +88,10 @@ public partial class TemplateTests(SdkFixture sdk, PostgresFixture postgres)
         await NewAsync("pgdt-schema", "-o", "Shop/schemas");
         await NewAsync("pgdt-schema", "-n", "order", "-o", "Shop/schemas");
         await NewAsync("pgdt-extension", "-n", "uuid-ossp", "-o", "Shop/extensions", "--schema", "Old Sales");
+        await NewAsync("pgdt-enum", "-n", "Order State", "-o", "Shop/types", "--schema", "sales");
+        await NewAsync("pgdt-composite-type", "-o", "Shop/types", "--schema", "sales");
+        await NewAsync("pgdt-range-type", "-o", "Shop/types", "--schema", "sales");
+        await NewAsync("pgdt-domain", "-o", "Shop/types", "--schema", "sales");
         workspace.File("Shop/Shop.pgproj", File.ReadAllText(workspace["Shop/Shop.pgproj"]).Replace("</Project>", """<ItemGroup><ExtensionReference Include="uuid-ossp" /></ItemGroup></Project>""", StringComparison.Ordinal));
 
         // In a solution, like any project.
@@ -99,7 +103,8 @@ public partial class TemplateTests(SdkFixture sdk, PostgresFixture postgres)
         using var package = workspace.Package("Shop/bin/Debug/Shop.pgpac");
         package.Manifest.PostgresVersion.Should().Be(17);
         package.ReadModel().Elements.Select(element => element.Id.ToString()).Should().Equal(
-            "extension:\"uuid-ossp\"", "schema:\"Old Sales\"", "schema:app", "schema:order", "schema:sales");
+            "composite-type:sales.address", "domain:sales.email", "enum:sales.\"Order State\"",
+            "extension:\"uuid-ossp\"", "range-type:sales.price_range", "schema:\"Old Sales\"", "schema:app", "schema:order", "schema:sales");
 
         Task NewAsync(params string[] arguments) => DotNetAsync(["new", .. arguments]);
 

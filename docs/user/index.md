@@ -20,6 +20,7 @@ PGDT is in early development: no version is released yet. The pages below are ad
 - **Database objects**: supported syntax for each object, how changes are applied, what can lose data
   - [Schemas and extensions](objects/schemas-extensions.md)
   - [Sequences](objects/sequences.md)
+  - [Types and domains](objects/types.md)
   - [Tables](objects/tables.md)
   - [Constraints](objects/constraints.md)
   - [Indexes](objects/indexes.md)

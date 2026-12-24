@@ -97,7 +97,7 @@ internal static class Operands
     }
 
     private static bool HasOwn(IEnumerable<Node> nodes, CallTypes calls) =>
-        nodes.SelectMany(node => node.RowExpr is { } row ? row.Args : (IEnumerable<Node>)[node]).Any(node => CallTypes.IsOwn(calls.TypeOf(node)));
+        nodes.SelectMany(node => node.RowExpr is { } row ? row.Args : (IEnumerable<Node>)[node]).Any(node => calls.TypeOf(node) is { } type && CallTypes.IsOwn(calls.BaseOf(type)));
 
     private static bool UsesColumn(Node node)
     {

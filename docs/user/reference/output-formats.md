@@ -80,6 +80,7 @@ The formats are the same. The schema of the JSON is [report.schema.json](../../s
       "element": "schema:billing",
       "sql": "CREATE SCHEMA \"billing\"",
       "nonTransactional": false,
+      "committedFirst": false,
       "exclusiveLock": false
     }
   ],
@@ -91,5 +92,6 @@ The formats are the same. The schema of the JSON is [report.schema.json](../../s
 ```
 
 - **`steps`** are in the order in which they run. `reason` and `dataLoss` are there when a step has one.
+- **`committedFirst`** is `true` for the steps that are committed before the others, and that stay if one of these fails: the [new values of an enumeration](../objects/types.md#new-values-of-an-enumeration).
 - **`kept`** has the objects that only the target has, and that nothing drops.
 - **`diagnostics`** also go to the standard error. With an error, the deployment cannot run and the exit code is 4.

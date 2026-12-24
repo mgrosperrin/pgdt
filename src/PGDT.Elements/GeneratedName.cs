@@ -61,7 +61,7 @@ internal static class GeneratedName
     }
 
     /// <summary>The start of a text, without half a character at its end.</summary>
-    private static string Clip(string text, int bytes)
+    public static string Clip(string text, int bytes)
     {
         var length = 0;
         foreach (var rune in text.EnumerateRunes())

@@ -4,6 +4,7 @@ using PGDT.Core.Kinds;
 using PGDT.Core.Messages;
 using PGDT.Core.Modeling;
 using PGDT.Elements.Tables;
+using PGDT.Elements.Types;
 using PGDT.Parsing;
 using PgSqlParser;
 
@@ -55,6 +56,16 @@ public sealed class SequenceKind : IStatementBinder, IReferenceResolver, ICatalo
     /// <inheritdoc />
     public string NameScope => TableKind.RelationScope;
 
+    /// <summary>
+    /// A sequence is not a type, but PostgreSQL refuses to create one with the name of a type. It accepts the contrary:
+    /// PGDT refuses both, because the order would then matter for ever.
+    /// </summary>
+    public IEnumerable<TakenName> GetOtherNames(Element element)
+    {
+        ArgumentNullException.ThrowIfNull(element);
+        return [new(TypeNames.Scope, element.Id.Name)];
+    }
+
     /// <inheritdoc />
     public ImmutableArray<ElementProperty> Properties => [Type, Increment, Minimum, Maximum, Start, Cache, IsCycle, OwnedBy];
 
@@ -90,7 +101,7 @@ public sealed class SequenceKind : IStatementBinder, IReferenceResolver, ICatalo
         ArgumentNullException.ThrowIfNull(context);
         if (statement.Statement is CommentStmt comment)
         {
-            context.Supplement(new(NameScope, new([.. comment.Object.List.Items.Select(item => item.String.Sval)])), statement.GetNameSpanAfter("SEQUENCE"))
+            context.Supplement(new(NameScope, new([.. comment.Object.List.Items.Select(item => item.String.Sval)])) { Kind = KindId }, statement.GetNameSpanAfter("SEQUENCE"))
                 .Comment = comment.Comment;
             return;
         }

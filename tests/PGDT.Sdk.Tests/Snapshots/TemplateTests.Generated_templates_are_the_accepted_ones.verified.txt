@@ -1,3 +1,194 @@
+=== composite-type/.template.config/template.json
+{
+  "$schema": "https://json.schemastore.org/template",
+  "author": "PGDT contributors",
+  "classifications": [
+    "Database",
+    "PostgreSQL"
+  ],
+  "identity": "PGDT.Templates.composite-type",
+  "name": "PostgreSQL Composite Type",
+  "description": "A script that defines a type with several attributes.",
+  "shortName": "pgdt-composite-type",
+  "tags": {
+    "type": "item"
+  },
+  "sourceName": "{{name}}",
+  "defaultName": "address",
+  "preferDefaultName": true,
+  "preferNameDirectory": false,
+  "symbols": {
+    "nameIdentifier": {
+      "type": "derived",
+      "valueSource": "name",
+      "valueTransform": "identifier",
+      "replaces": "{{name:identifier}}"
+    },
+    "schema": {
+      "type": "parameter",
+      "datatype": "string",
+      "description": "The schema of the type.",
+      "defaultValue": "public",
+      "replaces": "{{schema}}"
+    },
+    "schemaIdentifier": {
+      "type": "derived",
+      "valueSource": "schema",
+      "valueTransform": "identifier",
+      "replaces": "{{schema:identifier}}"
+    }
+  },
+  "forms": {
+    "identifier": {
+      "identifier": "chain",
+      "steps": [
+        "doubleQuotes",
+        "quote"
+      ]
+    },
+    "doubleQuotes": {
+      "identifier": "replace",
+      "pattern": "\"",
+      "replacement": "\"\""
+    },
+    "quote": {
+      "identifier": "replace",
+      "pattern": "^(?!(?!(?:all|analyse|analyze|and|any|array|as|asc|asymmetric|authorization|binary|both|case|cast|check|collate|collation|column|concurrently|constraint|create|cross|current_catalog|current_date|current_role|current_schema|current_time|current_timestamp|current_user|default|deferrable|desc|distinct|do|else|end|except|false|fetch|for|foreign|freeze|from|full|grant|group|having|ilike|in|initially|inner|intersect|into|is|isnull|join|lateral|leading|left|like|limit|localtime|localtimestamp|natural|not|notnull|null|offset|on|only|or|order|outer|overlaps|placing|primary|references|returning|right|select|session_user|similar|some|symmetric|system_user|table|tablesample|then|to|trailing|true|union|unique|user|using|variadic|verbose|when|where|window|with)$)[a-z_][a-z0-9_]*$)(.*)$",
+      "replacement": "\"$1\""
+    }
+  }
+}
+=== composite-type/{{name}}.sql
+CREATE TYPE {{schema:identifier}}.{{name:identifier}} AS (
+    street text,
+    postal_code text,
+    city text
+);
+=== domain/.template.config/template.json
+{
+  "$schema": "https://json.schemastore.org/template",
+  "author": "PGDT contributors",
+  "classifications": [
+    "Database",
+    "PostgreSQL"
+  ],
+  "identity": "PGDT.Templates.domain",
+  "name": "PostgreSQL Domain",
+  "description": "A script that defines a type with conditions on its values.",
+  "shortName": "pgdt-domain",
+  "tags": {
+    "type": "item"
+  },
+  "sourceName": "{{name}}",
+  "defaultName": "email",
+  "preferDefaultName": true,
+  "preferNameDirectory": false,
+  "symbols": {
+    "nameIdentifier": {
+      "type": "derived",
+      "valueSource": "name",
+      "valueTransform": "identifier",
+      "replaces": "{{name:identifier}}"
+    },
+    "schema": {
+      "type": "parameter",
+      "datatype": "string",
+      "description": "The schema of the domain.",
+      "defaultValue": "public",
+      "replaces": "{{schema}}"
+    },
+    "schemaIdentifier": {
+      "type": "derived",
+      "valueSource": "schema",
+      "valueTransform": "identifier",
+      "replaces": "{{schema:identifier}}"
+    }
+  },
+  "forms": {
+    "identifier": {
+      "identifier": "chain",
+      "steps": [
+        "doubleQuotes",
+        "quote"
+      ]
+    },
+    "doubleQuotes": {
+      "identifier": "replace",
+      "pattern": "\"",
+      "replacement": "\"\""
+    },
+    "quote": {
+      "identifier": "replace",
+      "pattern": "^(?!(?!(?:all|analyse|analyze|and|any|array|as|asc|asymmetric|authorization|binary|both|case|cast|check|collate|collation|column|concurrently|constraint|create|cross|current_catalog|current_date|current_role|current_schema|current_time|current_timestamp|current_user|default|deferrable|desc|distinct|do|else|end|except|false|fetch|for|foreign|freeze|from|full|grant|group|having|ilike|in|initially|inner|intersect|into|is|isnull|join|lateral|leading|left|like|limit|localtime|localtimestamp|natural|not|notnull|null|offset|on|only|or|order|outer|overlaps|placing|primary|references|returning|right|select|session_user|similar|some|symmetric|system_user|table|tablesample|then|to|trailing|true|union|unique|user|using|variadic|verbose|when|where|window|with)$)[a-z_][a-z0-9_]*$)(.*)$",
+      "replacement": "\"$1\""
+    }
+  }
+}
+=== domain/{{name}}.sql
+CREATE DOMAIN {{schema:identifier}}.{{name:identifier}} AS text
+    CONSTRAINT format CHECK (VALUE LIKE '%_@_%');
+=== enum/.template.config/template.json
+{
+  "$schema": "https://json.schemastore.org/template",
+  "author": "PGDT contributors",
+  "classifications": [
+    "Database",
+    "PostgreSQL"
+  ],
+  "identity": "PGDT.Templates.enum",
+  "name": "PostgreSQL Enumeration",
+  "description": "A script that defines a type with a short list of values.",
+  "shortName": "pgdt-enum",
+  "tags": {
+    "type": "item"
+  },
+  "sourceName": "{{name}}",
+  "defaultName": "order_status",
+  "preferDefaultName": true,
+  "preferNameDirectory": false,
+  "symbols": {
+    "nameIdentifier": {
+      "type": "derived",
+      "valueSource": "name",
+      "valueTransform": "identifier",
+      "replaces": "{{name:identifier}}"
+    },
+    "schema": {
+      "type": "parameter",
+      "datatype": "string",
+      "description": "The schema of the type.",
+      "defaultValue": "public",
+      "replaces": "{{schema}}"
+    },
+    "schemaIdentifier": {
+      "type": "derived",
+      "valueSource": "schema",
+      "valueTransform": "identifier",
+      "replaces": "{{schema:identifier}}"
+    }
+  },
+  "forms": {
+    "identifier": {
+      "identifier": "chain",
+      "steps": [
+        "doubleQuotes",
+        "quote"
+      ]
+    },
+    "doubleQuotes": {
+      "identifier": "replace",
+      "pattern": "\"",
+      "replacement": "\"\""
+    },
+    "quote": {
+      "identifier": "replace",
+      "pattern": "^(?!(?!(?:all|analyse|analyze|and|any|array|as|asc|asymmetric|authorization|binary|both|case|cast|check|collate|collation|column|concurrently|constraint|create|cross|current_catalog|current_date|current_role|current_schema|current_time|current_timestamp|current_user|default|deferrable|desc|distinct|do|else|end|except|false|fetch|for|foreign|freeze|from|full|grant|group|having|ilike|in|initially|inner|intersect|into|is|isnull|join|lateral|leading|left|like|limit|localtime|localtimestamp|natural|not|notnull|null|offset|on|only|or|order|outer|overlaps|placing|primary|references|returning|right|select|session_user|similar|some|symmetric|system_user|table|tablesample|then|to|trailing|true|union|unique|user|using|variadic|verbose|when|where|window|with)$)[a-z_][a-z0-9_]*$)(.*)$",
+      "replacement": "\"$1\""
+    }
+  }
+}
+=== enum/{{name}}.sql
+CREATE TYPE {{schema:identifier}}.{{name:identifier}} AS ENUM ('draft', 'sent', 'closed');
 === extension/.template.config/localize/templatestrings.qps-ploc.json
 {
   "name": "[Éxtension]",
@@ -242,6 +433,68 @@ obj/
   </PropertyGroup>
 
 </Project>
+=== range-type/.template.config/template.json
+{
+  "$schema": "https://json.schemastore.org/template",
+  "author": "PGDT contributors",
+  "classifications": [
+    "Database",
+    "PostgreSQL"
+  ],
+  "identity": "PGDT.Templates.range-type",
+  "name": "PostgreSQL Range Type",
+  "description": "A script that defines a type for all the values between two bounds.",
+  "shortName": "pgdt-range-type",
+  "tags": {
+    "type": "item"
+  },
+  "sourceName": "{{name}}",
+  "defaultName": "price_range",
+  "preferDefaultName": true,
+  "preferNameDirectory": false,
+  "symbols": {
+    "nameIdentifier": {
+      "type": "derived",
+      "valueSource": "name",
+      "valueTransform": "identifier",
+      "replaces": "{{name:identifier}}"
+    },
+    "schema": {
+      "type": "parameter",
+      "datatype": "string",
+      "description": "The schema of the type.",
+      "defaultValue": "public",
+      "replaces": "{{schema}}"
+    },
+    "schemaIdentifier": {
+      "type": "derived",
+      "valueSource": "schema",
+      "valueTransform": "identifier",
+      "replaces": "{{schema:identifier}}"
+    }
+  },
+  "forms": {
+    "identifier": {
+      "identifier": "chain",
+      "steps": [
+        "doubleQuotes",
+        "quote"
+      ]
+    },
+    "doubleQuotes": {
+      "identifier": "replace",
+      "pattern": "\"",
+      "replacement": "\"\""
+    },
+    "quote": {
+      "identifier": "replace",
+      "pattern": "^(?!(?!(?:all|analyse|analyze|and|any|array|as|asc|asymmetric|authorization|binary|both|case|cast|check|collate|collation|column|concurrently|constraint|create|cross|current_catalog|current_date|current_role|current_schema|current_time|current_timestamp|current_user|default|deferrable|desc|distinct|do|else|end|except|false|fetch|for|foreign|freeze|from|full|grant|group|having|ilike|in|initially|inner|intersect|into|is|isnull|join|lateral|leading|left|like|limit|localtime|localtimestamp|natural|not|notnull|null|offset|on|only|or|order|outer|overlaps|placing|primary|references|returning|right|select|session_user|similar|some|symmetric|system_user|table|tablesample|then|to|trailing|true|union|unique|user|using|variadic|verbose|when|where|window|with)$)[a-z_][a-z0-9_]*$)(.*)$",
+      "replacement": "\"$1\""
+    }
+  }
+}
+=== range-type/{{name}}.sql
+CREATE TYPE {{schema:identifier}}.{{name:identifier}} AS RANGE (SUBTYPE = numeric);
 === schema/.template.config/template.json
 {
   "$schema": "https://json.schemastore.org/template",

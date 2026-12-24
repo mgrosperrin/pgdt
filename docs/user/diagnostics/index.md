@@ -71,6 +71,12 @@ Every problem that PGDT reports has a code. The first digit tells what it is abo
 | [PGDT1035](PGDT1035.md) | error | An index method does not have a storage parameter |
 | [PGDT1036](PGDT1036.md) | information | PostgreSQL names an index |
 | [PGDT1037](PGDT1037.md) | error | `INCLUDE` has more than the name of a column |
+| [PGDT1038](PGDT1038.md) | error | A base type is not supported |
+| [PGDT1039](PGDT1039.md) | error | An enumeration has a value twice |
+| [PGDT1040](PGDT1040.md) | error | A value of an enumeration is too long |
+| [PGDT1041](PGDT1041.md) | error | A type has an attribute twice |
+| [PGDT1042](PGDT1042.md) | error | A domain has a clause that it cannot have |
+| [PGDT1043](PGDT1043.md) | error | A range type cannot be created |
 | [PGDT2001](PGDT2001.md) | error | A name is too long |
 | [PGDT2002](PGDT2002.md) | error | An object is defined twice |
 | [PGDT2003](PGDT2003.md) | error | A statement is about an object that is not in the project |
@@ -102,6 +108,8 @@ Every problem that PGDT reports has a code. The first digit tells what it is abo
 | [PGDT2029](PGDT2029.md) | error | An operator class is for another type |
 | [PGDT2030](PGDT2030.md) | error | A comparison cannot name the operator that it needs |
 | [PGDT2031](PGDT2031.md) | error | An aggregate is where there is only one row |
+| [PGDT2032](PGDT2032.md) | error | No value can have a type |
+| [PGDT2033](PGDT2033.md) | error | The check of a domain uses a column |
 | [PGDT3001](PGDT3001.md) | error | An extension is not referenced |
 | [PGDT3002](PGDT3002.md) | warning | Another version of an extension |
 | [PGDT3003](PGDT3003.md) | error | An extension needs another |
@@ -131,4 +139,6 @@ Every problem that PGDT reports has a code. The first digit tells what it is abo
 | [PGDT4011](PGDT4011.md) | warning | A step was not tried |
 | [PGDT4012](PGDT4012.md) | error | A script starts or ends a transaction |
 | [PGDT4013](PGDT4013.md) | error | A script is not in UTF-8 |
+| [PGDT4014](PGDT4014.md) | error | Values of an enumeration go or move |
+| [PGDT4015](PGDT4015.md) | warning | The trial of a deployment stopped before the end |
 | [PGDT5001](PGDT5001.md) | warning | A property may be the same on both sides, or not |

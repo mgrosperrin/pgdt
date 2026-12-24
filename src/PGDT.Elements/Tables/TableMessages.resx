@@ -128,6 +128,10 @@
     <value>Drop the table {table}</value>
     <comment>table: a name.</comment>
   </data>
+  <data name="plan.reattachColumn" xml:space="preserve">
+    <value>Convert the column {column} to the new version of the type {type}</value>
+    <comment>column: a name. type: an SQL type.</comment>
+  </data>
   <data name="plan.renameColumn" xml:space="preserve">
     <value>Rename the column {previous} to {column}</value>
     <comment>previous, column: names.</comment>
@@ -156,6 +160,10 @@
     <value>PostgreSQL cannot change this about a generated column in place</value>
     <comment>Why an operation is needed.</comment>
   </data>
+  <data name="reason.replacedType" xml:space="preserve">
+    <value>The type {type} is replaced by a new version</value>
+    <comment>Why an operation is needed. type: an SQL type.</comment>
+  </data>
   <data name="reason.unsureDefault" xml:space="preserve">
     <value>PGDT cannot tell whether the two values are the same</value>
     <comment>Why an operation is needed.</comment>
@@ -171,6 +179,10 @@
   <data name="risk.null" xml:space="preserve">
     <value>The column {column} has rows without a value. Fill them in a pre-deployment script.</value>
     <comment>column: a name.</comment>
+  </data>
+  <data name="risk.replacedType" xml:space="preserve">
+    <value>Some values of {column} may not fit in the new version of {type}.</value>
+    <comment>column: a name. type: an SQL type.</comment>
   </data>
   <data name="risk.rows" xml:space="preserve">
     <value>The rows of the table {table} are lost.</value>

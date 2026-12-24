@@ -193,7 +193,7 @@ internal sealed class OperationOrdering
     /// <summary>A name must be free before something else takes it.</summary>
     private void AddNameRules()
     {
-        var freed = _operations.Select((operation, place) => (operation, place))
+        var freed = _operations.Select((operation, place) => (operation, place: FreeingPlace(operation, place)))
             .SelectMany(item => (item.operation.Kind is OperationKind.Drop or OperationKind.Rename && _toTarget(item.operation.Element) is { } id
                 ? Names(_context.Target.Find(id), item.operation.Kind) : []).Select(name => (name, item.place)))
             .ToLookup(item => item.name, item => item.place);
@@ -210,6 +210,13 @@ internal sealed class OperationOrdering
             {
                 Add(drop, place);
             }
+        }
+
+        // An element that is made before the old one goes has first given another name to it.
+        int FreeingPlace(Operation operation, int place)
+        {
+            var makers = _makers[operation.Element].ToList();
+            return operation.Kind == OperationKind.Drop && makers.Exists(maker => maker < place && _operations[maker].Kind == OperationKind.Create) ? makers[0] : place;
         }
 
         // The parts of an element that gets another name keep theirs.

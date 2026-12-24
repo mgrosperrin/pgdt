@@ -5,6 +5,7 @@ using PGDT.Comparison.Normalization;
 using PGDT.Core.Kinds;
 using PGDT.Core.Messages;
 using PGDT.Core.Modeling;
+using PGDT.Elements.Types;
 using PgSqlParser;
 
 namespace PGDT.Elements.Tables;
@@ -197,13 +198,30 @@ internal sealed class ColumnPlan(Difference difference, PlanningContext context)
     {
         var (type, previous) = (TypeNameNormalizer.Normalize(wanted.Get(ColumnKind.Type)!), TypeNameNormalizer.Normalize(current.Get(ColumnKind.Type)!));
 
+        if (type == previous && difference.Find(ColumnKind.Type) is not null)
+        {
+            var loss = TypeConversion.LossOf(current, previous, context);
+            return Change($"TYPE {ColumnKind.TypeOf(wanted)} USING {TypeConversion.Convert(_column, type, context)}", TableMessages.PlanReattachColumn(_id, type)) with
+            {
+                RequiresExclusiveLock = true,
+                BreaksDependents = true,
+                Reason = TableMessages.ReasonReplacedType(type),
+                DataLoss = loss is null ? null : TableMessages.RiskReplacedType(_id, type),
+                DataLossCondition = loss,
+                DataLossTable = loss is null ? null : current.Id.Name.Qualifier,
+            };
+        }
+
+        // What a domain adds to its type does not count: PostgreSQL stops when a value breaks a condition.
+        var (baseType, previousBase) = (TypeNames.BaseOf(type, context.Source), TypeNames.BaseOf(previous, context.Target));
+
         // PostgreSQL refuses USING for a generated column: it computes it again.
         var isGenerated = wanted.Get(ColumnKind.Generated) is not null;
 
         // Nobody but the user knows how one value becomes several, or several become one.
-        var isLost = !isGenerated && Parse(previous).IsArray != Parse(type).IsArray && !IsText(Parse(type)) && !IsText(Parse(previous));
-        var conversion = isGenerated || type == previous ? "" : isLost ? $" USING NULL::{type}" : $" USING {_column}::{(HasCast(previous, type) ? "" : "text::")}{type}";
-        var isSafe = isGenerated || IsWider(previous, type);
+        var isLost = !isGenerated && Parse(previousBase).IsArray != Parse(baseType).IsArray && !IsText(Parse(baseType)) && !IsText(Parse(previousBase));
+        var conversion = isGenerated || type == previous ? "" : isLost ? $" USING NULL::{type}" : $" USING {_column}::{(HasCast(previousBase, baseType) ? "" : "text::")}{type}";
+        var isSafe = isGenerated || IsWider(previousBase, baseType);
         return Change($"TYPE {ColumnKind.TypeOf(wanted)}{conversion}", TableMessages.PlanAlterType(_id, previous, type)) with
         {
             BreaksDependents = true,
@@ -308,8 +326,8 @@ internal sealed class ColumnPlan(Difference difference, PlanningContext context)
     }
 
     /// <summary>A condition on the rows, with the names that the table has before any change.</summary>
-    private static string HasValue(Element current, string condition) =>
-        $"EXISTS (SELECT FROM {current.Id.Name.Qualifier!.ToSql()} WHERE {SqlIdentifier.Quote(current.Id.Name.Name)} {condition})";
+    internal static string HasValue(Element current, string condition) =>
+        $"EXISTS (SELECT FROM {current.Id.Name.Qualifier!.ToSql()} WHERE {SqlIdentifier.Quote(current.Id.Name.Name)}{(condition.StartsWith(':') ? "" : " ")}{condition})";
 
     /// <summary>The name that the table has now.</summary>
     private QualifiedName TargetTable() =>

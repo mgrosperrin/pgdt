@@ -44,6 +44,8 @@ internal static class StatementRules
             VariableSetStmt set => Report(CompilationDiagnostics.IgnoredSetting, CompilationMessages.PGDT1012(set.Name)),
             _ when DefinesNothing(statement) =>
                 Report(CompilationDiagnostics.NotADefinition, CompilationMessages.PGDT1005(StatementName.Of(statement))),
+            DefineStmt { Kind: ObjectType.ObjectType } =>
+                Report(CompilationDiagnostics.BaseType, CompilationMessages.PGDT1038(StatementName.Of(statement))),
             _ when IsAboutServer(statement) =>
                 Report(CompilationDiagnostics.ServerObject, CompilationMessages.PGDT1009(StatementName.Of(statement))),
             DropStmt or DropSubscriptionStmt or DropUserMappingStmt =>

@@ -5,6 +5,7 @@ using PGDT.Core.Messages;
 using PGDT.Core.Modeling;
 using PGDT.Elements.Constraints;
 using PGDT.Elements.Sequences;
+using PGDT.Elements.Types;
 using PGDT.Parsing;
 using PgSqlParser;
 
@@ -61,6 +62,13 @@ public sealed class TableKind : IStatementBinder, ITemplateExpander, IImplicitEl
         }),
     ];
 
+    /// <summary>A table is also the type of its rows.</summary>
+    public IEnumerable<TakenName> GetOtherNames(Element element)
+    {
+        ArgumentNullException.ThrowIfNull(element);
+        return [new(TypeNames.Scope, element.Id.Name) { IsReference = true }];
+    }
+
     /// <summary>The id of a table.</summary>
     public static ElementId IdOf(QualifiedName name) => new(KindId, name);
 
@@ -71,7 +79,7 @@ public sealed class TableKind : IStatementBinder, ITemplateExpander, IImplicitEl
         ArgumentNullException.ThrowIfNull(context);
         if (statement.Statement is CommentStmt comment)
         {
-            context.Supplement(new(NameScope, new([.. comment.Object.List.Items.Select(item => item.String.Sval)])), statement.GetNameSpanAfter("TABLE"))
+            context.Supplement(new(NameScope, new([.. comment.Object.List.Items.Select(item => item.String.Sval)])) { Kind = KindId }, statement.GetNameSpanAfter("TABLE"))
                 .Comment = comment.Comment;
             return;
         }

@@ -8,7 +8,7 @@ Code: `src/PGDT.Elements/Indexes`. For users: [indexes.md](../../user/objects/in
 - **The index of a constraint is not an element.** `indexes.sql` leaves it out. `conindid` of a foreign key is the index that it uses, not its own, so only `p`, `u` and `x` count.
 - **`IndexDefinition` is what indexes and constraints share**: method, keys, `INCLUDE`, condition, storage parameters, tablespace. `IndexKey` is a key as a `Map`, with an operator in an exclusion constraint.
 - **The reader parses what the server writes** (`pg_get_indexdef`, `pg_get_constraintdef`) with the code that binds scripts. There is only one way to understand an index.
-- **What is usual is left out**: the server does not write the usual collation, operator class or order, and the resolver removes them from scripts when it knows the type. When it does not, a class that only one side has is Unverifiable, unless it is never the usual one (`IndexComparison.IsNeverUsual`).
+- **What is usual is left out**: the server does not write the usual collation, operator class or order, and the resolver removes them from scripts when it knows the type. When it does not, a class that only one side has is Unverifiable, unless the resolver found that it is not the usual one (`IndexKey.IsOperatorClassChosen`).
 - **A tablespace is Unmanaged**: a project that says nothing accepts any.
 - **`IsInvalid` only comes from the reader** (`indisvalid`, `indisready`, `indislive`), with PGDT0019. A project never wants it, so the index is made again.
 - **An index that uses a column whose type changes is made again** (`ColumnKind.UsesChangedType`), as a check is.

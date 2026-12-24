@@ -50,6 +50,7 @@
       "element": "toy-foreign-key:app.orders.fk",
       "sql": "ALTER TABLE \"app\".\"orders\" DROP CONSTRAINT \"fk\"",
       "nonTransactional": true,
+      "committedFirst": false,
       "exclusiveLock": false,
       "reason": {
         "messageId": "reason.dependent",
@@ -79,6 +80,7 @@
       "element": "toy-view:app.names",
       "sql": "DROP VIEW \"app\".\"names\"",
       "nonTransactional": false,
+      "committedFirst": false,
       "exclusiveLock": false,
       "reason": {
         "messageId": "reason.dependent",
@@ -108,6 +110,7 @@
       "element": "toy-table:app.customers",
       "sql": "DROP TABLE \"app\".\"customers\"",
       "nonTransactional": false,
+      "committedFirst": false,
       "exclusiveLock": false,
       "reason": {
         "messageId": "toy.plan.partitionKeyChanged",
@@ -138,6 +141,7 @@
       "element": "toy-routine:app.f()",
       "sql": "CREATE FUNCTION \"app\".\"f\"() RETURNS text LANGUAGE sql AS $toy$SELECT 'it''s'$toy$",
       "nonTransactional": false,
+      "committedFirst": false,
       "exclusiveLock": false
     },
     {
@@ -156,6 +160,7 @@
       "element": "toy-table:app.customers",
       "sql": "CREATE TABLE \"app\".\"customers\" (\"id\" integer) PARTITION BY RANGE (\"id\")",
       "nonTransactional": false,
+      "committedFirst": false,
       "exclusiveLock": false,
       "reason": {
         "messageId": "toy.plan.partitionKeyChanged",
@@ -179,6 +184,7 @@
       "element": "toy-column:app.orders.customer",
       "sql": "ALTER TABLE \"app\".\"orders\" ALTER COLUMN \"customer\" TYPE bigint",
       "nonTransactional": false,
+      "committedFirst": false,
       "exclusiveLock": true
     },
     {
@@ -197,6 +203,7 @@
       "element": "toy-column:app.orders.note",
       "sql": "ALTER TABLE \"app\".\"orders\" ADD COLUMN \"note\" text",
       "nonTransactional": false,
+      "committedFirst": false,
       "exclusiveLock": false
     },
     {
@@ -215,6 +222,7 @@
       "element": "toy-view:app.names",
       "sql": "CREATE VIEW \"app\".\"names\" AS SELECT id FROM app.customers",
       "nonTransactional": false,
+      "committedFirst": false,
       "exclusiveLock": false,
       "reason": {
         "messageId": "reason.dependent",
@@ -244,6 +252,7 @@
       "element": "toy-foreign-key:app.orders.fk",
       "sql": "ALTER TABLE \"app\".\"orders\" ADD CONSTRAINT \"fk\" FOREIGN KEY (\"customer\") REFERENCES \"app\".\"customers\"",
       "nonTransactional": false,
+      "committedFirst": false,
       "exclusiveLock": false,
       "reason": {
         "messageId": "reason.dependent",

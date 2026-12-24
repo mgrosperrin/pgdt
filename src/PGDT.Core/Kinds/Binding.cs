@@ -31,6 +31,12 @@ public interface IStatementBinder : IElementPart
 /// <param name="Parent">What contains the element, for a child.</param>
 public sealed record ElementTarget(string NameScope, QualifiedName Name, string? Signature = null, ElementTarget? Parent = null)
 {
+    /// <summary>
+    /// The only kind that the statement accepts, or <see langword="null"/> for any kind of the scope: PostgreSQL refuses
+    /// <c>COMMENT ON TABLE</c> for a sequence, but accepts <c>COMMENT ON TYPE</c> for every sort of type.
+    /// </summary>
+    public string? Kind { get; init; }
+
     /// <summary>The whole name as written.</summary>
     public QualifiedName FullName => Parent is null ? Name : new([.. Parent.FullName.Parts, .. Name.Parts]);
 }

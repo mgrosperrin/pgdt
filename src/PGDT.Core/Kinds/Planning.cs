@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using PGDT.Core.Diagnostics;
 using PGDT.Core.Messages;
 using PGDT.Core.Modeling;
 using PGDT.Core.Options;
@@ -27,6 +28,12 @@ public enum OperationKind
 /// <summary>When an operation runs. The order inside a phase comes from the dependencies.</summary>
 public enum OperationPhase
 {
+    /// <summary>
+    /// Before everything else, in a transaction of its own: the others can only use the result once it is committed, as
+    /// for a new value of an enumeration. It must do no harm when the deployment then fails.
+    /// </summary>
+    First,
+
     /// <summary>Before any structural change, such as dropping a foreign key.</summary>
     Early,
 
@@ -52,6 +59,9 @@ public sealed record Operation(ElementId Element, OperationKind Kind, string Sql
 {
     /// <summary>When it runs.</summary>
     public OperationPhase Phase { get; init; } = OperationPhase.Main;
+
+    /// <summary>Why the deployment must not run it as it is, or <see langword="null"/>. An option can allow it.</summary>
+    public Diagnostic? Refusal { get; init; }
 
     /// <summary>What stored data it can destroy, or <see langword="null"/>. Blocked by default.</summary>
     public Message? DataLoss { get; init; }
@@ -128,7 +138,36 @@ public interface IElementPlanner : IElementPart
     /// fail, <see cref="Plan"/> is called for it before its parent.
     /// </summary>
     bool IsDroppedWithParent(Element child) => true;
+
+    /// <summary>
+    /// Whether PostgreSQL cannot make a change in place, so that a new element must replace the old one. Called for the
+    /// kind of an element that both sides have; the difference includes its children.
+    /// </summary>
+    bool MustReplace(Difference difference, PlanningContext context) => false;
+
+    /// <summary>
+    /// For a kind whose new element can exist beside the old one: gives the old one another name for a while. What uses
+    /// it goes from one to the other before the old one is dropped, and so keeps its data.
+    /// </summary>
+    /// <param name="difference">The change that needs a new element.</param>
+    /// <param name="context">The deployment.</param>
+    /// <returns><see langword="null"/> to drop the old one first.</returns>
+    ReplacedElement? SetAside(Difference difference, PlanningContext context) => null;
+
+    /// <summary>
+    /// The properties to set again so that an element that stays leaves the old version of another one, which exists
+    /// beside the new one: the type of a column. Empty when only a new element can do it.
+    /// </summary>
+    /// <param name="current">The element in the Target.</param>
+    /// <param name="replaced">What it uses, in the Target.</param>
+    /// <param name="context">The deployment.</param>
+    ImmutableArray<ElementProperty> GetReattached(Element current, Element replaced, PlanningContext context) => [];
 }
+
+/// <summary>An element that gave its name to the one that replaces it.</summary>
+/// <param name="Element">The element, with the name that it has for a while.</param>
+/// <param name="Operations">What gives it this name.</param>
+public sealed record ReplacedElement(Element Element, ImmutableArray<Operation> Operations);
 
 /// <summary>What a planner can see. Immutable.</summary>
 public sealed class PlanningContext(ElementKindRegistry kinds, ComparisonContext comparison, int postgresVersion, KindServices? services = null)
@@ -161,7 +200,17 @@ public sealed class PlanningContext(ElementKindRegistry kinds, ComparisonContext
             difference = difference with { Source = complete.Build() };
         }
 
-        if (difference is { Recreation: { } reason, Source: { } created, Target: { } replaced })
+        var planner = kinds.PartsOf(difference.Id.Kind)[0] as IElementPlanner;
+        var mustReplace = difference is { Source: not null, Target: not null } && (difference.Recreation is not null || planner?.MustReplace(difference, this) == true);
+        if (mustReplace && planner?.SetAside(difference, this) is { } old)
+        {
+            var operations = old.Operations
+                .Concat(Plan(new(DifferenceKind.Create, difference.Source, null, [], [])))
+                .Concat(Plan(new(DifferenceKind.Drop, null, old.Element, [], []) { Id = difference.Id }));
+            return [.. operations.Select(operation => operation with { Reason = operation.Reason ?? difference.Recreation })];
+        }
+
+        if (mustReplace && difference is { Source: { } created, Target: { } replaced })
         {
             // An element that has another name too is dropped with the old one: nothing renames it before.
             var droppedId = difference.IsRenamed ? replaced.Id : ToSource(replaced.Id);
@@ -169,7 +218,7 @@ public sealed class PlanningContext(ElementKindRegistry kinds, ComparisonContext
             [
                 .. Plan(new(DifferenceKind.Drop, null, replaced, [], []) { Id = droppedId })
                     .Concat(Plan(new(DifferenceKind.Create, created, null, [], [])))
-                    .Select(operation => operation with { Reason = operation.Reason ?? reason }),
+                    .Select(operation => operation with { Reason = operation.Reason ?? difference.Recreation }),
             ];
         }
 

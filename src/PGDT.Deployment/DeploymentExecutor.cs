@@ -23,6 +23,12 @@ public static class DeploymentExecutor
     /// <summary>PGDT4011: a trial cannot check everything.</summary>
     public static readonly DiagnosticDescriptor NotTried = new("PGDT4011", DiagnosticSeverity.Warning);
 
+    // Npgsql has no name for it.
+    private const string UnsafeNewEnumValueUsage = "55P04";
+
+    /// <summary>PGDT4015: a trial cannot go further.</summary>
+    public static readonly DiagnosticDescriptor TrialStopped = new("PGDT4015", DiagnosticSeverity.Warning);
+
     /// <summary>Runs a script, statement by statement.</summary>
     /// <param name="database">Where.</param>
     /// <param name="connection">An open connection to it, which nothing else uses.</param>
@@ -78,6 +84,13 @@ public static class DeploymentExecutor
                     // Without a transaction, a statement counts as soon as it has run.
                     committed = isOpen ? committed : Math.Max(committed, step.Number);
                 }
+            }
+            catch (PostgresException exception) when (isTrial && exception.SqlState == UnsafeNewEnumValueUsage)
+            {
+                // The deployment commits the value first, which a trial must not do.
+                diagnostics.Add(new(TrialStopped, null, DeploymentMessages.PGDT4015(step.Number, step.Description)));
+                await RollBackAsync();
+                return true;
             }
             catch (Exception exception) when (DatabaseConnection.IsFailure(exception) || (exception is OperationCanceledException && cancellationToken.IsCancellationRequested))
             {

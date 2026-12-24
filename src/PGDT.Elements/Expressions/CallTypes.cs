@@ -78,6 +78,11 @@ internal sealed class CallTypes(ICatalog catalog, ImmutableArray<string> searchP
     public QualifiedName? CommonType(IEnumerable<Node> nodes)
     {
         ImmutableArray<QualifiedName?> types = [.. nodes.Select(TypeOf)];
+        if (types.Distinct().Skip(1).Any())
+        {
+            types = [.. types.Select(type => type is null ? null : BaseOf(type))];
+        }
+
         QualifiedName? result = null;
         foreach (var type in types)
         {
@@ -257,9 +262,11 @@ internal sealed class CallTypes(ICatalog catalog, ImmutableArray<string> searchP
             possible.Count < 2 ? possible : [.. possible.GroupBy(count).MaxBy(group => group.Key)!];
     }
 
-    private QualifiedName BaseOf(QualifiedName type)
+    /// <summary>The type under a domain, or the type itself.</summary>
+    public QualifiedName BaseOf(QualifiedName type)
     {
-        while (Find(type) is { Kind: CatalogTypeKind.Domain, Base: { } next })
+        // Two domains can be on each other in a script. Something else reports it.
+        for (var steps = 0; steps < 100 && Find(type) is { Kind: CatalogTypeKind.Domain, Base: { } next }; steps++)
         {
             type = next;
         }

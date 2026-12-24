@@ -32,6 +32,12 @@ public sealed record TakenName(string Scope, QualifiedName Name, bool IsExclusiv
     /// table, but its name is one of the schema.
     /// </summary>
     public bool IsOwnName { get; init; }
+
+    /// <summary>
+    /// Whether what uses the name uses the element, as a column whose type is the one of the rows of a table. Then
+    /// <see cref="SymbolTable"/> finds the element by it.
+    /// </summary>
+    public bool IsReference { get; init; }
 }
 
 /// <summary>A family of database objects: what its elements look like.</summary>

@@ -6,6 +6,7 @@ using PGDT.Core.Modeling;
 using PGDT.Elements.Expressions;
 using PGDT.Elements.Indexes;
 using PGDT.Elements.Tables;
+using PGDT.Elements.Types;
 
 namespace PGDT.Elements.Constraints;
 
@@ -30,7 +31,7 @@ internal sealed class ConstraintResolver(ElementBuilder constraint, ResolutionCo
     // cidr is compared as inet, character varying as text, and regclass as oid.
     private static readonly List<QualifiedName> IndexTypes = [new(CatalogPack.SystemSchema, "text"), new(CatalogPack.SystemSchema, "inet"), new(CatalogPack.SystemSchema, "oid")];
 
-    private readonly ICatalog _catalog = context.Services.Get<ICatalog>();
+    private readonly ProjectCatalog _catalog = new(constraint, context);
     private readonly Element _table = context.Parent!;
 
     /// <summary>Does the work.</summary>

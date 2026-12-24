@@ -60,12 +60,15 @@ public sealed class CompositeCatalog(params ImmutableArray<ICatalog> catalogs) :
 /// </summary>
 public sealed class UnknownCatalog : ICatalog
 {
-    private UnknownCatalog()
-    {
-    }
+    private readonly ImmutableArray<string> _extensions;
 
-    /// <summary>The only instance.</summary>
-    public static UnknownCatalog Instance { get; } = new();
+    private UnknownCatalog(ImmutableArray<string> extensions) => _extensions = extensions;
+
+    /// <summary>For something that has no name.</summary>
+    public static UnknownCatalog Instance { get; } = new([]);
+
+    /// <summary>For an extension without a pack.</summary>
+    public static UnknownCatalog ForExtension(string name) => new([name]);
 
     /// <inheritdoc />
     public CatalogAnswer<CatalogType> FindTypes(QualifiedName name) => Unknown<CatalogType>();
@@ -91,5 +94,5 @@ public sealed class UnknownCatalog : ICatalog
     /// <inheritdoc />
     public bool? Contains(CatalogNameKind kind, QualifiedName name) => null;
 
-    private static CatalogAnswer<T> Unknown<T>() => new([], IsComplete: false);
+    private CatalogAnswer<T> Unknown<T>() => new([], IsComplete: false) { Extensions = _extensions };
 }

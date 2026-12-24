@@ -103,7 +103,7 @@ public sealed class IndexKind : IStatementBinder, INameGenerator, IReferenceReso
         ArgumentNullException.ThrowIfNull(context);
         if (statement.Statement is CommentStmt comment)
         {
-            context.Supplement(new(TableKind.RelationScope, new([.. comment.Object.List.Items.Select(item => item.String.Sval)])), statement.GetNameSpanAfter("INDEX"))
+            context.Supplement(new(TableKind.RelationScope, new([.. comment.Object.List.Items.Select(item => item.String.Sval)])) { Kind = KindId }, statement.GetNameSpanAfter("INDEX"))
                 .Comment = comment.Comment;
             return;
         }

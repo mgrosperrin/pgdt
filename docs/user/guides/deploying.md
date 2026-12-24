@@ -53,7 +53,7 @@ Some steps can destroy data. The report and the script warn about each one ([PGD
 
 By default, nothing is destroyed:
 
-- `pgdt publish` looks after your pre-deployment scripts and before its own first change. If there is data, it stops with the exit code 3 ([PGDT4002](../diagnostics/PGDT4002.md)).
+- `pgdt publish` looks after your pre-deployment scripts and before its own first change, except the [new values of an enumeration](../objects/types.md#new-values-of-an-enumeration), which come before everything. If there is data, it stops with the exit code 3 ([PGDT4002](../diagnostics/PGDT4002.md)).
 - The script has the same protection, because it can run later, on data that has changed.
 - With one transaction, the default, nobody can add data between this check and the change. With `perBatch` or `none`, someone still can.
 
@@ -63,11 +63,13 @@ If you accept the loss, use `--block-on-possible-data-loss=false`. Do not put it
 
 | `transactionMode` | Effect | If a step fails |
 |---|---|---|
-| `single` (default) | One transaction for everything | Nothing has changed |
+| `single` (default) | One transaction for everything | Nothing has changed, except new values of enumerations |
 | `perBatch` | One transaction for each step. Locks are held for less time | The steps before stay applied |
 | `none` | No transaction | Everything that ran stays applied, even a part of a step |
 
 PostgreSQL cannot run some statements in a transaction. With `single`, PGDT commits what comes before such a step, runs it alone, and starts another transaction. The report and the script say so.
+
+PostgreSQL can only use a new value of an enumeration once it is committed. With `single` and `perBatch`, these values come first, in a transaction of their own, and stay if the rest fails.
 
 After a failure, correct the cause and publish again: PGDT compares again and only does what is missing.
 

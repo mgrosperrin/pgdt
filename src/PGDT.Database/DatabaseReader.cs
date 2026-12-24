@@ -172,6 +172,10 @@ public static class DatabaseReader
                     -- Since PostgreSQL 18, a column that refuses NULL has a constraint.
                     SELECT 'pg_catalog.pg_constraint'::pg_catalog.regclass, oid, 'pg_catalog.pg_class'::pg_catalog.regclass, conrelid, 0, conkey[1], 'i'
                     FROM pg_catalog.pg_constraint WHERE contype = 'n' AND conrelid <> 0
+                    UNION ALL
+                    -- Since PostgreSQL 17, a domain too.
+                    SELECT 'pg_catalog.pg_constraint'::pg_catalog.regclass, oid, 'pg_catalog.pg_type'::pg_catalog.regclass, contypid, 0, 0, 'i'
+                    FROM pg_catalog.pg_constraint WHERE contype = 'n' AND contypid <> 0
                     """),
                     row =>
                     {

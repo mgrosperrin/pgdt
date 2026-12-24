@@ -1,0 +1,223 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <data name="attribute.displayName" xml:space="preserve">
+    <value>attribute</value>
+    <comment>A kind of database object. Shown in sentences and lists.</comment>
+  </data>
+  <data name="attribute.property.collation" xml:space="preserve">
+    <value>collation</value>
+    <comment>Shown in sentences and lists.</comment>
+  </data>
+  <data name="attribute.property.position" xml:space="preserve">
+    <value>position</value>
+    <comment>Shown in sentences and lists.</comment>
+  </data>
+  <data name="attribute.property.type" xml:space="preserve">
+    <value>type</value>
+    <comment>Shown in sentences and lists.</comment>
+  </data>
+  <data name="composite.displayName" xml:space="preserve">
+    <value>composite type</value>
+    <comment>A kind of database object. Shown in sentences and lists.</comment>
+  </data>
+  <data name="domain.displayName" xml:space="preserve">
+    <value>domain</value>
+    <comment>A kind of database object. Shown in sentences and lists.</comment>
+  </data>
+  <data name="domain.property.collation" xml:space="preserve">
+    <value>collation</value>
+    <comment>Shown in sentences and lists.</comment>
+  </data>
+  <data name="domain.property.default" xml:space="preserve">
+    <value>default value</value>
+    <comment>Shown in sentences and lists.</comment>
+  </data>
+  <data name="domain.property.notNull" xml:space="preserve">
+    <value>NOT NULL</value>
+    <comment>Shown in sentences and lists.</comment>
+  </data>
+  <data name="domain.property.type" xml:space="preserve">
+    <value>type</value>
+    <comment>Shown in sentences and lists.</comment>
+  </data>
+  <data name="domainConstraint.displayName" xml:space="preserve">
+    <value>constraint of a domain</value>
+    <comment>A kind of database object. Shown in sentences and lists.</comment>
+  </data>
+  <data name="domainConstraint.property.expression" xml:space="preserve">
+    <value>condition</value>
+    <comment>Shown in sentences and lists.</comment>
+  </data>
+  <data name="domainConstraint.property.notValidated" xml:space="preserve">
+    <value>not valid</value>
+    <comment>Shown in sentences and lists.</comment>
+  </data>
+  <data name="enum.displayName" xml:space="preserve">
+    <value>enumeration</value>
+    <comment>A kind of database object. Shown in sentences and lists.</comment>
+  </data>
+  <data name="enum.property.labels" xml:space="preserve">
+    <value>values</value>
+    <comment>Shown in sentences and lists.</comment>
+  </data>
+  <data name="option.replaceEnums" xml:space="preserve">
+    <value>Replace an enumeration when some of its values go or move. The deployment converts the columns that use it, which can take long, and stops when a row has a value that goes.</value>
+    <comment>The description of an option of a deployment.</comment>
+  </data>
+  <data name="PGDT1039" xml:space="preserve">
+    <value>The enumeration {type} has the value {label} twice.</value>
+    <comment>type: a name. label: a value of the enumeration.</comment>
+  </data>
+  <data name="PGDT1040" xml:space="preserve">
+    <value>The value {label} of the enumeration {type} is too long. PostgreSQL accepts {maximum} bytes.</value>
+    <comment>type: a name. label: a value of the enumeration. maximum: a number.</comment>
+  </data>
+  <data name="PGDT1041" xml:space="preserve">
+    <value>The type {type} has two attributes with the name {attribute}.</value>
+    <comment>type, attribute: names.</comment>
+  </data>
+  <data name="PGDT1042" xml:space="preserve">
+    <value>The domain {domain} cannot have {clause}.</value>
+    <comment>domain: a name. clause: SQL key words, such as PRIMARY KEY. Never translated.</comment>
+  </data>
+  <data name="PGDT1043" xml:space="preserve">
+    <value>The range type {type} cannot be created. {reason}</value>
+    <comment>type: a name. reason: a sentence.</comment>
+  </data>
+  <data name="PGDT4014" xml:space="preserve">
+    <value>Some values of the enumeration {type} go or move, and PostgreSQL can only add values. Set the option {option} to replace the enumeration.</value>
+    <comment>type: a name. option: the name of an option.</comment>
+  </data>
+  <data name="plan.addAttribute" xml:space="preserve">
+    <value>Add the attribute {attribute}</value>
+    <comment>attribute: a name.</comment>
+  </data>
+  <data name="plan.addDomainConstraint" xml:space="preserve">
+    <value>Add the constraint {constraint}, after a check of all the values</value>
+    <comment>constraint: a name.</comment>
+  </data>
+  <data name="plan.addLabel" xml:space="preserve">
+    <value>Add the value {label} to the enumeration {type}</value>
+    <comment>label: a value of the enumeration. type: a name.</comment>
+  </data>
+  <data name="plan.alterAttribute" xml:space="preserve">
+    <value>Change the type of the attribute {attribute}</value>
+    <comment>attribute: a name.</comment>
+  </data>
+  <data name="plan.commentAttribute" xml:space="preserve">
+    <value>Set the comment of the attribute {attribute}</value>
+    <comment>attribute: a name.</comment>
+  </data>
+  <data name="plan.commentDomainConstraint" xml:space="preserve">
+    <value>Set the comment of the constraint {constraint}</value>
+    <comment>constraint: a name.</comment>
+  </data>
+  <data name="plan.commentType" xml:space="preserve">
+    <value>Set the comment of the type {type}</value>
+    <comment>type: a name.</comment>
+  </data>
+  <data name="plan.createType" xml:space="preserve">
+    <value>Create the type {type}</value>
+    <comment>type: a name.</comment>
+  </data>
+  <data name="plan.domainDefault" xml:space="preserve">
+    <value>Set the default value of the domain {domain}</value>
+    <comment>domain: a name.</comment>
+  </data>
+  <data name="plan.domainNotNull" xml:space="preserve">
+    <value>Change whether the domain {domain} accepts NULL</value>
+    <comment>domain: a name.</comment>
+  </data>
+  <data name="plan.dropAttribute" xml:space="preserve">
+    <value>Drop the attribute {attribute}</value>
+    <comment>attribute: a name.</comment>
+  </data>
+  <data name="plan.dropDomainConstraint" xml:space="preserve">
+    <value>Drop the constraint {constraint}</value>
+    <comment>constraint: a name.</comment>
+  </data>
+  <data name="plan.dropType" xml:space="preserve">
+    <value>Drop the type {type}</value>
+    <comment>type: a name.</comment>
+  </data>
+  <data name="plan.renameAttribute" xml:space="preserve">
+    <value>Rename the attribute {previous} to {attribute}</value>
+    <comment>previous, attribute: names.</comment>
+  </data>
+  <data name="plan.renameDomainConstraint" xml:space="preserve">
+    <value>Rename the constraint {previous} to {constraint}</value>
+    <comment>previous, constraint: names.</comment>
+  </data>
+  <data name="plan.renameConstructors" xml:space="preserve">
+    <value>Rename the functions that make a value of the type {previous} to {type}</value>
+    <comment>previous, type: names. The functions have the name of the type.</comment>
+  </data>
+  <data name="plan.renameMultirange" xml:space="preserve">
+    <value>Rename the multirange type {previous} to {type}</value>
+    <comment>previous, type: names.</comment>
+  </data>
+  <data name="plan.renameType" xml:space="preserve">
+    <value>Rename the type {previous} to {type}</value>
+    <comment>previous, type: names.</comment>
+  </data>
+  <data name="plan.setAside" xml:space="preserve">
+    <value>Rename the old version of the type {type} to {name}, until nothing uses it</value>
+    <comment>type, name: names.</comment>
+  </data>
+  <data name="plan.validateDomainConstraint" xml:space="preserve">
+    <value>Check the constraint {constraint} on all the values</value>
+    <comment>constraint: a name.</comment>
+  </data>
+  <data name="range.displayName" xml:space="preserve">
+    <value>range type</value>
+    <comment>A kind of database object. Shown in sentences and lists.</comment>
+  </data>
+  <data name="range.noSubtype" xml:space="preserve">
+    <value>The option SUBTYPE is missing.</value>
+    <comment>Follows: The range type x cannot be created. SUBTYPE is never translated.</comment>
+  </data>
+  <data name="range.property.collation" xml:space="preserve">
+    <value>collation</value>
+    <comment>Shown in sentences and lists.</comment>
+  </data>
+  <data name="range.property.multirange" xml:space="preserve">
+    <value>multirange type</value>
+    <comment>Shown in sentences and lists.</comment>
+  </data>
+  <data name="range.property.operatorClass" xml:space="preserve">
+    <value>operator class</value>
+    <comment>Shown in sentences and lists.</comment>
+  </data>
+  <data name="range.property.subtype" xml:space="preserve">
+    <value>type of the bounds</value>
+    <comment>Shown in sentences and lists.</comment>
+  </data>
+  <data name="range.property.subtypeDifference" xml:space="preserve">
+    <value>function for the difference of two bounds</value>
+    <comment>Shown in sentences and lists.</comment>
+  </data>
+  <data name="range.unknownClause" xml:space="preserve">
+    <value>It has no option {option}.</value>
+    <comment>Follows: The range type x cannot be created. option: a word of the script.</comment>
+  </data>
+  <data name="reason.replaced" xml:space="preserve">
+    <value>PostgreSQL cannot change this about a type in place</value>
+    <comment>Why an operation is needed.</comment>
+  </data>
+  <data name="risk.attribute" xml:space="preserve">
+    <value>The values of the attribute {attribute} are lost.</value>
+    <comment>attribute: a name.</comment>
+  </data>
+</root>

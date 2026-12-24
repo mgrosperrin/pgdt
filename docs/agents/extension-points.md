@@ -9,7 +9,7 @@ Working examples: `SchemaKind` and `ExtensionKind` in `src/PGDT.Elements`, and f
 1. **Create a class** that implements `IElementKind`, without state, with a constructor without parameters.
    - `Id` is stable: Packages store it.
    - `NameScope` is the set of names it shares with other kinds. Tables, views, indexes and sequences share one, because PostgreSQL refuses a view with the name of a table.
-   - `GetOtherNames` gives the names that an element takes besides its own, such as the one of the index of a primary key. Give `IsExclusive: false` for a name that only the generated names avoid, and `IsOwnName` when statements use this name for the element itself, as `COMMENT ON INDEX app.i` does for the index `app.t.i`.
+   - `GetOtherNames` gives the names that an element takes besides its own, such as the one of the index of a primary key. Give `IsExclusive: false` for a name that only the generated names avoid, and `IsOwnName` when statements use this name for the element itself, as `COMMENT ON INDEX app.i` does for the index `app.t.i`. `IsReference` is for a name that means the element in another set of names: a table is also a type.
    - `ParentKinds` lists what can contain it: a table for a column, a table or a view for a trigger.
 2. **Declare the properties** as `public static readonly` fields, and return them in `Properties`:
 
@@ -51,7 +51,7 @@ A binder sees one statement, and other files may not be read yet. So it never de
 | Creates a part of an element from another statement: `CREATE TRIGGER tr ON t` | `DefineChild(target, kind, name, span)` |
 | Completes an element from another statement: `COMMENT ON`, `GRANT`, `OWNER TO` | `Supplement(target, span)`. Set only what the statement says: a default value or an empty comment counts as said, and conflicts with another statement that says something else |
 
-A target is a name in a `NameScope`, as written: `t` can be a table or a view, in any schema of the search path. It is resolved when all statements are read, and one that means nothing is an error. An element without a name gets a provisional one that is unique in the statement, and `IsNameGenerated`.
+A target is a name in a `NameScope`, as written: `t` can be a table or a view, in any schema of the search path. It is resolved when all statements are read, and one that means nothing is an error. Set its `Kind` when the statement only accepts one kind, as `COMMENT ON TABLE` does. An element without a name gets a provisional one that is unique in the statement, and `IsNameGenerated`.
 
 `ALTER TABLE` has one `StatementShape` for each command, so that several kinds and facets can each read theirs. A shape that nobody reads is reported. [compiler.md](compiler.md) tells which statements no kind may read.
 
@@ -60,6 +60,7 @@ A target is a name in a `NameScope`, as written: `t` can be a table or a view, i
 - **Resolving, validating and planning reach children by themselves.** Do not walk through them: a kind does not know all kinds of children it can have.
 - **A child says how it is planned with its parent**: `IsCreatedWithParent` for a column, `IsDroppedWithParent` returning `false` for a foreign key. `PlanCreatedWithParent` gives what the statement of the parent cannot say, such as the comment of a column.
 - **An element that cannot change in place** gives a `Drop` and a `Create` operation, with a `Reason`. Its children and facets are then created again without your help. What depends on it is the work of the [planner](deployment.md#the-planner).
+- **An element that holds data and cannot change in place**, such as a type, implements `MustReplace` and `SetAside` instead: the [planner](deployment.md#the-planner) puts the new version next to the old one.
 - **Read what to create from `difference.Source`, never from the Model.** It also has the current value of each unmanaged property that the project does not specify, so that nothing is lost when the element is created again.
 - **Two names while a rename is planned.** `difference.Id` is right once the parent is renamed, so for the phase `Main`. An operation of the phase `Early` runs before: it uses `difference.Target.Id`.
 - **Cycles.** Mark a dependency `isBreakable` only if the kind really creates the dependent first and completes it later: a foreign key in the phase `Late`, or a sequence `OWNED BY` a column whose default uses it.

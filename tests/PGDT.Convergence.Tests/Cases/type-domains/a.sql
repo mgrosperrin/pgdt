@@ -1,0 +1,13 @@
+CREATE DOMAIN positive AS int CHECK (VALUE > 0);
+CREATE DOMAIN price AS numeric(10, 2) DEFAULT 0 NOT NULL CONSTRAINT price_sign CHECK (VALUE >= 0) CONSTRAINT price_max CHECK (VALUE < 1000000);
+CREATE DOMAIN code AS varchar(5) COLLATE "C" DEFAULT 'none' CHECK (VALUE ~ '^[a-z]+$') CHECK (length(VALUE) > 1);
+CREATE DOMAIN email AS text CHECK (VALUE LIKE '%@%' AND VALUE = lower(VALUE));
+CREATE DOMAIN choice AS text CHECK (VALUE IN ('a', 'b', 'c'));
+CREATE DOMAIN dated AS timestamptz DEFAULT now() NULL;
+CREATE DOMAIN pair AS int[] DEFAULT '{1,2}' CHECK (array_length(VALUE, 1) = 2);
+CREATE DOMAIN plain AS text;
+CREATE DOMAIN small AS smallint CHECK (VALUE BETWEEN 1 AND 9);
+CREATE DOMAIN sized AS char(3) CHECK (VALUE <> '');
+COMMENT ON DOMAIN price IS 'In euros';
+COMMENT ON TYPE code IS 'Short';
+COMMENT ON CONSTRAINT price_sign ON DOMAIN price IS 'Never negative';
