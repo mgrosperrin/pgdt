@@ -73,4 +73,31 @@ public static class CompilationDiagnostics
 
     /// <summary>PGDT2008: something is defined in an object that cannot contain it.</summary>
     public static readonly DiagnosticDescriptor WrongParent = new("PGDT2008", DiagnosticSeverity.Error);
+
+    /// <summary>PGDT3008: a referenced Package has what a script defines.</summary>
+    public static readonly DiagnosticDescriptor AlreadyProvided = new("PGDT3008", DiagnosticSeverity.Error);
+
+    /// <summary>PGDT3009: two referenced Packages have the same element.</summary>
+    public static readonly DiagnosticDescriptor ProvidedTwice = new("PGDT3009", DiagnosticSeverity.Error);
+
+    /// <summary>PGDT3010: a script changes what the project does not deploy.</summary>
+    public static readonly DiagnosticDescriptor ExternalChange = new("PGDT3010", DiagnosticSeverity.Error);
+
+    /// <summary>PGDT3011: a file is not a Package.</summary>
+    public static readonly DiagnosticDescriptor InvalidPackage = new("PGDT3011", DiagnosticSeverity.Error);
+
+    /// <summary>PGDT3012: a merged Package needs what the project does not know.</summary>
+    public static readonly DiagnosticDescriptor MissingFromPackage = new("PGDT3012", DiagnosticSeverity.Error);
+
+    /// <summary>PGDT3013: a name means two Packages.</summary>
+    public static readonly DiagnosticDescriptor SamePackageName = new("PGDT3013", DiagnosticSeverity.Error);
+
+    /// <summary>PGDT3014: a Package for a newer version of PostgreSQL.</summary>
+    public static readonly DiagnosticDescriptor PackageOfNewerPostgres = new("PGDT3014", DiagnosticSeverity.Error);
+
+    /// <summary>PGDT3015: a Package needs an extension that PGDT does not know.</summary>
+    public static readonly DiagnosticDescriptor UnknownExtensionOfPackage = new("PGDT3015", DiagnosticSeverity.Warning);
+
+    /// <summary>PGDT3016: a Catalog pack is not the one of the version that the project asks for.</summary>
+    public static readonly DiagnosticDescriptor PackOfOtherExtensionVersion = new("PGDT3016", DiagnosticSeverity.Warning);
 }

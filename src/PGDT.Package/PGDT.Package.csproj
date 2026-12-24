@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <Description>Reads and writes Packages (.pgpac).</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../PGDT.Core/PGDT.Core.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="PGDT.Package.Tests" />
+  </ItemGroup>
+
+</Project>

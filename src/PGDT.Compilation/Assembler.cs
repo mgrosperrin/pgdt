@@ -24,6 +24,11 @@ internal sealed class Assembler(CompilationSettings settings, DiagnosticBag diag
     /// <returns>The top-level elements, sorted by id.</returns>
     public ImmutableArray<Element> Assemble(IReadOnlyCollection<BoundElement> bound, CancellationToken cancellationToken)
     {
+        foreach (var element in settings.Packages.Elements)
+        {
+            Add(new(element));
+        }
+
         DefineElements([.. bound.Where(item => item is { IsSupplement: false, Target: null }).Select(item => item.Element)]);
         cancellationToken.ThrowIfCancellationRequested();
 
@@ -67,14 +72,20 @@ internal sealed class Assembler(CompilationSettings settings, DiagnosticBag diag
             var id = definition.Id;
             if (id.Signature is { } signature && _kinds.Get(id.Kind) is ISignatureResolver resolver)
             {
-                context ??= new(new(_kinds, definitions), settings.Options, services: settings.Services);
+                context ??= new(new(_kinds, settings.Packages.Elements.Concat(definitions)), settings.Options, services: settings.Services);
                 id = new(id.Kind, id.Name, resolver.ResolveSignature(signature, context));
             }
 
             if (_names.GetValueOrDefault(Key(id))?.Find(other => other.Id.Signature == id.Signature) is { } first)
             {
-                ReportDuplicate(definition, first.Origin);
-                continue;
+                if (first.Provider is null || !settings.Packages.IsBroughtByExtension(first.Id))
+                {
+                    ReportDuplicate(definition, first.Origin, first.Provider);
+                    continue;
+                }
+
+                // As in one project, what someone wrote wins over what an extension brings.
+                Remove(first);
             }
 
             Add(new(id == definition.Id ? definition : definition.ToBuilder().WithId(id).Build()));
@@ -100,7 +111,12 @@ internal sealed class Assembler(CompilationSettings settings, DiagnosticBag diag
         var id = new ElementId(child.Id.Kind, parent.Id.Name.Append(child.Id.Name.Name), child.Id.Signature);
         if (parent.HasChild(id))
         {
-            ReportDuplicate(child, parent.Child(id).Origin);
+            ReportDuplicate(child, parent.Child(id).Origin, parent.Child(id).Provider);
+            return;
+        }
+
+        if (IsExternal(child, parent))
+        {
             return;
         }
 
@@ -112,7 +128,8 @@ internal sealed class Assembler(CompilationSettings settings, DiagnosticBag diag
     /// <returns>Whether one of them is provisional.</returns>
     private bool AddNames(Element element, HashSet<(string Scope, QualifiedName Name)> names)
     {
-        var hasProvisional = element.IsNameGenerated;
+        // A Package has the final names.
+        var hasProvisional = element is { IsNameGenerated: true, Provider: null };
         names.Add(Key(element.Id));
         foreach (var child in element.Children)
         {
@@ -126,7 +143,7 @@ internal sealed class Assembler(CompilationSettings settings, DiagnosticBag diag
     private void GenerateNames(List<Slot> unnamed, HashSet<(string Scope, QualifiedName Name)> names, NamingContext context)
     {
         var renamed = new List<ElementId>();
-        foreach (var slot in unnamed.Where(slot => slot.IsNameGenerated).OrderBy(slot => slot.Id))
+        foreach (var slot in unnamed.Where(slot => slot is { IsNameGenerated: true, Provider: null }).OrderBy(slot => slot.Id))
         {
             var element = slot.Build();
             Remove(slot);
@@ -136,7 +153,7 @@ internal sealed class Assembler(CompilationSettings settings, DiagnosticBag diag
             renamed.Add(id);
         }
 
-        foreach (var slot in unnamed.Where(slot => !slot.IsNameGenerated).Select(slot => slot.Id).Concat(renamed).Order().Select(id => _slots[id]))
+        foreach (var slot in unnamed.Where(slot => slot is not { IsNameGenerated: true, Provider: null }).Select(slot => slot.Id).Concat(renamed).Order().Select(id => _slots[id]))
         {
             slot.IsChanged = true;
             GenerateChildren(slot.Builder);
@@ -144,7 +161,7 @@ internal sealed class Assembler(CompilationSettings settings, DiagnosticBag diag
 
         void GenerateChildren(ElementBuilder parent)
         {
-            foreach (var child in parent.Children.Where(child => child.IsNameGenerated).ToArray())
+            foreach (var child in parent.Children.Where(child => child is { IsNameGenerated: true, Provider: null }).ToArray())
             {
                 parent.RemoveChild(child.Id);
                 names.Remove(Key(child.Id));
@@ -201,7 +218,7 @@ internal sealed class Assembler(CompilationSettings settings, DiagnosticBag diag
 
                 if (_names.TryGetValue(Key(slot.Id), out var others) && others.Find(other => other.Id.Signature == slot.Id.Signature) is { } first)
                 {
-                    ReportDuplicate(slot.Build(), first.Origin);
+                    ReportDuplicate(slot.Build(), first.Origin, first.Provider);
                     continue;
                 }
 
@@ -240,7 +257,8 @@ internal sealed class Assembler(CompilationSettings settings, DiagnosticBag diag
             }
         }
 
-        bool IsSource(Slot slot) => _kinds.Get(slot.Id.Kind) is IImplicitElementSource;
+        // The Package has what its elements bring.
+        bool IsSource(Slot slot) => slot.Provider is null && _kinds.Get(slot.Id.Kind) is IImplicitElementSource;
     }
 
     private void Complete(Element supplement, ElementTarget target)
@@ -248,6 +266,11 @@ internal sealed class Assembler(CompilationSettings settings, DiagnosticBag diag
         if (!TryFind(target, out var slot, out var element))
         {
             ReportUnknown(supplement, target);
+            return;
+        }
+
+        if (IsExternal(supplement, element))
+        {
             return;
         }
 
@@ -326,8 +349,21 @@ internal sealed class Assembler(CompilationSettings settings, DiagnosticBag diag
 
     private (string Scope, QualifiedName Name) Key(ElementId id) => (_kinds.Get(id.Kind).NameScope, id.Name);
 
-    private void ReportDuplicate(Element element, SourceLocation? first) => diagnostics.Add(new(
-        CompilationDiagnostics.Duplicate, element.Origin, CompilationMessages.PGDT2002(element.Id, first!)));
+    private void ReportDuplicate(Element element, SourceLocation? first, ElementProvider? provider) => diagnostics.Add(provider is null
+        ? new(CompilationDiagnostics.Duplicate, element.Origin, CompilationMessages.PGDT2002(element.Id, first!))
+        : new(CompilationDiagnostics.AlreadyProvided, element.Origin, CompilationMessages.PGDT3008(provider.Name, element.Id)));
+
+    /// <summary>Whether a Package that the project does not deploy provides an element; then nothing can change it.</summary>
+    private bool IsExternal(Element change, ElementBuilder element)
+    {
+        if (element.Provider is not { } provider || settings.Packages.IsMerged(provider))
+        {
+            return false;
+        }
+
+        diagnostics.Add(new(CompilationDiagnostics.ExternalChange, change.Origin, CompilationMessages.PGDT3010(element.Id, provider.Name)));
+        return true;
+    }
 
     private void ReportUnknown(Element element, ElementTarget target) => diagnostics.Add(new(
         CompilationDiagnostics.UnknownTarget, element.Origin, CompilationMessages.PGDT2003(target.FullName)));
@@ -342,6 +378,8 @@ internal sealed class Assembler(CompilationSettings settings, DiagnosticBag diag
         public SourceLocation? Origin => element.Origin;
 
         public bool IsNameGenerated => element.IsNameGenerated;
+
+        public ElementProvider? Provider => element.Provider;
 
         public bool IsChanged { get; set; }
 

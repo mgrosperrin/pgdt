@@ -12,3 +12,6 @@ All notable changes to this project are documented here. The format follows [Kee
 - Catalog packs of PostgreSQL 15 to 19, of the extensions of its official distribution and of pgvector.
 - Compiler: definition scripts become a checked model, whatever the order of files, with a Diagnostic and advice for each statement that does not describe a final state. The command `pgdt compile` runs it.
 - Schemas and extensions.
+- Packages (`.pgpac`), and references to other projects, to packages and to extensions.
+- `PGDT.Sdk`: builds a database project with `dotnet build` or MSBuild.
+- `PGDT.Templates`: `dotnet new` templates of a project, a schema and an extension.

@@ -56,14 +56,17 @@ public sealed class ProjectCompilation
     /// <param name="kinds">The element kinds to read.</param>
     /// <param name="options">The settings of the project.</param>
     /// <param name="extensions">The extensions that the project references.</param>
-    public static ProjectCompilation Create(ElementKindRegistry kinds, ProjectOptions options, IEnumerable<ReferencedExtension>? extensions = null)
+    /// <param name="packages">The Packages that the project references. Each has another name.</param>
+    public static ProjectCompilation Create(
+        ElementKindRegistry kinds, ProjectOptions options, IEnumerable<ReferencedExtension>? extensions = null,
+        IEnumerable<ReferencedPackage>? packages = null)
     {
         ArgumentNullException.ThrowIfNull(kinds);
         ArgumentNullException.ThrowIfNull(options);
         var services = KindServices.None
             .With(CatalogPacks.NewDatabase(options.PostgresVersion))
             .With(new ReferencedExtensions(options.PostgresVersion, extensions ?? []));
-        return new(new(kinds, options, services), ImmutableSortedDictionary.Create<string, BoundFile>(StringComparer.Ordinal), previous: null);
+        return new(new(kinds, options, services, new(kinds, packages ?? [])), ImmutableSortedDictionary.Create<string, BoundFile>(StringComparer.Ordinal), previous: null);
     }
 
     /// <summary>The files, sorted. The path is what Diagnostics show; its case matters.</summary>
@@ -131,6 +134,7 @@ public sealed class ProjectCompilation
         Parallel.ForEach(_files.Values, parallel, file => file.GetContent());
 
         var diagnostics = new DiagnosticBag();
+        diagnostics.AddRange(_settings.Packages.Diagnostics);
         var bound = ImmutableArray.CreateBuilder<BoundElement>();
         foreach (var file in _files.Values)
         {
@@ -141,10 +145,10 @@ public sealed class ProjectCompilation
         var services = ProvidedCatalogs.Add(_settings, bound, _previous);
         cancellationToken.ThrowIfCancellationRequested();
         var elements = new Assembler(_settings with { Services = services.Services }, diagnostics).Assemble(bound, cancellationToken);
-        var resolved = ResolvedElements.Resolve(elements, _settings.Kinds, _settings.Options, services, _previous, parallel);
+        var resolved = ResolvedElements.Resolve(elements, _settings, services, _previous, parallel);
         diagnostics.AddRange(resolved.Diagnostics);
         var model = Model.Create(resolved.Elements, resolved.Dependencies);
-        Validate(model, services.Services, diagnostics, parallel);
+        Validate(model, resolved, services.Services, diagnostics, parallel);
 
         var order = model.CreationOrder();
         foreach (var cycle in order.Cycles)
@@ -156,10 +160,10 @@ public sealed class ProjectCompilation
         return new(model, diagnostics.ToImmutable(_settings.Options.Diagnostics), order, resolved);
     }
 
-    private void Validate(Model model, KindServices services, DiagnosticBag diagnostics, ParallelOptions parallel)
+    private void Validate(Model model, ResolvedElements resolved, KindServices services, DiagnosticBag diagnostics, ParallelOptions parallel)
     {
         var context = new ValidationContext(model, _settings.Options, services);
-        Parallel.ForEach(model.Elements, parallel, element =>
+        Parallel.ForEach(model.Elements.Where(element => resolved.HasPartOfProject(element.Id)), parallel, element =>
         {
             foreach (var part in element.SelfAndDescendants())
             {
@@ -186,4 +190,4 @@ public sealed class ProjectCompilation
 }
 
 /// <summary>What does not change from one version of a project to the next.</summary>
-internal sealed record CompilationSettings(ElementKindRegistry Kinds, ProjectOptions Options, KindServices Services);
+internal sealed record CompilationSettings(ElementKindRegistry Kinds, ProjectOptions Options, KindServices Services, ReferencedPackages Packages);

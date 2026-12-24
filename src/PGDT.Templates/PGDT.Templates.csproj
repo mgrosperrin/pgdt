@@ -1,0 +1,44 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- A program that turns the catalog of the folder templates into other formats, and the package that it makes. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <Description>Templates of PostgreSQL Data Tools for dotnet new: a database project and its scripts.</Description>
+    <IsPackable>true</IsPackable>
+    <GeneratePackageOnBuild>true</GeneratePackageOnBuild>
+    <PackageType>Template</PackageType>
+    <!-- NuGet leaves out the files whose name starts with a dot, unless told otherwise. -->
+    <NoDefaultExcludes>true</NoDefaultExcludes>
+    <PackageTags>dotnet-new;templates;postgresql;database</PackageTags>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageOutputPath>$(ArtifactsPath)/local-feed</PackageOutputPath>
+    <IncludeBuildOutput>false</IncludeBuildOutput>
+    <SuppressDependenciesWhenPacking>true</SuppressDependenciesWhenPacking>
+    <NoWarn>$(NoWarn);NU5128</NoWarn>
+    <EnableDefaultNoneItems>false</EnableDefaultNoneItems>
+    <TargetsForTfmSpecificContentInPackage>$(TargetsForTfmSpecificContentInPackage);AddTemplates</TargetsForTfmSpecificContentInPackage>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="PGDT.Sdk.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="README.md" Pack="true" PackagePath="/" />
+    <None Include="templates/**/*" />
+  </ItemGroup>
+
+  <Target Name="AddTemplates">
+    <PropertyGroup>
+      <GeneratedTemplates>$(MSBuildProjectDirectory)/$(IntermediateOutputPath)templates</GeneratedTemplates>
+      <GeneratedTemplates Condition="$([System.IO.Path]::IsPathRooted('$(IntermediateOutputPath)'))">$(IntermediateOutputPath)templates</GeneratedTemplates>
+    </PropertyGroup>
+    <RemoveDir Directories="$(GeneratedTemplates)" />
+    <Exec Command="&quot;$(DOTNET_HOST_PATH)&quot; exec &quot;$(TargetPath)&quot; &quot;$(MSBuildProjectDirectory)/templates&quot; &quot;$(GeneratedTemplates)&quot; $(PackageVersion)" />
+    <ItemGroup>
+      <GeneratedTemplate Include="$(GeneratedTemplates)/**/*" />
+      <TfmSpecificPackageFile Include="@(GeneratedTemplate)" PackagePath="content/" />
+    </ItemGroup>
+  </Target>
+
+</Project>

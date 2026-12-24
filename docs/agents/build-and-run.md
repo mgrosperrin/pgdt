@@ -15,10 +15,12 @@
 | Integration tests on PostgreSQL 17 | `dotnet test --filter Category=Integration` |
 | Integration tests on one other version | `PGDT_PG_VERSIONS=19 dotnet test --filter Category=Integration` |
 | All supported versions, as CI does | `PGDT_PG_VERSIONS=15,16,17,18,19 PGDT_REQUIRE_DOCKER=1 dotnet test --filter Category=Integration` |
+| Build projects with the SDK, as a user does (about 1 min) | `dotnet test tests/PGDT.Sdk.Tests --filter Category=Build` |
+| Put the SDK and the templates in the local feed | `eng/build.sh local-feed` ([how to use it](sdk-and-package.md#try-the-sdk)) |
 | Compile a project by hand | `dotnet run --project src/PGDT.Cli -- compile --manifest <path>` ([manifest](compiler.md#the-build-manifest)) |
 | Benchmarks | `dotnet run -c Release --project tests/PGDT.Benchmarks -- --filter '*'` |
 | Fix formatting | `dotnet format` |
-| Format, build, unit tests, and integration tests on all versions | `eng/build.sh all` or `eng/build.ps1 all`; Docker is required |
+| Format, build, unit tests, and SDK tests, and integration tests on all versions | `eng/build.sh all` or `eng/build.ps1 all`; Docker is required |
 
 ## Gotchas
 
@@ -34,5 +36,5 @@
 
 | Workflow | Runs |
 |---|---|
-| `ci.yml` | Build, unit tests and format on Windows and Linux; integration tests on PostgreSQL 15 to 19. The job `CI` sums them up: require that one in branch protection |
+| `ci.yml` | Build, unit tests, SDK tests and format on Windows and Linux; integration tests on PostgreSQL 15 to 19. The job `CI` sums them up: require that one in branch protection |
 | `codeql.yml` | Code scanning, skipped while the repository is private |

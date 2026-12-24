@@ -1,0 +1,56 @@
+<Project>
+
+  <Import Project="Sdk.props" Sdk="Microsoft.NET.Sdk" />
+
+  <!--
+    A database project is a project of the .NET SDK whose compiler is PGDT: restore, project references, solutions,
+    clean and incremental builds come from there. What only makes sense for an assembly is turned off here, after the
+    Directory.Build.props file of the repository, whose choices are often about C# projects.
+  -->
+  <PropertyGroup>
+    <!-- No assembly has this framework. It is the one that needs nothing to be downloaded or installed. -->
+    <TargetFramework>netstandard2.0</TargetFramework>
+    <TargetFrameworks></TargetFrameworks>
+    <RuntimeIdentifier></RuntimeIdentifier>
+    <RuntimeIdentifiers></RuntimeIdentifiers>
+    <AppendRuntimeIdentifierToOutputPath>false</AppendRuntimeIdentifierToOutputPath>
+    <DisableImplicitFrameworkReferences>true</DisableImplicitFrameworkReferences>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <EnableDefaultEmbeddedResourceItems>false</EnableDefaultEmbeddedResourceItems>
+    <EnableDefaultNoneItems>false</EnableDefaultNoneItems>
+    <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
+    <GenerateTargetFrameworkAttribute>false</GenerateTargetFrameworkAttribute>
+    <GenerateDependencyFile>false</GenerateDependencyFile>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <ProduceReferenceAssembly>false</ProduceReferenceAssembly>
+    <DebugType>none</DebugType>
+    <DebugSymbols>false</DebugSymbols>
+    <IsPackable>false</IsPackable>
+    <EnableNETAnalyzers>false</EnableNETAnalyzers>
+    <!-- What a solution file calls this type of project. -->
+    <DefaultProjectTypeGuid>{76A8F216-C60F-4B48-8E10-D46EE49D5A1C}</DefaultProjectTypeGuid>
+  </PropertyGroup>
+
+  <!-- A Directory.Build.props file, which the import above reads, can choose for a whole repository. -->
+  <PropertyGroup>
+    <PostgresVersion Condition="'$(PostgresVersion)' == ''">18</PostgresVersion>
+    <DefaultSchema Condition="'$(DefaultSchema)' == ''">public</DefaultSchema>
+  </PropertyGroup>
+
+  <ItemDefinitionGroup>
+    <ProjectReference>
+      <ReferenceOutputAssembly>false</ReferenceOutputAssembly>
+      <Mode>External</Mode>
+    </ProjectReference>
+    <ArtifactReference>
+      <Mode>External</Mode>
+    </ArtifactReference>
+  </ItemDefinitionGroup>
+
+  <ItemGroup Condition="'$(EnableDefaultItems)' == 'true'">
+    <Build Include="**/*.sql" Exclude="$(DefaultItemExcludes);$(DefaultExcludesInProjectFolder)" />
+    <Refactorlog Include="**/*.refactorlog.json" Exclude="$(DefaultItemExcludes);$(DefaultExcludesInProjectFolder)" />
+  </ItemGroup>
+
+</Project>

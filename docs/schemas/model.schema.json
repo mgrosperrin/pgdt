@@ -1,0 +1,184 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://raw.githubusercontent.com/mgrosperrin/pgdt/main/docs/schemas/model.schema.json",
+  "title": "The model of a PostgreSQL database (model.json of a PGDT package)",
+  "type": "object",
+  "required": [
+    "formatVersion",
+    "elements",
+    "dependencies"
+  ],
+  "properties": {
+    "formatVersion": {
+      "enum": [1]
+    },
+    "elements": {
+      "type": "array",
+      "description": "Database objects, sorted by id.",
+      "items": {
+        "$ref": "#/definitions/element"
+      }
+    },
+    "dependencies": {
+      "type": "array",
+      "description": "Which element needs which.",
+      "items": {
+        "type": "object",
+        "required": [
+          "dependent",
+          "dependsOn"
+        ],
+        "properties": {
+          "dependent": {
+            "$ref": "#/definitions/id"
+          },
+          "dependsOn": {
+            "$ref": "#/definitions/id"
+          },
+          "kind": {
+            "enum": [
+              "normal",
+              "automatic",
+              "soft"
+            ],
+            "description": "normal when absent. automatic: it disappears with the other one. soft: only a preference of order."
+          },
+          "isBreakable": {
+            "type": "boolean",
+            "description": "Whether the dependent can be created before, and completed after. false when absent."
+          },
+          "location": {
+            "$ref": "#/definitions/location"
+          }
+        }
+      }
+    }
+  },
+  "definitions": {
+    "id": {
+      "type": "string",
+      "description": "The kind of element, a colon, and its name as in SQL, with the arguments of a routine.",
+      "pattern": "^[^:]+:."
+    },
+    "element": {
+      "type": "object",
+      "required": [
+        "id"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/definitions/id"
+        },
+        "comment": {
+          "type": "string",
+          "description": "The text of COMMENT ON."
+        },
+        "impliedBy": {
+          "$ref": "#/definitions/id"
+        },
+        "provider": {
+          "type": "object",
+          "description": "Present when this package does not deploy the element.",
+          "required": [
+            "kind",
+            "name"
+          ],
+          "properties": {
+            "kind": {
+              "enum": [
+                "reference",
+                "catalogPack"
+              ]
+            },
+            "name": {
+              "type": "string"
+            }
+          }
+        },
+        "origin": {
+          "$ref": "#/definitions/location"
+        },
+        "properties": {
+          "type": "object",
+          "description": "The properties that do not have their default value. Each kind of element has its own.",
+          "additionalProperties": {
+            "$ref": "#/definitions/value"
+          }
+        },
+        "children": {
+          "type": "array",
+          "description": "The parts of the element, such as the columns of a table, sorted by id.",
+          "items": {
+            "$ref": "#/definitions/element"
+          }
+        }
+      }
+    },
+    "value": {
+      "description": "A flag, a number, a text, a list, a map, an SQL text {\"$sql\": ...} or a reference to an element {\"$ref\": ...}.",
+      "anyOf": [
+        {
+          "type": [
+            "boolean",
+            "integer",
+            "string"
+          ]
+        },
+        {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/value"
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/definitions/value"
+          }
+        }
+      ]
+    },
+    "location": {
+      "type": "object",
+      "description": "A place in a script. Lines and columns start at 1, and columns count UTF-16 code units.",
+      "required": [
+        "path",
+        "offset",
+        "length",
+        "line",
+        "column",
+        "endLine",
+        "endColumn"
+      ],
+      "properties": {
+        "path": {
+          "type": "string"
+        },
+        "offset": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "length": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "line": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "column": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "endLine": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "endColumn": {
+          "type": "integer",
+          "minimum": 1
+        }
+      }
+    }
+  }
+}

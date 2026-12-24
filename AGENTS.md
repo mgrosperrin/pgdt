@@ -28,6 +28,7 @@ Read `docs/plan/00-overview.md` before starting any numbered step `docs/plan/NN-
 - `docs/agents/architecture.md`: the map of projects. Read it to find where code belongs.
 - `docs/agents/parsing.md`: SQL parsing, offsets, PL/pgSQL, deparse and their traps. Read it before using a parse tree or a source position.
 - `docs/agents/compiler.md`: phases from scripts to Model, what keeps them incremental, statement rules, the build manifest and exit codes. Read it before changing `PGDT.Compilation` or `PGDT.Cli`, or writing a binder or a resolver.
+- `docs/agents/sdk-and-package.md`: the Package format, references between projects, the MSBuild SDK and the templates. Read it before changing `PGDT.Package`, `PGDT.Sdk`, `PGDT.Build` or `templates/`.
 - `docs/agents/element-kinds/`: decisions of each family of element kinds. Read the page of a family before changing it.
 - `docs/agents/catalog-packs.md`: what PGDT knows of PostgreSQL and of extensions, how to look a name up, how to generate the packs. Read it before using `ICatalog`.
 - `docs/agents/extension-points.md`: how to add an element kind, a Diagnostic, an option or a Message.

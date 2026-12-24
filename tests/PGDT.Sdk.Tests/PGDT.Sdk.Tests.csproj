@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <ProjectReference Include="../../src/PGDT.Package/PGDT.Package.csproj" />
+    <ProjectReference Include="../../src/PGDT.Elements/PGDT.Elements.csproj" />
+    <ProjectReference Include="../../src/PGDT.Templates/PGDT.Templates.csproj" />
+    <!-- Its build writes the NuGet package that the tests use. -->
+    <ProjectReference Include="../../src/PGDT.Sdk/PGDT.Sdk.csproj" ReferenceOutputAssembly="false" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="NJsonSchema" />
+  </ItemGroup>
+
+</Project>

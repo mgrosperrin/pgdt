@@ -6,8 +6,8 @@ using PGDT.Catalogs;
 using PGDT.Core.Diagnostics;
 using PGDT.Core.Kinds;
 using PGDT.Core.Messages;
-using PGDT.Core.Modeling;
 using PGDT.Core.Options;
+using PGDT.Package;
 using PGDT.Text;
 
 namespace PGDT.Compilation;
@@ -33,16 +33,25 @@ public sealed class BuildManifest
     public static readonly DiagnosticDescriptor NoBuiltInPack = new("PGDT3007", DiagnosticSeverity.Error);
 
     private readonly string _directory;
+    private readonly ImmutableArray<ManifestItem> _items;
     private readonly ImmutableArray<ManifestReference> _references;
 
-    private BuildManifest(string directory, string output, ProjectOptions options, ImmutableArray<string> scripts, ImmutableArray<ManifestReference> references)
+    private BuildManifest(string directory, ManifestContent content, ProjectOptions options)
     {
         _directory = directory;
-        OutputPath = Path.GetFullPath(ToSlash(output), directory);
+        _items = OnePerFile(content.Items, directory);
+        _references = [.. content.References.Select(reference => reference with { Path = reference.Path is null ? null : ToSlash(reference.Path) })];
+        OutputPath = Path.GetFullPath(ToSlash(content.Output), directory);
+        Name = content.Name ?? Path.GetFileNameWithoutExtension(OutputPath);
+        Version = content.Version;
         Options = options;
-        Scripts = scripts;
-        _references = references;
     }
+
+    /// <summary>The name of the Package.</summary>
+    public string Name { get; }
+
+    /// <summary>The version of the Package.</summary>
+    public string Version { get; }
 
     /// <summary>Where to write the result.</summary>
     public string OutputPath { get; }
@@ -50,8 +59,9 @@ public sealed class BuildManifest
     /// <summary>The settings of the project.</summary>
     public ProjectOptions Options { get; }
 
-    /// <summary>The definition scripts, as Diagnostics show them, each one once.</summary>
-    public ImmutableArray<string> Scripts { get; }
+    /// <summary>The same text for two ways to write the path of one file.</summary>
+    internal static string Identify(string path, string directory) =>
+        OperatingSystem.IsWindows() ? Path.GetFullPath(path, directory).ToUpperInvariant() : Path.GetFullPath(path, directory);
 
     /// <summary>Reads a manifest.</summary>
     /// <param name="fullPath">Where it is.</param>
@@ -83,6 +93,8 @@ public sealed class BuildManifest
         var isValid = true;
         Check(content.SchemaVersion == SchemaVersion, () => CompilationMessages.ManifestVersion(content.SchemaVersion, SchemaVersion));
         CheckPath(content.Output, "output");
+        Check(content.Name is not "", () => CompilationMessages.ManifestMissing("name"));
+        Check(content.Version.Length > 0, () => CompilationMessages.ManifestMissing("version"));
         Check(!content.ProjectDirectory.Contains('\0', StringComparison.Ordinal), () => CompilationMessages.ManifestValue("projectDirectory", "NUL"));
         var properties = content.Properties;
         Check(
@@ -100,7 +112,7 @@ public sealed class BuildManifest
             }
 
             CheckPath(item.Path, $"items[{Text(index)}].path");
-            Check(item.Kind is ManifestItemKind.Build, () => CompilationMessages.ManifestLater(JsonNamingPolicy.CamelCase.ConvertName(item.Kind.ToString()), $"items[{Text(index)}].kind"));
+            Check(item.Kind is not ManifestItemKind.Refactorlog, () => CompilationMessages.ManifestLater(JsonNamingPolicy.CamelCase.ConvertName(item.Kind.ToString()), $"items[{Text(index)}].kind"));
         }
 
         foreach (var (reference, index) in content.References.Select((reference, index) => (reference, index)))
@@ -116,10 +128,9 @@ public sealed class BuildManifest
                 CheckPath(reference.Path, $"references[{Text(index)}].path");
             }
 
-            Check(reference.Kind is ManifestReferenceKind.Extension,
-                () => CompilationMessages.ManifestLater(JsonNamingPolicy.CamelCase.ConvertName(reference.Kind.ToString()), $"references[{Text(index)}].kind"));
-            Check(reference.Name is { Length: > 0 } || reference.Path is { Length: > 0 },
-                () => CompilationMessages.ManifestMissing($"references[{Text(index)}].name"));
+            var isExtension = reference.Kind is ManifestReferenceKind.Extension;
+            Check(reference.Path is { Length: > 0 } || (isExtension && reference.Name is { Length: > 0 }),
+                () => CompilationMessages.ManifestMissing($"references[{Text(index)}].{(isExtension ? "name" : "path")}"));
         }
 
         if (!isValid)
@@ -138,15 +149,7 @@ public sealed class BuildManifest
                 NoWarn = [.. properties.NoWarn],
             },
         };
-        var directory = Path.GetFullPath(ToSlash(content.ProjectDirectory), Path.GetDirectoryName(fullPath)!);
-
-        // MSBuild items can name a file twice, in a pattern and alone. That is not two definitions. Diagnostics show the
-        // shortest path, whatever the order.
-        var scripts = content.Items.Select(item => ToSlash(item.Path))
-            .GroupBy(item => Path.GetFullPath(item, directory), OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal)
-            .Select(file => file.OrderBy(item => item.Length).ThenBy(item => item, StringComparer.Ordinal).First())
-            .ToImmutableArray();
-        return new(directory, content.Output, options, scripts, content.References);
+        return new(Path.GetFullPath(ToSlash(content.ProjectDirectory), Path.GetDirectoryName(fullPath)!), content, options);
 
         void CheckPath(string value, string member)
         {
@@ -163,65 +166,58 @@ public sealed class BuildManifest
             }
         }
 
-        void Report(Message reason) => diagnostics.Add(new(InvalidManifest, Start(path), CompilationMessages.PGDT0003(reason)));
+        void Report(Message reason) => diagnostics.Add(new(InvalidManifest, SourceFile.Start(path), CompilationMessages.PGDT0003(reason)));
 
         static string Text(int value) => value.ToString(System.Globalization.CultureInfo.InvariantCulture);
     }
 
-    /// <summary>Reads the scripts and the Catalog packs. What cannot be read is reported and left out.</summary>
-    public ProjectCompilation Load(ElementKindRegistry kinds, DiagnosticBag diagnostics, CancellationToken cancellationToken = default)
+    /// <summary>Reads the files and the references. What cannot be read is reported and left out.</summary>
+    public LoadedProject Load(ElementKindRegistry kinds, DiagnosticBag diagnostics, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(diagnostics);
-        var texts = new SourceText?[Scripts.Length];
-        Parallel.For(0, Scripts.Length, new ParallelOptions { CancellationToken = cancellationToken }, index =>
-            SourceFile.TryRead(Path.GetFullPath(Scripts[index], _directory), Scripts[index], out texts[index], diagnostics));
-        return ProjectCompilation.Create(kinds, Options, _references.Select(reference => FindPack(reference, diagnostics)).OfType<ReferencedExtension>())
-            .WithAddedFiles(Scripts.Zip(texts).Where(file => file.Second is not null).Select(file => KeyValuePair.Create(file.First, file.Second!)));
+        var files = new (SourceText? Text, PackageFile? File)[_items.Length];
+        Parallel.For(0, _items.Length, new ParallelOptions { CancellationToken = cancellationToken }, index =>
+        {
+            var path = _items[index].Path;
+            if (SourceFile.TryRead(Path.GetFullPath(path, _directory), path, out var text, out var bytes, diagnostics))
+            {
+                files[index] = (text, new(path, bytes));
+            }
+        });
+
+        var references = new ReferenceLoader(this, _directory, kinds, diagnostics);
+        references.Load(_references);
+        var scripts = _items.Zip(files).Where(item => item.First.Kind == ManifestItemKind.Build && item.Second.Text is not null)
+            .Select(item => KeyValuePair.Create(item.First.Path, item.Second.Text!));
+        return new(this, ProjectCompilation.Create(kinds, Options, references.Extensions, references.Packages).WithAddedFiles(scripts))
+        {
+            Scripts = FilesOf(ManifestItemKind.Build),
+            PreDeploymentScripts = FilesOf(ManifestItemKind.PreDeploy),
+            PostDeploymentScripts = FilesOf(ManifestItemKind.PostDeploy),
+            References = references.References,
+        };
+
+        ImmutableArray<PackageFile> FilesOf(ManifestItemKind kind) =>
+            [.. _items.Zip(files).Where(item => item.First.Kind == kind).Select(item => item.Second.File).OfType<PackageFile>()];
     }
 
-    private ReferencedExtension? FindPack(ManifestReference reference, DiagnosticBag diagnostics)
-    {
-        if (string.IsNullOrEmpty(reference.Path))
-        {
-            var name = reference.Name!;
-            var extension = ReferencedExtension.BuiltIn(Options.PostgresVersion, name);
-            if (extension is null)
+    /// <summary>
+    /// MSBuild items can name a file twice, in a pattern and alone. That is not two definitions. Diagnostics show the
+    /// shortest path, whatever the order. All paths are relative: a Package does not say where a project is on a disk.
+    /// </summary>
+    private static ImmutableArray<ManifestItem> OnePerFile(ImmutableArray<ManifestItem> items, string directory) =>
+    [
+        .. items.Select(item => item with
             {
-                diagnostics.Add(new(NoBuiltInPack, null, CompilationMessages.PGDT3007(name, Options.PostgresVersion)));
-            }
-
-            return extension;
-        }
-
-        var path = ToSlash(reference.Path);
-        if (!SourceFile.TryReadBytes(Path.GetFullPath(path, _directory), path, out var bytes, diagnostics))
-        {
-            return null;
-        }
-
-        try
-        {
-            var extension = ReferencedExtension.Read(bytes);
-            if (extension.Info.PostgresVersion == Options.PostgresVersion)
-            {
-                return extension;
-            }
-
-            diagnostics.Add(new(PackOfOtherVersion, Start(path),
-                CompilationMessages.PGDT3006(extension.Name, extension.Info.PostgresVersion, Options.PostgresVersion)));
-        }
-        catch (JsonException)
-        {
-            diagnostics.Add(new(InvalidPack, Start(path), CompilationMessages.PGDT3005()));
-        }
-
-        return null;
-    }
+                Path = ToSlash(Path.IsPathFullyQualified(item.Path) ? Path.GetRelativePath(directory, item.Path) : item.Path),
+            })
+            .GroupBy(item => (item.Kind, Path: Identify(item.Path, directory)))
+            .Select(file => file.OrderBy(item => item.Path.Length).ThenBy(item => item.Path, StringComparer.Ordinal).First()),
+    ];
 
     // MSBuild writes what the project file has, often with the separator of Windows.
     private static string ToSlash(string path) => path.Replace('\\', '/');
 
-    private static SourceLocation Start(string path) => SourceLocation.Create(path, SourceText.From(""), new(0, 0));
 }
 
 /// <summary>A sort of file of a project.</summary>
@@ -237,15 +233,7 @@ internal enum ManifestItemKind
 internal enum ManifestReferenceKind
 {
     Extension,
-    Project,
     Package,
-}
-
-/// <summary>What a reference does with the elements of the other project.</summary>
-internal enum ManifestReferenceMode
-{
-    External,
-    Merge,
 }
 
 internal sealed record ManifestContent
@@ -255,6 +243,10 @@ internal sealed record ManifestContent
     public string ProjectDirectory { get; init; } = "";
 
     public required string Output { get; init; }
+
+    public string? Name { get; init; }
+
+    public string Version { get; init; } = "1.0.0";
 
     public ManifestProperties Properties { get; init; } = new();
 
@@ -291,7 +283,9 @@ internal sealed record ManifestReference
 
     public string? Path { get; init; }
 
-    public ManifestReferenceMode Mode { get; init; }
+    public string? Version { get; init; }
+
+    public PackageReferenceMode Mode { get; init; }
 }
 
 [JsonSourceGenerationOptions(

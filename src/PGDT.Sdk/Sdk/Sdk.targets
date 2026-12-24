@@ -1,0 +1,101 @@
+<Project>
+
+  <PropertyGroup>
+    <SearchPath Condition="'$(SearchPath)' == ''">$(DefaultSchema)</SearchPath>
+    <PackageName Condition="'$(PackageName)' == ''">$(MSBuildProjectName)</PackageName>
+    <AssemblyName>$(PackageName)</AssemblyName>
+    <TargetExt>.pgpac</TargetExt>
+  </PropertyGroup>
+
+  <!-- A script that runs before or after the deployment defines nothing. -->
+  <ItemGroup>
+    <Build Remove="@(PreDeploy);@(PostDeploy)" />
+  </ItemGroup>
+
+  <Import Project="Sdk.targets" Sdk="Microsoft.NET.Sdk" />
+
+  <PropertyGroup>
+    <PgdtToolsDirectory Condition="'$(PgdtToolsDirectory)' == ''">$(MSBuildThisFileDirectory)../tools/</PgdtToolsDirectory>
+    <PgdtCompiler>$(PgdtToolsDirectory)compiler/PGDT.Cli.dll</PgdtCompiler>
+    <PgdtTasks>$(PgdtToolsDirectory)tasks/PGDT.Build.dll</PgdtTasks>
+    <PgdtBuildManifest>$(IntermediateOutputPath)$(MSBuildProjectName).build.json</PgdtBuildManifest>
+    <PgdtCompilerCache>$(IntermediateOutputPath)$(MSBuildProjectName).compiler.cache</PgdtCompilerCache>
+    <!-- dotnet gives its path. In Visual Studio, the resolver of the .NET SDK knows where it is. -->
+    <PgdtDotNetHost Condition="'$(PgdtDotNetHost)' == ''">$(DOTNET_HOST_PATH)</PgdtDotNetHost>
+    <PgdtDotNetHost Condition="'$(PgdtDotNetHost)' == '' and '$(NetCoreRoot)' != '' and '$(OS)' == 'Windows_NT'">$([MSBuild]::EnsureTrailingSlash('$(NetCoreRoot)'))dotnet.exe</PgdtDotNetHost>
+    <PgdtDotNetHost Condition="'$(PgdtDotNetHost)' == '' and '$(NetCoreRoot)' != '' and '$(OS)' != 'Windows_NT'">$([MSBuild]::EnsureTrailingSlash('$(NetCoreRoot)'))dotnet</PgdtDotNetHost>
+  </PropertyGroup>
+
+  <UsingTask TaskName="PGDT.Build.WriteBuildManifest" AssemblyFile="$(PgdtTasks)" />
+  <UsingTask TaskName="PGDT.Build.CompileDatabaseProject" AssemblyFile="$(PgdtTasks)" />
+
+  <!--
+    Every way to reference a package ends in @(PgdtPackage): a path, with the metadata Mode. To add a way, add a target
+    to PgdtResolveReferencesDependsOn that creates this item.
+  -->
+  <ItemDefinitionGroup>
+    <!-- Not in Sdk.props: the common targets, imported above, make it empty. -->
+    <ProjectReference>
+      <OutputItemType>PgdtReferencedPackage</OutputItemType>
+    </ProjectReference>
+    <!-- What a C# project that references this one gets: something to build before it, not an assembly. -->
+    <TargetPathWithTargetPlatformMoniker>
+      <ResolveableAssembly>false</ResolveableAssembly>
+    </TargetPathWithTargetPlatformMoniker>
+  </ItemDefinitionGroup>
+  <PropertyGroup>
+    <PgdtResolveReferencesDependsOn>ResolveProjectReferences;$(PgdtResolveReferencesDependsOn)</PgdtResolveReferencesDependsOn>
+  </PropertyGroup>
+  <Target Name="PgdtResolveReferences" DependsOnTargets="$(PgdtResolveReferencesDependsOn)">
+    <ItemGroup>
+      <PgdtPackage Include="@(PgdtReferencedPackage);@(ArtifactReference)" />
+    </ItemGroup>
+  </Target>
+
+  <!--
+    Everything that the project is, in one file that does not depend on MSBuild (docs/agents/compiler.md). An editor can
+    run this target alone, with DesignTimeBuild=true: nothing is compiled.
+  -->
+  <Target Name="PgdtWriteBuildManifest" DependsOnTargets="PgdtResolveReferences" Returns="@(PgdtBuildManifestFile)">
+    <PGDT.Build.WriteBuildManifest
+      Path="$(PgdtBuildManifest)"
+      ProjectDirectory="$(MSBuildProjectDirectory)"
+      Output="@(IntermediateAssembly)"
+      PackageName="$(PackageName)"
+      PackageVersion="$(PackageVersion)"
+      PostgresVersion="$(PostgresVersion)"
+      SearchPath="$(SearchPath)"
+      TreatWarningsAsErrors="$(TreatWarningsAsErrors)"
+      WarningsAsErrors="$(WarningsAsErrors)"
+      NoWarn="$(NoWarn)"
+      Scripts="@(Build)"
+      PreDeploymentScripts="@(PreDeploy)"
+      PostDeploymentScripts="@(PostDeploy)"
+      Extensions="@(ExtensionReference)"
+      Packages="@(PgdtPackage)" />
+    <!-- The files of another version of the SDK can be older than the last build: its path says that it changed. -->
+    <WriteLinesToFile File="$(PgdtCompilerCache)" Lines="$([System.IO.Path]::GetFullPath('$(PgdtCompiler)'))" Overwrite="true" WriteOnlyWhenDifferent="true" />
+    <ItemGroup>
+      <PgdtBuildManifestFile Include="$(PgdtBuildManifest)" />
+      <FileWrites Include="$(PgdtBuildManifest);$(PgdtCompilerCache)" />
+    </ItemGroup>
+  </Target>
+
+  <!-- Takes the place of the C# compiler, between the targets that prepare a build and those that copy its result. -->
+  <Target Name="CoreCompile"
+          DependsOnTargets="PgdtWriteBuildManifest"
+          Inputs="$(PgdtBuildManifest);@(Build);@(PreDeploy);@(PostDeploy);@(PgdtPackage);@(ExtensionReference->'%(Pack)');$(PgdtCompiler);$(PgdtCompilerCache)"
+          Outputs="@(IntermediateAssembly)"
+          Condition="'$(DesignTimeBuild)' != 'true'">
+    <PGDT.Build.CompileDatabaseProject
+      Manifest="$(PgdtBuildManifest)"
+      Compiler="$(PgdtCompiler)"
+      DotNetHost="$(PgdtDotNetHost)"
+      Language="$(PreferredUILang)"
+      RequiredRuntime="11.0" />
+  </Target>
+
+  <!-- The common targets call it, and each language has its own. There are no resources here. -->
+  <Target Name="CreateManifestResourceNames" />
+
+</Project>

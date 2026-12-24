@@ -6,6 +6,7 @@
 |---|---|---|
 | Unit | `Unit` | Logic, in process, without Docker |
 | Snapshot | `Unit` | Generated scripts and outputs are exactly the accepted ones |
+| SDK | `Build` | A project of a user is built, by `dotnet` and by the MSBuild of Visual Studio, with the packages of this repository |
 | Oracle | `Integration` | The analyzer reports an error exactly where a real PostgreSQL does: no false error, few misses |
 | Convergence | `Integration` | After a Deployment script runs, comparing again finds nothing |
 | Corpus | `Corpus` | Real-world schemas go through without a crash or a false error |
@@ -18,7 +19,7 @@ Unit and snapshot tests, and the integration tests of the kit itself, exist toda
 
 Name it `tests/PGDT.<Area>.Tests` and add it to `PGDT.slnx`; a test fails when a project of `src`, `tests` or `tools` is missing there. The project file stays almost empty: `Directory.Build.targets` recognises the `.Tests` suffix and adds xUnit, AwesomeAssertions, `PGDT.TestKit` and the shared files of `tests/Shared`.
 
-**Every test needs one category**: `[UnitTest]`, `[IntegrationTest]` or `[CorpusTest]`, on the class or on the method. CI selects tests by category, so a test without one would silently never run; `Every_test_has_exactly_one_category`, compiled into every test project, fails in that case.
+**Every test needs one category**: `[UnitTest]`, `[BuildTest]`, `[IntegrationTest]` or `[CorpusTest]`, on the class or on the method. CI selects tests by category, so a test without one would silently never run; `Every_test_has_exactly_one_category`, compiled into every test project, fails in that case.
 
 ## Use a real PostgreSQL
 

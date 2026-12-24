@@ -21,6 +21,8 @@ Every problem that PGDT reports has a code. The first digit tells what it is abo
 | [PGDT0004](PGDT0004.md) | error | The command line is wrong |
 | [PGDT0005](PGDT0005.md) | error | An error inside PGDT |
 | [PGDT0006](PGDT0006.md) | error | The result cannot be written |
+| [PGDT0007](PGDT0007.md) | error | The .NET runtime is missing |
+| [PGDT0008](PGDT0008.md) | error | A value in the project file is wrong |
 | [PGDT1001](PGDT1001.md) | error | A syntax error |
 | [PGDT1002](PGDT1002.md) | error | A NUL character in a script |
 | [PGDT1003](PGDT1003.md) | error | A statement is nested too deeply |
@@ -55,3 +57,12 @@ Every problem that PGDT reports has a code. The first digit tells what it is abo
 | [PGDT3005](PGDT3005.md) | error | A file is not a catalog pack |
 | [PGDT3006](PGDT3006.md) | error | A catalog pack for another version of PostgreSQL |
 | [PGDT3007](PGDT3007.md) | error | No built-in catalog pack |
+| [PGDT3008](PGDT3008.md) | error | An object is already in a referenced package |
+| [PGDT3009](PGDT3009.md) | error | Two referenced packages have the same object |
+| [PGDT3010](PGDT3010.md) | error | A change to an object of another package |
+| [PGDT3011](PGDT3011.md) | error | A referenced package cannot be used |
+| [PGDT3012](PGDT3012.md) | error | A merged package needs an object that is not there |
+| [PGDT3013](PGDT3013.md) | error | Two packages have the same name |
+| [PGDT3014](PGDT3014.md) | error | A referenced package is for a newer PostgreSQL |
+| [PGDT3015](PGDT3015.md) | warning | A referenced package needs an unknown extension |
+| [PGDT3016](PGDT3016.md) | warning | A catalog pack is for another version of an extension |

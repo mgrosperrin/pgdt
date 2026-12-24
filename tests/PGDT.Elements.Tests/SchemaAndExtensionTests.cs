@@ -5,6 +5,7 @@ using PGDT.Core.Modeling;
 using PGDT.Core.Options;
 using PGDT.Elements.Extensions;
 using PGDT.Elements.Schemas;
+using PGDT.Package;
 using PGDT.Text;
 
 namespace PGDT.Elements.Tests;
@@ -143,6 +144,23 @@ public class SchemaAndExtensionTests
     }
 
     [Fact]
+    public void An_extension_of_a_package_brings_its_objects()
+    {
+        var shell = new ReferencedPackage("Shell", PackageReferenceMode.External, Compile("CREATE SCHEMA ext; CREATE EXTENSION cube SCHEMA ext").Model);
+        var compilation = ProjectCompilation.Create(ElementKinds.All, new(), Referenced.Select(name => ReferencedExtension.BuiltIn(18, name)!), [shell]);
+
+        var result = compilation.WithAddedFile("1.sql", SourceText.From("CREATE EXTENSION earthdistance SCHEMA ext")).GetResult(TestContext.Current.CancellationToken);
+
+        result.Diagnostics.Should().BeEmpty();
+        result.Model.Elements.Where(element => element.IsDeployed).Select(element => element.Id.Name.Name).Should().Equal("earthdistance");
+        result.Model.Dependencies.DependenciesOf(result.Model.Elements[1].Id).Select(dependency => dependency.DependsOn.ToString())
+            .Should().Equal("extension:cube", "schema:ext");
+        result.Resolved.Provided.Services.Get<ICatalog>().FindTypes(new("ext", "cube")).IsFound.Should().BeTrue();
+        compilation.WithAddedFile("1.sql", SourceText.From("CREATE SCHEMA ext")).GetResult(TestContext.Current.CancellationToken)
+            .Diagnostics.Should().ContainSingle().Which.Message.ToString().Should().Be("PGDT3008(package: Shell, element: ext)");
+    }
+
+    [Fact]
     public void An_incremental_result_is_the_one_of_a_new_project()
     {
         string[] texts =
@@ -216,6 +234,69 @@ public class SchemaAndExtensionTests
         var text = ProductAssemblies.Render(Compile("CREATE EXTENSION pg_trgm VERSION '9.9' SCHEMA nowhere; CREATE SCHEMA pg_a").Diagnostics, PseudoLocale.Culture);
 
         text.Should().ContainAll("9.9", "1.6", "nowhere", "pg_a", "PGDT2005: [", "PGDT2007: [", "PGDT3002: [").And.NotContain("schema ");
+    }
+
+    [Fact]
+    public void An_extension_that_another_one_installs_can_be_in_several_merged_packages()
+    {
+        const string Cascade = "CREATE EXTENSION earthdistance CASCADE";
+        var expected = Compile("CREATE EXTENSION cube", Cascade).Model;
+
+        // In the project, in another package, or installed there in the same way.
+        Merge("CREATE EXTENSION cube", Cascade).Should().Be(expected);
+        Merge("", "CREATE EXTENSION cube", Cascade).Should().Be(expected);
+        Merge("", Cascade, "CREATE EXTENSION cube").Should().Be(expected);
+        Merge(Cascade, "CREATE EXTENSION cube").Should().Be(expected);
+
+        // Then the project creates it first.
+        var twice = Merge("", Cascade, Cascade);
+        twice.Dependencies.Should().Be(expected.Dependencies);
+        twice.Elements.Should().OnlyContain(element => element.IsDeployed);
+        Merge(Cascade, Cascade.Replace("earthdistance", "cube", StringComparison.Ordinal)).Dependencies.Should().Be(expected.Dependencies);
+
+        static Model Merge(string script, params string[] packages)
+        {
+            var result = ProjectCompilation.Create(ElementKinds.All, new(), Referenced.Select(name => ReferencedExtension.BuiltIn(18, name)!),
+                    packages.Select((package, index) => new ReferencedPackage($"P{index}", PackageReferenceMode.Merge, Compile(package).Model)))
+                .WithAddedFile("1.sql", SourceText.From(script)).GetResult(TestContext.Current.CancellationToken);
+            result.Diagnostics.Should().BeEmpty();
+            return result.Model;
+        }
+    }
+
+    [Fact]
+    public void What_an_extension_brings_can_come_from_somewhere_else()
+    {
+        ReferencedExtension[] extensions = [Pack("gis", "\"requires\":[]"), Pack("topo", "\"fixedSchema\":\"topology\",\"requires\":[\"gis\"]")];
+        const string Cascade = "CREATE EXTENSION topo SCHEMA topology CASCADE";
+        var expected = Run("CREATE SCHEMA topology; CREATE EXTENSION gis SCHEMA topology; CREATE EXTENSION topo SCHEMA topology CASCADE");
+
+        // The schema first, which gis needs, then gis, which topo needs.
+        var package = Run(Cascade);
+        var merged = Run("", (PackageReferenceMode.Merge, package));
+        merged.Dependencies.Should().Be(expected.Dependencies);
+        merged.CreationOrder().Order.Select(id => id.ToString()).Should().Equal("schema:topology", "extension:gis", "extension:topo");
+        Run("CREATE SCHEMA topology", (PackageReferenceMode.Merge, package)).Dependencies.Should().Be(expected.Dependencies);
+
+        // What was merged once can be merged again, with a package that writes a part of it.
+        var part = Run("CREATE SCHEMA topology; CREATE EXTENSION gis SCHEMA topology");
+        Run("", (PackageReferenceMode.Merge, merged), (PackageReferenceMode.Merge, part)).Dependencies.Should().Be(expected.Dependencies);
+        Run("", (PackageReferenceMode.Merge, part), (PackageReferenceMode.Merge, package)).Dependencies.Should().Be(expected.Dependencies);
+
+        // Someone else deploys it.
+        foreach (var result in new[] { Run("", (PackageReferenceMode.External, part), (PackageReferenceMode.Merge, package)), Run("", (PackageReferenceMode.Merge, package), (PackageReferenceMode.External, part)) })
+        {
+            result.Elements.Where(element => element.IsDeployed).Select(element => element.Id.ToString()).Should().Equal("extension:topo");
+            result.Dependencies.Should().Be(expected.Dependencies);
+        }
+
+        Model Run(string script, params (PackageReferenceMode Mode, Model Model)[] packages)
+        {
+            var result = ProjectCompilation.Create(ElementKinds.All, new(), extensions, packages.Select((package, index) => new ReferencedPackage($"P{index}", package.Mode, package.Model)))
+                .WithAddedFile("1.sql", SourceText.From(script)).GetResult(TestContext.Current.CancellationToken);
+            result.Diagnostics.Should().BeEmpty();
+            return result.Model;
+        }
     }
 
     private static ReferencedExtension Pack(string name, string more) => ReferencedExtension.Read(System.Text.Encoding.UTF8.GetBytes(

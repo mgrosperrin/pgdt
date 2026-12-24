@@ -1,0 +1,115 @@
+using System.Collections.Immutable;
+using System.Globalization;
+using System.Text.RegularExpressions;
+using NJsonSchema;
+using PGDT.Core.Options;
+using PGDT.Elements;
+using PGDT.Templates;
+
+namespace PGDT.Sdk.Tests;
+
+/// <summary>The template catalog, and the templates of <c>dotnet new</c> made from it.</summary>
+public partial class TemplateTests(SdkFixture sdk, PostgresFixture postgres)
+{
+    private static readonly string Folder = Path.Combine(SdkFixture.RepositoryRoot(), "src", "PGDT.Templates", "templates");
+
+    public static TheoryData<string> Ids => [.. Directory.GetDirectories(Folder).Select(folder => Path.GetFileName(folder))];
+
+    [Theory, MemberData(nameof(Ids)), UnitTest]
+    public async Task A_template_follows_the_format_of_the_catalog(string id)
+    {
+        var schema = await JsonSchema.FromFileAsync(Path.Combine(SdkFixture.RepositoryRoot(), "docs", "schemas", "template.schema.json"), TestContext.Current.CancellationToken);
+        schema.Validate(File.ReadAllText(Path.Combine(Folder, id, "template.json"))).Should().BeEmpty();
+
+        var template = TemplateCatalog.Read(Folder).Single(template => template.Id == id);
+        if (template.Kind != Template.ProjectKind)
+        {
+            ElementKinds.All.Contains(new(template.Kind)).Should().BeTrue($"{template.Kind} is not a kind of element");
+        }
+
+        var known = template.Parameters.Select(parameter => parameter.Name).Append("name").Append("sdkVersion");
+        var used = template.Files.SelectMany(file => Placeholder().Matches(file.Key + file.Value)).Select(match => match.Groups[1].Value).ToHashSet();
+        used.Should().BeSubsetOf(known);
+        template.Parameters.Select(parameter => parameter.Name).Should().BeSubsetOf(used);
+    }
+
+    [Fact, UnitTest]
+    public void A_project_can_have_every_version_of_postgresql()
+    {
+        var version = TemplateCatalog.Read(Folder).Single(template => template.Kind == Template.ProjectKind).Parameters.Single(parameter => parameter.Name == "postgresVersion");
+
+        version.Choices.Should().Equal(Enumerable.Range(ProjectOptions.MinimumPostgresVersion, ProjectOptions.MaximumPostgresVersion - ProjectOptions.MinimumPostgresVersion + 1)
+            .Select(number => number.ToString(CultureInfo.InvariantCulture)));
+    }
+
+    [Fact, UnitTest]
+    public void Generated_templates_are_the_accepted_ones()
+    {
+        var output = sdk.CreateDirectory();
+        var catalog = TemplateCatalog.Read(Folder);
+
+        // No translation is shipped yet. This one shows where they go.
+        var extension = catalog.Single(template => template.Id == "extension");
+        var translated = extension with
+        {
+            Translations = ImmutableSortedDictionary<string, TemplateTexts>.Empty.Add("qps-ploc",
+                new("[Éxtension]", null, ImmutableSortedDictionary<string, string>.Empty.Add("schema", "[Schéma]"))),
+        };
+        DotNetNewGenerator.Write(catalog.Replace(extension, translated), output, "1.2.3");
+
+        Snapshot.Text(string.Concat(Directory.GetFiles(output, "*", SearchOption.AllDirectories)
+            .Select(path => (Name: Path.GetRelativePath(output, path).Replace('\\', '/'), Path: path))
+            .OrderBy(file => file.Name, StringComparer.Ordinal)
+            .Select(file => $"=== {file.Name}\n{File.ReadAllText(file.Path)}")));
+    }
+
+    [Theory, PostgresVersionData, IntegrationTest]
+    public async Task The_words_that_need_quotes_are_known(int version)
+    {
+        await using var database = await postgres.CreateDatabaseAsync(version, cancellationToken: TestContext.Current.CancellationToken);
+        await using var connection = await database.OpenConnectionAsync(TestContext.Current.CancellationToken);
+        await using var command = new Npgsql.NpgsqlCommand("SELECT array_agg(word::text) FROM pg_get_keywords() WHERE catcode IN ('R', 'T')", connection);
+
+        var words = (string[])(await command.ExecuteScalarAsync(TestContext.Current.CancellationToken))!;
+
+        words.Should().BeSubsetOf(DotNetNewGenerator.ReservedWords.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+    }
+
+    [Fact, BuildTest]
+    public async Task A_new_project_with_scripts_of_every_template_is_built()
+    {
+        var workspace = new Workspace(sdk);
+        var directory = workspace.Directory;
+        await DotNetAsync("new", "install", sdk.TemplatePackage);
+
+        await NewAsync("pgdt-project", "-n", "Shop", "--postgresVersion", "17");
+        await NewAsync("pgdt-schema", "-n", "sales", "-o", "Shop/schemas");
+        await NewAsync("pgdt-schema", "-n", "Old Sales", "-o", "Shop/schemas");
+        await NewAsync("pgdt-schema", "-o", "Shop/schemas");
+        await NewAsync("pgdt-schema", "-n", "order", "-o", "Shop/schemas");
+        await NewAsync("pgdt-extension", "-n", "uuid-ossp", "-o", "Shop/extensions", "--schema", "Old Sales");
+        workspace.File("Shop/Shop.pgproj", File.ReadAllText(workspace["Shop/Shop.pgproj"]).Replace("</Project>", """<ItemGroup><ExtensionReference Include="uuid-ossp" /></ItemGroup></Project>""", StringComparison.Ordinal));
+
+        // In a solution, like any project.
+        await DotNetAsync("new", "sln", "-n", "All");
+        await DotNetAsync("sln", "add", "Shop");
+        await workspace.BuildAsync("All.slnx");
+
+        File.Exists(workspace["Shop/.gitignore"]).Should().BeTrue();
+        using var package = workspace.Package("Shop/bin/Debug/Shop.pgpac");
+        package.Manifest.PostgresVersion.Should().Be(17);
+        package.ReadModel().Elements.Select(element => element.Id.ToString()).Should().Equal(
+            "extension:\"uuid-ossp\"", "schema:\"Old Sales\"", "schema:app", "schema:order", "schema:sales");
+
+        Task NewAsync(params string[] arguments) => DotNetAsync(["new", .. arguments]);
+
+        async Task DotNetAsync(params string[] arguments)
+        {
+            var (exitCode, output) = await sdk.RunAsync(directory, arguments);
+            exitCode.Should().Be(0, output);
+        }
+    }
+
+    [GeneratedRegex(@"\{\{([A-Za-z]+)(?::identifier)?\}\}")]
+    private static partial Regex Placeholder();
+}

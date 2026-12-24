@@ -9,6 +9,9 @@ What exists today. The target layout and the reasons behind it are in `docs/plan
 | `src/PGDT.Core` | Model, names, dependency graph, Diagnostics, messages, options, element-kind contract (below) |
 | `src/PGDT.Catalogs` | What exists in PostgreSQL and its extensions: Catalog packs and `ICatalog` ([catalog-packs.md](catalog-packs.md)) |
 | `src/PGDT.Compilation` | Scripts to Model: `ProjectCompilation`, its incremental phases, the build manifest ([compiler.md](compiler.md)) |
+| `src/PGDT.Package` | Reads and writes Packages, `.pgpac` ([sdk-and-package.md](sdk-and-package.md)) |
+| `src/PGDT.Sdk`, `src/PGDT.Build` | The MSBuild SDK of `.pgproj` files, and its tasks ([sdk-and-package.md](sdk-and-package.md#the-sdk)) |
+| `src/PGDT.Templates` | The template catalog, and the templates of `dotnet new` made from it ([sdk-and-package.md](sdk-and-package.md#templates)) |
 | `src/PGDT.Elements` | The element kinds, one folder per family ([element-kinds/](element-kinds/)) |
 | `src/PGDT.Cli` | The program `pgdt`, the only one that writes to the console |
 | `src/PGDT.Messages.Generator` | Source generator: one method per entry of the `*Messages.resx` catalogs ([localization.md](localization.md)) |

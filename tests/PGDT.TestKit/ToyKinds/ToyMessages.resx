@@ -119,9 +119,6 @@
   <data name="toy.option.schemas" xml:space="preserve">
     <value>The only schemas to change.</value>
   </data>
-  <data name="toy.template.table" xml:space="preserve">
-    <value>Table</value>
-  </data>
   <data name="toy.view.displayName" xml:space="preserve">
     <value>view</value>
   </data>

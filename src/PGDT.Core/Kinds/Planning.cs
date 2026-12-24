@@ -189,18 +189,3 @@ public sealed class PlanningContext(ElementKindRegistry kinds, ComparisonContext
     private static IElementPlanner PlannerOf(IElementPart part) => part as IElementPlanner
         ?? throw new InvalidOperationException($"{part.GetType().Name} cannot plan changes.");
 }
-
-/// <summary>Offers files to start from, in <c>pgdt new</c> and in the IDEs.</summary>
-public interface IItemTemplateSource : IElementKind
-{
-    /// <summary>The templates.</summary>
-    ImmutableArray<ItemTemplate> Templates { get; }
-}
-
-/// <summary>A definition script to start from.</summary>
-/// <param name="Name">The name on the command line, such as <c>table</c>. It is stable.</param>
-/// <param name="DisplayName">The name for people.</param>
-/// <param name="Content">
-/// The script, with <c>$schema$</c> and <c>$name$</c> where the names go, already in quotes when they need them.
-/// </param>
-public sealed record ItemTemplate(string Name, Message DisplayName, string Content);

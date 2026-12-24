@@ -13,7 +13,7 @@ namespace PGDT.TestKit.ToyKinds;
 /// possible in place or not.
 /// </summary>
 public sealed class ToyTableKind
-    : IStatementBinder, IImplicitElementSource, IElementValidator, ICatalogReader, IElementPlanner, IItemTemplateSource
+    : IStatementBinder, IImplicitElementSource, IElementValidator, ICatalogReader, IElementPlanner
 {
     /// <summary>The id of the kind.</summary>
     public const string KindId = "toy-table";
@@ -43,10 +43,6 @@ public sealed class ToyTableKind
     /// <inheritdoc />
     public ImmutableArray<StatementShape> Statements =>
         [StatementShape.Of<CreateStmt>(), StatementShape.Of<CommentStmt>(ObjectType.ObjectTable)];
-
-    /// <inheritdoc />
-    public ImmutableArray<ItemTemplate> Templates =>
-        [new("table", ToyMessages.ToyTemplateTable(), "CREATE TABLE $schema$.$name$ (\n    id integer NOT NULL\n);\n")];
 
     /// <inheritdoc />
     public ImmutableArray<CatalogQuery> Queries =>

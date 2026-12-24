@@ -6,6 +6,7 @@ using PGDT.Core.Diagnostics;
 using PGDT.Core.Messages;
 using PGDT.Core.Modeling;
 using PGDT.Elements;
+using PGDT.Package;
 
 namespace PGDT.Cli;
 
@@ -112,7 +113,8 @@ internal sealed class CommandLineTool(TextWriter output, TextWriter error, strin
             return ExitCode.ToolFailure;
         }
 
-        var result = manifest.Load(ElementKinds.All, problems, cancellationToken).GetResult(cancellationToken);
+        var project = manifest.Load(ElementKinds.All, problems, cancellationToken);
+        var result = project.Compilation.GetResult(cancellationToken);
         problems.AddRange(result.Diagnostics);
         diagnostics = problems.ToImmutable(manifest.Options.Diagnostics);
         if (diagnostics.Any(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error))
@@ -121,7 +123,7 @@ internal sealed class CommandLineTool(TextWriter output, TextWriter error, strin
         }
 
         // A reader never sees half a file.
-        var content = ModelJson.Serialize(result.Model);
+        var content = PackageWriter.Write(project.ToPackage(result));
         var temporary = manifest.OutputPath + ".tmp";
         try
         {
@@ -200,5 +202,5 @@ internal sealed class CommandLineTool(TextWriter output, TextWriter error, strin
     }
 
     private static IEnumerable<Assembly> LoadAssemblies() =>
-        [typeof(CommandLineTool).Assembly, typeof(ElementKinds).Assembly, typeof(ProjectCompilation).Assembly, typeof(Model).Assembly];
+        [typeof(CommandLineTool).Assembly, typeof(ElementKinds).Assembly, typeof(ProjectCompilation).Assembly, typeof(PackageWriter).Assembly, typeof(Model).Assembly];
 }
