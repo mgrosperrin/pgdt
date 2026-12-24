@@ -68,7 +68,7 @@ public sealed class CompileCommandTests : IDisposable
               ],
               "references": [
                 { "kind": "package", "path": "..\\shell\\Shell.pgpac", "mode": "merge" },
-                { "kind": "package", "path": "../shell/Shell.pgpac" },
+                { "kind": "package", "path": "../shell/Shell.pgpac", "mode": "merge" },
                 { "kind": "package", "path": "../audit/Audit.pgpac" },
                 { "kind": "extension", "name": "pg_trgm", "version": "1.6" }
               ]
@@ -369,7 +369,7 @@ public sealed class CompileCommandTests : IDisposable
         error.Should().StartWith("1.sql(1,1): error PGDT1013: ").And.Contain("PGDT2002: été is already defined");
     }
 
-    private PackageReader ReadPackage(string path) => PackageReader.Open(File.OpenRead(Path.Combine(_directory, path)));
+    private PackageReader ReadPackage(string path) => PackageReader.Open(new MemoryStream(File.ReadAllBytes(Path.Combine(_directory, path))));
 
     private void WriteProject(params string[] scripts) => WriteProject([], scripts);
 

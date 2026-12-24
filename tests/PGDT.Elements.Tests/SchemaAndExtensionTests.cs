@@ -236,6 +236,34 @@ public class SchemaAndExtensionTests
         text.Should().ContainAll("9.9", "1.6", "nowhere", "pg_a", "PGDT2005: [", "PGDT2007: [", "PGDT3002: [").And.NotContain("schema ");
     }
 
+    [Fact]
+    public void An_extension_that_another_one_installs_can_be_in_several_merged_packages()
+    {
+        const string Cascade = "CREATE EXTENSION earthdistance CASCADE";
+        var expected = Compile("CREATE EXTENSION cube", Cascade).Model;
+
+        // In the project, in another package, or installed there in the same way.
+        Merge("CREATE EXTENSION cube", Cascade).Should().Be(expected);
+        Merge("", "CREATE EXTENSION cube", Cascade).Should().Be(expected);
+        Merge("", Cascade, "CREATE EXTENSION cube").Should().Be(expected);
+        Merge(Cascade, "CREATE EXTENSION cube").Should().Be(expected);
+
+        // Then the project creates it first.
+        var twice = Merge("", Cascade, Cascade);
+        twice.Dependencies.Should().Be(expected.Dependencies);
+        twice.Elements.Should().OnlyContain(element => element.IsDeployed);
+        Merge(Cascade, Cascade.Replace("earthdistance", "cube", StringComparison.Ordinal)).Dependencies.Should().Be(expected.Dependencies);
+
+        static Model Merge(string script, params string[] packages)
+        {
+            var result = ProjectCompilation.Create(ElementKinds.All, new(), Referenced.Select(name => ReferencedExtension.BuiltIn(18, name)!),
+                    packages.Select((package, index) => new ReferencedPackage($"P{index}", PackageReferenceMode.Merge, Compile(package).Model)))
+                .WithAddedFile("1.sql", SourceText.From(script)).GetResult(TestContext.Current.CancellationToken);
+            result.Diagnostics.Should().BeEmpty();
+            return result.Model;
+        }
+    }
+
     private static ReferencedExtension Pack(string name, string more) => ReferencedExtension.Read(System.Text.Encoding.UTF8.GetBytes(
         $$"""{ "formatVersion": 1, "content": { "info": { "postgresVersion": 18, "serverVersion": "18.0", "extension": "{{name}}", "extensionVersion": "1.0", {{more}} } } }"""));
 

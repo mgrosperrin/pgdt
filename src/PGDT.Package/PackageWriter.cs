@@ -22,7 +22,6 @@ public static class PackageWriter
         typeof(PackageWriter).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()!.InformationalVersion.Split('+')[0];
 
     /// <summary>Writes a Package.</summary>
-    /// <exception cref="ArgumentException">Two files would have the same place.</exception>
     public static byte[] Write(PackageContent content)
     {
         ArgumentNullException.ThrowIfNull(content);
@@ -72,16 +71,21 @@ public static class PackageWriter
 
         ImmutableArray<string> AddFiles(string folder, ImmutableArray<PackageFile> files)
         {
-            var names = files.Select(file => PackageEntries.Of(folder, file.Path)).ToImmutableArray();
-            foreach (var (name, file) in names.Zip(files))
+            var names = ImmutableArray.CreateBuilder<string>(files.Length);
+            foreach (var file in files)
             {
-                if (!entries.TryAdd(name, file.Content))
+                // Another file can already have this place: ../a.sql and _parent/a.sql.
+                var place = PackageEntries.Of(folder, file.Path);
+                var name = place;
+                for (var number = 2; !entries.TryAdd(name, file.Content); number++)
                 {
-                    throw new ArgumentException($"Two files have the place {name} in the Package.", nameof(content));
+                    name = $"{place}~{number}{Path.GetExtension(place)}";
                 }
+
+                names.Add(name);
             }
 
-            return names;
+            return names.MoveToImmutable();
         }
     }
 

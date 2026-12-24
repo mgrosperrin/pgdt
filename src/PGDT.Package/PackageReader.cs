@@ -1,6 +1,7 @@
 using System.Collections.Immutable;
 using System.Diagnostics.CodeAnalysis;
 using System.IO.Compression;
+using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using PGDT.Core.Messages;
@@ -18,8 +19,15 @@ public sealed class InvalidPackageException(Message reason, Exception? innerExce
 }
 
 /// <summary>Reads a Package. The manifest is read first, and each other part when it is asked for.</summary>
+/// <remarks>
+/// A Package can come from anywhere: nothing in it is trusted. What the reader gives has the hash that the manifest
+/// says, a size that fits in memory, and paths that stay in the folder where someone extracts them.
+/// </remarks>
 public sealed class PackageReader : IDisposable
 {
+    /// <summary>The greatest size of an entry, in bytes. The Model of thousands of tables is a hundred times smaller.</summary>
+    internal const int MaximumEntrySize = 1 << 29;
+
     private readonly ZipArchive _archive;
 
     private PackageReader(ZipArchive archive)
@@ -28,11 +36,15 @@ public sealed class PackageReader : IDisposable
         Manifest = Guard(() =>
         {
             // Before anything else, because the rest can have another shape.
-            var bytes = ReadEntry(PackageEntries.Manifest);
+            var bytes = Extract(PackageEntries.Manifest);
             var version = (JsonSerializer.Deserialize(bytes, PackageFormatJson.Default.PackageFormat) ?? throw new JsonException()).FormatVersion;
-            return version > PackageManifest.CurrentFormatVersion
-                ? throw new InvalidPackageException(PackageMessages.PackageNewer(version, PackageManifest.CurrentFormatVersion))
-                : (PackageManifest)JsonSerializer.Deserialize(bytes, typeof(PackageManifest), PackageJson.Canonical)!;
+            if (version > PackageManifest.CurrentFormatVersion)
+            {
+                throw new InvalidPackageException(PackageMessages.PackageNewer(version, PackageManifest.CurrentFormatVersion));
+            }
+
+            var manifest = (PackageManifest)JsonSerializer.Deserialize(bytes, typeof(PackageManifest), PackageJson.Canonical)!;
+            return manifest.Name.Length > 0 && !manifest.Name.Any(char.IsControl) ? manifest : throw new InvalidDataException(nameof(manifest.Name));
         });
     }
 
@@ -88,18 +100,30 @@ public sealed class PackageReader : IDisposable
     public void Dispose() => _archive.Dispose();
 
     private ImmutableArray<PackageFile> ReadFiles(string folder, IEnumerable<string> names) => Guard(() => names
-        .Select(name => name.StartsWith(folder, StringComparison.Ordinal)
+        .Select(name => name is not null && name.StartsWith(folder, StringComparison.Ordinal) && PackageEntries.IsSafe(name)
             ? new PackageFile(name[folder.Length..], ReadEntry(name))
             : throw new InvalidDataException(name))
         .ToImmutableArray());
 
     private byte[] ReadEntry(string name)
     {
+        var bytes = Extract(name);
+        return Manifest.Hashes[name] == Convert.ToHexStringLower(SHA256.HashData(bytes)) ? bytes : throw new InvalidDataException(name);
+    }
+
+    private byte[] Extract(string name)
+    {
         var entry = _archive.GetEntry(name) ?? throw new InvalidDataException(name);
+        if (entry.Length > MaximumEntrySize)
+        {
+            throw new InvalidDataException(name);
+        }
+
+        // The size is what the archive says: do not read more, and do not accept less.
         using var source = entry.Open();
-        using var target = new MemoryStream();
-        source.CopyTo(target);
-        return target.ToArray();
+        var bytes = new byte[entry.Length];
+        source.ReadExactly(bytes);
+        return source.ReadByte() < 0 ? bytes : throw new InvalidDataException(name);
     }
 
     /// <summary>Everything that can go wrong with bytes that someone else wrote means the same thing for the user.</summary>

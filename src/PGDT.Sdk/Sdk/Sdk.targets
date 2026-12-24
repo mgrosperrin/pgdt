@@ -19,6 +19,7 @@
     <PgdtCompiler>$(PgdtToolsDirectory)compiler/PGDT.Cli.dll</PgdtCompiler>
     <PgdtTasks>$(PgdtToolsDirectory)tasks/PGDT.Build.dll</PgdtTasks>
     <PgdtBuildManifest>$(IntermediateOutputPath)$(MSBuildProjectName).build.json</PgdtBuildManifest>
+    <PgdtCompilerCache>$(IntermediateOutputPath)$(MSBuildProjectName).compiler.cache</PgdtCompilerCache>
     <!-- dotnet gives its path. In Visual Studio, the resolver of the .NET SDK knows where it is. -->
     <PgdtDotNetHost Condition="'$(PgdtDotNetHost)' == ''">$(DOTNET_HOST_PATH)</PgdtDotNetHost>
     <PgdtDotNetHost Condition="'$(PgdtDotNetHost)' == '' and '$(NetCoreRoot)' != '' and '$(OS)' == 'Windows_NT'">$([MSBuild]::EnsureTrailingSlash('$(NetCoreRoot)'))dotnet.exe</PgdtDotNetHost>
@@ -37,6 +38,10 @@
     <ProjectReference>
       <OutputItemType>PgdtReferencedPackage</OutputItemType>
     </ProjectReference>
+    <!-- What a C# project that references this one gets: something to build before it, not an assembly. -->
+    <TargetPathWithTargetPlatformMoniker>
+      <ResolveableAssembly>false</ResolveableAssembly>
+    </TargetPathWithTargetPlatformMoniker>
   </ItemDefinitionGroup>
   <PropertyGroup>
     <PgdtResolveReferencesDependsOn>ResolveProjectReferences;$(PgdtResolveReferencesDependsOn)</PgdtResolveReferencesDependsOn>
@@ -68,16 +73,18 @@
       PostDeploymentScripts="@(PostDeploy)"
       Extensions="@(ExtensionReference)"
       Packages="@(PgdtPackage)" />
+    <!-- The files of another version of the SDK can be older than the last build: its path says that it changed. -->
+    <WriteLinesToFile File="$(PgdtCompilerCache)" Lines="$([System.IO.Path]::GetFullPath('$(PgdtCompiler)'))" Overwrite="true" WriteOnlyWhenDifferent="true" />
     <ItemGroup>
       <PgdtBuildManifestFile Include="$(PgdtBuildManifest)" />
-      <FileWrites Include="$(PgdtBuildManifest)" />
+      <FileWrites Include="$(PgdtBuildManifest);$(PgdtCompilerCache)" />
     </ItemGroup>
   </Target>
 
   <!-- Takes the place of the C# compiler, between the targets that prepare a build and those that copy its result. -->
   <Target Name="CoreCompile"
           DependsOnTargets="PgdtWriteBuildManifest"
-          Inputs="$(PgdtBuildManifest);@(Build);@(PreDeploy);@(PostDeploy);@(PgdtPackage);@(ExtensionReference->'%(Pack)');$(PgdtCompiler)"
+          Inputs="$(PgdtBuildManifest);@(Build);@(PreDeploy);@(PostDeploy);@(PgdtPackage);@(ExtensionReference->'%(Pack)');$(PgdtCompiler);$(PgdtCompilerCache)"
           Outputs="@(IntermediateAssembly)"
           Condition="'$(DesignTimeBuild)' != 'true'">
     <PGDT.Build.CompileDatabaseProject

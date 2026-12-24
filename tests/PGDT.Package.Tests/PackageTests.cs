@@ -1,7 +1,10 @@
+using System.Buffers.Binary;
 using System.IO.Compression;
 using System.Runtime.CompilerServices;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json;
+using System.Text.RegularExpressions;
 using Newtonsoft.Json.Linq;
 using NJsonSchema;
 using PGDT.Core.Modeling;
@@ -90,11 +93,15 @@ public class PackageTests
     }
 
     [Fact]
-    public void Two_files_cannot_have_the_same_place()
+    public void Every_file_has_its_place()
     {
-        var write = () => PackageWriter.Write(Content with { Scripts = [File("a.sql", ""), File("./a.sql", "")] });
+        using var reader = Open(PackageWriter.Write(Content with
+        {
+            Scripts = [File("../a.sql", "1"), File("_parent/a.sql", "2"), File("C:/a.sql", "3"), File("a:b\\c.sql", "4")],
+        }));
 
-        write.Should().Throw<ArgumentException>().WithMessage("*scripts/a.sql*");
+        reader.ReadScripts().Select(file => (file.Path, Encoding.UTF8.GetString(file.Content.Span))).Should().Equal(
+            ("C/a.sql", "3"), ("_parent/a.sql", "1"), ("_parent/a.sql~2.sql", "2"), ("a_b_c.sql", "4"));
     }
 
     [Fact]
@@ -138,6 +145,45 @@ public class PackageTests
         ReasonOf("PK, but not a zip file"u8.ToArray()).Should().Contain("damaged");
         ReasonOf(bytes[..^30]).Should().Contain("damaged");
         ReasonOf(Edit(bytes, "manifest.json", text => text.Replace("predeploy/", "../../", StringComparison.Ordinal))).Should().Contain("damaged");
+        ReasonOf(Edit(bytes, "model.json", text => text + " ", updateHash: false)).Should().Contain("damaged");
+        ReasonOf(Edit(bytes, "manifest.json", text => text.Replace("\"Shop\"", "\"\"", StringComparison.Ordinal))).Should().Contain("damaged");
+        ReasonOf(Edit(bytes, "manifest.json", text => text.Replace("\"Shop\"", "\"a\\nb\"", StringComparison.Ordinal))).Should().Contain("damaged");
+        ReasonOf(Edit(bytes, "manifest.json", text => Regex.Replace(text, "\"preDeploymentScripts\": \\[[^]]*]", "\"preDeploymentScripts\": [null]"))).Should().Contain("damaged");
+    }
+
+    [Theory]
+    [InlineData("scripts/../../etc/evil")]
+    [InlineData("scripts//etc/evil")]
+    [InlineData("scripts/./evil")]
+    [InlineData("scripts/C:/evil")]
+    [InlineData("scripts/..\\evil")]
+    public void A_file_never_leaves_the_folder_where_someone_extracts_it(string name)
+    {
+        var stream = new MemoryStream();
+        stream.Write(PackageWriter.Write(Content));
+        using (var archive = new ZipArchive(stream, ZipArchiveMode.Update, leaveOpen: true))
+        {
+            archive.CreateEntry(name);
+        }
+
+        var hash = Convert.ToHexStringLower(SHA256.HashData([]));
+        ReasonOf(Edit(stream.ToArray(), "manifest.json", text => text.Replace("\"hashes\": {", $"\"hashes\": {{ {JsonSerializer.Serialize(name)}: \"{hash}\",", StringComparison.Ordinal)))
+            .Should().Contain("damaged");
+    }
+
+    [Theory]
+    [InlineData(PackageReader.MaximumEntrySize + 1)]
+    [InlineData(10)]
+    [InlineData(100_000)]
+    public void The_size_of_an_entry_is_checked(int size)
+    {
+        // In the directory at the end of the file: the size is before the name, that of the header included.
+        const int SizeToName = 46 - 24;
+        var bytes = PackageWriter.Write(Content);
+        var name = bytes.AsSpan().LastIndexOf("model.json"u8);
+        BinaryPrimitives.WriteInt32LittleEndian(bytes.AsSpan(name - SizeToName), size);
+
+        ReasonOf(bytes).Should().Contain("damaged");
     }
 
     /// <summary>A content that has each member of the format at least once.</summary>
@@ -184,8 +230,9 @@ public class PackageTests
         return ProductAssemblies.Render(read.Should().Throw<InvalidPackageException>().Which.Reason);
     }
 
-    private static byte[] Edit(byte[] bytes, string name, Func<string, string> edit)
+    private static byte[] Edit(byte[] bytes, string name, Func<string, string> edit, bool updateHash = true)
     {
+        var (before, after) = ("", "");
         var stream = new MemoryStream();
         stream.Write(bytes);
         using (var archive = new ZipArchive(stream, ZipArchiveMode.Update, leaveOpen: true))
@@ -200,8 +247,13 @@ public class PackageTests
             entry.Delete();
             using var writer = new StreamWriter(archive.CreateEntry(name).Open());
             writer.Write(edit(text));
+            (before, after) = (Hash(text), Hash(edit(text)));
         }
 
-        return stream.ToArray();
+        return updateHash && name != "manifest.json"
+            ? Edit(stream.ToArray(), "manifest.json", manifest => manifest.Replace(before, after, StringComparison.Ordinal))
+            : stream.ToArray();
+
+        static string Hash(string text) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(text)));
     }
 }

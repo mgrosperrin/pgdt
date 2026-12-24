@@ -85,7 +85,7 @@ public sealed class ExtensionKind : ICatalogSource, IStatementBinder, IImplicitE
         ArgumentNullException.ThrowIfNull(options);
         ArgumentNullException.ThrowIfNull(services);
         var extensions = services.Get<ReferencedExtensions>();
-        var schemas = elements.ToDictionary(element => element.Id.Name.Name, element => SchemaOf(element.Id, element.Get(Schema), element.Get(InstallsRequired), options, extensions));
+        var schemas = elements.DistinctBy(element => element.Id.Name.Name).ToDictionary(element => element.Id.Name.Name, element => SchemaOf(element.Id, element.Get(Schema), element.Get(InstallsRequired), options, extensions));
 
         // CASCADE installs what the scripts do not.
         var queue = new Queue<(string Name, ElementId? Schema)>(elements.Where(element => element.Get(InstallsRequired))

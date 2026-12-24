@@ -9,7 +9,7 @@ using PGDT.Templates;
 namespace PGDT.Sdk.Tests;
 
 /// <summary>The template catalog, and the templates of <c>dotnet new</c> made from it.</summary>
-public partial class TemplateTests(SdkFixture sdk)
+public partial class TemplateTests(SdkFixture sdk, PostgresFixture postgres)
 {
     private static readonly string Folder = Path.Combine(SdkFixture.RepositoryRoot(), "src", "PGDT.Templates", "templates");
 
@@ -63,6 +63,18 @@ public partial class TemplateTests(SdkFixture sdk)
             .Select(file => $"=== {file.Name}\n{File.ReadAllText(file.Path)}")));
     }
 
+    [Theory, PostgresVersionData, IntegrationTest]
+    public async Task The_words_that_need_quotes_are_known(int version)
+    {
+        await using var database = await postgres.CreateDatabaseAsync(version, cancellationToken: TestContext.Current.CancellationToken);
+        await using var connection = await database.OpenConnectionAsync(TestContext.Current.CancellationToken);
+        await using var command = new Npgsql.NpgsqlCommand("SELECT array_agg(word::text) FROM pg_get_keywords() WHERE catcode IN ('R', 'T')", connection);
+
+        var words = (string[])(await command.ExecuteScalarAsync(TestContext.Current.CancellationToken))!;
+
+        words.Should().BeSubsetOf(DotNetNewGenerator.ReservedWords.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+    }
+
     [Fact, BuildTest]
     public async Task A_new_project_with_scripts_of_every_template_is_built()
     {
@@ -74,6 +86,7 @@ public partial class TemplateTests(SdkFixture sdk)
         await NewAsync("pgdt-schema", "-n", "sales", "-o", "Shop/schemas");
         await NewAsync("pgdt-schema", "-n", "Old Sales", "-o", "Shop/schemas");
         await NewAsync("pgdt-schema", "-o", "Shop/schemas");
+        await NewAsync("pgdt-schema", "-n", "order", "-o", "Shop/schemas");
         await NewAsync("pgdt-extension", "-n", "uuid-ossp", "-o", "Shop/extensions", "--schema", "Old Sales");
         workspace.File("Shop/Shop.pgproj", File.ReadAllText(workspace["Shop/Shop.pgproj"]).Replace("</Project>", """<ItemGroup><ExtensionReference Include="uuid-ossp" /></ItemGroup></Project>""", StringComparison.Ordinal));
 
@@ -86,7 +99,7 @@ public partial class TemplateTests(SdkFixture sdk)
         using var package = workspace.Package("Shop/bin/Debug/Shop.pgpac");
         package.Manifest.PostgresVersion.Should().Be(17);
         package.ReadModel().Elements.Select(element => element.Id.ToString()).Should().Equal(
-            "extension:\"uuid-ossp\"", "schema:\"Old Sales\"", "schema:app", "schema:sales");
+            "extension:\"uuid-ossp\"", "schema:\"Old Sales\"", "schema:app", "schema:order", "schema:sales");
 
         Task NewAsync(params string[] arguments) => DotNetAsync(["new", .. arguments]);
 

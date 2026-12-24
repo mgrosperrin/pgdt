@@ -7,7 +7,10 @@
 - `PackageWriter.Write` gives the same bytes for the same content: sorted entries, the date 1980-01-01, the platform byte erased. Compressed bytes depend on the version of .NET and on the processor, so compare `hashes` across machines, not files.
 - `PackageReader` reads the manifest first, and refuses a greater `formatVersion` before it looks at the rest. Everything that is wrong in the bytes becomes an `InvalidPackageException` with a Message. Unknown members are ignored.
 - Change `PackageManifest.CurrentFormatVersion` only when an older reader would be wrong (rule C6).
-- Paths never leave the package: `..` becomes `_parent`.
+- Paths never leave the package: `..` becomes `_parent`. When two files would have the same place, the second one gets a number.
+- `PackageReader` trusts nothing: it checks the hash and the size of each entry, and refuses a path that could leave the folder where someone extracts it.
+- Merged packages can share an element that is the same in both. An extension that another one installs (`ImpliedBy`) loses its source when a project merges it: the project creates it, which lets a project or another package define it too (`ReferencedPackages`).
+- The SDK writes the path of its compiler in `obj/**/*.compiler.cache`, an input of the build: another version of the SDK compiles again.
 - NJsonSchema, used by the tests, ignores `const`: write `"enum": [1]`.
 
 ## References

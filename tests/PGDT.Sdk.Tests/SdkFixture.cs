@@ -37,6 +37,9 @@ public sealed class SdkFixture : IDisposable
     /// <summary>The version of the SDK in the feed.</summary>
     public string Version { get; }
 
+    /// <summary>Where NuGet extracts packages.</summary>
+    public string PackagesFolder => Path.Combine(_root, "packages");
+
     /// <summary>An empty folder for a test.</summary>
     public string CreateDirectory() => Directory.CreateDirectory(Path.Combine(_root, $"été {Interlocked.Increment(ref _count)}")).FullName;
 
@@ -59,7 +62,7 @@ public sealed class SdkFixture : IDisposable
         }
 
         start.Environment.Remove("DOTNET_HOST_PATH");
-        start.Environment["NUGET_PACKAGES"] = Path.Combine(_root, "packages");
+        start.Environment["NUGET_PACKAGES"] = PackagesFolder;
         // The templates that dotnet new installs go there, not in those of the user.
         start.Environment["DOTNET_CLI_HOME"] = Path.Combine(_root, "home");
         start.Environment["DOTNET_CLI_UI_LANGUAGE"] = "en";

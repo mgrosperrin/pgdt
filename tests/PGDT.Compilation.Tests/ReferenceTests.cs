@@ -112,6 +112,36 @@ public class ReferenceTests
     }
 
     [Fact]
+    public void Two_packages_that_merged_the_same_one_can_be_merged()
+    {
+        var shell = Package("Shell", PackageReferenceMode.Merge, Shell);
+        var first = PackageOf("First", Compile([shell], "CREATE VIEW plugin.v AS SELECT * FROM shell.names"));
+        var second = PackageOf("Second", Compile([shell], "CREATE VIEW plugin.w AS SELECT * FROM shell.names"));
+
+        var all = Compile([Merged("First", first), Merged("Second", second), shell]);
+        all.Diagnostics.Should().BeEmpty();
+        all.Model.Should().Be(Compile([shell], "CREATE VIEW plugin.v AS SELECT * FROM shell.names; CREATE VIEW plugin.w AS SELECT * FROM shell.names").Model);
+
+        // Not when another project deploys it, nor when one of them has changed it.
+        Messages(Compile([Merged("First", first), shell with { Mode = PackageReferenceMode.External }])).Should().Contain("PGDT3009(first: First, second: Shell, element: shell.customer)");
+        var changed = PackageOf("Second", Compile([shell], "COMMENT ON TABLE shell.customer IS 'c'"));
+        Messages(Compile([Merged("First", first), Merged("Second", changed)])).Should().Equal("PGDT3009(first: First, second: Second, element: shell.customer)");
+
+        static ReferencedPackage Merged(string name, Model model) => new(name, PackageReferenceMode.Merge, model);
+        static IEnumerable<string> Messages(CompilationResult result) => result.Diagnostics.Select(diagnostic => diagnostic.Message.ToString());
+    }
+
+    [Fact]
+    public void The_same_text_can_mean_two_things()
+    {
+        const string View = "CREATE VIEW x.v AS SELECT * FROM t";
+
+        var result = Compile([Package("A", PackageReferenceMode.Merge, "CREATE TABLE t (id int);" + View), Package("B", PackageReferenceMode.Merge, "CREATE TABLE t (id int);" + View, new() { SearchPath = ["other"] })]);
+
+        result.Diagnostics.Select(diagnostic => diagnostic.Message.ToString()).Should().Equal("PGDT3009(first: A, second: B, element: x.v)");
+    }
+
+    [Fact]
     public void A_name_that_a_package_uses_is_not_given_again()
     {
         var names = Compile([Package("Shell", PackageReferenceMode.External, "CREATE TABLE public.t_a_seq (x int)")], "CREATE TABLE t (a serial)")
@@ -133,9 +163,9 @@ public class ReferenceTests
         next.GetResult(Token).Model.Should().Be(Compile(packages, "CREATE VIEW v AS SELECT * FROM shell.names", "COMMENT ON TABLE shell.customer IS 'd'").Model);
     }
 
-    private static ReferencedPackage Package(string name, PackageReferenceMode mode, string script)
+    private static ReferencedPackage Package(string name, PackageReferenceMode mode, string script, ProjectOptions? options = null)
     {
-        var result = ToyProject.Start(ShellOptions, script).GetResult(Token);
+        var result = ToyProject.Start(options ?? ShellOptions, script).GetResult(Token);
         result.Diagnostics.Should().BeEmpty();
         return new(name, mode, PackageOf(name, result));
     }

@@ -44,6 +44,20 @@ public partial class SdkTests(SdkFixture sdk)
         await workspace.BuildAsync("Shop.pgproj");
         Elements(workspace, "bin/Debug/Shop.pgpac").Should().Equal("schema:app", "schema:old");
 
+        // Another version of the SDK is a new compiler, even if its files are older than the package.
+        var tools = Path.Combine(sdk.PackagesFolder, "pgdt.sdk", sdk.Version, "tools");
+        foreach (var file in Directory.GetFiles(tools, "*", SearchOption.AllDirectories))
+        {
+            var copy = workspace[Path.Combine("other tools", Path.GetRelativePath(tools, file))];
+            Directory.CreateDirectory(Path.GetDirectoryName(copy)!);
+            File.Copy(file, copy);
+            File.SetLastWriteTimeUtc(copy, new DateTime(2020, 1, 1, 0, 0, 0, DateTimeKind.Utc));
+        }
+
+        var otherTools = $"-p:PgdtToolsDirectory={workspace["other tools"]}/";
+        (await workspace.BuildAsync("Shop.pgproj", "-v:n", otherTools)).Should().NotContain("Skipping target \"CoreCompile\"");
+        (await workspace.BuildAsync("Shop.pgproj", "-v:n", otherTools)).Should().Contain("Skipping target \"CoreCompile\"");
+
         File.Delete(workspace["schemas/old.sql"]);
         workspace.File("schemas/app.sql", "CREATE SCHEMA app;");
         await workspace.BuildAsync("Shop.pgproj", "-t:Rebuild");
@@ -142,7 +156,7 @@ public partial class SdkTests(SdkFixture sdk)
         var workspace = new Workspace(sdk)
             .File("Directory.Build.props", """
                 <Project><PropertyGroup>
-                  <TargetFramework>net11.0</TargetFramework><GenerateDocumentationFile>true</GenerateDocumentationFile><DebugType>embedded</DebugType>
+                  <TargetFramework>net11.0</TargetFramework><TargetFrameworks>net8.0;net9.0</TargetFrameworks><RuntimeIdentifier>linux-x64</RuntimeIdentifier><GenerateDocumentationFile>true</GenerateDocumentationFile><DebugType>embedded</DebugType>
                   <NoWarn>CS1591;PGDT1012</NoWarn><WarningsAsErrors>nullable</WarningsAsErrors><PostgresVersion>16</PostgresVersion>
                   <DefaultSchema>shop</DefaultSchema><Version>3.2.1</Version>
                 </PropertyGroup></Project>
@@ -161,6 +175,26 @@ public partial class SdkTests(SdkFixture sdk)
             var (exitCode, output) = await sdk.RunAsync(workspace.Directory, [command, "Shop/Shop.pgproj"]);
             exitCode.Should().Be(0, output);
         }
+    }
+
+    [Fact]
+    public async Task An_application_can_reference_its_database()
+    {
+        // The database is built first, and is not an assembly that the application uses.
+        var workspace = new Workspace(sdk)
+            .Project("Shop/Shop.pgproj").File("Shop/a.sql", "CREATE SCHEMA shop;")
+            .File("App/App.csproj", """
+                <Project Sdk="Microsoft.NET.Sdk">
+                  <PropertyGroup><TargetFramework>net11.0</TargetFramework><OutputType>Exe</OutputType><UseAppHost>false</UseAppHost></PropertyGroup>
+                  <ItemGroup><ProjectReference Include="../Shop/Shop.pgproj" /></ItemGroup>
+                </Project>
+                """)
+            .File("App/Program.cs", "System.Console.WriteLine();");
+
+        (await workspace.BuildAsync("App/App.csproj")).Should().Contain("0 Warning(s)");
+
+        Elements(workspace, "Shop/bin/Debug/Shop.pgpac").Should().Equal("schema:shop");
+        File.Exists(workspace["App/bin/Debug/net11.0/App.dll"]).Should().BeTrue();
     }
 
     [Fact]

@@ -72,6 +72,10 @@ A file outside the folder of the project can be an item too: `<Build Include="..
 
 Only the objects that the other project defines are visible, not those that it takes from its own references: reference these too. The deployment scripts of a merged package are not merged.
 
+Merged packages can have an object in common when it is exactly the same one, because each of them merged a third package. An extension that another one installs with `CASCADE` can also be in several of them, or in the project: the project then creates it itself, before those that need it.
+
+A C# project can reference a database project, to build it first. It gets no assembly from it.
+
 ## Files that a build writes
 
 | File | What it is |

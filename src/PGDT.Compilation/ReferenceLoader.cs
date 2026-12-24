@@ -37,7 +37,11 @@ internal sealed class ReferenceLoader(BuildManifest manifest, string directory, 
         var needed = new List<(string Package, PackageReferenceMode Mode, PackageReference Reference)>();
         foreach (var file in all[ManifestReferenceKind.Package].GroupBy(reference => BuildManifest.Identify(reference.Path!, directory)))
         {
-            LoadPackage(file.First(), needed);
+            // Twice with another mode is a contradiction, reported as two packages of the same name.
+            foreach (var reference in file.DistinctBy(reference => reference.Mode))
+            {
+                LoadPackage(reference, needed);
+            }
         }
 
         _references.InsertRange(0, _extensions.Values.Select(extension =>

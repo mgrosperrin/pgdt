@@ -13,7 +13,7 @@ internal static class PackageEntries
 
     /// <summary>
     /// The name of the entry of a file. A project can have files outside its folder; an entry never has a path that
-    /// leaves the place where someone extracts the Package.
+    /// leaves the place where someone extracts the Package, nor characters that are special on Windows.
     /// </summary>
     public static string Of(string folder, string path)
     {
@@ -21,8 +21,12 @@ internal static class PackageEntries
         {
             ".." => "_parent",
             [.., ':'] => part[..^1],
-            _ => part,
+            _ => part.Replace(':', '_').Replace('\\', '_'),
         });
         return folder + string.Join('/', parts);
     }
+
+    /// <summary>Whether an entry has a name that <see cref="Of"/> can give.</summary>
+    public static bool IsSafe(string name) =>
+        name.AsSpan().IndexOfAny(':', '\\', '\0') < 0 && !name.Split('/').Any(part => part is "" or "." or "..");
 }
