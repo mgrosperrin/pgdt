@@ -20,7 +20,9 @@ The rules for every change, by people and by agents. Rule numbers are stable: th
 
 - Warnings fail the build. A rule that is wrong for one line is suppressed on that line with a reason, never for a whole project.
 - `eng/BannedSymbols.txt` bans ambient-culture APIs in every project whose name does not end in `.Tests`. Test projects may use them, to prove that product code ignores the ambient culture.
-- **String interpolation is not caught.** `$"{value}"` formats numbers and dates with the ambient culture and no analyzer reports it. Use `string.Create(CultureInfo.InvariantCulture, $"...")` when an argument is a number or a date and the text leaves the process.
+- **Some uses of the ambient culture are not caught.** Watch for them when the result leaves the process:
+  - Text built from numbers or dates: interpolation (`$"{value}"`), concatenation (`value + "x"`), `string.Join` and `Console.Write`. Use `string.Create(CultureInfo.InvariantCulture, $"...")`.
+  - Sorting strings: `Order()`, `OrderBy(x => x.Name)`, a query's `orderby`, `Array.Sort`, `List.Sort`, `SortedSet` and `SortedDictionary` compare with the ambient culture by default. Pass `StringComparer.Ordinal`.
 - XML docs are required on public APIs (CS1591). A missing one usually means the type should be `internal` (C12).
 
 ## Dependencies

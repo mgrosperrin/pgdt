@@ -32,7 +32,7 @@ jobs:
         with:
           global-json-file: global.json
       - run: dotnet build PGDT.slnx --configuration Release
-      - run: dotnet test PGDT.slnx --configuration Release --no-build --filter Category=Unit --logger trx --results-directory artifacts/test-results
+      - run: dotnet test PGDT.slnx --configuration Release --no-build --filter Category=Unit --logger trx --results-directory artifacts/test-results -- RunConfiguration.TreatNoTestsAsError=true
       - name: Check formatting
         if: runner.os == 'Linux'
         run: dotnet format PGDT.slnx --verify-no-changes --no-restore
@@ -62,6 +62,9 @@ jobs:
           global-json-file: global.json
       - run: dotnet build PGDT.slnx --configuration Release
       - run: dotnet test PGDT.slnx --configuration Release --no-build --filter Category=Integration --logger trx --results-directory artifacts/test-results
+      # A project may have no integration test, but a filter that matches nothing at all is a mistake.
+      - name: Check that tests ran
+        run: grep -hoE 'executed="[1-9][0-9]*"' -r artifacts/test-results --include='*.trx'
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}
         with:

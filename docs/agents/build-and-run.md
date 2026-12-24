@@ -16,7 +16,7 @@
 | Integration tests on one other version | `PGDT_PG_VERSIONS=19 dotnet test --filter Category=Integration` |
 | All supported versions, as CI does | `PGDT_PG_VERSIONS=15,16,17,18,19 PGDT_REQUIRE_DOCKER=1 dotnet test --filter Category=Integration` |
 | Fix formatting | `dotnet format` |
-| Everything CI checks | `eng/build.sh all` or `eng/build.ps1 all` |
+| Format, build, unit tests, and integration tests on all versions | `eng/build.sh all` or `eng/build.ps1 all`; Docker is required |
 
 ## Gotchas
 

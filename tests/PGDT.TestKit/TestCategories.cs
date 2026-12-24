@@ -24,19 +24,21 @@ public static class TestCategories
     public static IReadOnlyList<string> FindMiscategorizedTests(Assembly assembly)
     {
         ArgumentNullException.ThrowIfNull(assembly);
-        return FindMiscategorizedTests(assembly.GetTypes().Where(type => type.IsVisible && !type.IsAbstract));
+        return FindMiscategorizedTests(assembly.GetTypes().Where(type => type.IsVisible && !(type.IsAbstract && !type.IsSealed)));
     }
 
     internal static IReadOnlyList<string> FindMiscategorizedTests(IEnumerable<Type> types) =>
     [
         .. from type in types
-           from method in type.GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.Static)
+           from method in type.GetMethods(AnyMethod)
            where method.GetCustomAttributes().OfType<IFactAttribute>().Any()
            where CategoriesOf(type, method).Distinct(StringComparer.Ordinal).Count() != 1
-           select $"{type.Name}.{method.Name}" into name
-           orderby name
-           select name,
+           select $"{type.Name}.{method.Name}",
     ];
+
+    // xUnit also runs private test methods, and the static ones of a static class.
+    private const BindingFlags AnyMethod =
+        BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static;
 
     private static IEnumerable<string> CategoriesOf(Type type, MethodInfo method) =>
         method.GetCustomAttributes()

@@ -63,6 +63,28 @@ public sealed class SnapshotTests : IDisposable
         Compare("new").Should().BeNull();
     }
 
+    [Fact]
+    public void A_case_that_passes_keeps_the_received_text_of_one_that_failed()
+    {
+        File.WriteAllText(VerifiedPath, "same");
+
+        Compare("changed").Should().NotBeNull();
+        Compare("same").Should().BeNull();
+
+        File.ReadAllText(ReceivedPath).Should().Be("changed");
+    }
+
+    [Fact]
+    public void A_pass_removes_the_received_text_of_an_earlier_run()
+    {
+        File.WriteAllText(VerifiedPath, "same");
+        File.WriteAllText(ReceivedPath, "left by an earlier run");
+
+        Compare("same").Should().BeNull();
+
+        File.Exists(ReceivedPath).Should().BeFalse();
+    }
+
     private string VerifiedPath => Path.Combine(_folder, "T.verified.txt");
 
     private string ReceivedPath => Path.Combine(_folder, "T.received.txt");

@@ -22,7 +22,7 @@ trim_trailing_whitespace = false
 [*.cs]
 max_line_length = 120
 
-# Every analyzer rule that is on reports a warning, and warnings fail the build (Directory.Build.props).
+# Warnings fail the build (Directory.Build.props). Style rules are suggestions, except those raised below.
 dotnet_analyzer_diagnostic.category-Style.severity = suggestion
 
 # Culture and ordinal rules (C9, C13). The banned-API list in eng/BannedSymbols.txt completes them.

@@ -26,7 +26,11 @@ try {
         'unit' { Build; Test Unit }
         'integration' { Build; Test Integration }
         'format' { Format }
-        'all' { Format; Build; Test Unit; Test Integration }
+        'all' {
+            if (-not $env:PGDT_PG_VERSIONS) { $env:PGDT_PG_VERSIONS = '15,16,17,18,19' }
+            $env:PGDT_REQUIRE_DOCKER = '1'
+            Format; Build; Test Unit; Test Integration
+        }
     }
 }
 finally {

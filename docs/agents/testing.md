@@ -12,11 +12,11 @@
 | LSP and extensions | `Unit` | Protocol exchanges and extension behaviour |
 | Visual Studio | manual | A checklist run by the owner |
 
-Only the unit and snapshot layers exist today; each step adds the layers it needs.
+Unit and snapshot tests, and the integration tests of the kit itself, exist today; each step adds the layers it needs. No CI job runs `Corpus` yet: the step that adds the first corpus test adds the job.
 
 ## Add a test project
 
-Name it `tests/PGDT.<Area>.Tests` and add it to `PGDT.slnx`. The project file stays almost empty: `Directory.Build.targets` recognises the `.Tests` suffix and adds xUnit, AwesomeAssertions, `PGDT.TestKit` and the shared files of `tests/Shared`.
+Name it `tests/PGDT.<Area>.Tests` and add it to `PGDT.slnx`; a test fails when a project of `src`, `tests` or `tools` is missing there. The project file stays almost empty: `Directory.Build.targets` recognises the `.Tests` suffix and adds xUnit, AwesomeAssertions, `PGDT.TestKit` and the shared files of `tests/Shared`.
 
 **Every test needs one category**: `[UnitTest]`, `[IntegrationTest]` or `[CorpusTest]`, on the class or on the method. CI selects tests by category, so a test without one would silently never run; `Every_test_has_exactly_one_category`, compiled into every test project, fails in that case.
 

@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Runtime.CompilerServices;
 using System.Text;
 using Xunit;
@@ -18,6 +19,9 @@ public static class Snapshot
     public const string AcceptEnvironmentVariable = "PGDT_ACCEPT_SNAPSHOTS";
 
     private static readonly UTF8Encoding Utf8 = new(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
+
+    // Several cases of a theory can share a snapshot: a case that passes must not delete what a failed one left.
+    private static readonly ConcurrentDictionary<string, bool> ReceivedInThisRun = new(StringComparer.Ordinal);
 
     /// <summary>Compares SQL with <c>Class.Method[.variant].verified.sql</c>.</summary>
     /// <param name="sql">The text produced by the test.</param>
@@ -61,7 +65,11 @@ public static class Snapshot
 
         if (File.Exists(verifiedPath) && File.ReadAllBytes(verifiedPath).AsSpan().SequenceEqual(bytes))
         {
-            File.Delete(receivedPath);
+            if (!ReceivedInThisRun.ContainsKey(receivedPath))
+            {
+                File.Delete(receivedPath);
+            }
+
             return null;
         }
 
@@ -73,6 +81,7 @@ public static class Snapshot
             return null;
         }
 
+        ReceivedInThisRun[receivedPath] = true;
         File.WriteAllBytes(receivedPath, bytes);
         var reason = File.Exists(verifiedPath)
             ? DescribeFirstDifference(File.ReadAllText(verifiedPath, Utf8), content)

@@ -26,4 +26,4 @@ Read `docs/plan/00-overview.md` before starting any numbered step `docs/plan/NN-
 - `docs/agents/build-and-run.md`: toolchain, commands, CI workflows and their gotchas. Read it before building, or when a build or CI run fails.
 - `docs/agents/testing.md`: test layers, the PostgreSQL fixture and snapshots. Read it before writing or changing a test.
 - `docs/agents/architecture.md`: the map of projects. Read it to find where code belongs.
-- `docs/agents/extension-points.md`: how to add an element kind, a Diagnostic, an option or a Message.
+- `docs/agents/extension-points.md`: how to add an element kind, a Diagnostic, an option or a Message (a stub until step 03).

@@ -14,6 +14,8 @@ case "${1:-default}" in
   unit)        build; unit ;;
   integration) build; integration ;;
   format)      format ;;
-  all)         format; build; unit; integration ;;
+  all)
+    export PGDT_PG_VERSIONS="${PGDT_PG_VERSIONS:-15,16,17,18,19}" PGDT_REQUIRE_DOCKER=1
+    format; build; unit; integration ;;
   *) echo "Unknown target: $1 (expected build, unit, integration, format or all)" >&2; exit 2 ;;
 esac
