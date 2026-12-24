@@ -1,0 +1,7 @@
+toy-column:app.orders.total -> toy-routine:app.zero(): Normal at 1.sql(1,85)
+toy-foreign-key:app.customers.customers_last_order_fkey -> toy-table:app.orders: Normal, breakable at 1.sql(2,98)
+toy-foreign-key:app.orders.orders_customer_fkey -> toy-table:app.customers: Normal, breakable at 1.sql(1,70)
+toy-routine:app.find(integer) -> toy-table:app.orders: Normal at 1.sql(4,1)
+toy-routine:app.find(integer) -> toy-table:app.orders: Soft at 1.sql(4,1)
+toy-routine:app.zero() -> toy-table:app.orders: Soft at 1.sql(3,1)
+toy-sequence:app.orders_id_seq -> toy-column:app.orders.id: Automatic at 1.sql(1,26)

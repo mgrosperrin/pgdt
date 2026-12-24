@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <Description>The core of PostgreSQL Data Tools: model, names, dependencies, diagnostics, messages, options and the element-kind contract.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../PGDT.Parsing/PGDT.Parsing.csproj" />
+    <ProjectReference Include="../PGDT.Text/PGDT.Text.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="PGDT.Core.Tests" />
+  </ItemGroup>
+
+</Project>

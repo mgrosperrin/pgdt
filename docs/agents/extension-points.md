@@ -1,3 +1,94 @@
 # Extension points
 
-How to add an element kind, a Diagnostic, an option or a Message. Step 03 designs these contracts and writes this page; until then there is nothing to extend.
+How to add an element kind, a Diagnostic, an option or a Message. All four are found by scanning assemblies: there is no list to edit, so parallel slices do not touch the same file.
+
+Working examples of everything below: the toy kinds in `tests/PGDT.TestKit/ToyKinds` and `tests/PGDT.Core.Tests/ElementKindTests.cs`.
+
+## Add an element kind
+
+1. **Create a class** that implements `IElementKind`, without state, with a constructor without parameters.
+   - `Id` is stable: Packages store it.
+   - `NameScope` is the set of names it shares with other kinds. Tables, views, indexes and sequences share one, because PostgreSQL refuses a view with the name of a table.
+   - `ParentKinds` lists what can contain it: a table for a column, a table or a view for a trigger.
+2. **Declare the properties** as `public static readonly` fields, and return them in `Properties`:
+
+   ```csharp
+   public static readonly ElementProperty<bool> IsNotNull =
+       ElementProperty.Flag("isNotNull", TableMessages.TablePropertyNotNull());
+   ```
+
+   Choose the comparison (`Exact`, `IgnoreCase`, `UnorderedSet`, `Expression`, `NotCompared`), and `PropertyAbsence.Unmanaged` when a project that says nothing accepts whatever the Target has, as for an owner.
+3. **Implement the capabilities it needs**, in the order in which they run:
+
+   | Interface | Does |
+   |---|---|
+   | `IStatementBinder` | Turns a statement into elements, or into additions to an element that another statement creates |
+   | `ISignatureResolver` | For ids with a signature: writes its types in the one canonical way |
+   | `INameGenerator` | Names an element that the script does not name, as PostgreSQL would |
+   | `IImplicitElementSource` | Gives the elements PostgreSQL creates along with this one |
+   | `IReferenceResolver` | Finds what the names mean, sets reference properties and adds dependencies |
+   | `IElementValidator` | Checks the other rules |
+   | `ICatalogReader` | Reads the same elements from a live database, with one `CatalogQuery` per range of versions if needed |
+   | `IPropertyComparer` | Compares some properties in its own way; return `null` for the others |
+   | `IElementPlanner` | Turns a `Difference` into `Operation`s: SQL, description, phase, Data loss, locks |
+   | `IItemTemplateSource` | Offers files to start from |
+
+4. **Write its messages** in a `<Family>Messages.resx` next to the class: display name, one entry per property, descriptions of operations ([localization.md](localization.md)).
+5. **Write its page** in `docs/user` and return it in `DocumentationPage`. A test fails when it is missing.
+
+### Bind a statement
+
+A binder sees one statement, and other files may not be read yet. So it never decides what a name refers to.
+
+| The statement | Call |
+|---|---|
+| Creates a top-level element: `CREATE TABLE t` | `Define(id, span)`, with `QualifyNew` for the schema |
+| Creates a part of that element: its columns | `DefineChild(parent, id, span)` |
+| Creates a part of an element from another statement: `CREATE TRIGGER tr ON t` | `DefineChild(target, kind, name, span)` |
+| Completes an element from another statement: `COMMENT ON`, `GRANT`, `OWNER TO` | `Supplement(target, span)` |
+
+A target is a name in a `NameScope`, as written: `t` can be a table or a view, in any schema of the search path. It is resolved when all statements are read, and one that means nothing is an error. An element without a name gets a provisional one that is unique in the statement, and `IsNameGenerated`.
+
+`ALTER TABLE` has one `StatementShape` for each command, so that several kinds and facets can each read theirs. A shape that nobody reads is reported.
+
+### Rules that are easy to miss
+
+- **Resolving, validating and planning reach children by themselves.** Do not walk through them: a kind does not know all kinds of children it can have.
+- **A child says how it is planned with its parent**: `IsCreatedWithParent` for a column, `IsDroppedWithParent` returning `false` for a foreign key. `PlanCreatedWithParent` gives what the statement of the parent cannot say, such as the comment of a column.
+- **An element that cannot change in place** gives a `Drop` and a `Create` operation, with a `Reason`. Its children and facets are then created again without your help. What depends on it is the work of the planner.
+- **Read what to create from `difference.Source`, never from the Model.** It also has the current value of each unmanaged property that the project does not specify, so that nothing is lost when the element is created again.
+- **Two names while a rename is planned.** `difference.Id` is right once the parent is renamed, so for the phase `Main`. An operation of the phase `Early` runs before: it uses `difference.Target.Id`.
+- **Cycles.** Mark a dependency `isBreakable` only if the kind really creates the dependent first and completes it later: a foreign key in the phase `Late`, or a sequence `OWNED BY` a column whose default uses it.
+- **Signatures** must be the same text from the binder (after `ISignatureResolver`) and from the catalog reader: ids are compared as text.
+- **Renames** are already applied to references and to children when values are compared. A name inside a text, such as a type, is yours: use `context.ToSource`.
+- **Names are stored without quotes**, as the server stores them. Write them in SQL with `QualifiedName.ToSql()` or `SqlIdentifier.Quote`, and nothing else.
+- **What a context lacks** may be a service: `context.Services.Get<T>()`. Add one there rather than a parameter to the contract.
+
+## Add properties to other kinds
+
+An `IElementFacet` adds properties to all the kinds it chooses: an owner, privileges, row-level security. It implements the same capabilities as a kind (`IStatementBinder`, `ICatalogReader`, `IPropertyComparer`, `IElementPlanner`...), for its own properties only. The kinds do not change. `ToyOwnerFacet` is an example.
+
+## Add a Diagnostic
+
+1. Pick the next free code in the range of its category ([conventions.md](conventions.md)).
+2. Declare it: `public static readonly DiagnosticDescriptor NameTooLong = new("PGDT2001", DiagnosticSeverity.Error);`
+3. Add its message to the nearest `*Messages.resx`, with **the code as ID**.
+4. Write `docs/user/diagnostics/PGDT2001.md` (copy an existing page) and add it to `index.md`.
+5. Report it: `diagnostics.Add(new(NameTooLong, location, CoreMessages.PGDT2001(name, ...)))`.
+
+Tests fail when the code is used twice, or when its message or its page is missing.
+
+## Add an option
+
+Declare it as a `public static readonly` field, in the project that uses it:
+
+```csharp
+public static readonly OptionDefinition<int> LockTimeout =
+    OptionDefinition.Number("lockTimeout", OptionScope.Deployment, DeployMessages.OptionLockTimeout(), defaultValue: 30);
+```
+
+`OptionRegistry` finds it. Its name serves the Publish profile (`lockTimeout`) and the command line (`--lock-timeout`), so it is stable. Read it with `options.Get(LockTimeout)`. Settings of the project itself (`ProjectOptions`) are plain properties.
+
+## Add a Message
+
+See [localization.md](localization.md).

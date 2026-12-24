@@ -15,15 +15,15 @@ A `.sql` file in a database project that declares elements with `CREATE` stateme
 _Avoid_: build file, migration, source script
 
 **Element**:
-One database object (or one part of one, such as a column) in a Model, identified by its kind and name.
+One database object (or one part of one, such as a column) in a Model, identified by its kind, its name and, for routines, its argument types. It is data only: properties, child Elements and a comment.
 _Avoid_: object, entity, node
 
 **Element kind**:
-A category of Element (schema, table, view, function…) that knows how to be read from scripts, read from a live database, compared, and scripted.
+A category of Element (schema, table, column, function…): it declares the properties of its Elements, and knows how they are read from scripts and from a live database, compared, and scripted.
 _Avoid_: object type, element type
 
 **Model**:
-The complete, immutable description of a database structure: a set of Elements and the dependencies between them.
+The complete, immutable description of a database structure: a set of Elements and the dependencies between them. It does not depend on how the definition scripts are organised.
 _Avoid_: DOM, tree, metadata
 
 **Package**:

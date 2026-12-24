@@ -1,0 +1,14 @@
+Main Create: Create the routine app.find(text).
+  CREATE FUNCTION "app"."find"(text) RETURNS integer LANGUAGE sql AS $toy$SELECT 1$toy$;
+Main Create: Create the routine app.zero().
+  CREATE FUNCTION "app"."zero"() RETURNS numeric LANGUAGE sql AS $toy$SELECT 0 FROM app.orders$toy$;
+Main Create: Create the table app.customers.
+  CREATE TABLE "app"."customers" ("id" integer NOT NULL, "last_order" integer);
+Main Create: Create the table app.orders.
+  CREATE TABLE "app"."orders" ("id" serial NOT NULL, "customer" integer, "total" numeric DEFAULT app.zero());
+Main Create: Create the routine app.find(integer).
+  CREATE FUNCTION "app"."find"(integer) RETURNS SETOF app.orders LANGUAGE sql AS $toy$SELECT * FROM app.orders$toy$;
+Late Create: Create the foreign key app.customers.customers_last_order_fkey.
+  ALTER TABLE "app"."customers" ADD CONSTRAINT "customers_last_order_fkey" FOREIGN KEY ("last_order") REFERENCES "app"."orders";
+Late Create: Create the foreign key app.orders.orders_customer_fkey.
+  ALTER TABLE "app"."orders" ADD CONSTRAINT "orders_customer_fkey" FOREIGN KEY ("customer") REFERENCES "app"."customers";

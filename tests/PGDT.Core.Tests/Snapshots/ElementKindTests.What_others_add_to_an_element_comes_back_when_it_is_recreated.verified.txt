@@ -1,0 +1,15 @@
+Early Drop: Drop the foreign key public.a.a_y_fkey.
+  ALTER TABLE "public"."a" DROP CONSTRAINT "a_y_fkey";
+Main Drop: Drop the table public.a.
+  reason: PostgreSQL cannot change the partition key of an existing table.
+  data loss: All rows of public.a are lost.
+  DROP TABLE "public"."a";
+Main Create: Create the table public.a.
+  reason: PostgreSQL cannot change the partition key of an existing table.
+  CREATE TABLE "public"."a" ("x" integer, "y" integer) PARTITION BY RANGE ("y");
+Main Alter: Change the owner of public.a.
+  ALTER TABLE "public"."a" OWNER TO "alice";
+Main Create: Create the trigger public.a.tr.
+  CREATE TRIGGER "tr" AFTER INSERT ON "public"."a" EXECUTE FUNCTION public.f();
+Late Create: Create the foreign key public.a.a_y_fkey.
+  ALTER TABLE "public"."a" ADD CONSTRAINT "a_y_fkey" FOREIGN KEY ("y") REFERENCES "public"."b";

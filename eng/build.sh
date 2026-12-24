@@ -6,7 +6,8 @@ cd "$(dirname "${BASH_SOURCE[0]}")/.."
 build()       { dotnet build PGDT.slnx --configuration Release; }
 unit()        { dotnet test PGDT.slnx --configuration Release --no-build --filter Category=Unit; }
 integration() { dotnet test PGDT.slnx --configuration Release --no-build --filter Category=Integration; }
-format()      { dotnet format PGDT.slnx --verify-no-changes; }
+# dotnet format loads the projects in Debug, and needs the source generator to exist there.
+format()      { dotnet build src/PGDT.Messages.Generator; dotnet format PGDT.slnx --verify-no-changes; }
 
 case "${1:-default}" in
   default)     build; unit ;;

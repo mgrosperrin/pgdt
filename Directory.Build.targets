@@ -8,6 +8,18 @@
     <PackageReference Include="Microsoft.CodeAnalysis.BannedApiAnalyzers" PrivateAssets="all" />
     <AdditionalFiles Include="$(MSBuildThisFileDirectory)eng/BannedSymbols.txt" Link="BannedSymbols.txt" />
     <AdditionalFiles Include="$(MSBuildThisFileDirectory)eng/BannedSymbols.Parser.txt" Link="BannedSymbols.Parser.txt" Condition="'$(MSBuildProjectName)' != 'PGDT.Parsing'" />
+    <AdditionalFiles Include="$(MSBuildThisFileDirectory)eng/BannedSymbols.Console.txt" Link="BannedSymbols.Console.txt" Condition="'$(MSBuildProjectName)' != 'PGDT.Cli'" />
+  </ItemGroup>
+
+  <!-- A project with a *Messages.resx catalog gets a method for each of its messages (docs/agents/localization.md). -->
+  <ItemGroup>
+    <MessageCatalogFile Include="$(MSBuildProjectDirectory)/**/*Messages.resx" />
+  </ItemGroup>
+  <ItemGroup Condition="'@(MessageCatalogFile)' != ''">
+    <AdditionalFiles Include="@(MessageCatalogFile)" />
+    <CompilerVisibleProperty Include="RootNamespace" />
+    <CompilerVisibleProperty Include="ProjectDir" />
+    <ProjectReference Include="$(MSBuildThisFileDirectory)src/PGDT.Messages.Generator/PGDT.Messages.Generator.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
   </ItemGroup>
 
   <PropertyGroup Condition="'$(IsPgdtTestProject)' == 'true'">

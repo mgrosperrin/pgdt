@@ -9,6 +9,11 @@
     <PackageVersion Include="Microsoft.CodeAnalysis.BannedApiAnalyzers" Version="5.6.0" />
   </ItemGroup>
 
+  <ItemGroup Label="Source generator">
+    <!-- At most the version of the compiler in the SDK of global.json, which loads the generator. -->
+    <PackageVersion Include="Microsoft.CodeAnalysis.CSharp" Version="5.6.0" />
+  </ItemGroup>
+
   <ItemGroup Label="Product">
     <PackageVersion Include="Npgsql" Version="11.0.0" />
     <PackageVersion Include="pgsqlparser" Version="2.1.0" />
