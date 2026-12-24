@@ -53,7 +53,7 @@ internal sealed class DifferenceId(ElementKindRegistry kinds, PropertyNormalizer
         Write(element.Id.ToString());
         Write(element.Comment);
         foreach (var property in kinds.PartsOf(element.Id.Kind).SelectMany(part => part.Properties)
-            .Where(property => element.Values.ContainsKey(property.Name)).OrderBy(property => property.Name, StringComparer.Ordinal))
+            .Where(property => property.Comparison != PropertyComparison.NotCompared && element.Values.ContainsKey(property.Name)).OrderBy(property => property.Name, StringComparer.Ordinal))
         {
             Write(property.Name);
             Write(property, element.Values[property.Name]);

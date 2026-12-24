@@ -15,7 +15,12 @@ namespace PGDT.Convergence.Tests;
 /// <param name="Differences">Each one is false: both sides come from the same scripts.</param>
 /// <param name="Unverifiable">The number of properties that nobody can compare.</param>
 /// <param name="Diagnostics">What the reader and the comparison say.</param>
-public sealed record ConvergenceResult(ImmutableArray<string> Differences, int Unverifiable, ImmutableArray<Diagnostic> Diagnostics);
+/// <param name="Unmanaged">
+/// The properties that the scripts do not say, and that the database has. No comparison looks at them, so a compiler that
+/// loses one of them would look right.
+/// </param>
+public sealed record ConvergenceResult(
+    ImmutableArray<string> Differences, int Unverifiable, ImmutableArray<Diagnostic> Diagnostics, ImmutableArray<string> Unmanaged);
 
 /// <summary>
 /// Compiles a project, runs its statements on a server, reads the database and compares it with the project. This proves
@@ -65,13 +70,18 @@ public static class ConvergenceHarness
 
         // The other direction says what someone changed in a database.
         var publish = ModelComparer.Compare(ElementKinds.All, project, snapshot!.Model);
-        var extract = ModelComparer.Compare(ElementKinds.All, snapshot.Model, project, isTargetProject: true);
+        var extract = ModelComparer.Compare(ElementKinds.All, snapshot.Model, project, isSourceDatabase: true);
         problems.AddRange(publish.Diagnostics);
         problems.AddRange(extract.Diagnostics);
         return new(
             [.. Describe("project to database", publish), .. Describe("database to project", extract)],
             publish.Unverifiable.Length + extract.Unverifiable.Length,
-            problems.ToImmutable());
+            problems.ToImmutable(),
+            [.. project.Elements.SelectMany(element => element.SelfAndDescendants()).SelectMany(element => Unmanaged(element, snapshot.Model.Find(element.Id))).Order(StringComparer.Ordinal)]);
+
+        static IEnumerable<string> Unmanaged(Element project, Element? found) => ElementKinds.All.PartsOf(project.Id.Kind).SelectMany(part => part.Properties)
+            .Where(property => property.Absence == PropertyAbsence.Unmanaged && !project.Values.ContainsKey(property.Name) && found?.Values.ContainsKey(property.Name) == true)
+            .Select(property => $"{project.Id} {property.Name}");
 
         static IEnumerable<string> Describe(string direction, ModelComparison comparison) =>
             comparison.Differences.SelectMany(Flatten).Select(difference => $"{direction}: {ProductAssemblies.Render(difference.Description)}");

@@ -31,7 +31,7 @@ Rules for the SQL:
 - One query for all objects. Never a query for each object, nor a function that runs one for each row of a large table if a join can do it.
 - Do not sort: the Model does.
 - When a version needs another text, write two files and give `minimumVersion` / `maximumVersion`. Do not test the version in SQL: a column that does not exist is an error even in a branch that is not taken.
-- A default that PostgreSQL adds by itself, and that no script says, becomes `NULL` in the query: see the comments of `public` and of extensions. A script that says it must not be different either: the binder drops it (`SchemaKind`), or the reader keeps it apart for the comparison (`ExtensionKind.DefaultComment`).
+- A default that PostgreSQL adds by itself, and that no script says, becomes `NULL` in the query when it cannot be changed. When someone can change it or remove it, give the real value, and a property that tells whether someone chose it, which the comparison uses: see `SchemaKind.HasOwnComment` for the comments of `public` and of extensions.
 
 Rules for `ReadRow`:
 

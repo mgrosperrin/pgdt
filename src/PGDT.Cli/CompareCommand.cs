@@ -50,12 +50,12 @@ internal sealed partial class CommandLineTool
         }
 
         // A word that means nothing would leave out nothing, and nobody would know.
-        if (options.Get(ComparisonOptions.ExcludeKinds).FirstOrDefault(kind => !ElementKinds.All.Kinds.Any(known => known.Id.Equals(kind, StringComparison.OrdinalIgnoreCase))) is { } unknown)
+        if (options.Get(ComparisonOptions.ExcludeObjectTypes).FirstOrDefault(kind => !ElementKinds.All.Kinds.Any(known => known.Id.Equals(kind, StringComparison.OrdinalIgnoreCase))) is { } unknown)
         {
-            return Refuse(CliMessages.UsageValue(ComparisonOptions.ExcludeKinds.FlagName, unknown), out diagnostics);
+            return Refuse(CliMessages.UsageValue(ComparisonOptions.ExcludeObjectTypes.FlagName, unknown), out diagnostics);
         }
 
-        var loader = new SideLoader(_currentDirectory, _environment, _error, problems, cancellationToken);
+        var loader = new SideLoader(_currentDirectory, _environment, culture, _error, problems, cancellationToken);
         var (source, target) = LoadAsync().GetAwaiter().GetResult();
         if (source is null || target is null)
         {
@@ -63,7 +63,7 @@ internal sealed partial class CommandLineTool
             return loader.HasProjectErrors ? ExitCode.ProjectErrors : ExitCode.ToolFailure;
         }
 
-        var comparison = ModelComparer.Compare(ElementKinds.All, source.Model, target.Model, options, isTargetProject: source.IsDatabase && !target.IsDatabase);
+        var comparison = ModelComparer.Compare(ElementKinds.All, source.Model, target.Model, options, isSourceDatabase: source.IsDatabase, isTargetDatabase: target.IsDatabase);
         problems.AddRange(comparison.Diagnostics);
         diagnostics = problems.ToImmutable();
         var report = new ComparisonReport(_catalog, culture, source.Side, target.Side, comparison);

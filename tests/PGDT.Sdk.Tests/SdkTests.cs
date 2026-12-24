@@ -236,6 +236,10 @@ public partial class SdkTests(SdkFixture sdk)
         (exitCode, output) = await sdk.RunAsync(workspace.Directory, [tool, "compare", "--source", "Wrong/Wrong.pgproj", "--target", "Old/Old.pgproj"]);
         exitCode.Should().Be(1, output);
         output.Should().Contain("error PGDT1001").And.Contain("error PGDT0016: ").And.Contain("The project does not build.");
+
+        // The build speaks the language of the command.
+        (_, output) = await sdk.RunAsync(workspace.Directory, [tool, "compare", "--source", "Wrong/Wrong.pgproj", "--target", "Old/Old.pgproj", "--locale", "qps-ploc"]);
+        output.Should().Contain("error PGDT1001: [");
     }
 
     [Fact]

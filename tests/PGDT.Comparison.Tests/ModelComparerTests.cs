@@ -38,7 +38,7 @@ public sealed class ModelComparerTests
         var expected = Ids(Compare("CREATE TABLE a (id bigint, x int DEFAULT 1 + 2); CREATE TABLE c (y int DEFAULT (1)+2, id int)", Before));
 
         // CI checks these on Linux and on Windows.
-        expected.Should().Equal("64ca948aa4af9554", "005adfc979191fe5", "b03b7743d55f0762");
+        expected.Should().Equal("64ca948aa4af9554", "ef81a812b0afa342", "a7d3881791e563ae");
 
         // Another order, another layout, and something else that changed.
         Ids(Compare("CREATE TABLE d (id int); CREATE TABLE c (y int DEFAULT 1 + 2, id int); CREATE TABLE a (id bigint, x int DEFAULT 1+2)", Before))
@@ -82,7 +82,14 @@ public sealed class ModelComparerTests
 
         // The same when both sides are Packages.
         ModelComparer.Compare(ToyProject.Kinds, source, source).Differences.Should().BeEmpty();
-        ModelComparer.Compare(ToyProject.Kinds, ToyProject.Compile("CREATE TABLE app.t (id int)"), source).Differences.Should().BeEmpty();
+
+        // The Package of the Target only refers to them. What someone changed is still worth knowing.
+        var changed = ModelComparer.Compare(ToyProject.Kinds, ToyProject.Compile("CREATE TABLE app.t (id int); CREATE TABLE shell.a (id int); CREATE TABLE shell.b (id text)"), source);
+        changed.Differences.Should().BeEmpty();
+        changed.ProvidedByReference.Select(item => ProductAssemblies.Render(item.Description)).Should().Equal(
+            "The table shell.a comes from the package Shell.",
+            "The table shell.b is not the one of the package Shell.",
+            "The table shell.c must come from the package Shell, and the source does not have it.");
     }
 
     [Fact]
@@ -93,11 +100,15 @@ public sealed class ModelComparerTests
         string[] all = ["Alter toy-table:a.same", "Create toy-table:a.tmp_1", "Create toy-table:a.x", "Drop toy-table:b.old", "Create toy-table:b.x", "Create toy-view:a.v"];
 
         With(options => options).Should().Equal(all);
-        With(options => options.With(ComparisonOptions.Schemas, ["b"])).Should().Equal(all[3..5]);
+        With(options => options.With(ComparisonOptions.IncludeSchemas, ["b"])).Should().Equal(all[3..5]);
         With(options => options.With(ComparisonOptions.ExcludeSchemas, ["b"])).Should().Equal([.. all[..3], all[5]]);
-        With(options => options.With(ComparisonOptions.ExcludeKinds, ["toy-table"])).Should().Equal(all[5]);
+        With(options => options.With(ComparisonOptions.ExcludeObjectTypes, ["toy-table"])).Should().Equal(all[5]);
         With(options => options.With(ComparisonOptions.ExcludeObjects, ["a.*", "b.ol?"])).Should().Equal(all[4]);
         With(options => options.With(ComparisonOptions.IgnoreComments, true)).Should().Equal(all[1..]);
+
+        // With or without the quotes that a name needs.
+        var target = Build(SchemaKind.IdOf("MyApp"), ExtensionKind.IdOf("uuid-ossp"));
+        Describe(ModelComparer.Compare(ElementKinds.All, Model.Empty, target, OptionSet.Default.With(ComparisonOptions.ExcludeObjects, ["MyApp", "\"uuid-*"]))).Should().BeEmpty();
 
         string[] With(Func<OptionSet, OptionSet> change) => [.. Describe(Compare(Source, Target, change(OptionSet.Default)))];
     }
@@ -128,6 +139,44 @@ public sealed class ModelComparerTests
         comparison.Differences[0].Risks.Should().ContainSingle().Which.Kind.Should().Be(RiskKind.DataLoss);
         comparison.Differences[1].Risks.Should().BeEmpty();
         Describe(ModelComparer.Compare(ElementKinds.All, target, Model.Empty)).Should().HaveCount(4);
+
+        // Between two databases, someone dropped them.
+        Describe(ModelComparer.Compare(ElementKinds.All, Model.Empty, target, isSourceDatabase: true, isTargetDatabase: true)).Should().HaveCount(4);
+    }
+
+    [Theory]
+    [InlineData("standard public schema", false, "standard public schema", false, false)]
+    [InlineData(null, false, "standard public schema", false, false)]
+    [InlineData("standard public schema", true, "standard public schema", false, false)]
+    [InlineData(null, true, "standard public schema", false, true)]
+    [InlineData("standard public schema", false, null, true, true)]
+    [InlineData(null, false, "mine", true, true)]
+    public void A_comment_that_nobody_chose_is_the_one_of_postgresql(string? source, bool isSourceOwn, string? target, bool isTargetOwn, bool isDifferent)
+    {
+        ModelComparer.Compare(ElementKinds.All, Database(source, isSourceOwn), Database(target, isTargetOwn)).Differences.Should().HaveCount(isDifferent ? 1 : 0);
+
+        // The project does not mention the schema.
+        ModelComparer.Compare(ElementKinds.All, Database(source, isSourceOwn), Model.Empty, isSourceDatabase: true).Differences.Should().HaveCount(isSourceOwn ? 1 : 0);
+
+        static Model Database(string? comment, bool isOwn)
+        {
+            var model = new ModelBuilder();
+            model.Element(SchemaKind.IdOf("public")).Set(SchemaKind.HasOwnComment, isOwn).Comment = comment;
+            return model.Build();
+        }
+    }
+
+    [Fact]
+    public void The_id_of_a_difference_ignores_what_is_not_compared()
+    {
+        Ids("bob").Should().Equal(Ids("alice"));
+
+        static IEnumerable<string> Ids(string owner)
+        {
+            var model = new ModelBuilder();
+            model.Element(SchemaKind.IdOf("app")).Set(OwnerFacet.Owner, owner);
+            return ModelComparer.Compare(ElementKinds.All, model.Build(), Model.Empty).Differences.Select(item => item.Id);
+        }
     }
 
     [Fact]
@@ -140,7 +189,7 @@ public sealed class ModelComparerTests
         database.Element(SchemaKind.IdOf("public"));
         database.Element(SchemaKind.IdOf("other"));
 
-        Describe(ModelComparer.Compare(ElementKinds.All, database.Build(), project, isTargetProject: true)).Should().Equal("Create schema:other");
+        Describe(ModelComparer.Compare(ElementKinds.All, database.Build(), project, isSourceDatabase: true)).Should().Equal("Create schema:other");
         Describe(ModelComparer.Compare(ElementKinds.All, database.Build(), project)).Should().HaveCount(4);
 
         static Model Model(ElementId id)
@@ -161,6 +210,12 @@ public sealed class ModelComparerTests
         Describe(ModelComparer.Compare(ElementKinds.All, result.Model, Model.Empty)).Should().Equal("Create extension:earthdistance");
         Describe(ModelComparer.Compare(ElementKinds.All, result.Model, Model.Create(result.Model.Elements.Where(element => element.Id.Name.Name != "cube"), [])))
             .Should().Equal("Create extension:cube");
+
+        // Unless there is more to say about it, or the user does not hear about what brings it.
+        var commented = ProjectCompilation.Create(ElementKinds.All, new(), [Catalogs.ReferencedExtension.BuiltIn(18, "cube")!, Catalogs.ReferencedExtension.BuiltIn(18, "earthdistance")!])
+            .WithAddedFile("1.sql", SourceText.From("CREATE EXTENSION earthdistance CASCADE; COMMENT ON EXTENSION cube IS 'mine'")).GetResult(TestContext.Current.CancellationToken);
+        Describe(ModelComparer.Compare(ElementKinds.All, commented.Model, Model.Empty)).Should().Equal("Create extension:cube", "Create extension:earthdistance");
+        Describe(ModelComparer.Compare(ElementKinds.All, result.Model, Model.Empty, OptionSet.Default.With(ComparisonOptions.ExcludeObjects, ["earthdistance"]))).Should().Equal("Create extension:cube");
     }
 
     [Fact]

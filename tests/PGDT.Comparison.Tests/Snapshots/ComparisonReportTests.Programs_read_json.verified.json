@@ -21,7 +21,7 @@
   },
   "differences": [
     {
-      "id": "18370497ededa598",
+      "id": "65771db8bcd90da4",
       "kind": "drop",
       "element": "toy-table:app.\"Old table\"",
       "messageId": "difference.drop",
@@ -38,7 +38,7 @@
       "children": []
     },
     {
-      "id": "1034026e8c74d8e4",
+      "id": "ccdadbcb9f4764e3",
       "kind": "alter",
       "element": "toy-table:app.changed",
       "messageId": "difference.alter",
@@ -147,7 +147,7 @@
           "children": []
         },
         {
-          "id": "55be679fc42f7b49",
+          "id": "56e339cc8076b2af",
           "kind": "drop",
           "element": "toy-column:app.changed.less",
           "messageId": "difference.drop",
@@ -164,7 +164,7 @@
           "children": []
         },
         {
-          "id": "2ab62eeff5cf4868",
+          "id": "f91728781e3bd9d6",
           "kind": "create",
           "element": "toy-column:app.changed.more",
           "messageId": "difference.create",
@@ -183,7 +183,7 @@
       ]
     },
     {
-      "id": "887733e88b7c33b7",
+      "id": "0c3ab18109c30898",
       "kind": "create",
       "element": "toy-table:app.new",
       "messageId": "difference.create",

@@ -61,8 +61,8 @@ A target is a name in a `NameScope`, as written: `t` can be a table or a view, i
 - **Read what to create from `difference.Source`, never from the Model.** It also has the current value of each unmanaged property that the project does not specify, so that nothing is lost when the element is created again.
 - **Two names while a rename is planned.** `difference.Id` is right once the parent is renamed, so for the phase `Main`. An operation of the phase `Early` runs before: it uses `difference.Target.Id`.
 - **Cycles.** Mark a dependency `isBreakable` only if the kind really creates the dependent first and completes it later: a foreign key in the phase `Late`, or a sequence `OWNED BY` a column whose default uses it.
-- **What every new database has**, such as `public`, is told by `IsInNewDatabase`. A project that does not mention it does not drop it.
-- **`SchemaOf`** gives the schema that `--schemas` filters on. The default is right for a top-level element with a qualified name.
+- **What every new database has**, such as `public`, is told by `IsInNewDatabase`. A project that does not mention it does not drop it. `IsAsCreated` tells whether it is still as PostgreSQL makes it: override it when the kind gets a property that a person can change on such an element.
+- **`SchemaOf`** gives the schema that `--include-schemas` filters on. The default is right for a top-level element with a qualified name.
 - **Signatures** must be the same text from the binder (after `ISignatureResolver`) and from the catalog reader: ids are compared as text.
 - **Renames** are already applied to references and to children when values are compared. A name inside a text, such as a type, is yours: use `context.ToSource`.
 - **Names are stored without quotes**, as the server stores them. Write them in SQL with `QualifiedName.ToSql()` or `SqlIdentifier.Quote`, and nothing else.

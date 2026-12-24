@@ -16,13 +16,13 @@
     <value>PGDT cannot tell whether the {property} of {element} is the same on both sides. Source: {source}. Target: {target}.</value>
     <comment>property: such as default value. element: a name. source, target: SQL.</comment>
   </data>
-  <data name="option.schemas" xml:space="preserve">
+  <data name="option.includeSchemas" xml:space="preserve">
     <value>Only compares the objects of these schemas.</value>
   </data>
   <data name="option.excludeSchemas" xml:space="preserve">
     <value>Does not compare the objects of these schemas.</value>
   </data>
-  <data name="option.excludeKinds" xml:space="preserve">
+  <data name="option.excludeObjectTypes" xml:space="preserve">
     <value>Does not compare these types of objects, such as extension.</value>
   </data>
   <data name="option.excludeObjects" xml:space="preserve">
@@ -66,6 +66,10 @@
   </data>
   <data name="provided.missing" xml:space="preserve">
     <value>The {kind} {element} must come from the package {package}, and the target does not have it.</value>
+    <comment>kind: such as table. element, package: names.</comment>
+  </data>
+  <data name="provided.missingFromSource" xml:space="preserve">
+    <value>The {kind} {element} must come from the package {package}, and the source does not have it.</value>
     <comment>kind: such as table. element, package: names.</comment>
   </data>
   <data name="provided.different" xml:space="preserve">

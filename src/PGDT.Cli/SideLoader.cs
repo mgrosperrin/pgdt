@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Diagnostics;
+using System.Globalization;
 using PGDT.Comparison;
 using PGDT.Core.Diagnostics;
 using PGDT.Core.Messages;
@@ -15,7 +16,7 @@ internal sealed record LoadedSide(Model Model, ComparisonSide Side, bool IsDatab
 
 /// <summary>Reads a side of a comparison: a Package, a project that it builds first, or a database.</summary>
 internal sealed class SideLoader(
-    string currentDirectory, Func<string, string?> environment, TextWriter error, DiagnosticBag problems, CancellationToken cancellationToken)
+    string currentDirectory, Func<string, string?> environment, CultureInfo culture, TextWriter error, DiagnosticBag problems, CancellationToken cancellationToken)
 {
     /// <summary>PGDT0016: a side that is nothing PGDT knows.</summary>
     public static readonly DiagnosticDescriptor UnusableSide = new("PGDT0016", DiagnosticSeverity.Error);
@@ -72,7 +73,7 @@ internal sealed class SideLoader(
     private async Task<(string Path, Message Problem)> BuildAsync(string project)
     {
         // DOTNET_HOST_PATH is there when a command of the .NET SDK runs this one.
-        var start = new ProcessStartInfo(environment("DOTNET_HOST_PATH") ?? "dotnet", ["build", project, "-nologo", "-t:Build", "-getProperty:TargetPath"])
+        var start = new ProcessStartInfo(environment("DOTNET_HOST_PATH") ?? "dotnet", ["build", project, "-nologo", "-t:Build", "-getProperty:TargetPath", .. culture.Name.Length > 0 ? [$"-p:PreferredUILang={culture.Name}"] : Array.Empty<string>()])
         {
             // The place of the project decides which SDK and which package sources there are.
             WorkingDirectory = Path.GetDirectoryName(project),

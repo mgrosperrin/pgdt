@@ -36,7 +36,7 @@ public sealed class CompareCommandTests(PostgresFixture postgres) : IDisposable
         (code, output, _) = Run("", "compare", "--source=Shop.pgpac", "--target=Old.pgpac", "--fail-on-diff", "--exclude-schemas", "old", "--ignore-comments", "--format=markdown", "--output=out/report.md", "--locale=qps-ploc");
         (code, output).Should().Be((ExitCode.DifferencesFound, ""));
         File.ReadAllText(Path.Combine(_directory, "out", "report.md")).Should().StartWith("# \\[").And.Contain("new").And.NotContain(" old ");
-        Run("", "compare", "--source=Shop.pgpac", "--target=Old.pgpac", "--fail-on-diff", "--exclude-kinds", "schema,extension").Code.Should().Be(ExitCode.Success);
+        Run("", "compare", "--source=Shop.pgpac", "--target=Old.pgpac", "--fail-on-diff", "--exclude-object-types", "schema,extension").Code.Should().Be(ExitCode.Success);
     }
 
     [Theory, PostgresVersionData, IntegrationTest]
@@ -85,7 +85,7 @@ public sealed class CompareCommandTests(PostgresFixture postgres) : IDisposable
 
     [Theory, UnitTest]
     [InlineData("--format=xml", "--format cannot be xml")]
-    [InlineData("--exclude-kinds=schema,tabel", "--exclude-kinds cannot be tabel")]
+    [InlineData("--exclude-object-types=schema,tabel", "--exclude-object-types cannot be tabel")]
     [InlineData("--ignore-comments=true", "--ignore-comments takes no value")]
     public void A_wrong_option_is_an_error(string option, string message)
     {

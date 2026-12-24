@@ -20,15 +20,16 @@ public static class ModelComparer
     /// <param name="target">The current structure.</param>
     /// <param name="options">See <see cref="ComparisonOptions"/>.</param>
     /// <param name="renames">What has another name, from the id in the Target to the id in the Source.</param>
-    /// <param name="isTargetProject">See <see cref="ComparisonContext.IsTargetProject"/>.</param>
+    /// <param name="isSourceDatabase">Whether the Source has everything that a database has, and not only what a project says.</param>
+    /// <param name="isTargetDatabase">The same for the Target.</param>
     public static ModelComparison Compare(
         ElementKindRegistry kinds, Model source, Model target, OptionSet? options = null, IEnumerable<KeyValuePair<ElementId, ElementId>>? renames = null,
-        bool isTargetProject = false)
+        bool isSourceDatabase = false, bool isTargetDatabase = false)
     {
         ArgumentNullException.ThrowIfNull(kinds);
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(target);
-        var context = new ComparisonContext(source, target, options, renames, KindServices.None.With(Normalizers)) { IsTargetProject = isTargetProject };
+        var context = new ComparisonContext(source, target, options, renames, KindServices.None.With(Normalizers)) { IsTargetProject = isSourceDatabase && !isTargetDatabase };
         var filter = new Filter(kinds, context.Options);
         var comparer = new ElementComparer(kinds, context);
         var report = new Report(kinds, context);
@@ -47,11 +48,17 @@ public static class ModelComparer
             {
                 provided.Add(Describe(element, provider.Name, match));
             }
-            else if (!hasMatch && (IsBrought(element) || (isTargetProject && kinds.Get(element.Id.Kind).IsInNewDatabase(element.Id))))
+            else if (match?.Provider is { } other)
+            {
+                // The Package of the Target only refers to it, so it is not for this Package to change it.
+                provided.Add(Describe(element, other.Name, match));
+            }
+            else if (!hasMatch && kinds.Get(element.Id.Kind).IsAsCreated(element)
+                && (IsBrought(element) || (context.IsTargetProject && kinds.Get(element.Id.Kind).IsInNewDatabase(element.Id))))
             {
                 // The Difference about what brings it says enough, and a project does not have to say what every database has.
             }
-            else if (match?.Provider is null)
+            else
             {
                 report.Add(comparer.Compare(element, match));
             }
@@ -59,7 +66,16 @@ public static class ModelComparer
 
         foreach (var (id, element) in targets)
         {
-            if (element.Provider is null && filter.Includes(id) && !kinds.Get(id.Kind).IsInNewDatabase(id))
+            if (!filter.Includes(id))
+            {
+                continue;
+            }
+
+            if (element.Provider is { } provider)
+            {
+                provided.Add(new(element, provider.Name, null, null, ComparisonMessages.ProvidedMissingFromSource(kinds.Get(id.Kind).DisplayName, id, provider.Name)));
+            }
+            else if (isSourceDatabase || !kinds.Get(id.Kind).IsInNewDatabase(id))
             {
                 report.Add(comparer.Compare(null, element));
             }
@@ -81,7 +97,7 @@ public static class ModelComparer
         {
             for (var current = element; current?.ImpliedBy is { } origin; current = source.Find(origin))
             {
-                if (!existing.Contains(origin))
+                if (!existing.Contains(origin) && filter.Includes(origin))
                 {
                     return true;
                 }
@@ -94,15 +110,19 @@ public static class ModelComparer
     /// <summary>What the options leave out.</summary>
     private sealed class Filter(ElementKindRegistry kinds, OptionSet options)
     {
-        private readonly ImmutableArray<string> _included = options.Get(ComparisonOptions.Schemas);
+        private readonly ImmutableArray<string> _included = options.Get(ComparisonOptions.IncludeSchemas);
         private readonly ImmutableArray<string> _excluded = options.Get(ComparisonOptions.ExcludeSchemas);
-        private readonly ImmutableArray<string> _excludedKinds = options.Get(ComparisonOptions.ExcludeKinds);
+        private readonly ImmutableArray<string> _excludedKinds = options.Get(ComparisonOptions.ExcludeObjectTypes);
         private readonly ImmutableArray<string> _excludedNames = options.Get(ComparisonOptions.ExcludeObjects);
 
         public bool Includes(ElementId id) =>
             !_excludedKinds.Contains(id.Kind, StringComparer.OrdinalIgnoreCase)
             && (kinds.Get(id.Kind).SchemaOf(id) is not { } schema || ((_included.IsEmpty || _included.Contains(schema)) && !_excluded.Contains(schema)))
-            && !_excludedNames.Any(pattern => FileSystemName.MatchesSimpleExpression(pattern, id.ToDisplay(), ignoreCase: false));
+            && !_excludedNames.Any(pattern => FileSystemName.MatchesSimpleExpression(pattern, id.ToDisplay(), ignoreCase: false)
+                || FileSystemName.MatchesSimpleExpression(pattern, WithoutQuotes(id), ignoreCase: false));
+
+        // Nobody writes the quotes of uuid-ossp.
+        private static string WithoutQuotes(ElementId id) => string.Join('.', id.Name.Parts) + (id.Signature is null ? "" : $"({id.Signature})");
     }
 
     private sealed class Report(ElementKindRegistry kinds, ComparisonContext context)

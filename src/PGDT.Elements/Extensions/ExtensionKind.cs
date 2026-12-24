@@ -28,10 +28,6 @@ public sealed class ExtensionKind : ICatalogSource, IStatementBinder, IImplicitE
     public static readonly ElementProperty<bool> InstallsRequired =
         ElementProperty.Flag("installsRequired", ExtensionMessages.ExtensionPropertyInstallsRequired(), PropertyComparison.NotCompared);
 
-    /// <summary>The comment that PostgreSQL gave it, when a database still has this one.</summary>
-    public static readonly ElementProperty<string?> DefaultComment =
-        ElementProperty.Text("defaultComment", ExtensionMessages.ExtensionPropertyDefaultComment(), PropertyComparison.NotCompared);
-
     /// <summary>PGDT3001: no pack.</summary>
     public static readonly DiagnosticDescriptor NotReferenced = new("PGDT3001", DiagnosticSeverity.Error);
 
@@ -51,7 +47,7 @@ public sealed class ExtensionKind : ICatalogSource, IStatementBinder, IImplicitE
     public Message DisplayName => ExtensionMessages.ExtensionDisplayName();
 
     /// <inheritdoc />
-    public ImmutableArray<ElementProperty> Properties => [Schema, Version, InstallsRequired, DefaultComment];
+    public ImmutableArray<ElementProperty> Properties => [Schema, Version, InstallsRequired, SchemaKind.HasOwnComment];
 
     /// <inheritdoc />
     public string DocumentationPage => "objects/schemas-extensions.md";
@@ -67,27 +63,26 @@ public sealed class ExtensionKind : ICatalogSource, IStatementBinder, IImplicitE
             context.Define(IdOf(row.GetString(2)), new(row.GetFieldValue<uint>(0), row.GetFieldValue<uint>(1)))
                 .Set(Schema, SchemaKind.IdOf(row.GetString(3)))
                 .Set(Version, row.GetString(4))
-                .Set(DefaultComment, row.IsDBNull(6) ? null : row.GetString(6))
+                .Set(SchemaKind.HasOwnComment, row.GetBoolean(6))
                 .Comment = row.IsDBNull(5) ? null : row.GetString(5)),
     ];
 
     /// <inheritdoc />
-    public ComparisonResult? Compare(ElementProperty definition, Element source, Element target, ComparisonContext context)
-    {
-        ArgumentNullException.ThrowIfNull(source);
-        ArgumentNullException.ThrowIfNull(target);
-
-        // A script can say the comment that the extension has by default, as pg_dump does.
-        return ReferenceEquals(definition, ElementProperty.Comment) && CommentOf(source) == CommentOf(target) ? ComparisonResult.Equal : null;
-
-        static string? CommentOf(Element element) => element.Comment ?? element.Get(DefaultComment);
-    }
+    public ComparisonResult? Compare(ElementProperty definition, Element source, Element target, ComparisonContext context) =>
+        SchemaKind.CompareComment(definition, source, target);
 
     /// <summary>The id of an extension.</summary>
     public static ElementId IdOf(string name) => new(KindId, new(name));
 
     /// <inheritdoc />
     public bool IsInNewDatabase(ElementId id) => id.Name.Name == CatalogPacks.DefaultExtension;
+
+    /// <inheritdoc />
+    public bool IsAsCreated(Element element)
+    {
+        ArgumentNullException.ThrowIfNull(element);
+        return !element.Get(SchemaKind.HasOwnComment);
+    }
 
     /// <inheritdoc />
     public IEnumerable<DifferenceRisk> AssessRisks(Difference difference, ComparisonContext context) =>
@@ -101,7 +96,7 @@ public sealed class ExtensionKind : ICatalogSource, IStatementBinder, IImplicitE
         var span = statement.GetNameSpanAfter("EXTENSION");
         if (statement.Statement is CommentStmt comment)
         {
-            context.Supplement(new(KindId, new(comment.Object.String.Sval)), span).Comment = comment.Comment;
+            context.Supplement(new(KindId, new(comment.Object.String.Sval)), span).Set(SchemaKind.HasOwnComment, true).Comment = comment.Comment;
             return;
         }
 

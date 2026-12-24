@@ -17,10 +17,10 @@ namespace PGDT.Comparison;
 public sealed record ReportedDifference(
     string Id, Difference Difference, Message Description, ImmutableArray<DifferenceRisk> Risks, ImmutableArray<ReportedDifference> Children);
 
-/// <summary>What the Target has of an element that a referenced Package provides. Nothing deploys it (ADR 0011).</summary>
-/// <param name="Element">The element, as the referenced Package has it.</param>
+/// <summary>An element that a Package referenced by one side provides. Nothing deploys it (ADR 0011).</summary>
+/// <param name="Element">The element, from the Source when it has it.</param>
 /// <param name="Package">The name of this Package.</param>
-/// <param name="Target">What the Target has, or <see langword="null"/>.</param>
+/// <param name="Target">What the Target has, or <see langword="null"/> when one side does not have the element.</param>
 /// <param name="Difference">How it differs, or <see langword="null"/> when it does not or is missing.</param>
 /// <param name="Description">What it is, for people.</param>
 public sealed record ProvidedElement(Element Element, string Package, Element? Target, Difference? Difference, Message Description);

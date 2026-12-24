@@ -10,12 +10,12 @@ Some elements without a match are not Differences:
 
 | Element | Why |
 |---|---|
-| Provided by a referenced Package | Its own Package deploys it (ADR 0011). It goes to `ProvidedByReference`, equal or not |
-| Implied by an element that is itself new | The Difference about that element says enough |
-| `IElementKind.IsInNewDatabase` (`public`, `plpgsql`), only in the Target | A project does not have to say it |
-| The same, only in the Source, when `isTargetProject` | See below |
+| Provided by a Package that either side references | Its own Package deploys it (ADR 0011). It goes to `ProvidedByReference`, equal or not |
+| Implied by an element that is itself new, and as this one makes it (`IElementKind.IsAsCreated`) | The Difference about that element says enough |
+| `IElementKind.IsInNewDatabase` (`public`, `plpgsql`), only in the Target, when the Source is a project | A project does not have to say it |
+| The same, only in the Source, when the Target is a project and `IElementKind.IsAsCreated` | See below |
 
-**`isTargetProject`** is for a database compared with a Package, which shows what someone changed by hand. A database has a value for everything, and a project does not: an unmanaged property that the Target does not have is then equal. Between two Packages the flag is off, because a value that a new version adds is worth showing.
+**`isSourceDatabase` and `isTargetDatabase`** tell what each side is. A database compared with a Package (`ComparisonContext.IsTargetProject`) shows what someone changed by hand. A database has a value for everything, and a project does not: an unmanaged property that the Target does not have is then equal. Between two Packages this rule is off, because a value that a new version adds is worth showing.
 
 ## Compare a property
 
@@ -29,9 +29,9 @@ In this order, until something decides:
 | `PropertyComparison` | Normalizer | Decides |
 |---|---|---|
 | `TypeName` | `TypeNameNormalizer` | `int4` is `integer`, `timestamptz` is `timestamp with time zone`, `integer ARRAY` is `integer[]`. The names of user types are compared as written: resolve them before |
-| `Expression` | `ExpressionNormalizer` | Compares the parse trees (`SqlTree`), so layout, parentheses, and the case of key words do not count. Different trees are *Unverifiable*, never different |
+| `Expression` | `ExpressionNormalizer` | Compares the parse trees (`SqlTree`), so layout, parentheses, and the case of key words do not count. Two trees are different only when the same place has another column, function, operator or constant. Any other change is *Unverifiable* |
 
-**Unverifiable** is an honest answer, not an error: the property leaves the Difference, goes to `ModelComparison.Unverifiable`, and gives PGDT5001. A kind that knows more should say more. In its `IPropertyComparer`, call `ExpressionNormalizer.Compare(source, target, castsAreTransparent: true)` where PostgreSQL adds casts by itself, such as in a default value of a known type.
+**Unverifiable** is an honest answer, not an error: the property leaves the Difference, goes to `ModelComparison.Unverifiable`, and gives PGDT5001. A kind that knows more should say more. In its `IPropertyComparer`, call `ExpressionNormalizer.Compare(source, target, castsAreTransparent: true)` where PostgreSQL adds casts by itself, such as in a default value of a known type. A cast that only one side has then does not count; two different casts at the same place still do.
 
 To add a rule for every expression, change `SqlTree` and add a case to `NormalizerTests`. To add a sort of property, add a value to `PropertyComparison` and a normalizer to `ModelComparer.Normalizers`.
 
@@ -58,5 +58,6 @@ A kind says what can go wrong with a Difference through `IRiskAssessor`, for rep
 - Statements that only complete an element (`COMMENT`, `ALTER`) run last, in the order of the files.
 - End the name of the folder with `-pg17` when the syntax needs PostgreSQL 17.
 - All the extensions that PGDT knows are referenced.
+- `unmanaged.txt` lists the unmanaged properties that the scripts do not say, one per line, such as `extension:citext version`. No comparison sees them, so the harness checks that there is no other: a compiler that loses a property would add one.
 
 The run writes `artifacts/convergence-report.md`; CI shows it in the summary of each integration job.

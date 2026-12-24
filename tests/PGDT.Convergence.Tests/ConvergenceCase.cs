@@ -13,6 +13,9 @@ public sealed record ConvergenceCase(string Name, IReadOnlyList<KeyValuePair<str
             ? version
             : 0;
 
+    /// <summary>The properties that the scripts leave to the database, from <c>unmanaged.txt</c>.</summary>
+    public IReadOnlyList<string> Unmanaged { get; init; } = [];
+
     /// <summary>Every case with every selected version, for a theory.</summary>
     public static IEnumerable<TheoryDataRow<string, int>> All() =>
         from directory in Directory.GetDirectories(CasesDirectory()).Order(StringComparer.Ordinal)
@@ -30,7 +33,10 @@ public sealed record ConvergenceCase(string Name, IReadOnlyList<KeyValuePair<str
             .. Directory.GetFiles(directory, "*.sql", SearchOption.AllDirectories)
                 .Select(path => KeyValuePair.Create(Path.GetRelativePath(directory, path).Replace('\\', '/'), SourceText.From(File.ReadAllText(path))))
                 .OrderBy(file => file.Key, StringComparer.Ordinal),
-        ]);
+        ])
+        {
+            Unmanaged = Path.Combine(directory, "unmanaged.txt") is var list && File.Exists(list) ? [.. File.ReadAllLines(list).Order(StringComparer.Ordinal)] : [],
+        };
     }
 
     private static string CasesDirectory([CallerFilePath] string path = "") => Path.Combine(Path.GetDirectoryName(path)!, "Cases");

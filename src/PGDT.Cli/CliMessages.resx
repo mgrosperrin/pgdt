@@ -62,7 +62,7 @@
   <data name="help.option.passwordStdin" xml:space="preserve">
     <value>Reads the password from the first line of the standard input.</value>
   </data>
-  <data name="help.option.schemas" xml:space="preserve">
+  <data name="help.option.includeSchemas" xml:space="preserve">
     <value>Only reads the objects of these schemas.</value>
   </data>
   <data name="help.options" xml:space="preserve">
@@ -102,7 +102,7 @@
   </data>
   <data name="usage.twice" xml:space="preserve">
     <value>{option} is there twice.</value>
-    <comment>option: such as --schemas.</comment>
+    <comment>option: such as --include-schemas.</comment>
   </data>
   <data name="PGDT0016" xml:space="preserve">
     <value>PGDT cannot compare {side}: {reason}</value>

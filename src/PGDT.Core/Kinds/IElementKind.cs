@@ -57,6 +57,12 @@ public interface IElementKind : IElementPart
     /// </summary>
     bool IsInNewDatabase(ElementId id) => false;
 
+    /// <summary>
+    /// Whether an element is as PostgreSQL makes it, when a new database already has it or when another element brings
+    /// it. Nobody then has to hear about it.
+    /// </summary>
+    bool IsAsCreated(Element element) => element?.Comment is null;
+
     /// <summary>The page of <c>docs/user</c> that describes what is supported, such as <c>objects/table.md</c>.</summary>
     string DocumentationPage { get; }
 }

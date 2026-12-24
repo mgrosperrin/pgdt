@@ -22,8 +22,8 @@ public sealed class ExpressionNormalizer : IPropertyNormalizer
     /// <param name="source">The wanted SQL.</param>
     /// <param name="target">The current SQL.</param>
     /// <param name="castsAreTransparent">
-    /// Whether two expressions with other casts are the same. For a caller that knows the types: PostgreSQL adds casts to
-    /// what a script says, such as <c>'new'::text</c>.
+    /// Whether a cast that only one side has counts. For a caller that knows the types: PostgreSQL adds casts to what a
+    /// script says, such as <c>'new'::text</c>.
     /// </param>
     public static ComparisonResult Compare(string source, string target, bool castsAreTransparent = false)
     {
@@ -32,7 +32,7 @@ public sealed class ExpressionNormalizer : IPropertyNormalizer
             return source == target ? ComparisonResult.Equal : ComparisonResult.Unverifiable;
         }
 
-        return left.Equals(right) || (castsAreTransparent && left.WithoutCasts().Equals(right.WithoutCasts())) ? ComparisonResult.Equal
+        return left.Equals(right) || (castsAreTransparent && left.EqualsButForAddedCasts(right)) ? ComparisonResult.Equal
             : FindDifference(left, right) == true ? ComparisonResult.Different
             : ComparisonResult.Unverifiable;
     }

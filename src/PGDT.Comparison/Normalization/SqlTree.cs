@@ -23,6 +23,7 @@ public sealed record SqlTree(string Label, string? Value, ImmutableArray<SqlTree
 {
     internal const string Cast = "Cast";
     internal const string Column = "Column";
+    internal const string InList = "InList";
     internal const string Integer = "Integer";
     internal const string Literal = "Literal";
     internal const string Name = "Name";
@@ -30,6 +31,7 @@ public sealed record SqlTree(string Label, string? Value, ImmutableArray<SqlTree
     internal const string Type = "Type";
 
     private static readonly QualifiedName BlankPadded = new(CatalogPack.SystemSchema, "bpchar");
+    private static readonly QualifiedName Numeric = new(CatalogPack.SystemSchema, "numeric");
     private static readonly QualifiedName Interval = new(CatalogPack.SystemSchema, "interval");
 
     // INTERVAL_MASK in the PostgreSQL sources: a bit for each unit.
@@ -57,10 +59,25 @@ public sealed record SqlTree(string Label, string? Value, ImmutableArray<SqlTree
     /// <summary>The text in the usual layout, or as it is when the parser cannot read it.</summary>
     public static string Format(string sql) => ParseNode(sql) is { } node ? PostgresSqlParser.Instance.Deparse(node) : sql;
 
-    /// <summary>The same tree without its casts. PostgreSQL adds casts that nobody wrote, and shows them.</summary>
-    public SqlTree WithoutCasts() => Label == Cast
-        ? Children[0].WithoutCasts()
-        : this with { Children = [.. Children.Select(child => child.WithoutCasts())] };
+    /// <summary>
+    /// Whether two trees are the same but for casts that only one of them has, which PostgreSQL can have added. Two casts
+    /// to other types at the same place are not.
+    /// </summary>
+    public bool EqualsButForAddedCasts(SqlTree other)
+    {
+        ArgumentNullException.ThrowIfNull(other);
+        return (Label == Cast, other.Label == Cast) switch
+        {
+            (true, true) when Children[1].Value == other.Children[1].Value => Children[0].EqualsButForAddedCasts(other.Children[0]),
+            (true, true) => (Children[0].Label == Cast && Children[0].EqualsButForAddedCasts(other))
+                || (other.Children[0].Label == Cast && EqualsButForAddedCasts(other.Children[0])),
+            (true, false) => Children[0].EqualsButForAddedCasts(other),
+            (false, true) => EqualsButForAddedCasts(other.Children[0]),
+            _ => (Label == other.Label || (Label is InList or nameof(A_ArrayExpr) && other.Label is InList or nameof(A_ArrayExpr)))
+                && Value == other.Value && Children.Length == other.Children.Length
+                && Children.Zip(other.Children).All(pair => pair.First.EqualsButForAddedCasts(pair.Second)),
+        };
+    }
 
     /// <inheritdoc />
     public bool Equals(SqlTree? other) => other is not null
@@ -156,7 +173,10 @@ public sealed record SqlTree(string Label, string? Value, ImmutableArray<SqlTree
                 return Combine(nameof(BoolExprType.OrExpr), Bounds("<", ">"));
 
             case A_Expr_Kind.AexprIn when expression.Rexpr.List is { } list:
-                var array = new SqlTree(nameof(A_ArrayExpr), null, [new("elements", null, [.. list.Items.Select(Convert)])]);
+                // The type of IN comes from both sides, and the one of an array only from its elements: x IN ('a ') can
+                // ignore the space where x = ANY (ARRAY['a ']) does not.
+                ImmutableArray<SqlTree> items = [.. list.Items.Select(Convert)];
+                var array = new SqlTree(items.All(item => item.Label == Integer) ? nameof(A_ArrayExpr) : InList, null, [new("elements", null, items)]);
                 return Apply(name == "=" ? nameof(A_Expr_Kind.AexprOpAny) : nameof(A_Expr_Kind.AexprOpAll), name, left, array);
 
             // LIKE is the operator ~~.
@@ -232,6 +252,13 @@ public sealed record SqlTree(string Label, string? Value, ImmutableArray<SqlTree
             name = new(CatalogPack.SystemSchema, name.Name);
         }
 
+        // The name of an array type is the one of its elements after _.
+        var isArray = type.ArrayBounds.Count > 0;
+        if (name is { Parts: [CatalogPack.SystemSchema, ['_', .. { } element]] } && CatalogPacks.PostgreSql(PostgresSqlParser.GrammarVersion).FindTypes(new(CatalogPack.SystemSchema, element)).IsFound)
+        {
+            (name, isArray) = (new(CatalogPack.SystemSchema, element), true);
+        }
+
         // character alone means character(1), so a type without a length keeps its other name.
         var text = name.Equals(BlankPadded) && type.Typmods.Count == 0 ? BlankPadded.Name : SqlTypeNames.ToDisplay(name);
         ImmutableArray<string?> modifiers = [.. type.Typmods.Select(modifier => Convert(modifier).Value)];
@@ -243,6 +270,12 @@ public sealed record SqlTree(string Label, string? Value, ImmutableArray<SqlTree
             modifiers = modifiers.RemoveAt(0);
         }
 
+        // Without a scale, there is none.
+        if (name.Equals(Numeric) && modifiers.Length == 1)
+        {
+            modifiers = modifiers.Add("0");
+        }
+
         if (!modifiers.IsEmpty)
         {
             // timestamp(3) with time zone
@@ -251,6 +284,6 @@ public sealed record SqlTree(string Label, string? Value, ImmutableArray<SqlTree
         }
 
         // PostgreSQL does not keep the number of dimensions, nor their size.
-        return $"{(type.Setof ? "SETOF " : "")}{text}{(type.PctType ? "%TYPE" : "")}{(type.ArrayBounds.Count > 0 ? "[]" : "")}";
+        return $"{(type.Setof ? "SETOF " : "")}{text}{(type.PctType ? "%TYPE" : "")}{(isArray ? "[]" : "")}";
     }
 }

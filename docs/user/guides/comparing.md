@@ -39,16 +39,16 @@ Each side can be:
 | Are two environments the same? | a database | the other one |
 | What is new in this version? | the new package | the old one |
 
-A project does not have to say everything. What it does not say, such as the version of an extension, is never a difference with a database. The schema `public` and the extension `plpgsql`, which every new database has, are not differences either when a project does not mention them.
+A project does not have to say everything. When it does not say the version of an extension, any version is right. When it does not say a comment, there must be none, except the comments that PostgreSQL gives to `public` and to extensions. The schema `public` and the extension `plpgsql`, which every new database has, are not differences either when a project does not mention them.
 
 ## Choose what to compare
 
 | Option | Effect |
 |---|---|
-| `--schemas app,billing` | Only these schemas, and what does not belong to a schema, such as extensions |
+| `--include-schemas app,billing` | Only these schemas, and what does not belong to a schema, such as extensions |
 | `--exclude-schemas audit` | Not these schemas |
-| `--exclude-kinds extension` | Not these types of objects. The names are those of the [JSON output](../reference/output-formats.md), before the colon in `extension:citext` |
-| `--exclude-objects "app.tmp_*,audit.*"` | Not the objects with these names. `*` replaces any text, `?` one character. Capitals count |
+| `--exclude-object-types extension` | Not these types of objects. The names are those of the [JSON output](../reference/output-formats.md), before the colon in `extension:citext` |
+| `--exclude-objects "app.tmp_*,audit.*"` | Not the objects with these names. `*` replaces any text, `?` one character. Capitals count, and quotes are not needed |
 | `--ignore-comments` | Not the comments |
 
 ## What PGDT cannot tell

@@ -14,6 +14,9 @@ public sealed class NormalizerTests(PostgresFixture postgres)
     [InlineData("char", "character(1)")]
     [InlineData("bpchar", "bpchar")]
     [InlineData("decimal(10, 2)", "numeric(10,2)")]
+    [InlineData("numeric(10)", "numeric(10,0)")]
+    [InlineData("numeric", "numeric")]
+    [InlineData("_int4", "integer[]")]
     [InlineData("timestamptz", "timestamp with time zone")]
     [InlineData("timestamptz(3)", "timestamp(3) with time zone")]
     [InlineData("time(3)", "time(3) without time zone")]
@@ -73,6 +76,8 @@ public sealed class NormalizerTests(PostgresFixture postgres)
     [InlineData("SELECT * FROM t", "SELECT a FROM t")]
     [InlineData("a", "a + 0")]
     [InlineData("a NEW SYNTAX", "a")]
+    [InlineData("x IN ('a ', 'b')", "x = ANY (ARRAY['a ', 'b'])")]
+    [InlineData("x IN (y, 1)", "x = ANY (ARRAY[y, 1])")]
     public void What_only_a_database_can_tell_is_unverifiable(string left, string right)
     {
         ExpressionNormalizer.Compare(left, right).Should().Be(ComparisonResult.Unverifiable);
@@ -84,7 +89,10 @@ public sealed class NormalizerTests(PostgresFixture postgres)
     {
         ExpressionNormalizer.Compare("a = 'x' AND b", "((a)::text = 'x'::text) AND b", castsAreTransparent: true).Should().Be(ComparisonResult.Equal);
         ExpressionNormalizer.Compare("a = 'x'", "a = 'y'::text", castsAreTransparent: true).Should().Be(ComparisonResult.Unverifiable);
-        SqlTree.Parse("a::int")!.WithoutCasts().Should().Be(SqlTree.Parse("a"));
+        ExpressionNormalizer.Compare("a IN ('x', 'y')", "a = ANY (ARRAY['x'::text, 'y'::text])", castsAreTransparent: true).Should().Be(ComparisonResult.Equal);
+        ExpressionNormalizer.Compare("a::varchar", "(a::varchar)::text", castsAreTransparent: true).Should().Be(ComparisonResult.Equal);
+        ExpressionNormalizer.Compare("a::numeric(10,2)", "a::numeric(10,3)", castsAreTransparent: true).Should().NotBe(ComparisonResult.Equal);
+        ExpressionNormalizer.Compare("a::interval year", "a::interval month", castsAreTransparent: true).Should().NotBe(ComparisonResult.Equal);
     }
 
     [Theory, UnitTest]

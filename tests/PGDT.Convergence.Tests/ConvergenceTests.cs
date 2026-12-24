@@ -21,6 +21,7 @@ public class ConvergenceTests(PostgresFixture postgres, ConvergenceReport report
 
         report.Add(name, version, result);
         result.Differences.Should().BeEmpty();
+        result.Unmanaged.Should().Equal(convergenceCase.Unmanaged, "unmanaged.txt says what the scripts leave to the database");
         ProductAssemblies.Render(result.Diagnostics).Should().BeEmpty();
     }
 
@@ -59,8 +60,8 @@ public class ConvergenceTests(PostgresFixture postgres, ConvergenceReport report
         var example = new ConvergenceReport();
         example.Start("b", 18);
         example.Start("a", 18);
-        example.Add("a", 18, new([], 2, []));
-        example.Add("a", 17, new(["x"], 0, []));
+        example.Add("a", 18, new([], 2, [], []));
+        example.Add("a", 17, new(["x"], 0, [], []));
 
         example.ToString().Should().Be("""
             | Case | PostgreSQL | False differences | Unverifiable |

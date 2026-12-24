@@ -54,7 +54,7 @@ internal sealed partial class CommandLineTool
     private static readonly CommandOption Connection = new("--connection", "<string>", CliMessages.HelpOptionConnection());
     private static readonly CommandOption PasswordFromInput = new("--password-stdin", null, CliMessages.HelpOptionPasswordStdin());
     private static readonly CommandOption Output = new("--output", "<path>", CliMessages.HelpOptionOutput());
-    private static readonly CommandOption Schemas = new("--schemas", "<a,b>", CliMessages.HelpOptionSchemas());
+    private static readonly CommandOption Schemas = new("--include-schemas", "<a,b>", CliMessages.HelpOptionIncludeSchemas());
     private static readonly CommandOption ExcludedSchemas = new("--exclude-schemas", "<a,b>", CliMessages.HelpOptionExcludeSchemas());
     private static readonly ImmutableArray<CommandOption> CommonOptions = [DiagnosticsFormat, Locale, Help];
 
