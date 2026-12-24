@@ -21,6 +21,8 @@ Every problem that PGDT reports has a code. The first digit tells what it is abo
 | [PGDT0004](PGDT0004.md) | error | The command line is wrong |
 | [PGDT0005](PGDT0005.md) | error | An error inside PGDT |
 | [PGDT0006](PGDT0006.md) | error | The result cannot be written |
+| [PGDT0007](PGDT0007.md) | error | The .NET runtime is missing |
+| [PGDT0008](PGDT0008.md) | error | A value in the project file is wrong |
 | [PGDT1001](PGDT1001.md) | error | A syntax error |
 | [PGDT1002](PGDT1002.md) | error | A NUL character in a script |
 | [PGDT1003](PGDT1003.md) | error | A statement is nested too deeply |

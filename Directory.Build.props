@@ -23,6 +23,7 @@
   </PropertyGroup>
 
   <PropertyGroup Label="Package metadata">
+    <Version>0.1.0-dev</Version>
     <Authors>PGDT contributors</Authors>
     <Product>PostgreSQL Data Tools (PGDT)</Product>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>

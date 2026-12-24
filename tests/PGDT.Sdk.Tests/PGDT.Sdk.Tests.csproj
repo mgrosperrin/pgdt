@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <ProjectReference Include="../../src/PGDT.Package/PGDT.Package.csproj" />
+    <!-- Its build writes the NuGet package that the tests use. -->
+    <ProjectReference Include="../../src/PGDT.Sdk/PGDT.Sdk.csproj" ReferenceOutputAssembly="false" />
+  </ItemGroup>
+
+</Project>

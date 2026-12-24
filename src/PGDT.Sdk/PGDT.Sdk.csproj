@@ -1,0 +1,44 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Only a NuGet package: nothing is compiled here. Its layout is in docs/agents/sdk-and-package.md. -->
+  <PropertyGroup>
+    <Description>The MSBuild SDK of PostgreSQL Data Tools: builds a database project (.pgproj) into a package (.pgpac).</Description>
+    <IsPackable>true</IsPackable>
+    <!-- The tests, and whoever tries the SDK, take it from the local feed. -->
+    <GeneratePackageOnBuild>true</GeneratePackageOnBuild>
+    <PackageType>MSBuildSdk</PackageType>
+    <PackageTags>postgresql;msbuild-sdk;database</PackageTags>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <IncludeBuildOutput>false</IncludeBuildOutput>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <EnableDefaultItems>false</EnableDefaultItems>
+    <SuppressDependenciesWhenPacking>true</SuppressDependenciesWhenPacking>
+    <!-- NU5128: no lib folder. NU5100: assemblies outside of it, which is the point. -->
+    <NoWarn>$(NoWarn);NU5128;NU5100</NoWarn>
+    <PackageOutputPath>$(ArtifactsPath)/local-feed</PackageOutputPath>
+    <TargetsForTfmSpecificContentInPackage>$(TargetsForTfmSpecificContentInPackage);AddTools</TargetsForTfmSpecificContentInPackage>
+    <CompilerPublishDir>$(ArtifactsPath)/publish/PGDT.Sdk/$(Configuration.ToLowerInvariant())/</CompilerPublishDir>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../PGDT.Build/PGDT.Build.csproj" ReferenceOutputAssembly="false" SkipGetTargetFrameworkProperties="true" />
+    <ProjectReference Include="../PGDT.Cli/PGDT.Cli.csproj" ReferenceOutputAssembly="false" />
+    <None Include="Sdk/*" Pack="true" PackagePath="Sdk/" />
+    <None Include="README.md" Pack="true" PackagePath="/" />
+  </ItemGroup>
+
+  <!-- The published compiler has the parser of every supported platform. -->
+  <Target Name="AddTools">
+    <RemoveDir Directories="$(CompilerPublishDir)" />
+    <MSBuild Projects="../PGDT.Cli/PGDT.Cli.csproj" Targets="Publish" Properties="NoBuild=true;PublishDir=$(CompilerPublishDir);UseAppHost=false;Configuration=$(Configuration)" />
+    <MSBuild Projects="../PGDT.Build/PGDT.Build.csproj" Targets="GetTargetPath" Properties="Configuration=$(Configuration)">
+      <Output TaskParameter="TargetOutputs" ItemName="BuildTaskAssembly" />
+    </MSBuild>
+    <ItemGroup>
+      <CompilerFile Include="$(CompilerPublishDir)**/*" Exclude="$(CompilerPublishDir)**/*.xml" />
+      <TfmSpecificPackageFile Include="@(CompilerFile)" PackagePath="tools/compiler/" />
+      <TfmSpecificPackageFile Include="@(BuildTaskAssembly)" PackagePath="tools/tasks/" />
+    </ItemGroup>
+  </Target>
+
+</Project>

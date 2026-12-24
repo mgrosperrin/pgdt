@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <data name="NoHost" xml:space="preserve">
+    <value>PGDT0007: The program dotnet was not found. Install the .NET {0} runtime or a later one, from https://dotnet.microsoft.com/download.</value>
+    <comment>Do not translate or change the code at the start. {0}: a version.</comment>
+  </data>
+  <data name="NoRuntime" xml:space="preserve">
+    <value>PGDT0007: Building a database project needs the .NET {0} runtime or a later one, and {1} does not have it. Install it from https://dotnet.microsoft.com/download.</value>
+    <comment>Do not translate or change the code at the start. {0}: a version. {1}: the path of a program.</comment>
+  </data>
+  <data name="WrongValue" xml:space="preserve">
+    <value>PGDT0008: {0} cannot be {1}. Correct it in the project file.</value>
+    <comment>Do not translate or change the code at the start. {0}: the name of a property or of a metadata. {1}: what the user wrote.</comment>
+  </data>
+</root>

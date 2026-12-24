@@ -8,6 +8,8 @@
     <!-- A command is short: start fast. -->
     <TieredPGO>false</TieredPGO>
     <InvariantTimezone>true</InvariantTimezone>
+    <!-- A machine that only has a later .NET can run it. -->
+    <RollForward>Major</RollForward>
   </PropertyGroup>
 
   <ItemGroup>

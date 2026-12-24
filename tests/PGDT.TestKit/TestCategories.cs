@@ -18,6 +18,9 @@ public static class TestCategories
     /// <summary>Runs over a large body of real-world SQL.</summary>
     public const string Corpus = "Corpus";
 
+    /// <summary>Builds projects with the packages of this repository, in other processes. No Docker, but slow.</summary>
+    public const string Build = "Build";
+
     /// <summary>
     /// Lists the tests of an assembly that do not have exactly one category, as <c>Type.Method</c>.
     /// </summary>
@@ -47,6 +50,15 @@ public static class TestCategories
             .SelectMany(attribute => attribute.GetTraits())
             .Where(trait => trait.Key == TraitName)
             .Select(trait => trait.Value);
+}
+
+/// <summary>Marks a test that builds projects as a user does (<c>Category=Build</c>).</summary>
+[AttributeUsage(AttributeTargets.Class | AttributeTargets.Method)]
+public sealed class BuildTestAttribute : Attribute, ITraitAttribute
+{
+    /// <inheritdoc />
+    public IReadOnlyCollection<KeyValuePair<string, string>> GetTraits() =>
+        [new(TestCategories.TraitName, TestCategories.Build)];
 }
 
 /// <summary>Marks a fast in-process test (<c>Category=Unit</c>).</summary>

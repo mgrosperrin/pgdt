@@ -1,0 +1,51 @@
+<Project>
+
+  <!--
+    A database project is a project of the .NET SDK whose compiler is PGDT: restore, project references, solutions,
+    clean and incremental builds come from there. What only makes sense for an assembly is turned off here.
+  -->
+  <PropertyGroup>
+    <!-- No assembly has this framework. It is the one that needs nothing to be downloaded or installed. -->
+    <TargetFramework>netstandard2.0</TargetFramework>
+    <DisableImplicitFrameworkReferences>true</DisableImplicitFrameworkReferences>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <EnableDefaultEmbeddedResourceItems>false</EnableDefaultEmbeddedResourceItems>
+    <EnableDefaultNoneItems>false</EnableDefaultNoneItems>
+    <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
+    <GenerateTargetFrameworkAttribute>false</GenerateTargetFrameworkAttribute>
+    <GenerateDependencyFile>false</GenerateDependencyFile>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <ProduceReferenceAssembly>false</ProduceReferenceAssembly>
+    <DebugType>none</DebugType>
+    <DebugSymbols>false</DebugSymbols>
+    <IsPackable>false</IsPackable>
+    <EnableNETAnalyzers>false</EnableNETAnalyzers>
+  </PropertyGroup>
+
+  <Import Project="Sdk.props" Sdk="Microsoft.NET.Sdk" />
+
+  <PropertyGroup>
+    <PostgresVersion>18</PostgresVersion>
+    <DefaultSchema>public</DefaultSchema>
+    <!-- Those of the .NET SDK are about C#. -->
+    <NoWarn />
+    <WarningsAsErrors />
+  </PropertyGroup>
+
+  <ItemDefinitionGroup>
+    <ProjectReference>
+      <ReferenceOutputAssembly>false</ReferenceOutputAssembly>
+      <Mode>External</Mode>
+    </ProjectReference>
+    <ArtifactReference>
+      <Mode>External</Mode>
+    </ArtifactReference>
+  </ItemDefinitionGroup>
+
+  <ItemGroup Condition="'$(EnableDefaultItems)' == 'true'">
+    <Build Include="**/*.sql" Exclude="$(DefaultItemExcludes);$(DefaultExcludesInProjectFolder)" />
+    <Refactorlog Include="**/*.refactorlog.json" Exclude="$(DefaultItemExcludes);$(DefaultExcludesInProjectFolder)" />
+  </ItemGroup>
+
+</Project>
