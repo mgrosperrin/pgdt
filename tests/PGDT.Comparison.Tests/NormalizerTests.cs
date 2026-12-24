@@ -87,6 +87,11 @@ public sealed class NormalizerTests(PostgresFixture postgres)
     [InlineData("e = 'old'", "e = 'new'::app.status")]
     [InlineData("a = '{1,3}'", "a = '{1,2}'::integer[]")]
     [InlineData("b = 't'", "b = false")]
+    [InlineData("a <> '{\"{\\\"a\\\":1}\"}'::jsonb[]", "a <> '{\"{\\\"a\\\": 2}\"}'::jsonb[]")]
+    [InlineData("a <> '{1 day}'::interval[]", "a <> '{\"2 days\"}'::interval[]")]
+    [InlineData("a <> '{a, b}'::text[]", "a <> '{a,\"b c\"}'::text[]")]
+    [InlineData("a <> '{null}'::text[]", "a <> '{\"null\"}'::text[]")]
+    [InlineData("a IN ('x', 'y')", "a = ANY (ARRAY['x'::text, 'y'::text, 'z'::text])")]
     public void A_name_or_a_constant_that_changed_is_a_difference(string left, string right) =>
         ExpressionNormalizer.Compare(left, right).Should().Be(ComparisonResult.Different);
 
@@ -176,6 +181,7 @@ public sealed class NormalizerTests(PostgresFixture postgres)
     [InlineData("a::numeric(10,2)", "a::numeric(10,3)")]
     [InlineData("a::interval year", "a::interval month")]
     [InlineData("v = 'x'", "v = 'y'::text")]
+    [InlineData("a = '{1,2}'", "a = '{1,3}'::integer[]")]
     public void Other_casts_count(string left, string right)
     {
         ExpressionNormalizer.Compare(left, right, Types).Should().NotBe(ComparisonResult.Equal);

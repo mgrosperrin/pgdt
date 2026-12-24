@@ -9,8 +9,8 @@ namespace PGDT.Elements.Tests;
 /// <summary>What PGDT writes in an expression so that it means the same without a search path.</summary>
 public class ExpressionTests(PostgresFixture postgres)
 {
-    private const string Extensions = "CREATE EXTENSION citext; CREATE EXTENSION hstore; CREATE EXTENSION pg_trgm; CREATE EXTENSION ltree; CREATE EXTENSION cube; CREATE EXTENSION intarray; CREATE EXTENSION isn;";
-    private const string Columns = "c citext, d citext, s text, v varchar(9), ch char(3), nm name, n int, m numeric, a citext[], ta text[], ia int[], h hstore, l ltree, q lquery, cu cube, isbn isbn, b boolean, at timestamptz";
+    private const string Extensions = "CREATE EXTENSION citext; CREATE EXTENSION hstore; CREATE EXTENSION pg_trgm; CREATE EXTENSION ltree; CREATE EXTENSION cube; CREATE EXTENSION earthdistance; CREATE EXTENSION intarray; CREATE EXTENSION isn;";
+    private const string Columns = "c citext, d citext, s text, v varchar(9), ch char(3), nm name, n int, m numeric, a citext[], ta text[], ia int[], h hstore, l ltree, q lquery, cu cube, e earth, isbn isbn, b boolean, at timestamptz";
 
     [Theory, UnitTest]
     [InlineData("c = 'a'", "c OPERATOR(public.=) 'a'")]
@@ -51,15 +51,18 @@ public class ExpressionTests(PostgresFixture postgres)
             "strpos(s, c) > 0", "strpos(c, 'a') > 0", "strpos(c, s) > 0", "replace(s, c, 'b') <> 'x'", "replace(c, 'a', 'b') = c", "replace(c, s, 'b') = 'x'", "split_part(c, 'a', 1) = 'b'", "translate(c, 'a', 'b') = 'b'", "regexp_replace(c, 'a', 'b') = 'b'",
             "regexp_match(c, 'a') IS NOT NULL", "length(c) > 1", "length(c::text) > 1", "md5(c) = 'a'", "concat(c, d) = 'a'", "left(c, 1) = 'a'", "substring(c from 1 for 2) = 'a'", "trim(c) = d", "cardinality(a) > 0", "array_position(a, 'x') = 1", "array_position(a, c) = 1",
 
+            "c = current_user", "current_user = c", "c <> session_user", "c = current_schema", "c IN (current_user, 'x')", "c BETWEEN current_user AND 'z'", "c = coalesce(current_user, s)", "c = greatest(s, current_user)", "c = CASE WHEN n > 0 THEN current_user ELSE s END",
+            "CASE c WHEN current_user THEN true END", "nullif(c, s) = 'a'", "nullif(c, s) = d", "nullif(s, 'a') = 'b'", "c::text::date < current_date",
+
             // Operators that only an extension has, or that it has for its types.
             "s % 'abc'", "s <-> 'a' < 1", "similarity(s, 'a') > 0.5", "n % 2 = 0", "v % s", "h - 'a'::text = ''", "h - ARRAY['a'] = h", "h -> 'a' = 'b'", "h ? 'a'", "h ?| ARRAY['a']", "h @> 'a=>1'", "(h || 'a=>1') = h", "h = 'a=>1'", "h -> 'a' IN ('b', 'c')",
-            "l <@ 'a.b'", "l ~ 'a.*'", "l ~ q", "l || 'x' = l", "l = 'a'", "l > 'a' AND nlevel(l) > 1", "cu = '(1,2)'", "cu && cube(1)", "cube_dim(cu) = 1", "ia @> ARRAY[1]", "ia && '{1}'", "ia @@ '1&2'", "ia - 1 = '{}'", "ia + 1 = '{}'", "ia = '{1}'", "# ia > 0", "isbn = '978-0-393-04002-9'",
+            "l <@ 'a.b'", "l ~ 'a.*'", "l ~ q", "l || 'x' = l", "l = 'a'", "l > 'a' AND nlevel(l) > 1", "cu = '(1,2)'", "cu && cube(1)", "cube_dim(cu) = 1", "ia @> ARRAY[1]", "ia && '{1}'", "ia @@ '1&2'", "ia - 1 = '{}'", "ia + 1 = '{}'", "ia = '{1}'", "# ia > 0", "e = e", "e && e", "e <@ cu", "e <-> cu < 1", "hstore(ROW(n, s)) ? 'a'", "hstore(ROW(n, s)) -> 'f1' = '1'","isbn = '978-0-393-04002-9'",
             "n = 1", "n + 1 > m", "m BETWEEN 1 AND n", "at > '2020-01-01'", "-n < 0", "s || n = 'a1'", "ta @> ARRAY[s]", "n IN (1, 2)", "s IN ('a', 'b')", "v = 'a'", "nm = 'a'", "ch IN ('a', 'b')",
         ];
         var token = TestContext.Current.CancellationToken;
         await using var database = await postgres.CreateDatabaseAsync(version, cancellationToken: token);
         await database.ExecuteAsync($"{Extensions} CREATE TABLE t ({Columns})", token);
-        var names = new[] { "citext", "hstore", "pg_trgm", "ltree", "cube", "intarray", "isn" };
+        var names = new[] { "citext", "hstore", "pg_trgm", "ltree", "cube", "earthdistance", "intarray", "isn" };
 
         var wrong = new List<string>();
         foreach (var expression in expressions)

@@ -155,8 +155,10 @@ internal sealed class ConstraintResolver(ElementBuilder constraint, ResolutionCo
     private bool CanCompare(QualifiedName key, QualifiedName column) =>
         key.Equals(column)
         || key.Parts[0] != CatalogPack.SystemSchema || column.Parts[0] != CatalogPack.SystemSchema
-        || (KeyTypeOf(key) is var type && !type.Equals(key) && CanCompare(type, column))
-        || _catalog.FindOperators(new(CatalogPack.SystemSchema, "=")).Items.Any(item => key.Equals(item.Left) && column.Equals(item.Right))
+        || (KeyTypeOf(key) is var type && !type.Equals(key) ? CanCompare(type, column) : HasOperator(key, column));
+
+    private bool HasOperator(QualifiedName key, QualifiedName column) =>
+        _catalog.FindOperators(new(CatalogPack.SystemSchema, "=")).Items.Any(item => key.Equals(item.Left) && column.Equals(item.Right))
         || _catalog.FindCasts(column, key).Items.Any(cast => cast.Context == CatalogCastContext.Implicit);
 
     /// <summary>The type that an index compares: some types have no operators of their own.</summary>

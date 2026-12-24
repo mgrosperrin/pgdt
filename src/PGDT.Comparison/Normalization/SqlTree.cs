@@ -219,7 +219,7 @@ public sealed record SqlTree(string Label, string? Value, ImmutableArray<SqlTree
     }
 
     /// <summary>jsonb does not keep spaces, the order of the keys, nor a key that is there twice.</summary>
-    private static string Canonical(string json)
+    internal static string Canonical(string json)
     {
         try
         {

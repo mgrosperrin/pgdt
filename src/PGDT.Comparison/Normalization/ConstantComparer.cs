@@ -1,5 +1,6 @@
 using System.Collections.Immutable;
 using System.Globalization;
+using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using PGDT.Core.Modeling;
@@ -46,7 +47,7 @@ internal static partial class ConstantComparer
             case "bit" or "bit varying":
                 return Bits().IsMatch(left) && Bits().IsMatch(right) ? Cut(left) == Cut(right) : null;
             case "jsonb":
-                return AreSameJson(left, right);
+                return SqlTree.Canonical(left) == SqlTree.Canonical(right) ? true : AreSameJson(left, right);
 
             // These two only keep the first bytes.
             case "name":
@@ -93,7 +94,7 @@ internal static partial class ConstantComparer
         return string.Concat(text.EnumerateRunes().TakeWhile(rune => (bytes += rune.Utf8SequenceLength) <= SqlIdentifier.MaximumBytes));
     }
 
-    /// <summary>The caller has already sorted the keys. PostgreSQL keeps the zeros of 1.0, where 1.0 and 1 are the same number.</summary>
+    /// <summary>PostgreSQL keeps the zeros of 1.0, where 1.0 and 1 are the same number.</summary>
     private static bool? AreSameJson(string left, string right)
     {
         try
@@ -113,31 +114,71 @@ internal static partial class ConstantComparer
         QualifiedName.TryParse(left, out var first) && QualifiedName.TryParse(right, out var second) && !char.IsAsciiDigit(left[0]) && !char.IsAsciiDigit(right[0])
             && (first.Name != second.Name || first.Parts.Length == second.Parts.Length) ? first.Equals(second) : null;
 
-    private static bool? AreEqual(string type, ImmutableArray<string> left, ImmutableArray<string> right)
+    private static bool? AreEqual(string type, ImmutableArray<string?> left, ImmutableArray<string?> right)
     {
         bool? result = left.Length == right.Length;
         foreach (var (first, second) in left.Zip(right))
         {
-            // Without quotes, it is not a text.
-            var isEqual = (first.Equals("null", StringComparison.OrdinalIgnoreCase), second.Equals("null", StringComparison.OrdinalIgnoreCase)) switch
-            {
-                (true, true) => true,
-                (false, false) => AreEqual(type, first, second),
-                _ => false,
-            };
+            var isEqual = first is null || second is null ? first == second : AreEqual(type, first, second);
             result = result == false || isEqual == false ? false : isEqual is null ? null : result;
         }
 
         return result;
     }
 
-    /// <summary>The items of an array that has one dimension and no quotes.</summary>
-    private static ImmutableArray<string>? ItemsOf(string array)
+    /// <summary>The items of an array that has one dimension. <see langword="null"/> is NULL.</summary>
+    private static ImmutableArray<string?>? ItemsOf(string array)
     {
         var text = array.Trim();
-        return text is not ['{', .. var items, '}'] || items.AsSpan().ContainsAny("{}\"\\") ? null
-            : string.IsNullOrWhiteSpace(items) ? []
-            : [.. items.Split(',', StringSplitOptions.TrimEntries)];
+        if (text is not ['{', .. var items, '}'])
+        {
+            return null;
+        }
+
+        var result = ImmutableArray.CreateBuilder<string?>();
+        var item = new StringBuilder();
+        var (isQuoted, isInside) = (false, false);
+        for (var index = 0; index < items.Length; index++)
+        {
+            switch (items[index])
+            {
+                case '\\' when index + 1 < items.Length:
+                    item.Append(items[++index]);
+                    isQuoted = true;
+                    break;
+                case '"':
+                    (isQuoted, isInside) = (true, !isInside);
+                    break;
+                case ',' when !isInside:
+                    Add();
+                    break;
+
+                // Several dimensions.
+                case '{' or '}' when !isInside:
+                    return null;
+
+                // Outside quotes, the spaces around an item do not count.
+                case var space when !isInside && char.IsWhiteSpace(space) && (item.Length == 0 || isQuoted || items.AsSpan(index).TrimStart() is [] or [',', ..]):
+                    break;
+                case var other:
+                    item.Append(other);
+                    break;
+            }
+        }
+
+        if (result.Count > 0 || item.Length > 0 || isQuoted)
+        {
+            Add();
+        }
+
+        return isInside ? null : result.ToImmutable();
+
+        void Add()
+        {
+            result.Add(!isQuoted && item.ToString().Equals("null", StringComparison.OrdinalIgnoreCase) ? null : item.ToString());
+            item.Clear();
+            isQuoted = false;
+        }
     }
 
     private static bool? Both<T>(T? left, T? right, Func<T, T, bool>? areEqual = null)

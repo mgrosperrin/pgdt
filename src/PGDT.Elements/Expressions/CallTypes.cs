@@ -74,10 +74,12 @@ internal sealed class CallTypes(ICatalog catalog, ImmutableArray<string> searchP
     }
 
     /// <summary>The type that values get when they must have the same one (<c>select_common_type</c>).</summary>
+    /// <returns><see langword="null"/> when there is none, or when it is not certain.</returns>
     public QualifiedName? CommonType(IEnumerable<Node> nodes)
     {
+        ImmutableArray<QualifiedName?> types = [.. nodes.Select(TypeOf)];
         QualifiedName? result = null;
-        foreach (var type in nodes.Select(TypeOf))
+        foreach (var type in types)
         {
             if (type is null)
             {
@@ -90,7 +92,7 @@ internal sealed class CallTypes(ICatalog catalog, ImmutableArray<string> searchP
                 : result;
         }
 
-        return result ?? Text;
+        return result is null ? Text : types.All(type => Accepts(result, type!)) ? result : null;
     }
 
     /// <summary>The type of the elements of an array.</summary>
@@ -146,14 +148,29 @@ internal sealed class CallTypes(ICatalog catalog, ImmutableArray<string> searchP
             case Node.NodeOneofCase.FuncCall:
                 var function = new QualifiedName([.. node.FuncCall.Funcname.Select(part => part.String.Sval)]);
                 return Actual(Choose(catalog.ResolveRoutines(function, searchPath, node.FuncCall.Args.Count).Items, node.FuncCall.Args)?.Returns);
-            case Node.NodeOneofCase.AExpr when node.AExpr.Kind == A_Expr_Kind.AexprNullif:
-                return TypeOf(node.AExpr.Lexpr);
-            case Node.NodeOneofCase.AExpr when node.AExpr.Kind != A_Expr_Kind.AexprOp:
+            case Node.NodeOneofCase.RowExpr:
+                return InSystemSchema("record");
+            case Node.NodeOneofCase.SqlvalueFunction:
+                return node.SqlvalueFunction.Op switch
+                {
+                    SQLValueFunctionOp.SvfopCurrentDate => InSystemSchema("date"),
+                    SQLValueFunctionOp.SvfopCurrentTime or SQLValueFunctionOp.SvfopCurrentTimeN => InSystemSchema("timetz"),
+                    SQLValueFunctionOp.SvfopCurrentTimestamp or SQLValueFunctionOp.SvfopCurrentTimestampN => InSystemSchema("timestamptz"),
+                    SQLValueFunctionOp.SvfopLocaltime or SQLValueFunctionOp.SvfopLocaltimeN => InSystemSchema("time"),
+                    SQLValueFunctionOp.SvfopLocaltimestamp or SQLValueFunctionOp.SvfopLocaltimestampN => InSystemSchema("timestamp"),
+                    _ => InSystemSchema("name"),
+                };
+            case Node.NodeOneofCase.AExpr when node.AExpr.Kind is not (A_Expr_Kind.AexprOp or A_Expr_Kind.AexprNullif):
                 return Boolean;
             case Node.NodeOneofCase.AExpr:
                 var symbol = new QualifiedName([.. node.AExpr.Name.Select(part => part.String.Sval)]);
-                return TypeOf(node.AExpr.Rexpr) is { } right && (node.AExpr.Lexpr is null || TypeOf(node.AExpr.Lexpr) is not null)
-                    ? Actual(Choose(catalog.ResolveOperators(symbol, searchPath).Items, TypeOf(node.AExpr.Lexpr), right)?.Result) : null;
+                var left = TypeOf(node.AExpr.Lexpr);
+                var chosen = TypeOf(node.AExpr.Rexpr) is { } right && (node.AExpr.Lexpr is null || left is not null) ? Choose(catalog.ResolveOperators(symbol, searchPath).Items, left, right) : null;
+
+                // NULLIF gives its first value, in the type that the operator compares.
+                return node.AExpr.Kind != A_Expr_Kind.AexprNullif ? Actual(chosen?.Result)
+                    : chosen?.Left is { } compared && IsAny(compared) ? left
+                    : chosen?.Left;
             default:
                 return null;
         }
@@ -172,7 +189,9 @@ internal sealed class CallTypes(ICatalog catalog, ImmutableArray<string> searchP
             return exact;
         }
 
-        possible = possible.FindAll(item => item.Signature.Zip(types).All(pair => Accepts(pair.First, pair.Second)));
+        // The values of a domain have the operators of its type.
+        possible = possible.FindAll(item => item.Signature.Zip(types).All(pair => Accepts(pair.First, pair.Second) || Accepts(pair.First, BaseOf(pair.Second))));
+        types = [.. types.Select(BaseOf)];
         possible = Best(item => item.Signature.Zip(types).Count(pair => pair.First.Equals(pair.Second)));
         possible = Best(item => item.Signature.Zip(types).Count(pair => !pair.Second.Equals(Untyped) && (pair.First.Equals(pair.Second)
             || (Find(pair.First) is { IsPreferred: true } preferred && preferred.Category == Find(pair.Second)?.Category))));
@@ -184,6 +203,16 @@ internal sealed class CallTypes(ICatalog catalog, ImmutableArray<string> searchP
 
         List<(T Item, ImmutableArray<QualifiedName> Signature)> Best(Func<(T Item, ImmutableArray<QualifiedName> Signature), int> count) =>
             possible.Count < 2 ? possible : [.. possible.GroupBy(count).MaxBy(group => group.Key)!];
+    }
+
+    private QualifiedName BaseOf(QualifiedName type)
+    {
+        while (Find(type) is { Kind: CatalogTypeKind.Domain, Base: { } next })
+        {
+            type = next;
+        }
+
+        return type;
     }
 
     private bool Accepts(QualifiedName parameter, QualifiedName type) =>
