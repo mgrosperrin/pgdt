@@ -17,20 +17,20 @@ namespace PGDT.Parsing;
 /// <para>
 /// A temporary name is written so that the variable is either a record (<c>v pgdt_type_0</c>) or a scalar
 /// (<c>v pgdt_type_0.x%TYPE</c>). A name alone does not tell a composite type from an enum, so the first attempt
-/// takes all unknown types for records, and the second one those whose fields are used.
+/// takes all unknown types for records, and the second one those whose fields are used. An error that depends on the
+/// guess is a limit of this class, not a mistake in the body.
 /// </para>
 /// </remarks>
 internal sealed partial class PlpgsqlReader
 {
     private const string TemporaryPrefix = "pgdt_type_";
 
-    // What the parser says when a record stands where only a scalar is allowed.
-    private const string RecordInList = "record variable cannot be part of multiple-item INTO list";
-
     private readonly CreateFunctionStmt _routine;
     private readonly string _body;
     private readonly TokenList _tokens;
     private readonly Dictionary<string, bool> _unknownTypes = new(StringComparer.Ordinal);
+
+    private bool _hasGuessedRecord;
 
     private PlpgsqlReader(CreateFunctionStmt routine)
     {
@@ -53,12 +53,14 @@ internal sealed partial class PlpgsqlReader
         var body = new PlpgsqlBody(statement, bodyOption.Location, reader._body);
         var variables = new List<PlpgsqlVariable>();
 
-        var guessScalars = false;
-        var function = reader.TryParse(reader._tokens.Count, guessScalars, variables, out var error);
-        if (error?.Message == RecordInList)
+        var function = reader.TryParse(reader._tokens.Count, guessScalars: false, variables, out var error);
+        var isDoubtful = false;
+        if (error is not null && !IsLimit(error.Message))
         {
-            guessScalars = true;
-            function = reader.TryParse(reader._tokens.Count, guessScalars, variables: null, out error);
+            function = reader.TryParse(reader._tokens.Count, guessScalars: true, variables: null, out var secondError);
+            isDoubtful = secondError?.Message != error.Message
+                || (reader._hasGuessedRecord && RecordNotAllowed().IsMatch(error.Message));
+            error = secondError;
         }
 
         var result = new PlpgsqlParseResult(body, [.. variables.Select(variable => variable with
@@ -70,12 +72,11 @@ internal sealed partial class PlpgsqlReader
             return result with { Function = function };
         }
 
-        // With a guess on every type, these errors may come from the guess.
-        return IsLimit(error.Message) || (guessScalars && (error.Message == RecordInList || UnknownField().IsMatch(error.Message)))
+        return isDoubtful || IsLimit(error.Message)
             ? result with { UnsupportedReason = error.Message }
             : result with
             {
-                Error = new(SqlSyntaxErrorKind.Syntax, error.Message, reader.LocateError(error, guessScalars, body)),
+                Error = new(SqlSyntaxErrorKind.Syntax, error.Message, reader.LocateError(error, body)),
             };
     }
 
@@ -93,6 +94,7 @@ internal sealed partial class PlpgsqlReader
     /// </summary>
     private static bool IsLimit(string message) =>
         message.StartsWith("Not implemented", StringComparison.Ordinal)
+        || message.StartsWith("libpg_query returned", StringComparison.Ordinal)
         || message.StartsWith("stack depth limit", StringComparison.Ordinal)
         || message.StartsWith("memory exhausted", StringComparison.Ordinal);
 
@@ -114,6 +116,7 @@ internal sealed partial class PlpgsqlReader
             return functions[0];
         }
 
+        _hasGuessedRecord = types.HasRecord;
         var line = NearLine().Match(failure.Context ?? "");
         error = new(
             types.Restore(failure.Message ?? ""),
@@ -124,8 +127,8 @@ internal sealed partial class PlpgsqlReader
     [GeneratedRegex("""near line ([0-9]{1,9})""", RegexOptions.CultureInvariant)]
     private static partial Regex NearLine();
 
-    [GeneratedRegex("""^".+\..+" is not a known variable$""", RegexOptions.CultureInvariant | RegexOptions.Singleline)]
-    private static partial Regex UnknownField();
+    [GeneratedRegex("^record variable cannot be part of|is not a scalar variable$|^collations are not supported", RegexOptions.CultureInvariant)]
+    private static partial Regex RecordNotAllowed();
 
     [GeneratedRegex("""( at or near "(?<token>.*)"$)|(^"(?<token>.*)" is not a known variable$)""", RegexOptions.CultureInvariant | RegexOptions.Singleline)]
     private static partial Regex BlamedToken();
@@ -134,7 +137,7 @@ internal sealed partial class PlpgsqlReader
     /// The parser only gives the line where the last complete statement started. It reads the body once, from start
     /// to end, so the shortest beginning of the body that gives the same error ends where the parser noticed it.
     /// </summary>
-    private TextSpan LocateError(ReaderError error, bool guessScalars, PlpgsqlBody body)
+    private TextSpan LocateError(ReaderError error, PlpgsqlBody body)
     {
         if (_tokens.Count == 0 || error.Message.EndsWith("at end of input", StringComparison.Ordinal))
         {
@@ -147,7 +150,7 @@ internal sealed partial class PlpgsqlReader
         while (low < high)
         {
             var middle = (low + high) / 2;
-            TryParse(middle + 1, guessScalars, variables: null, out var other);
+            TryParse(middle + 1, guessScalars: true, variables: null, out var other);
             if (other?.Message == error.Message)
             {
                 high = middle;
@@ -220,9 +223,13 @@ internal sealed partial class PlpgsqlReader
         var copied = 0;
         var isDeclaring = false;
 
-        for (var index = Next(-1); index < count; index = Next(index))
+        var hasBegun = false;
+        var previous = -1;
+
+        for (var index = Next(-1); index < count; previous = index, index = Next(index))
         {
-            if (tokens.IsWord(index, "declare"))
+            // After the first BEGIN, the word can also be the name of a column.
+            if (tokens.IsWord(index, "declare") && (!hasBegun || StartsStatement(previous)))
             {
                 isDeclaring = true;
             }
@@ -233,6 +240,7 @@ internal sealed partial class PlpgsqlReader
             else if (tokens.IsWord(index, "begin"))
             {
                 isDeclaring = false;
+                hasBegun = true;
             }
             else
             {
@@ -244,6 +252,11 @@ internal sealed partial class PlpgsqlReader
         return replaced.Append(_body, copied, end - copied).ToString();
 
         int Next(int index) => Math.Min(QualifiedName.NextSignificant(tokens, index), count);
+
+        bool StartsStatement(int previous) =>
+            tokens.IsSymbol(previous, ";") || tokens.IsSymbol(previous, ">>")
+            || tokens.IsWord(previous, "begin") || tokens.IsWord(previous, "then")
+            || tokens.IsWord(previous, "else") || tokens.IsWord(previous, "loop");
 
         // Reads "name ... ;" and returns the index of the semicolon.
         int ReadDeclaration(int name)
@@ -264,6 +277,7 @@ internal sealed partial class PlpgsqlReader
             else if (!tokens.IsWord(index, "alias"))
             {
                 ReadType(name, index, variables);
+                RemoveCollation(index);
             }
 
             while (index < count && !tokens.IsSymbol(index, ";"))
@@ -272,6 +286,27 @@ internal sealed partial class PlpgsqlReader
             }
 
             return index;
+        }
+
+        // The parser cannot look a collation up, and the body does not depend on it.
+        void RemoveCollation(int type)
+        {
+            var collate = Next(EndOfType(type));
+            var name = Next(collate);
+            if (type < count && tokens.IsWord(collate, "collate") && name < count && QualifiedName.IsNamePart(tokens[name].Kind))
+            {
+                var span = SpanOf(collate, QualifiedName.LastToken(tokens, name));
+                Replace(TextSpan.FromBounds(span.Start, Math.Min(span.End, tokens[count - 1].Span.End)), "");
+            }
+        }
+
+        void Replace(TextSpan span, string text)
+        {
+            replaced.Append(_body, copied, span.Start - copied).Append(text);
+
+            // Error positions are line numbers: keep the lines of what was written on several.
+            replaced.Append('\n', tokens.Source.GetText(span).Count(character => character == '\n'));
+            copied = span.End;
         }
 
         void ReadCursorParameters(int open)
@@ -315,7 +350,11 @@ internal sealed partial class PlpgsqlReader
 
             var span = SpanOf(first, last);
             var name = NameOf(variable);
-            found?.Add(new(name, tokens.Source.GetText(span), span));
+            if (found is not null)
+            {
+                var wholeSpan = SpanOf(first, EndOfType(last));
+                found.Add(new(name, tokens.Source.GetText(wholeSpan), wholeSpan));
+            }
 
             var isArray = last > beforeArray;
             var isQualified = lastOfName > first && !tokens.IsWord(first, "pg_catalog");
@@ -328,12 +367,27 @@ internal sealed partial class PlpgsqlReader
             }
 
             var isScalar = isArray || hasModifier || (guessScalars && !UsesFieldsOf(name));
-            var original = tokens.Source.GetText(span);
-            replaced.Append(_body, copied, span.Start - copied).Append(types.Add(original, isScalar));
+            Replace(span, types.Add(tokens.Source.GetText(span), isScalar));
+        }
 
-            // Error positions are line numbers: keep the lines of a name written on several.
-            replaced.Append('\n', original.Count(character => character == '\n'));
-            copied = span.End;
+        // Some types of PostgreSQL have several words, such as "timestamp(3) with time zone". The end is where
+        // PL/pgSQL itself stops reading a type.
+        int EndOfType(int last)
+        {
+            var depth = 0;
+            for (var index = Next(last); index < count; index = Next(index))
+            {
+                if (depth == 0 && (tokens.IsSymbol(index, ";") || tokens.IsSymbol(index, ":=") || tokens.IsSymbol(index, "=")
+                    || tokens.IsWord(index, "default") || tokens.IsWord(index, "not") || tokens.IsWord(index, "collate")))
+                {
+                    break;
+                }
+
+                depth += tokens.IsSymbol(index, "(") ? 1 : tokens.IsSymbol(index, ")") ? -1 : 0;
+                last = index;
+            }
+
+            return last;
         }
 
         TextSpan SpanOf(int first, int last) => TextSpan.FromBounds(tokens[first].Span.Start, tokens[last].Span.End);
@@ -382,13 +436,13 @@ internal sealed partial class PlpgsqlReader
         return false;
     }
 
-    /// <summary>A name as the parser gives it: folded to lower case unless it is quoted.</summary>
+    /// <summary>A name as the parser gives it: folded unless it is quoted.</summary>
     private string NameOf(int index)
     {
         var text = _tokens.TextOf(index);
         return text[0] == '"'
             ? text[1..^1].ToString().Replace("\"\"", "\"", StringComparison.Ordinal)
-            : text.ToString().ToLowerInvariant();
+            : IdentifierRules.Fold(text.ToString());
     }
 
     /// <summary>
@@ -413,8 +467,11 @@ internal sealed partial class PlpgsqlReader
     {
         private readonly List<(string Temporary, string Original)> _names = [];
 
+        public bool HasRecord { get; private set; }
+
         public string Add(string original, bool isScalar)
         {
+            HasRecord |= !isScalar;
             var name = string.Create(CultureInfo.InvariantCulture, $"{TemporaryPrefix}{_names.Count}");
             _names.Add((name, original));
             return isScalar ? name + ".x%TYPE" : name;

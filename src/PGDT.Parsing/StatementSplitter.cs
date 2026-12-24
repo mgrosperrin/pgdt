@@ -3,10 +3,13 @@ using PGDT.Text;
 namespace PGDT.Parsing;
 
 /// <summary>
-/// Cuts a script at the semicolons that end a statement. Follows the rules of psql, the reference for this:
-/// parentheses protect semicolons, and so does a <c>BEGIN ATOMIC ... END</c> body, where <c>CASE ... END</c> nests.
+/// Cuts a script at the semicolons that end a statement. Two statements contain semicolons of their own: the actions
+/// of <c>CREATE RULE</c>, in parentheses, and the <c>BEGIN ATOMIC ... END</c> body of a routine.
 /// </summary>
-/// <remarks>The splitter of the parser library is not used: it cuts <c>BEGIN ATOMIC</c> bodies.</remarks>
+/// <remarks>
+/// The splitter of the parser library is not used: it cuts <c>BEGIN ATOMIC</c> bodies. Unlike psql, a missing
+/// parenthesis does not swallow the statements that follow, and <c>end</c> can be the name of a column.
+/// </remarks>
 internal static class StatementSplitter
 {
     public static IReadOnlyList<TextSpan> Split(TokenList tokens)
@@ -17,6 +20,7 @@ internal static class StatementSplitter
         var parentheses = 0;
         var blocks = 0;
         var isRoutine = false;
+        var isRule = false;
 
         for (var index = 0; index < tokens.Count; index++)
         {
@@ -35,26 +39,33 @@ internal static class StatementSplitter
             if (first < 0)
             {
                 first = index;
-                isRoutine = StartsRoutine(tokens, index);
+                var kind = CreatedObject(tokens, index);
+                isRoutine = tokens.IsWord(kind, "function") || tokens.IsWord(kind, "procedure");
+                isRule = tokens.IsWord(kind, "rule");
+                parentheses = blocks = 0;
             }
 
+            var previous = last;
             last = index;
 
-            if (tokens.IsSymbol(index, "("))
+            if (isRule)
             {
-                parentheses++;
+                parentheses += tokens.IsSymbol(index, "(") ? 1 : 0;
+                parentheses -= tokens.IsSymbol(index, ")") && parentheses > 0 ? 1 : 0;
             }
-            else if (tokens.IsSymbol(index, ")"))
+            else if (isRoutine && blocks == 0)
             {
-                parentheses = Math.Max(0, parentheses - 1);
+                blocks = StartsAtomicBody(tokens, index) ? 1 : 0;
             }
-            else if (isRoutine && parentheses == 0)
+            else if (isRoutine && !tokens.IsSymbol(previous, ".") && !tokens.IsWord(previous, "as"))
             {
-                if (blocks == 0 ? StartsAtomicBody(tokens, index) : tokens.IsWord(index, "case"))
+                // Block 1 is the body, whose END starts a statement; the others are CASE expressions.
+                if (tokens.IsWord(index, "case"))
                 {
                     blocks++;
                 }
-                else if (blocks > 0 && tokens.IsWord(index, "end"))
+                else if (tokens.IsWord(index, "end")
+                    && (blocks > 1 || tokens.IsSymbol(previous, ";") || tokens.IsWord(previous, "atomic")))
                 {
                     blocks--;
                 }
@@ -76,11 +87,12 @@ internal static class StatementSplitter
     private static bool StartsAtomicBody(TokenList tokens, int index) =>
         tokens.IsWord(index, "begin") && tokens.IsWord(QualifiedName.NextSignificant(tokens, index), "atomic");
 
-    private static bool StartsRoutine(TokenList tokens, int index)
+    /// <summary>The index of the word that follows <c>CREATE</c> or <c>CREATE OR REPLACE</c>, or -1.</summary>
+    private static int CreatedObject(TokenList tokens, int index)
     {
         if (!tokens.IsWord(index, "create"))
         {
-            return false;
+            return -1;
         }
 
         var next = QualifiedName.NextSignificant(tokens, index);
@@ -89,6 +101,6 @@ internal static class StatementSplitter
             next = QualifiedName.NextSignificant(tokens, QualifiedName.NextSignificant(tokens, next));
         }
 
-        return tokens.IsWord(next, "function") || tokens.IsWord(next, "procedure");
+        return next;
     }
 }

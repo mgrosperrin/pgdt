@@ -51,6 +51,10 @@ public class PlpgsqlTests
     [InlineData("", "a citext[]; b status ARRAY[4]; c app.status[3][];", "a[1] := 'x'; SELECT 1, 2 INTO a, b;")]
     [InlineData("", "a app.point;", "a.x := 1;")]
     [InlineData("a citext[]", "", "PERFORM 1;")]
+    [InlineData("", "a app.d COLLATE \"C\";", "")]
+    [InlineData("", "a app.d;", "GET DIAGNOSTICS a = ROW_COUNT;")]
+    [InlineData("INOUT a app.d", "", "GET DIAGNOSTICS a = ROW_COUNT;")]
+    [InlineData("", "a app.d; b int;", "FOR a, b IN SELECT 'x', 1 LOOP END LOOP;")]
     public void Unknown_types_are_scalars_or_records_as_needed(string parameters, string declarations, string body)
     {
         var result = Parse($"CREATE PROCEDURE f({parameters}) LANGUAGE plpgsql AS $x$ DECLARE {declarations} BEGIN {body} END $x$");
@@ -66,6 +70,61 @@ public class PlpgsqlTests
 
         result.Error.Should().BeNull();
         result.UnsupportedReason.Should().NotBeNull();
+    }
+
+    [Fact]
+    public void A_body_too_deep_for_the_library_is_not_an_error()
+    {
+        var body = string.Concat(Enumerable.Repeat("IF true THEN ", 30)) + "NULL;" + string.Concat(Enumerable.Repeat(" END IF;", 30));
+        var result = Parse($"CREATE PROCEDURE f() LANGUAGE plpgsql AS $$ BEGIN {body} END $$");
+
+        result.Error.Should().BeNull();
+        result.UnsupportedReason.Should().NotBeNull();
+    }
+
+    [Theory]
+    [InlineData("double precision[]")]
+    [InlineData("timestamp(3) with time zone [] ")]
+    [InlineData("character varying(3)")]
+    [InlineData("interval day to second(3)")]
+    [InlineData("numeric(10, 2) ARRAY[4]")]
+    public void Types_of_several_words_are_whole(string type)
+    {
+        foreach (var rest in (string[])["", ":= NULL", "= NULL", "DEFAULT NULL", "NOT NULL := 1"])
+        {
+            Parse($"CREATE PROCEDURE f() LANGUAGE plpgsql AS $$ DECLARE a {type} {rest}; b int; BEGIN END $$")
+                .Variables.Select(variable => variable.TypeName).Should().Equal(type.Trim(), "int");
+        }
+    }
+
+    [Fact]
+    public void Declare_can_be_the_name_of_a_column()
+    {
+        var result = Parse("CREATE PROCEDURE f() LANGUAGE plpgsql AS $$ #variable_conflict use_column\nDECLARE x int; BEGIN SELECT t.declare FROM app.t AS t INTO x; PERFORM declare FROM app.t; END $$");
+
+        result.Function!.Queries().Should().Equal("SELECT t.declare FROM app.t AS t", "SELECT declare FROM app.t");
+        result.Variables.Should().ContainSingle();
+    }
+
+    [Fact]
+    public void Only_ascii_letters_are_folded()
+    {
+        var result = Parse("CREATE PROCEDURE f() LANGUAGE plpgsql AS $$ DECLARE a text COLLATE \"C\"; ÉTAT app.d; BEGIN ÉTAT := 1; END $$");
+
+        result.Error.Should().BeNull();
+        result.Variables[1].Name.Should().Be("État");
+    }
+
+    [Theory]
+    [InlineData("'BEGIN '\n' zz := 1; END'")]
+    [InlineData("E'BEGIN\\n zz := 1; END'")]
+    public void An_error_in_a_body_with_other_lines_than_the_script_points_at_the_whole_body(string body)
+    {
+        var statement = PostgresSqlParser.Instance.ParseScript(SourceText.From($"CREATE PROCEDURE f() LANGUAGE plpgsql AS {body}")).Statements[0];
+
+        var error = PostgresSqlParser.Instance.ParsePlpgsql(statement).Error!;
+
+        statement.Script.Source.GetText(error.Span).Should().Be(body[(body.IndexOf('\'', StringComparison.Ordinal) + 1)..^1]);
     }
 
     [Fact]

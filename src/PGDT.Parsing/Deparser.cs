@@ -5,8 +5,9 @@ namespace PGDT.Parsing;
 
 /// <summary>Turns a parse tree into SQL, and works around what the deparser of libpg_query 18.1 gets wrong.</summary>
 /// <remarks>
-/// It writes some names without their quotes, which gives invalid SQL or another name. This is fixed in the library
-/// after 18.1.0: when it is updated, the corpus tests fail on doubled quotes and this class goes away.
+/// It writes some names without their quotes, which gives invalid SQL or another name. <see cref="QuoteNames"/> has all
+/// the places of <c>postgres_deparse.c</c> where this happens. Versions after 18.1.0 fix some of them: the corpus tests
+/// then fail on doubled quotes.
 /// </remarks>
 internal static class Deparser
 {
@@ -18,12 +19,21 @@ internal static class Deparser
             throw new ArgumentException("The deparser cannot write GRANT ON PARAMETER.", nameof(node));
         }
 
+        // The library does not see that the last character joins the closing $$.
+        if (AllNodes(node).OfType<CreateFunctionStmt>().SelectMany(routine => routine.Options)
+            .Any(option => option.DefElem is { Defname: "as", Arg.List: { } body } && body.Items.Any(item => item.String?.Sval.EndsWith('$') == true)))
+        {
+            throw new ArgumentException("The deparser cannot write a routine whose body ends with a dollar sign.", nameof(node));
+        }
+
         return Parser.DeparseNode(AllNodes(node).Any(item => QuoteNames(item, isDryRun: true)) ? Quoted(node) : node);
     }
 
     private static IMessage Quoted(IMessage node)
     {
-        var copy = node.Descriptor.Parser.ParseFrom(node.ToByteArray());
+        // The default limit is less than what the parser accepts.
+        var copy = node.Descriptor.Parser.ParseFrom([]);
+        copy.MergeFrom(CodedInputStream.CreateWithLimits(new MemoryStream(node.ToByteArray()), int.MaxValue, recursionLimit: 100_000));
         foreach (var item in AllNodes(copy))
         {
             QuoteNames(item, isDryRun: false);
@@ -48,12 +58,22 @@ internal static class Deparser
                 return Quote(argument.Name, name => argument.Name = name);
             case WindowDef window:
                 return Quote(window.Name, name => window.Name = name);
-            case StatsElem column:
-                return Quote(column.Name, name => column.Name = name);
+            case StatsElem element:
+                return Quote(element.Name, name => element.Name = name);
             case JoinExpr { JoinUsingAlias: { } alias }:
                 return Quote(alias.Aliasname, name => alias.Aliasname = name);
             case DropSubscriptionStmt subscription:
                 return Quote(subscription.Subname, name => subscription.Subname = name);
+            case DropTableSpaceStmt tablespace:
+                return Quote(tablespace.Tablespacename, name => tablespace.Tablespacename = name);
+            case AlterTableMoveAllStmt move:
+                return Quote(move.OrigTablespacename, name => move.OrigTablespacename = name)
+                    | Quote(move.NewTablespacename, name => move.NewTablespacename = name);
+            case ImportForeignSchemaStmt import:
+                return Quote(import.RemoteSchema, name => import.RemoteSchema = name);
+            case ColumnDef column:
+                return Quote(column.StorageName, name => column.StorageName = name)
+                    | Quote(column.Compression, name => column.Compression = name);
             case AlterObjectDependsStmt { Extname: { } extension }:
                 return Quote(extension.Sval, name => extension.Sval = name);
             case Constraint { FkDelSetCols: { Count: > 0 } columns }:

@@ -9,7 +9,7 @@ public interface ISqlParser
 {
     /// <summary>
     /// Parses a script. A syntax error in one statement does not hide the others: every statement that parses is
-    /// returned, along with one error for each that does not.
+    /// returned, along with one error for each that does not. Only an unclosed quote or comment hides what follows it.
     /// </summary>
     ParsedScript ParseScript(SourceText text);
 
@@ -21,7 +21,7 @@ public interface ISqlParser
 
     /// <summary>
     /// Finds the statements of a script without parsing them, separated by the semicolons that are outside quotes,
-    /// comments, parentheses and <c>BEGIN ATOMIC</c> bodies. Statements made only of comments are left out.
+    /// comments, rule actions and <c>BEGIN ATOMIC</c> bodies. Statements made only of comments are left out.
     /// </summary>
     IReadOnlyList<TextSpan> Split(SourceText text);
 

@@ -33,7 +33,7 @@ internal sealed class PlpgsqlBody
             return TextSpan.FromBounds(Unescape(span.Start), Unescape(span.End));
         }
 
-        // An E'' string with backslashes: the line is enough.
+        // An E'' string with backslashes, or a string in several parts.
         return GetLineSpan(1 + _content.AsSpan(0, span.Start).Count('\n'));
 
         // Every quote of the content is two characters in the script.
@@ -41,8 +41,14 @@ internal sealed class PlpgsqlBody
     }
 
     /// <summary>A line of the body, counting from 1, without the spaces around it.</summary>
+    /// <remarks>The whole body when the script does not have the same lines, such as <c>E'BEGIN\nEND'</c>.</remarks>
     public TextSpan GetLineSpan(int lineNumber)
     {
+        if (_source.Text.AsSpan(_span.Start, _span.Length).Count('\n') != _content.AsSpan().Count('\n'))
+        {
+            return _span;
+        }
+
         var line = _source.GetLinePosition(_span.Start).Line + Math.Max(1, lineNumber) - 1;
         var last = _source.GetLinePosition(_span.End).Line;
         var span = _source.GetLineSpan(Math.Min(line, last));

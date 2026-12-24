@@ -60,6 +60,23 @@ public class ParseScriptTests
         script.Source.GetText(last.GetNameSpan(column.TypeName.Location)!.Value).Should().Be("app.t");
     }
 
+    [Fact]
+    public void Statements_after_an_error_are_never_lost()
+    {
+        Remaining(string.Concat(Enumerable.Repeat("SELECT 1x;\n", 200))).Should().Be(200);
+        Remaining("SELECT E'abc \\u12 def; x';").Should().Be(1);
+        Remaining("CREATE TABLE a (x int;").Should().Be(1);
+        Remaining("CREATE TABL a (x int)); CREATE FUNCTION f() RETURNS int BEGIN ATOMIC SELECT 1 AS end; SELECT t.case FROM t; END;")
+            .Should().Be(1);
+
+        static int Remaining(string before)
+        {
+            var script = Parse(before + " CREATE TABLE ok (a int); SELECT 'y';");
+            script.Statements.TakeLast(2).Select(statement => statement.Text).Should().Equal("CREATE TABLE ok (a int)", "SELECT 'y'");
+            return script.Errors.Count;
+        }
+    }
+
     [Theory]
     [InlineData("SELECT 1;\r\n-- é😀\r\nCREATE TABLE é (x int,,);", 2, 22, ",")]
     [InlineData("SELECT\n  (1", 1, 4, "")]
@@ -104,6 +121,9 @@ public class ParseScriptTests
     [InlineData("SELECT ';'; SELECT $a$;$a$; SELECT \";\"; SELECT 1 /* ; */", 4)]
     [InlineData("CREATE RULE r AS ON UPDATE TO t DO (SELECT 1; SELECT 2); SELECT 3", 2)]
     [InlineData("CREATE OR REPLACE PROCEDURE p() BEGIN ATOMIC SELECT CASE WHEN a THEN 1 END; SELECT 2; END; SELECT 3", 2)]
+    [InlineData("CREATE FUNCTION f() RETURNS int BEGIN ATOMIC SELECT 1 AS end; SELECT t.end, t.case FROM t; END; SELECT 3", 2)]
+    [InlineData("CREATE FUNCTION f() RETURNS int BEGIN ATOMIC SELECT 1 AS case; SELECT (CASE a WHEN 1 THEN 2 END); END; SELECT 3", 2)]
+    [InlineData("CREATE PROCEDURE f() BEGIN ATOMIC END; SELECT 3", 2)]
     [InlineData("CREATE /* x */ FUNCTION f() RETURNS int BEGIN /* y */ ATOMIC SELECT 1; END; SELECT 3", 2)]
     [InlineData("BEGIN; SELECT 1; END; CREATE TABLE begin (a int); SELECT 1", 5)]
     [InlineData("CREATE FUNCTION begin() RETURNS int LANGUAGE sql AS 'SELECT 1;'; SELECT 2", 2)]
@@ -122,6 +142,31 @@ public class ParseScriptTests
         Sql.Deparse(select.TargetList[0].ResTarget.Val).Should().Be("a.b + 1");
         var refuse = () => Sql.Deparse(new Alias { Aliasname = "a" });
         refuse.Should().Throw<ArgumentException>();
+    }
+
+    [Theory]
+    [InlineData("DROP TABLESPACE \"My X\"")]
+    [InlineData("ALTER TABLE ALL IN TABLESPACE \"My X\" SET TABLESPACE \"My Y\"")]
+    [InlineData("IMPORT FOREIGN SCHEMA \"My X\" FROM SERVER s INTO \"My Y\"")]
+    [InlineData("CREATE TABLE t (a text COMPRESSION \"X\")")]
+    public void Deparse_keeps_the_quotes_that_names_need(string sql) =>
+        Sql.Deparse(Parse(sql).Statements[0].Statement).Should().Be(sql);
+
+    [Fact]
+    public void Deparse_quotes_names_in_deep_trees()
+    {
+        var deep = string.Concat(Enumerable.Repeat("coalesce(", 200)) + "1" + new string(')', 200);
+
+        Sql.Deparse(Parse($"CREATE FUNCTION f(\"A\" int DEFAULT {deep}) RETURNS int LANGUAGE sql AS 'SELECT 1'").Statements[0].Statement)
+            .Should().Contain("\"A\"");
+    }
+
+    [Fact]
+    public void Deparse_refuses_a_body_it_would_write_wrong()
+    {
+        var deparse = () => Sql.Deparse(Parse("CREATE FUNCTION f() RETURNS text LANGUAGE x AS 'a$'").Statements[0].Statement);
+
+        deparse.Should().Throw<ArgumentException>();
     }
 
     [Fact]

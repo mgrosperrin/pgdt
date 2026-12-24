@@ -14,7 +14,7 @@ foreach (var statement in script.Statements)
 ```
 
 - `PostgresSqlParser.Instance` has no state and is safe to call from several threads.
-- `script.Errors` has at most one error per statement, and `script.Statements` still has all the valid ones.
+- `script.Errors` has at most one error per statement, and `script.Statements` still has all the valid ones. Only an unclosed quote or comment hides what follows it.
 - An error's `Detail` comes from PostgreSQL, in English. It is an argument of a Message, not a text to show alone (rule C13).
 
 ## The parser stays replaceable
@@ -28,11 +28,11 @@ Use the node types of `PgSqlParser` anywhere, with their tree helpers (`Walk`, `
 
 ## What to know
 
-- **Splitting.** `Split` works on text that does not parse. A semicolon in parentheses (`CREATE RULE`) or in a `BEGIN ATOMIC` body does not end a statement, as in psql.
+- **Splitting.** `Split` works on text that does not parse. A semicolon in the parentheses of `CREATE RULE` or in a `BEGIN ATOMIC` body does not end a statement. Unlike psql, a missing parenthesis elsewhere does not swallow the statements that follow.
 - **psql commands** such as `\connect` are syntax errors.
 - **`Walk` and `Descendants`** leave out the node they start from.
 - **Too deep.** Several thousand nested expressions, or `a || b || ...` terms, give an error of kind `TooComplex`, not a crash.
-- **Deparse** gives SQL with the same meaning, not the same layout, and loses comments. The library writes some names without quotes; `Deparser` corrects those in the corpus file `names-that-need-quotes.sql`. When you deparse a new kind of statement, add it there with names that need quotes. `GRANT ... ON PARAMETER` is refused.
+- **Deparse** gives SQL with the same meaning, not the same layout, and loses comments. The library writes some names without quotes; `Deparser` corrects those in the corpus file `names-that-need-quotes.sql`. When you deparse a new kind of statement, add it there with names that need quotes. `GRANT ... ON PARAMETER` and a routine body that ends with `$` are refused with an `ArgumentException`.
 
 ## PL/pgSQL
 
@@ -42,7 +42,7 @@ Use the node types of `PgSqlParser` anywhere, with their tree helpers (`Walk`, `
 - `Error`: PostgreSQL would refuse the routine. The span is the token to blame, or the line of the statement.
 - `UnsupportedReason`: the parser cannot tell. **Never report it as a mistake in the user's code.**
 
-The parser has no catalog, and takes a type it does not know for a composite one. PGDT gives it temporary type names, so read the types of variables in `Variables`, and those of parameters in the statement. An enum and a composite type look the same: PGDT guesses from the use of `variable.field`, and answers `UnsupportedReason` when the guess does not work. The text of dynamic SQL (`EXECUTE`) is not parsed.
+The parser has no catalog, and takes a type it does not know for a composite one. PGDT gives it temporary type names, so read the types of variables in `Variables`, and those of parameters in the statement. An enum and a composite type look the same: PGDT tries both, and answers `UnsupportedReason` when the error depends on the guess. Bodies with about 20 nested blocks or more are unsupported too: the library cannot read its own result. The text of dynamic SQL (`EXECUTE`) is not parsed.
 
 `DO` blocks are not supported: definition scripts refuse them.
 

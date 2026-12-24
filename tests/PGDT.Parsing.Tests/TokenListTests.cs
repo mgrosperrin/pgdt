@@ -20,6 +20,8 @@ public class TokenListTests
     [InlineData("a $x$ b $y$", "Identifier:a Error:$x$ b $y$")]
     [InlineData("😀 1ab, c 2de; d", "Identifier:😀 Error:1ab Punctuation:, Identifier:c Error:2de Punctuation:; Identifier:d")]
     [InlineData("a \"\" b", "Identifier:a Error:\"\" Identifier:b")]
+    [InlineData("E'\\u12';x", "Error:E'\\u12' Punctuation:; Identifier:x")]
+    [InlineData("E'a \\u12 \\' b; '' c'; 'd'", "Error:E'a \\u12 \\' b; '' c' Punctuation:; StringLiteral:'d'")]
     [InlineData("a \0 'b'", "Identifier:a Error:\0 StringLiteral:'b'")]
     public void An_invalid_token_does_not_hide_the_others(string sql, string expected)
     {
@@ -31,12 +33,33 @@ public class TokenListTests
     }
 
     [Fact]
-    public void A_text_that_is_not_sql_is_read_in_a_bounded_number_of_passes()
+    public void The_cost_of_an_invalid_token_does_not_depend_on_the_length_of_the_text()
     {
-        var tokens = PostgresSqlParser.Instance.Scan(SourceText.From(string.Join(' ', Enumerable.Repeat("1x", 20_000))));
+        // With a cost in the square of the length, this takes minutes.
+        foreach (var invalid in (string[])["1x ", "a\0", "\0 ", "E'\\u1' "])
+        {
+            var tokens = PostgresSqlParser.Instance.Scan(SourceText.From(string.Concat(Enumerable.Repeat(invalid, 50_000))));
 
-        tokens.Errors.Should().HaveCountLessThan(100);
-        tokens[^1].Span.End.Should().Be(tokens.Source.Length);
+            tokens.Errors.Should().HaveCount(50_000);
+        }
+    }
+
+    [Fact]
+    public void Tokens_are_the_same_wherever_an_invalid_text_is_read_in_parts()
+    {
+        // Each kind of token falls on a limit between two parts for some of the lengths.
+        const string Tokens = "\"é 😀\" 'a''b' /* c */ x>=y::int $q$ d $q$ E'\\'' 1.5e3 😀x := -- fin\n";
+        var expected = Kinds(Tokens);
+        for (var padding = 4096 - Tokens.Length; padding <= 4096; padding++)
+        {
+            Kinds("1x" + new string(' ', padding) + Tokens).Should().Equal([SqlTokenKind.Error, .. expected]);
+        }
+
+        Kinds("1x '" + new string('a', 20_000) + "' b").Should()
+            .Equal(SqlTokenKind.Error, SqlTokenKind.StringLiteral, SqlTokenKind.Identifier);
+
+        static IEnumerable<SqlTokenKind> Kinds(string sql) =>
+            PostgresSqlParser.Instance.Scan(SourceText.From(sql)).Select(token => token.Kind);
     }
 
     [Fact]

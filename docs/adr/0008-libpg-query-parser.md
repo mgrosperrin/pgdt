@@ -22,7 +22,7 @@ Measured in December 2026. A test name is in `tests/PGDT.Parsing.Tests` and can 
 | Locations on statements and nodes | Yes, UTF-8 bytes, start only (`Node_locations_become_spans_in_the_script`) | Not evaluated |
 | Scanner on invalid SQL | Nothing at all is returned after an invalid token; worked around (`An_invalid_token_does_not_hide_the_others`) | Not evaluated |
 | Line and column of a syntax error | Yes (`Errors_point_at_the_offending_token`) | Not evaluated |
-| PL/pgSQL | Yes, with limits; worked around (`PlpgsqlTests`) | Not evaluated |
+| PL/pgSQL | Yes, with limits; mostly worked around, the rest is reported as unsupported and never as an error (`PlpgsqlTests`) | Not evaluated |
 | Deparse | Yes; some names lose their quotes; worked around (`Deparsed_statements_parse_to_the_same_tree`) | Not evaluated |
 | Protobuf messages | Yes, Google.Protobuf | Not evaluated |
 | 8 threads, 1,000 scripts each | Same results as one thread (`Parallel_results_equal_sequential_ones`) | Not evaluated |
