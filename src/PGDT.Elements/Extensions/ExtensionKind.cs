@@ -28,7 +28,7 @@ public sealed class ExtensionKind : ICatalogSource, IStatementBinder, IImplicitE
     public static readonly ElementProperty<bool> InstallsRequired =
         ElementProperty.Flag("installsRequired", ExtensionMessages.ExtensionPropertyInstallsRequired(), PropertyComparison.NotCompared);
 
-    /// <summary>The comment that PostgreSQL gives it, only known from a database.</summary>
+    /// <summary>The comment that PostgreSQL gave it, when a database still has this one.</summary>
     public static readonly ElementProperty<string?> DefaultComment =
         ElementProperty.Text("defaultComment", ExtensionMessages.ExtensionPropertyDefaultComment(), PropertyComparison.NotCompared);
 

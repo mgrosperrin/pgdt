@@ -73,8 +73,9 @@ public sealed class DatabaseConnection : IAsyncDisposable
                 }
             }
 
-            // Without this, another server than the one that psql uses would answer.
-            if (environment("PGSERVICE") is { Length: > 0 } && !settings.ShouldSerialize("Host"))
+            // Without this, another database than the one that psql uses could answer.
+            if (environment("PGSERVICE") is { Length: > 0 }
+                && !(settings.ShouldSerialize("Host") && settings.ShouldSerialize("Database") && settings.ShouldSerialize("Username")))
             {
                 diagnostics.Add(new(ServiceFile, null, DatabaseMessages.PGDT0015()));
                 return null;

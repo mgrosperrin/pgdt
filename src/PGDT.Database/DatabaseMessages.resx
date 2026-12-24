@@ -37,7 +37,7 @@
     <comment>type: a word of PostgreSQL, such as table or function; it is not translated. example: the name of an object.</comment>
   </data>
   <data name="PGDT0015" xml:space="preserve">
-    <value>PGDT does not read service files, and the environment variable PGSERVICE is set. Say which server to use, with Host or PGHOST, or remove PGSERVICE.</value>
-    <comment>PGSERVICE, Host, PGHOST: do not translate.</comment>
+    <value>PGDT does not read service files, and the environment variable PGSERVICE is set. Give the server, the database and the user in another way, or remove PGSERVICE.</value>
+    <comment>PGSERVICE: do not translate.</comment>
   </data>
 </root>

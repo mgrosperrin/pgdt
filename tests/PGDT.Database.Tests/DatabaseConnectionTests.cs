@@ -23,15 +23,18 @@ public class DatabaseConnectionTests
         connection.StatementTimeout.Should().Be(TimeSpan.FromMinutes(5));
     }
 
-    [Fact]
-    public void A_service_file_is_not_ignored_silently()
+    [Theory]
+    [InlineData("Host=db;Database=shop")]
+    [InlineData("Host=db;Username=me")]
+    [InlineData("Database=shop;Username=me")]
+    public void A_service_file_is_not_ignored_silently(string connectionString)
     {
         var diagnostics = new DiagnosticBag();
 
-        DatabaseConnection.Create("Database=shop", null, name => name == "PGSERVICE" ? "shop" : null, diagnostics).Should().BeNull();
+        DatabaseConnection.Create(connectionString, null, name => name == "PGSERVICE" ? "shop" : null, diagnostics).Should().BeNull();
         diagnostics.ToImmutable().Should().ContainSingle().Which.Code.Should().Be("PGDT0015");
-        DatabaseConnection.Create("Host=db", null, name => name == "PGSERVICE" ? "shop" : null, diagnostics).Should().NotBeNull();
-        DatabaseConnection.Create(null, null, name => name is "PGSERVICE" or "PGHOST" ? "shop" : null, diagnostics).Should().NotBeNull();
+        DatabaseConnection.Create("Host=db;Database=shop;Username=me", null, name => name == "PGSERVICE" ? "shop" : null, diagnostics).Should().NotBeNull();
+        DatabaseConnection.Create(null, null, name => name is "PGSERVICE" or "PGHOST" or "PGDATABASE" or "PGUSER" ? "shop" : null, diagnostics).Should().NotBeNull();
     }
 
     [Theory]
