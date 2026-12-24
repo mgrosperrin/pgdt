@@ -55,18 +55,75 @@ public class DependencyGraphTests
         order.Broken.Select(dependency => dependency.ToString()).Should().Equal("t:a -> t:b");
     }
 
-    [Fact]
-    public void Many_cycles_do_not_take_long()
+    [Theory]
+    [InlineData("random")]
+    [InlineData("chain")]
+    [InlineData("hub")]
+    public void Many_cycles_do_not_take_long(string shape)
     {
-        const int Count = 2_000;
+        const int Count = 10_000;
         var ids = Enumerable.Range(0, Count).Select(index => new ElementId("t", new($"n{index}"))).ToArray();
         var random = new Random(1);
-        var graph = new DependencyGraph(Enumerable.Range(0, Count * 5).Select(index =>
-            new Dependency(ids[random.Next(Count)], ids[random.Next(Count)], IsBreakable: index % 5 != 0)));
+        var graph = new DependencyGraph(Enumerable.Range(0, Count).SelectMany(IEnumerable<(int, int)> (index) => shape switch
+        {
+            "chain" => index == 0 ? [] : [(index, index - 1), (index - 1, index)],
+            "hub" => index == 0 ? [] : [(index, 0), (0, index)],
+            _ => [.. Enumerable.Range(0, 3).Select(_ => (index, random.Next(Count)))],
+        }).Select(edge => new Dependency(ids[edge.Item1], ids[edge.Item2], IsBreakable: true)));
 
         var watch = System.Diagnostics.Stopwatch.StartNew();
         graph.Order(ids).Order.Should().HaveCount(Count);
         watch.Elapsed.Should().BeLessThan(TimeSpan.FromSeconds(20));
+    }
+
+    [Theory]
+    [InlineData(6, 5_000)]
+    [InlineData(400, 10)]
+    public void Only_what_is_in_a_cycle_is_broken(int size, int graphs)
+    {
+        var random = new Random(1);
+        for (var graph = 0; graph < graphs; graph++)
+        {
+            var count = random.Next(size / 2, size + 1);
+            var ids = Enumerable.Range(0, count).Select(index => new ElementId("t", new($"n{index}"))).ToArray();
+            var dependencies = Enumerable.Range(0, random.Next(count * 3)).Select(_ => random.Next(3) switch
+            {
+                0 => new Dependency(ids[random.Next(count)], ids[random.Next(count)], DependencyKind.Soft),
+                1 => new Dependency(ids[random.Next(count)], ids[random.Next(count)], IsBreakable: true),
+                _ => new Dependency(ids[random.Next(count)], ids[random.Next(count)]),
+            }).ToArray();
+            var all = new DependencyGraph(dependencies);
+            var strong = new DependencyGraph(dependencies.Where(dependency => dependency.Kind != DependencyKind.Soft));
+            var hard = new DependencyGraph(dependencies.Where(dependency => dependency.Kind != DependencyKind.Soft && !dependency.IsBreakable));
+
+            var order = all.Order(ids);
+
+            order.Order.ToHashSet().SetEquals(ids).Should().BeTrue();
+            foreach (var broken in order.Broken)
+            {
+                // A dependency is in a cycle of its strength when what it needs comes back to it.
+                var level = broken.Kind == DependencyKind.Soft ? all : broken.IsBreakable ? strong : hard;
+                Reaches(level, broken.DependsOn, broken.Dependent).Should().BeTrue($"{broken} is broken");
+            }
+
+            order.Cycles.IsEmpty.Should().Be(!hard.Dependencies.Any(dependency =>
+                !dependency.Dependent.Equals(dependency.DependsOn) && Reaches(hard, dependency.DependsOn, dependency.Dependent)));
+        }
+
+        static bool Reaches(DependencyGraph graph, ElementId from, ElementId to)
+        {
+            var seen = new HashSet<ElementId> { from };
+            var pending = new Queue<ElementId>(seen);
+            while (pending.TryDequeue(out var id))
+            {
+                foreach (var next in graph.DependenciesOf(id).Select(dependency => dependency.DependsOn).Where(seen.Add))
+                {
+                    pending.Enqueue(next);
+                }
+            }
+
+            return seen.Contains(to);
+        }
     }
 
     [Fact]

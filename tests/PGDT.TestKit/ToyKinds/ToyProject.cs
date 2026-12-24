@@ -81,38 +81,43 @@ public static class ToyProject
     }
 
     /// <summary>Compares two Models. The names in <paramref name="renames"/> go from the Target to the Source.</summary>
-    public static ImmutableArray<Difference> Compare(Model source, Model target, params (ElementId From, ElementId To)[] renames)
+    public static ImmutableArray<Difference> Compare(Model source, Model target, params (ElementId From, ElementId To)[] renames) =>
+        Compare(Context(source, target, null, renames));
+
+    /// <summary>The operations for the differences between two Models, by phase and then by dependency.</summary>
+    public static ImmutableArray<Operation> Plan(Model source, Model target, OptionSet? options = null, params (ElementId From, ElementId To)[] renames)
     {
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(target);
-        var context = new ComparisonContext(
-            source, target, renames: renames.Select(rename => KeyValuePair.Create(rename.From, rename.To)));
-        var targets = target.Elements.Where(element => element.IsDeployed).ToDictionary(element => context.ToSource(element.Id));
+        var comparison = Context(source, target, options, renames);
+        var context = new PlanningContext(Kinds, comparison, 18);
+        var creation = source.CreationOrder().Order;
+        var removal = target.CreationOrder().Order.Reverse().ToList();
+        return
+        [
+            .. Compare(comparison)
+                .OrderBy(difference => difference.Kind == DifferenceKind.Drop
+                    ? removal.IndexOf(difference.Target!.Id) - removal.Count
+                    : creation.IndexOf(difference.Id))
+                .SelectMany(difference => context.Plan(difference))
+                .OrderBy(operation => operation.Phase),
+        ];
+    }
+
+    private static ComparisonContext Context(Model source, Model target, OptionSet? options, (ElementId From, ElementId To)[] renames) =>
+        new(source, target, options, renames.Select(rename => KeyValuePair.Create(rename.From, rename.To)));
+
+    private static ImmutableArray<Difference> Compare(ComparisonContext context)
+    {
+        var targets = context.Target.Elements.Where(element => element.IsDeployed).ToDictionary(element => context.ToSource(element.Id));
         var comparer = new ElementComparer(Kinds, context);
-        var differences = source.Elements.Where(element => element.IsDeployed)
+        var differences = context.Source.Elements.Where(element => element.IsDeployed)
             .Select(element => comparer.Compare(element, targets.Remove(element.Id, out var match) ? match : null))
             .ToList();
         return
         [
             .. differences.Concat(targets.Values.Select(element => comparer.Compare(null, element)))
                 .OfType<Difference>().OrderBy(difference => difference.Id),
-        ];
-    }
-
-    /// <summary>The operations for the differences between two Models, by phase and then by dependency.</summary>
-    public static ImmutableArray<Operation> Plan(Model source, Model target, OptionSet? options = null, params (ElementId From, ElementId To)[] renames)
-    {
-        var context = new PlanningContext(Kinds, source, target, 18, options ?? OptionSet.Default);
-        var creation = source.CreationOrder().Order;
-        var removal = target.CreationOrder().Order.Reverse().ToList();
-        return
-        [
-            .. Compare(source, target, renames)
-                .OrderBy(difference => difference.Kind == DifferenceKind.Drop
-                    ? removal.IndexOf(difference.Id) - removal.Count
-                    : creation.IndexOf(difference.Id))
-                .SelectMany(difference => context.Plan(difference))
-                .OrderBy(operation => operation.Phase),
         ];
     }
 

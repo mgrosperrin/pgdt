@@ -71,6 +71,10 @@ public interface IElementPlanner : IElementPart
     /// A kind that cannot change an element in place gives a <see cref="OperationKind.Drop"/> and a
     /// <see cref="OperationKind.Create"/>: the planner then takes care of what depends on it. A facet gets a Create
     /// for an element that its kind creates, for the first time or again, and nothing for a Drop.
+    /// <para>
+    /// The Source is what the element must be in the end: an unmanaged property that the project does not specify has
+    /// its current value there, so that creating the element again does not lose it.
+    /// </para>
     /// </remarks>
     IEnumerable<Operation> Plan(Difference difference, PlanningContext context);
 
@@ -81,6 +85,12 @@ public interface IElementPlanner : IElementPart
     bool IsCreatedWithParent(Element child) => false;
 
     /// <summary>
+    /// What the statement of the parent could not say about a child that it created, such as a comment. The facets of
+    /// the child and its own children are planned separately.
+    /// </summary>
+    IEnumerable<Operation> PlanCreatedWithParent(Element child, PlanningContext context) => [];
+
+    /// <summary>
     /// For a kind of children: whether dropping the parent is enough. If not, as for a foreign key that would make it
     /// fail, <see cref="Plan"/> is called for it before its parent.
     /// </summary>
@@ -88,51 +98,51 @@ public interface IElementPlanner : IElementPart
 }
 
 /// <summary>What a planner can see. Immutable.</summary>
-public sealed class PlanningContext(
-    ElementKindRegistry kinds, Model source, Model target, int postgresVersion, OptionSet options, KindServices? services = null)
+public sealed class PlanningContext(ElementKindRegistry kinds, ComparisonContext comparison, int postgresVersion, KindServices? services = null)
     : KindContext(services)
 {
     /// <summary>The wanted structure.</summary>
-    public Model Source { get; } = source;
+    public Model Source => comparison.Source;
 
     /// <summary>The current structure.</summary>
-    public Model Target { get; } = target;
+    public Model Target => comparison.Target;
 
     /// <summary>The PostgreSQL major version of the Target.</summary>
     public int PostgresVersion { get; } = postgresVersion;
 
     /// <summary>The options of the deployment.</summary>
-    public OptionSet Options { get; } = options;
+    public OptionSet Options => comparison.Options;
+
+    /// <summary>The id that an element of the Target has once everything is renamed.</summary>
+    public ElementId ToSource(ElementId targetId) => comparison.ToSource(targetId);
 
     /// <summary>The operations for a Difference, from its kind, the facets of the kind, and its children.</summary>
     /// <exception cref="InvalidOperationException">Something differs that nothing can plan.</exception>
     public ImmutableArray<Operation> Plan(Difference difference)
     {
         ArgumentNullException.ThrowIfNull(difference);
+        if (difference is { Source: { } wanted, Target: { } current })
+        {
+            var complete = wanted.ToBuilder();
+            KeepUnmanaged(complete, current);
+            difference = difference with { Source = complete.Build() };
+        }
+
         var id = difference.Id;
         var parts = kinds.PartsOf(id.Kind);
         ImmutableArray<Operation> own = IsFor(parts[0], isKind: true) ? [.. PlannerOf(parts[0]).Plan(difference, this)] : [];
         var isDropped = difference.Kind == DifferenceKind.Drop;
         var isCreated = difference.Kind == DifferenceKind.Create
             || (difference.Kind == DifferenceKind.Alter && own.Any(operation => operation.Kind == OperationKind.Create && operation.Element.Equals(id)));
-
-        var forFacets = isCreated ? new(DifferenceKind.Create, difference.Source, null, [], []) : difference;
-        var facets = parts.Skip(1)
-            .Where(facet => !isDropped && (isCreated ? facet.Properties.Any(property => difference.Source!.ValueOf(property) is not null) : IsFor(facet, isKind: false)))
-            .SelectMany(facet => PlannerOf(facet).Plan(forFacets, this));
-
         var dropped = isDropped || (isCreated && difference.Target is not null) ? difference.Target!.Children : [];
-        var created = isCreated ? difference.Source!.Children : [];
         return
         [
             .. dropped
-                .Where(child => !ChildPlannerOf(child).IsDroppedWithParent(child))
+                .Where(child => !PlannerOf(kinds.Get(child.Id.Kind)).IsDroppedWithParent(child))
                 .SelectMany(child => Plan(new(DifferenceKind.Drop, null, child, [], []))),
             .. own,
-            .. facets,
-            .. created
-                .Where(child => !ChildPlannerOf(child).IsCreatedWithParent(child))
-                .SelectMany(child => Plan(new(DifferenceKind.Create, child, null, [], []))),
+            .. isCreated ? PlanAdditions(difference.Source!) : [],
+            .. isCreated || isDropped ? [] : parts.Skip(1).Where(facet => IsFor(facet, isKind: false)).SelectMany(facet => PlannerOf(facet).Plan(difference, this)),
             .. isCreated ? [] : difference.Children.SelectMany(child => Plan(child)),
         ];
 
@@ -140,11 +150,44 @@ public sealed class PlanningContext(
             (isKind && (difference.Kind != DifferenceKind.Alter || difference.IsRenamed || difference.Find(ElementProperty.Comment) is not null))
             || part.Properties.Any(property => difference.Find(property) is not null);
 
-        IElementPlanner PlannerOf(IElementPart part) => part as IElementPlanner
-            ?? throw new InvalidOperationException($"{part.GetType().Name} cannot plan changes of {id}.");
-
-        IElementPlanner ChildPlannerOf(Element child) => PlannerOf(kinds.Get(child.Id.Kind));
     }
+
+    /// <summary>What completes an element that now exists: its facets, then its children.</summary>
+    private IEnumerable<Operation> PlanAdditions(Element element)
+    {
+        var creation = new Difference(DifferenceKind.Create, element, null, [], []);
+        return kinds.PartsOf(element.Id.Kind).Skip(1)
+            .Where(facet => facet.Properties.Any(property => element.ValueOf(property) is not null))
+            .SelectMany(facet => PlannerOf(facet).Plan(creation, this))
+            .Concat(element.Children.SelectMany(child => PlannerOf(kinds.Get(child.Id.Kind)) is var planner && planner.IsCreatedWithParent(child)
+                ? [.. planner.PlanCreatedWithParent(child, this), .. PlanAdditions(child)]
+                : Plan(new(DifferenceKind.Create, child, null, [], []))));
+    }
+
+    /// <summary>Completes an element of the Source with what it leaves unmanaged, children included.</summary>
+    private void KeepUnmanaged(ElementBuilder source, Element target)
+    {
+        foreach (var property in kinds.PartsOf(target.Id.Kind).SelectMany(part => part.Properties))
+        {
+            if (property.Absence == PropertyAbsence.Unmanaged && !source.Values.ContainsKey(property.Name)
+                && comparison.ToSource(target.ValueOf(property)) is { } value)
+            {
+                source.Values.Add(property.Name, value);
+            }
+        }
+
+        var children = source.Children.ToDictionary(child => child.Id);
+        foreach (var child in target.Children)
+        {
+            if (children.TryGetValue(comparison.ToSource(child.Id), out var match))
+            {
+                KeepUnmanaged(match, child);
+            }
+        }
+    }
+
+    private static IElementPlanner PlannerOf(IElementPart part) => part as IElementPlanner
+        ?? throw new InvalidOperationException($"{part.GetType().Name} cannot plan changes.");
 }
 
 /// <summary>Offers files to start from, in <c>pgdt new</c> and in the IDEs.</summary>

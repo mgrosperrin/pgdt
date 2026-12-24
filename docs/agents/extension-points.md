@@ -54,8 +54,10 @@ A target is a name in a `NameScope`, as written: `t` can be a table or a view, i
 ### Rules that are easy to miss
 
 - **Resolving, validating and planning reach children by themselves.** Do not walk through them: a kind does not know all kinds of children it can have.
-- **A child says how it is planned with its parent**: `IsCreatedWithParent` for a column, `IsDroppedWithParent` returning `false` for a foreign key.
+- **A child says how it is planned with its parent**: `IsCreatedWithParent` for a column, `IsDroppedWithParent` returning `false` for a foreign key. `PlanCreatedWithParent` gives what the statement of the parent cannot say, such as the comment of a column.
 - **An element that cannot change in place** gives a `Drop` and a `Create` operation, with a `Reason`. Its children and facets are then created again without your help. What depends on it is the work of the planner.
+- **Read what to create from `difference.Source`, never from the Model.** It also has the current value of each unmanaged property that the project does not specify, so that nothing is lost when the element is created again.
+- **Two names while a rename is planned.** `difference.Id` is right once the parent is renamed, so for the phase `Main`. An operation of the phase `Early` runs before: it uses `difference.Target.Id`.
 - **Cycles.** Mark a dependency `isBreakable` only if the kind really creates the dependent first and completes it later: a foreign key in the phase `Late`, or a sequence `OWNED BY` a column whose default uses it.
 - **Signatures** must be the same text from the binder (after `ISignatureResolver`) and from the catalog reader: ids are compared as text.
 - **Renames** are already applied to references and to children when values are compared. A name inside a text, such as a type, is yours: use `context.ToSource`.

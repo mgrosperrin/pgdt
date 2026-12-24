@@ -45,6 +45,9 @@
   <data name="toy.property.owner" xml:space="preserve">
     <value>owner</value>
   </data>
+  <data name="toy.property.storage" xml:space="preserve">
+    <value>storage</value>
+  </data>
   <data name="toy.property.partitionKey" xml:space="preserve">
     <value>partition key</value>
   </data>
@@ -145,6 +148,14 @@
   </data>
   <data name="toy.plan.owner" xml:space="preserve">
     <value>Change the owner of {name}.</value>
+    <comment>name: a name.</comment>
+  </data>
+  <data name="toy.plan.comment" xml:space="preserve">
+    <value>Change the comment of {name}.</value>
+    <comment>name: a name.</comment>
+  </data>
+  <data name="toy.plan.storage" xml:space="preserve">
+    <value>Change the storage of {name}.</value>
     <comment>name: a name.</comment>
   </data>
 </root>

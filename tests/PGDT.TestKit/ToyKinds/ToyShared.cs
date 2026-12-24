@@ -152,3 +152,35 @@ public sealed class ToyOwnerFacet : IElementFacet, IStatementBinder, IElementPla
     public IEnumerable<Operation> Plan(Difference difference, PlanningContext context) =>
         [new(difference.Id, OperationKind.Alter, $"ALTER TABLE {difference.Id.Name.ToSql()} OWNER TO {SqlIdentifier.Quote(difference.Source!.Get(Owner)!)}", ToyMessages.ToyPlanOwner(difference.Id))];
 }
+
+/// <summary>A property of columns that their kind does not know about.</summary>
+public sealed class ToyStorageFacet : IElementFacet, IStatementBinder, IElementPlanner
+{
+    /// <summary>Not compared when the project does not set it.</summary>
+    public static readonly ElementProperty<string?> Storage =
+        ElementProperty.Text("storage", ToyMessages.ToyPropertyStorage(), absence: PropertyAbsence.Unmanaged);
+
+    /// <inheritdoc />
+    public ImmutableArray<ElementProperty> Properties => [Storage];
+
+    /// <inheritdoc />
+    public ImmutableArray<StatementShape> Statements => [StatementShape.OfAlterTable(ObjectType.ObjectTable, AlterTableType.AtSetStorage)];
+
+    /// <inheritdoc />
+    public bool AppliesTo(IElementKind kind) => kind is ToyColumnKind;
+
+    /// <inheritdoc />
+    public void Bind(ParsedStatement statement, BindingContext context)
+    {
+        var alter = (AlterTableStmt)statement.Statement;
+        foreach (var command in alter.Cmds.Select(node => node.AlterTableCmd).Where(command => command.Subtype == AlterTableType.AtSetStorage))
+        {
+            var column = new ElementTarget(ToyColumnKind.KindId, new(command.Name), Parent: new(Toy.Relation, Toy.NameOf(alter.Relation)));
+            context.Supplement(column, statement.Span).Set(Storage, command.Def.String.Sval);
+        }
+    }
+
+    /// <inheritdoc />
+    public IEnumerable<Operation> Plan(Difference difference, PlanningContext context) =>
+        [new(difference.Id, OperationKind.Alter, $"ALTER TABLE {difference.Id.Name.Qualifier!.ToSql()} ALTER COLUMN {SqlIdentifier.Quote(difference.Id.Name.Name)} SET STORAGE {difference.Source!.Get(Storage)}", ToyMessages.ToyPlanStorage(difference.Id))];
+}

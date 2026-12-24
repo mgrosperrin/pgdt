@@ -81,6 +81,10 @@ public sealed class ToyColumnKind : IElementKind, IStatementBinder, IReferenceRe
     public bool IsCreatedWithParent(Element child) => true;
 
     /// <inheritdoc />
+    public IEnumerable<Operation> PlanCreatedWithParent(Element child, PlanningContext context) =>
+        child.Comment is null ? [] : [PlanComment(child)];
+
+    /// <inheritdoc />
     public ComparisonResult? Compare(ElementProperty definition, Element source, Element target, ComparisonContext context) =>
         ReferenceEquals(definition, Type) && source.Get(Type) == "decimal" && target.Get(Type) == "numeric"
             ? ComparisonResult.Equal
@@ -97,6 +101,11 @@ public sealed class ToyColumnKind : IElementKind, IStatementBinder, IReferenceRe
             case DifferenceKind.Create:
                 yield return new(id, OperationKind.Create, $"{alter} ADD COLUMN {Definition(difference.Source!)}",
                     ToyMessages.ToyPlanCreate(DisplayName, id));
+                foreach (var operation in PlanCreatedWithParent(difference.Source!, context))
+                {
+                    yield return operation;
+                }
+
                 break;
             case DifferenceKind.Drop when context.Options.Get(Toy.DropColumns):
                 yield return new(id, OperationKind.Drop, $"{alter} DROP COLUMN {column}", ToyMessages.ToyPlanDrop(DisplayName, id))
@@ -112,7 +121,15 @@ public sealed class ToyColumnKind : IElementKind, IStatementBinder, IReferenceRe
                 };
                 break;
         }
+
+        if (difference.Find(ElementProperty.Comment) is not null)
+        {
+            yield return PlanComment(difference.Source!);
+        }
     }
+
+    private static Operation PlanComment(Element column) => new(column.Id, OperationKind.Alter,
+        $"COMMENT ON COLUMN {column.Id.Name.ToSql()} IS {(column.Comment is null ? "NULL" : $"'{column.Comment}'")}", ToyMessages.ToyPlanComment(column.Id));
 
     internal static string Definition(Element column) =>
         $"{SqlIdentifier.Quote(column.Id.Name.Name)} {(column.Get(IsSerial) ? "serial" : column.Get(Type))}"

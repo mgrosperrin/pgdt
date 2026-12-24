@@ -43,8 +43,11 @@ public sealed record Difference(
     ImmutableArray<Difference> Children,
     bool IsRenamed = false)
 {
-    /// <summary>The element, by its name in the Source when it has one.</summary>
-    public ElementId Id => (Source ?? Target)!.Id;
+    /// <summary>
+    /// The element, by the name it has once what contains it is renamed: the id in the Source when it is there. Until
+    /// then, as in the phase <see cref="OperationPhase.Early"/>, its name is the one of <see cref="Target"/>.
+    /// </summary>
+    public ElementId Id { get; init; } = (Source ?? Target)!.Id;
 
     /// <summary>The current id, when the element itself is renamed or moved.</summary>
     public ElementId? RenamedFrom => IsRenamed ? Target!.Id : null;
@@ -89,6 +92,9 @@ public sealed class ComparisonContext : KindContext
     /// <param name="options">The options of the comparison.</param>
     /// <param name="renames">What the Refactorlog renames or moves, from the id in the Target to the id in the Source.</param>
     /// <param name="services">What else the phase gives.</param>
+    /// <exception cref="ArgumentException">
+    /// A new name is the one of another element of the Target that keeps it: the rename cannot be applied.
+    /// </exception>
     public ComparisonContext(
         Model source, Model target, OptionSet? options = null, IEnumerable<KeyValuePair<ElementId, ElementId>>? renames = null,
         KindServices? services = null)
@@ -101,14 +107,20 @@ public sealed class ComparisonContext : KindContext
         var given = new Dictionary<ElementId, ElementId>(renames ?? []);
         if (given.Count > 0)
         {
+            var newIds = new HashSet<ElementId>();
             foreach (var element in target.Elements)
             {
-                Rename(element, given.GetValueOrDefault(element.Id, element.Id));
+                Rename(element, given.GetValueOrDefault(element.Id, element.Id), newIds);
             }
         }
 
-        void Rename(Element element, ElementId newId)
+        void Rename(Element element, ElementId newId, HashSet<ElementId> newIds)
         {
+            if (!newIds.Add(newId))
+            {
+                throw new ArgumentException($"Two elements of the Target would be {newId}.", nameof(renames));
+            }
+
             if (!newId.Equals(element.Id))
             {
                 _newIds.Add(element.Id, newId);
@@ -116,7 +128,7 @@ public sealed class ComparisonContext : KindContext
 
             foreach (var child in element.Children)
             {
-                Rename(child, given.GetValueOrDefault(child.Id) ?? child.Id.Rebase(element.Id, newId));
+                Rename(child, given.GetValueOrDefault(child.Id) ?? child.Id.Rebase(element.Id, newId), newIds);
             }
         }
     }
@@ -159,7 +171,7 @@ public sealed class ElementComparer(ElementKindRegistry kinds, ComparisonContext
         if (source is null || target is null)
         {
             return source is not null ? new(DifferenceKind.Create, source, null, [], [])
-                : target is not null ? new(DifferenceKind.Drop, null, target, [], [])
+                : target is not null ? new(DifferenceKind.Drop, null, target, [], []) { Id = context.ToSource(target.Id) }
                 : null;
         }
 

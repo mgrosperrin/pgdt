@@ -196,6 +196,64 @@ public class ElementKindTests(PostgresFixture postgres)
     }
 
     [Fact, UnitTest]
+    public void What_the_statement_of_the_parent_cannot_say_is_planned_after_it()
+    {
+        var source = ToyProject.Compile("""
+            CREATE TABLE a (x text);
+            COMMENT ON COLUMN a.x IS 'c';
+            ALTER TABLE a ALTER COLUMN x SET STORAGE external;
+            """);
+
+        Sql(ToyProject.Plan(source, Model.Empty)).Should().Be("""
+            CREATE TABLE "public"."a" ("x" text)
+            COMMENT ON COLUMN "public"."a"."x" IS 'c'
+            ALTER TABLE "public"."a" ALTER COLUMN "x" SET STORAGE external
+            """);
+    }
+
+    [Fact, UnitTest]
+    public void What_the_project_leaves_unmanaged_is_kept_when_the_element_is_recreated()
+    {
+        const string Unmanaged = "; ALTER TABLE a OWNER TO alice; ALTER TABLE a ALTER COLUMN x SET STORAGE external";
+        var target = ToyProject.Compile("CREATE TABLE a (x text, y int) PARTITION BY RANGE (x)" + Unmanaged);
+        var source = ToyProject.Compile("CREATE TABLE b (z text, y int) PARTITION BY RANGE (y)");
+        var (from, to) = (Toy.Table("public", "a"), Toy.Table("public", "b"));
+
+        Sql(ToyProject.Plan(source, target, null, (from, to), (Toy.Column(from, "x"), Toy.Column(to, "z")))).Should().Be("""
+            DROP TABLE "public"."a"
+            CREATE TABLE "public"."b" ("z" text, "y" integer) PARTITION BY RANGE ("y")
+            ALTER TABLE "public"."b" OWNER TO "alice"
+            ALTER TABLE "public"."b" ALTER COLUMN "z" SET STORAGE external
+            """);
+    }
+
+    [Fact, UnitTest]
+    public void A_child_is_dropped_from_its_renamed_parent()
+    {
+        var target = ToyProject.Compile("CREATE TABLE old (x int, y int REFERENCES old)");
+        var source = ToyProject.Compile("CREATE TABLE new (x int)");
+        var rename = (Toy.Table("public", "old"), Toy.Table("public", "new"));
+
+        Sql(ToyProject.Plan(source, target, OptionSet.Default.With(Toy.DropColumns, true), rename)).Should().Be("""
+            ALTER TABLE "public"."old" DROP CONSTRAINT "old_y_fkey"
+            ALTER TABLE "public"."old" RENAME TO "new"
+            ALTER TABLE "public"."new" DROP COLUMN "y"
+            """);
+    }
+
+    [Fact, UnitTest]
+    public void A_name_cannot_be_given_to_two_elements()
+    {
+        var model = ToyProject.Compile("CREATE TABLE a (x int, y int)");
+        var table = Toy.Table("public", "a");
+        var (x, y) = (Toy.Column(table, "x"), Toy.Column(table, "y"));
+
+        var rename = () => ToyProject.Compare(model, model, (x, y));
+        rename.Should().Throw<ArgumentException>();
+        ToyProject.Compare(model, model, (x, y), (y, x)).Should().ContainSingle();
+    }
+
+    [Fact, UnitTest]
     public void Properties_are_compared_as_they_say()
     {
         var kind = new ComparedKind();
@@ -292,6 +350,8 @@ public class ElementKindTests(PostgresFixture postgres)
         target.Elements.Select(element => $"{element.Id.Name} {element.Comment} {element.Get(ToyTableKind.IsUnlogged)} {element.Children.Length}")
             .Should().Equal("app.t é False 2", "app.u  True 1");
     }
+
+    private static string Sql(IEnumerable<Operation> operations) => string.Join('\n', operations.Select(operation => operation.Sql));
 
     private static string Describe(IEnumerable<Operation> operations)
     {

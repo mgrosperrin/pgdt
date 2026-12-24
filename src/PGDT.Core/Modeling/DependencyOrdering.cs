@@ -8,6 +8,9 @@ internal sealed class DependencyOrdering
     /// <summary>Errors to fix by hand: more would not help, and their number can grow with the square of the elements.</summary>
     private const int MaximumCycles = 20;
 
+    /// <summary>From this size on, cycles are broken in a good way instead of the best one, to stay fast.</summary>
+    private const int MaximumExactGroup = 200;
+
     private readonly ImmutableArray<ElementId> _ids;
     private readonly List<(int To, Strength Strength)>[] _needs;
 
@@ -25,6 +28,7 @@ internal sealed class DependencyOrdering
         Order = [.. Sort().Select(number => ids[number])];
     }
 
+    /// <summary>From the strongest to the weakest.</summary>
     private enum Strength
     {
         Hard,
@@ -40,7 +44,7 @@ internal sealed class DependencyOrdering
     private List<int[]> RemoveHardCycles()
     {
         var cycles = new List<int[]>();
-        var pending = new Stack<SortedSet<int>>(FindGroups([.. Enumerable.Range(0, _ids.Length)], hardOnly: true));
+        var pending = new Stack<SortedSet<int>>(FindGroups([.. Enumerable.Range(0, _ids.Length)], Strength.Hard));
         while (pending.TryPop(out var group))
         {
             if (cycles.Count == MaximumCycles)
@@ -56,7 +60,7 @@ internal sealed class DependencyOrdering
             var cycle = ShortestCycle(group);
             cycles.Add(cycle);
             _needs[cycle[^1]].RemoveAll(need => need.Strength == Strength.Hard && need.To == cycle[0]);
-            foreach (var rest in FindGroups(group, hardOnly: true))
+            foreach (var rest in FindGroups(group, Strength.Hard))
             {
                 pending.Push(rest);
             }
@@ -65,27 +69,27 @@ internal sealed class DependencyOrdering
         return [.. cycles.OrderBy(cycle => cycle, Comparer<int[]>.Create((left, right) => left.AsSpan().SequenceCompareTo(right)))];
     }
 
+    /// <summary>
+    /// Drops dependencies until there is no cycle, breakable ones only where dropping soft ones is not enough, then
+    /// takes the smallest element that needs nothing, again and again.
+    /// </summary>
     private List<int> Sort()
     {
+        BreakCycles(Strength.Breakable);
+        BreakCycles(Strength.Soft);
+
         var order = new List<int>(_ids.Length);
-        var isDone = new bool[_ids.Length];
         var missing = _needs.Select(needs => needs.Count).ToArray();
         var dependents = _needs.SelectMany((needs, number) => needs.Select(need => (need.To, From: number))).ToLookup(edge => edge.To, edge => edge.From);
         var ready = new SortedSet<int>(Enumerable.Range(0, _ids.Length).Where(number => missing[number] == 0));
-        while (order.Count < _ids.Length)
+        while (ready.Count > 0)
         {
-            if (ready.Count == 0)
-            {
-                ready.UnionWith(BreakCycles(isDone));
-            }
-
             var next = ready.Min;
             ready.Remove(next);
-            isDone[next] = true;
             order.Add(next);
             foreach (var dependent in dependents[next])
             {
-                if (--missing[dependent] == 0 && !isDone[dependent])
+                if (--missing[dependent] == 0)
                 {
                     ready.Add(dependent);
                 }
@@ -96,32 +100,96 @@ internal sealed class DependencyOrdering
     }
 
     /// <summary>
-    /// The best element of each cycle that needs nothing outside itself. What merely comes after a cycle keeps waiting,
-    /// so that its dependencies are respected.
+    /// Drops the dependencies of one strength that cycles need, when the stronger ones form no cycle. Only
+    /// dependencies inside a cycle are dropped.
     /// </summary>
-    private IEnumerable<int> BreakCycles(bool[] isDone)
+    private void BreakCycles(Strength weakest)
     {
-        SortedSet<int> rest = [.. Enumerable.Range(0, _ids.Length).Where(number => !isDone[number])];
-        foreach (var group in FindGroups(rest, hardOnly: false))
+        var pending = new Stack<SortedSet<int>>(FindGroups([.. Enumerable.Range(0, _ids.Length)], weakest));
+        while (pending.TryPop(out var group))
         {
-            if (group.All(member => _needs[member].All(need => isDone[need.To] || group.Contains(need.To))))
+            if (group.Count > MaximumExactGroup)
             {
-                yield return group.MinBy(member => (Missing(member, Strength.Hard), Missing(member, Strength.Breakable), Missing(member, Strength.Soft), member));
+                BreakLargeGroup(group, weakest);
+                continue;
+            }
+
+            // The best element comes first: what it needs in the group is dropped. The rest can still have cycles.
+            var first = group.Where(member => CountInside(member, group, stronger: true) == 0)
+                .MinBy(member => (CountInside(member, group, stronger: false), member));
+            _needs[first].RemoveAll(need => need.Strength == weakest && group.Contains(need.To));
+            group.Remove(first);
+            foreach (var rest in FindGroups(group, weakest))
+            {
+                pending.Push(rest);
             }
         }
 
-        int Missing(int member, Strength strength) => _needs[member].Count(need => need.Strength == strength && !isDone[need.To]);
+        int CountInside(int member, SortedSet<int> group, bool stronger) =>
+            _needs[member].Count(need => (stronger ? need.Strength < weakest : need.Strength == weakest) && group.Contains(need.To));
     }
 
     /// <summary>
-    /// The groups of elements that all need each other (Tarjan's strongly connected components), without recursion so
+    /// The same for a group where looking for the remaining cycles after each element would take too long: takes the
+    /// element that misses the fewest dependencies, again and again.
+    /// </summary>
+    private void BreakLargeGroup(SortedSet<int> group, Strength weakest)
+    {
+        var missing = group.ToDictionary(member => member, _ => (Stronger: 0, Weakest: 0));
+        var dependents = new Dictionary<int, List<(int From, Strength Strength)>>();
+        foreach (var member in group)
+        {
+            foreach (var need in _needs[member].Where(need => need.Strength <= weakest && group.Contains(need.To)))
+            {
+                Count(member, need.Strength, 1);
+                if (!dependents.TryGetValue(need.To, out var list))
+                {
+                    dependents.Add(need.To, list = []);
+                }
+
+                list.Add((member, need.Strength));
+            }
+        }
+
+        var ready = new SortedSet<(int Missing, int Member)>(
+            missing.Where(entry => entry.Value.Stronger == 0).Select(entry => (entry.Value.Weakest, entry.Key)));
+        var rest = new HashSet<int>(group);
+        while (ready.Count > 0)
+        {
+            var next = ready.Min;
+            ready.Remove(next);
+            rest.Remove(next.Member);
+            _needs[next.Member].RemoveAll(need => need.Strength == weakest && rest.Contains(need.To));
+            foreach (var (from, strength) in dependents.GetValueOrDefault(next.Member) ?? [])
+            {
+                if (rest.Contains(from))
+                {
+                    ready.Remove((missing[from].Weakest, from));
+                    Count(from, strength, -1);
+                    if (missing[from].Stronger == 0)
+                    {
+                        ready.Add((missing[from].Weakest, from));
+                    }
+                }
+            }
+        }
+
+        void Count(int member, Strength strength, int change)
+        {
+            var (stronger, same) = missing[member];
+            missing[member] = strength < weakest ? (stronger + change, same) : (stronger, same + change);
+        }
+    }
+
+    /// <summary>
+    /// The groups of elements that all need each other, through dependencies that are at least that strong (Tarjan's strongly connected components), without recursion so
     /// that long chains do not overflow the stack.
     /// </summary>
-    private List<SortedSet<int>> FindGroups(SortedSet<int> nodes, bool hardOnly)
+    private List<SortedSet<int>> FindGroups(SortedSet<int> nodes, Strength weakest)
     {
         var groups = new List<SortedSet<int>>();
         var edges = nodes.ToDictionary(node => node, node => _needs[node]
-            .Where(need => (!hardOnly || need.Strength == Strength.Hard) && nodes.Contains(need.To)).Select(need => need.To).ToArray());
+            .Where(need => need.Strength <= weakest && nodes.Contains(need.To)).Select(need => need.To).ToArray());
         var indexes = new Dictionary<int, int>();
         var lowest = new Dictionary<int, int>();
         var onPath = new HashSet<int>();
