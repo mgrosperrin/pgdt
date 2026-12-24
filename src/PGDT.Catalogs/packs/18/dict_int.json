@@ -1,0 +1,15 @@
+{
+"formatVersion":1,
+"content":{
+"info":{"postgresVersion":18,"serverVersion":"18.7","extension":"dict_int","extensionVersion":"1.0","availableVersions":["1.0"],"isRelocatable":true,"requires":[]},
+"types":[],
+"routines":[
+{"name":"@.dintdict_init","arguments":[{"type":"internal"}],"returns":"internal","volatility":"volatile","isStrict":true,"parallel":"unsafe"},
+{"name":"@.dintdict_lexize","arguments":[{"type":"internal"},{"type":"internal"},{"type":"internal"},{"type":"internal"}],"returns":"internal","volatility":"volatile","isStrict":true,"parallel":"unsafe"}],
+"operators":[],
+"casts":[],
+"relations":[],
+"operatorClasses":[],
+"names":{"textSearchDictionary":["@.intdict"],"textSearchTemplate":["@.intdict_template"]}
+}
+}

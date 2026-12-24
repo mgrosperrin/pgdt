@@ -1,0 +1,14 @@
+{
+"formatVersion":1,
+"content":{
+"info":{"postgresVersion":18,"serverVersion":"18.7","extension":"pgrowlocks","extensionVersion":"1.2","availableVersions":["1.2"],"isRelocatable":true,"requires":[]},
+"types":[],
+"routines":[
+{"name":"@.pgrowlocks","arguments":[{"type":"text","name":"relname"},{"type":"tid","name":"locked_row","mode":"out"},{"type":"xid","name":"locker","mode":"out"},{"type":"bool","name":"multi","mode":"out"},{"type":"_xid","name":"xids","mode":"out"},{"type":"_text","name":"modes","mode":"out"},{"type":"_int4","name":"pids","mode":"out"}],"returns":"record","returnsSet":true,"volatility":"volatile","isStrict":true}],
+"operators":[],
+"casts":[],
+"relations":[],
+"operatorClasses":[],
+"names":{}
+}
+}

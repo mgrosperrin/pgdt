@@ -1,0 +1,15 @@
+{
+"formatVersion":1,
+"content":{
+"info":{"postgresVersion":16,"serverVersion":"16.16","extension":"dict_xsyn","extensionVersion":"1.0","availableVersions":["1.0"],"isRelocatable":true,"requires":[]},
+"types":[],
+"routines":[
+{"name":"@.dxsyn_init","arguments":[{"type":"internal"}],"returns":"internal","volatility":"volatile","isStrict":true,"parallel":"unsafe"},
+{"name":"@.dxsyn_lexize","arguments":[{"type":"internal"},{"type":"internal"},{"type":"internal"},{"type":"internal"}],"returns":"internal","volatility":"volatile","isStrict":true,"parallel":"unsafe"}],
+"operators":[],
+"casts":[],
+"relations":[],
+"operatorClasses":[],
+"names":{"textSearchDictionary":["@.xsyn"],"textSearchTemplate":["@.xsyn_template"]}
+}
+}

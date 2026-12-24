@@ -1,0 +1,17 @@
+{
+"formatVersion":1,
+"content":{
+"info":{"postgresVersion":19,"serverVersion":"19.0","extension":"lo","extensionVersion":"1.2","availableVersions":["1.1","1.2"],"isRelocatable":true,"requires":[]},
+"types":[
+{"name":"@._lo","kind":"array","category":"A","element":"@.lo"},
+{"name":"@.lo","kind":"domain","category":"N","base":"oid","array":"@._lo"}],
+"routines":[
+{"name":"@.lo_manage","arguments":[],"returns":"trigger","volatility":"volatile","parallel":"unsafe"},
+{"name":"@.lo_oid","arguments":[{"type":"@.lo"}],"returns":"oid","isStrict":true}],
+"operators":[],
+"casts":[],
+"relations":[],
+"operatorClasses":[],
+"names":{}
+}
+}

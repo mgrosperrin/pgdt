@@ -1,0 +1,15 @@
+{
+"formatVersion":1,
+"content":{
+"info":{"postgresVersion":19,"serverVersion":"19.0","extension":"refint","extensionVersion":"1.0","availableVersions":["1.0"],"isRelocatable":true,"requires":[]},
+"types":[],
+"routines":[
+{"name":"@.check_foreign_key","arguments":[],"returns":"trigger","volatility":"volatile","parallel":"unsafe"},
+{"name":"@.check_primary_key","arguments":[],"returns":"trigger","volatility":"volatile","parallel":"unsafe"}],
+"operators":[],
+"casts":[],
+"relations":[],
+"operatorClasses":[],
+"names":{}
+}
+}

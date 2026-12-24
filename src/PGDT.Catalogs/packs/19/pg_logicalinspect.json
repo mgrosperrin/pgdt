@@ -1,0 +1,15 @@
+{
+"formatVersion":1,
+"content":{
+"info":{"postgresVersion":19,"serverVersion":"19.0","extension":"pg_logicalinspect","extensionVersion":"1.0","availableVersions":["1.0"],"isRelocatable":true,"requires":[]},
+"types":[],
+"routines":[
+{"name":"@.pg_get_logical_snapshot_info","arguments":[{"type":"text","name":"filename"},{"type":"text","name":"state","mode":"out"},{"type":"xid","name":"xmin","mode":"out"},{"type":"xid","name":"xmax","mode":"out"},{"type":"pg_lsn","name":"start_decoding_at","mode":"out"},{"type":"pg_lsn","name":"two_phase_at","mode":"out"},{"type":"xid","name":"initial_xmin_horizon","mode":"out"},{"type":"bool","name":"building_full_snapshot","mode":"out"},{"type":"bool","name":"in_slot_creation","mode":"out"},{"type":"pg_lsn","name":"last_serialized_snapshot","mode":"out"},{"type":"xid","name":"next_phase_at","mode":"out"},{"type":"int4","name":"committed_count","mode":"out"},{"type":"_xid","name":"committed_xip","mode":"out"},{"type":"int4","name":"catchange_count","mode":"out"},{"type":"_xid","name":"catchange_xip","mode":"out"}],"returns":"record","volatility":"volatile","isStrict":true},
+{"name":"@.pg_get_logical_snapshot_meta","arguments":[{"type":"text","name":"filename"},{"type":"int4","name":"magic","mode":"out"},{"type":"int8","name":"checksum","mode":"out"},{"type":"int4","name":"version","mode":"out"}],"returns":"record","volatility":"volatile","isStrict":true}],
+"operators":[],
+"casts":[],
+"relations":[],
+"operatorClasses":[],
+"names":{}
+}
+}

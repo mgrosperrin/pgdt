@@ -1,5 +1,6 @@
 <Solution>
   <Folder Name="/src/">
+    <Project Path="src/PGDT.Catalogs/PGDT.Catalogs.csproj" />
     <Project Path="src/PGDT.Core/PGDT.Core.csproj" />
     <Project Path="src/PGDT.Messages.Generator/PGDT.Messages.Generator.csproj" />
     <Project Path="src/PGDT.Parsing/PGDT.Parsing.csproj" />
@@ -7,10 +8,14 @@
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/PGDT.Benchmarks/PGDT.Benchmarks.csproj" />
+    <Project Path="tests/PGDT.Catalogs.Tests/PGDT.Catalogs.Tests.csproj" />
     <Project Path="tests/PGDT.Core.Tests/PGDT.Core.Tests.csproj" />
     <Project Path="tests/PGDT.Parsing.Tests/PGDT.Parsing.Tests.csproj" />
     <Project Path="tests/PGDT.TestKit/PGDT.TestKit.csproj" />
     <Project Path="tests/PGDT.TestKit.Tests/PGDT.TestKit.Tests.csproj" />
     <Project Path="tests/PGDT.Text.Tests/PGDT.Text.Tests.csproj" />
+  </Folder>
+  <Folder Name="/tools/">
+    <Project Path="tools/PGDT.CatalogGen/PGDT.CatalogGen.csproj" />
   </Folder>
 </Solution>

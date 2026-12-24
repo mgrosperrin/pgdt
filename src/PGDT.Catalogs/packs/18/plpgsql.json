@@ -1,0 +1,16 @@
+{
+"formatVersion":1,
+"content":{
+"info":{"postgresVersion":18,"serverVersion":"18.7","extension":"plpgsql","extensionVersion":"1.0","availableVersions":["1.0"],"fixedSchema":"pg_catalog","requires":[]},
+"types":[],
+"routines":[
+{"name":"plpgsql_call_handler","arguments":[],"returns":"language_handler","volatility":"volatile","parallel":"unsafe"},
+{"name":"plpgsql_inline_handler","arguments":[{"type":"internal"}],"returns":"void","volatility":"volatile","isStrict":true,"parallel":"unsafe"},
+{"name":"plpgsql_validator","arguments":[{"type":"oid"}],"returns":"void","volatility":"volatile","isStrict":true,"parallel":"unsafe"}],
+"operators":[],
+"casts":[],
+"relations":[],
+"operatorClasses":[],
+"names":{"language":["plpgsql"]}
+}
+}

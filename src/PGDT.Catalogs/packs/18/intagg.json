@@ -1,0 +1,17 @@
+{
+"formatVersion":1,
+"content":{
+"info":{"postgresVersion":18,"serverVersion":"18.7","extension":"intagg","extensionVersion":"1.1","availableVersions":["1.1"],"isRelocatable":true,"requires":[]},
+"types":[],
+"routines":[
+{"name":"@.int_agg_final_array","arguments":[{"type":"internal"}],"returns":"_int4","volatility":"volatile"},
+{"name":"@.int_agg_state","arguments":[{"type":"internal"},{"type":"int4"}],"returns":"internal","volatility":"volatile"},
+{"name":"@.int_array_aggregate","kind":"aggregate","arguments":[{"type":"int4"}],"returns":"_int4"},
+{"name":"@.int_array_enum","arguments":[{"type":"_int4"}],"returns":"int4","returnsSet":true,"isStrict":true}],
+"operators":[],
+"casts":[],
+"relations":[],
+"operatorClasses":[],
+"names":{}
+}
+}

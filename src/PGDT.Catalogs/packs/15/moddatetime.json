@@ -1,0 +1,14 @@
+{
+"formatVersion":1,
+"content":{
+"info":{"postgresVersion":15,"serverVersion":"15.20","extension":"moddatetime","extensionVersion":"1.0","availableVersions":["1.0"],"isRelocatable":true,"requires":[]},
+"types":[],
+"routines":[
+{"name":"@.moddatetime","arguments":[],"returns":"trigger","volatility":"volatile","parallel":"unsafe"}],
+"operators":[],
+"casts":[],
+"relations":[],
+"operatorClasses":[],
+"names":{}
+}
+}
