@@ -24,6 +24,7 @@
     <ProjectReference Include="../PGDT.Build/PGDT.Build.csproj" ReferenceOutputAssembly="false" SkipGetTargetFrameworkProperties="true" />
     <ProjectReference Include="../PGDT.Cli/PGDT.Cli.csproj" ReferenceOutputAssembly="false" />
     <None Include="Sdk/*" Pack="true" PackagePath="Sdk/" />
+    <None Include="../../THIRD-PARTY-NOTICES.md" Pack="true" PackagePath="/" />
     <None Include="README.md" Pack="true" PackagePath="/" />
   </ItemGroup>
 

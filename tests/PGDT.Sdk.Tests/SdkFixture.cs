@@ -20,13 +20,19 @@ public sealed class SdkFixture : IDisposable
     public SdkFixture()
     {
         var feed = Path.Combine(RepositoryRoot(), "artifacts", "local-feed");
-        Version = Path.GetFileNameWithoutExtension(Directory.GetFiles(feed, "PGDT.Sdk.*.nupkg").MaxBy(File.GetLastWriteTimeUtc)!)["PGDT.Sdk.".Length..];
+        Version = Path.GetFileNameWithoutExtension(Latest("PGDT.Sdk.*.nupkg"))["PGDT.Sdk.".Length..];
+        TemplatePackage = Latest("PGDT.Templates.*.nupkg");
         File.WriteAllText(Path.Combine(_root, "nuget.config"), $"""
             <configuration>
               <packageSources><clear /><add key="local-feed" value="{feed}" /></packageSources>
             </configuration>
             """);
+
+        string Latest(string pattern) => Directory.GetFiles(feed, pattern).MaxBy(File.GetLastWriteTimeUtc)!;
     }
+
+    /// <summary>The path of the package of templates.</summary>
+    public string TemplatePackage { get; }
 
     /// <summary>The version of the SDK in the feed.</summary>
     public string Version { get; }
@@ -54,6 +60,8 @@ public sealed class SdkFixture : IDisposable
 
         start.Environment.Remove("DOTNET_HOST_PATH");
         start.Environment["NUGET_PACKAGES"] = Path.Combine(_root, "packages");
+        // The templates that dotnet new installs go there, not in those of the user.
+        start.Environment["DOTNET_CLI_HOME"] = Path.Combine(_root, "home");
         start.Environment["DOTNET_CLI_UI_LANGUAGE"] = "en";
         start.Environment["DOTNET_CLI_TELEMETRY_OPTOUT"] = "1";
 

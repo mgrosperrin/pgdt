@@ -10,6 +10,7 @@
     <Project Path="src/PGDT.Package/PGDT.Package.csproj" />
     <Project Path="src/PGDT.Parsing/PGDT.Parsing.csproj" />
     <Project Path="src/PGDT.Sdk/PGDT.Sdk.csproj" />
+    <Project Path="src/PGDT.Templates/PGDT.Templates.csproj" />
     <Project Path="src/PGDT.Text/PGDT.Text.csproj" />
   </Folder>
   <Folder Name="/tests/">

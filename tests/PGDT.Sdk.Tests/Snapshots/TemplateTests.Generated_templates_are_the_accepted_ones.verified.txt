@@ -1,0 +1,169 @@
+=== extension/.template.config/localize/templatestrings.qps-ploc.json
+{
+  "name": "[Éxtension]",
+  "symbols/schema/description": "[Schéma]"
+}
+=== extension/.template.config/template.json
+{
+  "$schema": "https://json.schemastore.org/template",
+  "author": "PGDT contributors",
+  "classifications": [
+    "Database",
+    "PostgreSQL"
+  ],
+  "identity": "PGDT.Templates.extension",
+  "name": "PostgreSQL Extension",
+  "description": "A script that defines an extension. The project file must also reference it.",
+  "shortName": "pgdt-extension",
+  "tags": {
+    "type": "item"
+  },
+  "sourceName": "{{name}}",
+  "defaultName": "pg_trgm",
+  "preferDefaultName": true,
+  "preferNameDirectory": false,
+  "symbols": {
+    "nameIdentifier": {
+      "type": "derived",
+      "valueSource": "name",
+      "valueTransform": "identifier",
+      "replaces": "{{name:identifier}}"
+    },
+    "schema": {
+      "type": "parameter",
+      "datatype": "string",
+      "description": "The schema that receives the objects of the extension.",
+      "defaultValue": "public",
+      "replaces": "{{schema}}"
+    },
+    "schemaIdentifier": {
+      "type": "derived",
+      "valueSource": "schema",
+      "valueTransform": "identifier",
+      "replaces": "{{schema:identifier}}"
+    }
+  },
+  "forms": {
+    "identifier": {
+      "identifier": "replace",
+      "pattern": "^(?![a-z_][a-z0-9_]*$)(.*)$",
+      "replacement": "\"$1\""
+    }
+  }
+}
+=== extension/{{name}}.sql
+-- The project file also needs: <ExtensionReference Include="{{name}}" />
+CREATE EXTENSION {{name:identifier}} SCHEMA {{schema:identifier}};
+=== project/.gitignore
+bin/
+obj/
+=== project/.template.config/template.json
+{
+  "$schema": "https://json.schemastore.org/template",
+  "author": "PGDT contributors",
+  "classifications": [
+    "Database",
+    "PostgreSQL"
+  ],
+  "identity": "PGDT.Templates.project",
+  "name": "PostgreSQL Database Project",
+  "description": "A project that describes a PostgreSQL database with SQL scripts, and builds it into a package.",
+  "shortName": "pgdt-project",
+  "tags": {
+    "type": "project"
+  },
+  "sourceName": "{{name}}",
+  "defaultName": "Database",
+  "preferDefaultName": false,
+  "preferNameDirectory": true,
+  "symbols": {
+    "nameIdentifier": {
+      "type": "derived",
+      "valueSource": "name",
+      "valueTransform": "identifier",
+      "replaces": "{{name:identifier}}"
+    },
+    "postgresVersion": {
+      "type": "parameter",
+      "datatype": "choice",
+      "description": "The major version of the PostgreSQL servers to deploy to.",
+      "defaultValue": "18",
+      "replaces": "{{postgresVersion}}",
+      "choices": [
+        {
+          "choice": "15"
+        },
+        {
+          "choice": "16"
+        },
+        {
+          "choice": "17"
+        },
+        {
+          "choice": "18"
+        },
+        {
+          "choice": "19"
+        }
+      ]
+    },
+    "postgresVersionIdentifier": {
+      "type": "derived",
+      "valueSource": "postgresVersion",
+      "valueTransform": "identifier",
+      "replaces": "{{postgresVersion:identifier}}"
+    }
+  },
+  "forms": {
+    "identifier": {
+      "identifier": "replace",
+      "pattern": "^(?![a-z_][a-z0-9_]*$)(.*)$",
+      "replacement": "\"$1\""
+    }
+  }
+}
+=== project/{{name}}.pgproj
+<Project Sdk="PGDT.Sdk/1.2.3">
+
+  <PropertyGroup>
+    <PostgresVersion>{{postgresVersion}}</PostgresVersion>
+  </PropertyGroup>
+
+</Project>
+=== schema/.template.config/template.json
+{
+  "$schema": "https://json.schemastore.org/template",
+  "author": "PGDT contributors",
+  "classifications": [
+    "Database",
+    "PostgreSQL"
+  ],
+  "identity": "PGDT.Templates.schema",
+  "name": "PostgreSQL Schema",
+  "description": "A script that defines a schema.",
+  "shortName": "pgdt-schema",
+  "tags": {
+    "type": "item"
+  },
+  "sourceName": "{{name}}",
+  "defaultName": "app",
+  "preferDefaultName": true,
+  "preferNameDirectory": false,
+  "symbols": {
+    "nameIdentifier": {
+      "type": "derived",
+      "valueSource": "name",
+      "valueTransform": "identifier",
+      "replaces": "{{name:identifier}}"
+    }
+  },
+  "forms": {
+    "identifier": {
+      "identifier": "replace",
+      "pattern": "^(?![a-z_][a-z0-9_]*$)(.*)$",
+      "replacement": "\"$1\""
+    }
+  }
+}
+=== schema/{{name}}.sql
+CREATE SCHEMA {{name:identifier}};

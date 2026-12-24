@@ -1,0 +1,15 @@
+{
+  "$schema": "../../../../docs/schemas/template.schema.json",
+  "name": "PostgreSQL Database Project",
+  "description": "A project that describes a PostgreSQL database with SQL scripts, and builds it into a package.",
+  "kind": "project",
+  "defaultName": "Database",
+  "parameters": [
+    {
+      "name": "postgresVersion",
+      "description": "The major version of the PostgreSQL servers to deploy to.",
+      "default": "18",
+      "choices": [ "15", "16", "17", "18", "19" ]
+    }
+  ]
+}

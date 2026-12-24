@@ -1,0 +1,7 @@
+<Project Sdk="PGDT.Sdk/{{sdkVersion}}">
+
+  <PropertyGroup>
+    <PostgresVersion>{{postgresVersion}}</PostgresVersion>
+  </PropertyGroup>
+
+</Project>

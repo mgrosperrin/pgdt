@@ -31,10 +31,10 @@ Working examples: `SchemaKind` and `ExtensionKind` in `src/PGDT.Elements`, and f
    | `ICatalogReader` | Reads the same elements from a live database, with one `CatalogQuery` per range of versions if needed |
    | `IPropertyComparer` | Compares some properties in its own way; return `null` for the others |
    | `IElementPlanner` | Turns a `Difference` into `Operation`s: SQL, description, phase, Data loss, locks |
-   | `IItemTemplateSource` | Offers files to start from |
 
 4. **Write its messages** in a `<Family>Messages.resx` next to the class: display name, one entry per property, descriptions of operations ([localization.md](localization.md)).
 5. **Write its page** in `docs/user/objects` and return it in `DocumentationPage`. A test fails when it is missing. Decisions that the next agent needs go to `docs/agents/element-kinds/`.
+6. **Add a template** to `src/PGDT.Templates/templates` ([sdk-and-package.md](sdk-and-package.md#templates)).
 
 ### Bind a statement
 

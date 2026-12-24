@@ -1,0 +1,14 @@
+{
+  "$schema": "../../../../docs/schemas/template.schema.json",
+  "name": "PostgreSQL Extension",
+  "description": "A script that defines an extension. The project file must also reference it.",
+  "kind": "extension",
+  "defaultName": "pg_trgm",
+  "parameters": [
+    {
+      "name": "schema",
+      "description": "The schema that receives the objects of the extension.",
+      "default": "public"
+    }
+  ]
+}

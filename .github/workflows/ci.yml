@@ -33,6 +33,8 @@ jobs:
           global-json-file: global.json
       - run: dotnet build PGDT.slnx --configuration Release
       - run: dotnet test PGDT.slnx --configuration Release --no-build --filter Category=Unit --blame --logger trx --results-directory artifacts/test-results -- RunConfiguration.TreatNoTestsAsError=true
+      - name: Build projects with the SDK
+        run: dotnet test tests/PGDT.Sdk.Tests --configuration Release --no-build --filter Category=Build --logger "trx;LogFilePrefix=sdk" --results-directory artifacts/test-results
       - name: Check formatting
         if: runner.os == 'Linux'
         run: eng/build.sh format

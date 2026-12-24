@@ -4,7 +4,7 @@
 
 Describe a PostgreSQL database as a project of SQL scripts, validate it when you build, and deploy only the differences.
 
-> **Status: early development.** Nothing is released and nothing below works yet. The table shows what is planned.
+> **Status: early development.** Nothing is released yet. The table shows what works in this repository and what is planned.
 
 ## Why
 
@@ -14,7 +14,7 @@ Migration scripts say how a database changed, not what it should be. With PGDT t
 
 | Feature | Status |
 |---|---|
-| Database project (`.pgproj`) checked at build time, producing a `.pgpac` package | planned |
+| Database project (`.pgproj`) checked at build time, producing a `.pgpac` package | schemas and extensions; other objects are planned |
 | Comparison of a package with a live database | planned |
 | Deployment script generation and publish | planned |
 | Packages shared through NuGet, for an application shell and its plugins | planned |

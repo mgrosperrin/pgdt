@@ -1,0 +1,8 @@
+{
+  "$schema": "../../../../docs/schemas/template.schema.json",
+  "name": "PostgreSQL Schema",
+  "description": "A script that defines a schema.",
+  "kind": "schema",
+  "defaultName": "app",
+  "parameters": []
+}

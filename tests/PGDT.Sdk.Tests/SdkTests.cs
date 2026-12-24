@@ -136,6 +136,34 @@ public partial class SdkTests(SdkFixture sdk)
     }
 
     [Fact]
+    public async Task A_project_lives_in_a_repository_with_other_projects()
+    {
+        // What such a file has is often about C#, but it can also be about databases.
+        var workspace = new Workspace(sdk)
+            .File("Directory.Build.props", """
+                <Project><PropertyGroup>
+                  <TargetFramework>net11.0</TargetFramework><GenerateDocumentationFile>true</GenerateDocumentationFile><DebugType>embedded</DebugType>
+                  <NoWarn>CS1591;PGDT1012</NoWarn><WarningsAsErrors>nullable</WarningsAsErrors><PostgresVersion>16</PostgresVersion>
+                  <DefaultSchema>shop</DefaultSchema><Version>3.2.1</Version>
+                </PropertyGroup></Project>
+                """)
+            .Project("Shop/Shop.pgproj").File("Shop/a.sql", "CREATE SCHEMA shop; SET work_mem = 1; CREATE EXTENSION plpgsql;");
+
+        (await workspace.BuildAsync("Shop/Shop.pgproj")).Should().Contain("0 Warning(s)");
+
+        using var package = workspace.Package("Shop/bin/Debug/Shop.pgpac");
+        (package.Manifest.PostgresVersion, package.Manifest.Version).Should().Be((16, "3.2.1"));
+        package.Manifest.SearchPath.Should().Equal("shop");
+
+        // A command for the whole repository goes through it.
+        foreach (var command in new[] { "pack", "publish", "test" })
+        {
+            var (exitCode, output) = await sdk.RunAsync(workspace.Directory, [command, "Shop/Shop.pgproj"]);
+            exitCode.Should().Be(0, output);
+        }
+    }
+
+    [Fact]
     public async Task An_editor_can_ask_what_a_project_has_without_building_it()
     {
         var workspace = new Workspace(sdk)

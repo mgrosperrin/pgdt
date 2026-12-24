@@ -276,16 +276,6 @@ public class ElementKindTests(PostgresFixture postgres)
         get.Should().Throw<InvalidOperationException>().WithMessage("This phase has no String.");
     }
 
-    [Fact, UnitTest]
-    public void Templates_are_valid_scripts()
-    {
-        foreach (var template in ToyProject.Kinds.OfType<IItemTemplateSource>().SelectMany(kind => kind.Templates))
-        {
-            ToyProject.Compile(template.Content.Replace("$schema$", "app", StringComparison.Ordinal).Replace("$name$", "\"N\"", StringComparison.Ordinal))
-                .Elements.Should().ContainSingle();
-        }
-    }
-
     [Theory, UnitTest]
     [InlineData("a", null, "b", null, null)]
     [InlineData("a", null, "a", null, "Two element kinds have the id a.")]
