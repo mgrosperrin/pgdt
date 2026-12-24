@@ -250,7 +250,7 @@ One line per step; the agent of a step edits only its own row.
 | # | Status | Pull request |
 |---|---|---|
 | 01 | done | #33 |
-| 02 | not started | |
+| 02 | in review | #34 |
 | 03 | not started | |
 | 04 | not started | |
 | 05 | not started | |

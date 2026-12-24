@@ -107,7 +107,7 @@ internal sealed partial class PlpgsqlReader
         ReplaceSignatureTypes(copy, types, guessScalars);
         FindOption(copy, "as")!.Arg.List.Items[0].String.Sval = ReplaceDeclaredTypes(types, guessScalars, count, variables);
 
-        if (Parser.DeparseNode(copy).TryGetValue(out var sql, out var failure)
+        if (Deparser.Deparse(copy).TryGetValue(out var sql, out var failure)
             && Parser.ParsePlpgsqlFunctions(sql).TryGetValue(out var functions, out failure))
         {
             error = null;

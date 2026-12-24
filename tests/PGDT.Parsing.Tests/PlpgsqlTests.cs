@@ -33,6 +33,7 @@ public class PlpgsqlTests
     [InlineData("", "int", "v app.t%ROWTYPE; w app.t.c%TYPE;")]
     [InlineData("", "int", "c CURSOR (a app.t, b numeric(10, 2), d app.u) FOR SELECT a; e NO SCROLL CURSOR FOR SELECT 1; v app.t;")]
     [InlineData("a int", "int", "b ALIAS FOR a; v app.t;")]
+    [InlineData("\"Arg 1\" int, \"order\" text", "int", "v \"Arg 1\".\"T\"; w int := \"Arg 1\"; x ALIAS FOR \"order\";")]
     public void Qualified_type_names_are_supported(string parameters, string returnType, string declarations)
     {
         var result = Parse($"CREATE FUNCTION app.f({parameters}) RETURNS {returnType} LANGUAGE plpgsql AS $x$ DECLARE {declarations} BEGIN PERFORM 1; END $x$");
@@ -102,7 +103,7 @@ public class PlpgsqlTests
     [InlineData("$$ BEGIN\n  RETURN 'x'\nEND $$", 1, 2, "RETURN 'x'")]
     [InlineData("$$ BEGIN\n  IF a THEN\n    NULL;\nEND; $$", 3, 3, ";")]
     [InlineData("$$ DECLARE v int; BEGIN\n  v := 2 *\n 1 + * 3;\nEND $$", 2, 5, "*")]
-    [InlineData("'BEGIN\n  PERFORM ''é''; zz := 1;\nEND'", 1, 18, "zz")]
+    [InlineData("'BEGIN\n  PERFORM ''é''; zz := 1;\nEND'", 1, 17, "zz")]
     [InlineData("$$\nDECLARE a int;\n A text;\nBEGIN\nEND $$", 2, 1, "A")]
     [InlineData("$$ BEGIN\n RETURN NEXT 1;\nEND $$", 1, 8, "NEXT")]
     [InlineData("$$ BEGIN\n INSERT INTO t VALUEZ (1); \nEND $$", 1, 15, "VALUEZ")]

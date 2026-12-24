@@ -32,7 +32,7 @@ public class SyntaxCorpusTests(PostgresFixture postgres)
 
     [Fact, UnitTest]
     public void Deparsed_statements_parse_to_the_same_tree() =>
-        Failures(statement => statement.Since <= PostgresSqlParser.GrammarVersion && !IsDeparsedWrongly(statement), statement =>
+        Failures(statement => statement.Since <= PostgresSqlParser.GrammarVersion && !CannotBeDeparsed(statement), statement =>
         {
             var original = Sql.ParseScript(SourceText.From(statement.Sql)).Statements[0].Node;
             var deparsed = Sql.Deparse(original);
@@ -40,9 +40,20 @@ public class SyntaxCorpusTests(PostgresFixture postgres)
             return again.Errors.Count == 0 && again.Statements[0].Node.EqualsIgnoringLocations(original) ? null : deparsed;
         }).Should().BeEmpty();
 
-    /// <summary>libpg_query 18.1 loses the parameter name of these grants.</summary>
-    private static bool IsDeparsedWrongly(CorpusStatement statement) =>
+    /// <summary>libpg_query 18.1 loses the name of the parameter, so PGDT refuses.</summary>
+    private static bool CannotBeDeparsed(CorpusStatement statement) =>
         statement.Sql.Contains("ON PARAMETER", StringComparison.Ordinal);
+
+    [Fact, UnitTest]
+    public void What_the_library_deparses_wrongly_is_refused()
+    {
+        var grant = SyntaxCorpus.Statements.First(CannotBeDeparsed);
+        var node = Sql.ParseScript(SourceText.From(grant.Sql)).Statements[0].Node;
+
+        var deparse = () => Sql.Deparse(node);
+
+        deparse.Should().Throw<ArgumentException>();
+    }
 
     [Fact, UnitTest]
     public void The_splitter_agrees_with_the_parser()

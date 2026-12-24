@@ -23,6 +23,7 @@ The rules for every change, by people and by agents. Rule numbers are stable: th
 - **Some uses of the ambient culture are not caught.** Watch for them when the result leaves the process:
   - Text built from numbers or dates: interpolation (`$"{value}"`), concatenation (`value + "x"`), `string.Join` and `Console.Write`. Use `string.Create(CultureInfo.InvariantCulture, $"...")`.
   - Sorting strings: `Order()`, `OrderBy(x => x.Name)`, a query's `orderby`, `Array.Sort`, `List.Sort`, `SortedSet` and `SortedDictionary` compare with the ambient culture by default. Pass `StringComparer.Ordinal`.
+- `eng/BannedSymbols.Parser.txt` bans the functions of the parser library outside `PGDT.Parsing` ([parsing.md](parsing.md)).
 - XML docs are required on public APIs (CS1591). A missing one usually means the type should be `internal` (C12).
 
 ## Dependencies

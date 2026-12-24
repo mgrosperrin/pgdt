@@ -1,0 +1,3 @@
+; The functions of the pgsqlparser package (docs/agents/parsing.md). Applied to every project except PGDT.Parsing.
+T:PgSqlParser.Parser;Use ISqlParser, so that the parser library can be replaced and its limits are handled in one place
+M:PgSqlParser.ParseTreeExtensions.Deparse(Google.Protobuf.IMessage);Use ISqlParser.Deparse, which corrects what the library gets wrong
