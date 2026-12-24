@@ -2,7 +2,7 @@ Source: Shop 1.0.0, package for PostgreSQL 18
 Target: db:5432/shop
 DROP TABLE x;, database on PostgreSQL 17.2
 
-Steps: 11. To create: 5. To change: 1. To rename: 0. To drop: 3.
+Steps: 11. To create: 5. To change: 1. To replace: 0. To rename: 0. To drop: 3.
 This deployment cannot run: see the problems below.
 
 Steps

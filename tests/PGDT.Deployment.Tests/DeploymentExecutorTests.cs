@@ -45,7 +45,7 @@ public sealed class DeploymentExecutorTests(PostgresFixture postgres)
 
         // Not even that.
         (code, _) = await RunAsync(database, OptionSet.Default.With(DeploymentOptions.TransactionMode, TransactionMode.None), [], ["CREATE TABLE b (); SELECT 1/0"]);
-        code.Should().Contain("Step 1 of 1").And.Contain("The changes up to step 1 stay applied.");
+        code.Should().Contain("Step 1 of 1").And.Contain("This step does not run in a transaction");
         (await TablesAsync(database)).Should().Be("a,b");
     }
 
@@ -87,13 +87,26 @@ public sealed class DeploymentExecutorTests(PostgresFixture postgres)
         {
             DataLoss = DeploymentMessages.PreflightDataLoss(),
             DataLossCondition = "EXISTS (SELECT FROM public.t)",
+            DataLossTable = new("public", "t"),
         };
 
         // Before anything runs, and again in the script, which can run later and elsewhere.
         (await CheckAsync()).Should().StartWith("pgdt: error PGDT4002: ");
         var (code, _) = await RunAsync(database, OptionSet.Default, [drop], []);
-        code.Should().Contain("PGDT4010").And.Contain("pgdt: step 1 would destroy data.").And.Contain("Nothing was changed.");
+        code.Should().Contain("error PGDT4002").And.Contain("Nothing was changed.");
         (await TablesAsync(database)).Should().Be("t");
+
+        // A script that runs before can save the data.
+        (await CheckAsync(hasScripts: true)).Should().Be("");
+        (await RunAsync(database, OptionSet.Default, [drop, Make("CREATE TABLE t (id int)")], ["CREATE TABLE saved AS TABLE t; DELETE FROM t"])).Code.Should().Be("");
+        (await database.ScalarAsync<int>("SELECT id FROM saved", Token)).Should().Be(1);
+
+        // It can also add some.
+        (await RunAsync(database, OptionSet.Default, [drop], ["INSERT INTO t VALUES (2)"])).Code.Should().Contain("error PGDT4002").And.Contain("Nothing was changed.");
+        var perBatch = OptionSet.Default.With(DeploymentOptions.TransactionMode, TransactionMode.PerBatch);
+        (await RunAsync(database, perBatch, [drop], ["INSERT INTO t VALUES (2)"])).Code.Should().Contain("error PGDT4002").And.Contain("The changes up to step 1 stay applied.");
+        (await TablesAsync(database)).Should().Be("saved,t");
+        await database.ExecuteAsync("DROP TABLE saved", Token);
 
         // An empty table is not data.
         await database.ExecuteAsync("CREATE TABLE copy AS TABLE t; DELETE FROM t", Token);
@@ -106,10 +119,10 @@ public sealed class DeploymentExecutorTests(PostgresFixture postgres)
         (await RunAsync(database, accepted, [drop], [])).Code.Should().Be("");
         (await TablesAsync(database)).Should().Be("");
 
-        async Task<string> CheckAsync()
+        async Task<string> CheckAsync(bool hasScripts = false)
         {
             await using var connection = await database.OpenConnectionAsync(Token);
-            return ProductAssemblies.Render((await Preflight.RunAsync(Preflight.Checks, new(Plan(OptionSet.Default, [drop]), connection), true, Token)).SelectMany(result => result.Diagnostics));
+            return ProductAssemblies.Render((await Preflight.RunAsync(Preflight.Checks, new(Plan(OptionSet.Default, [drop]), connection, hasScripts), true, Token)).SelectMany(result => result.Diagnostics));
         }
     }
 
@@ -145,6 +158,79 @@ public sealed class DeploymentExecutorTests(PostgresFixture postgres)
         (await RunAsync(database, OptionSet.Default.With(DeploymentOptions.CommandTimeout, 1), [Make("SELECT pg_sleep(20)")], [])).Code.Should().Contain("PGDT4010");
     }
 
+    [Theory, PostgresVersionData]
+    public async Task Nobody_adds_data_between_the_check_and_the_change(int version)
+    {
+        await using var database = await postgres.CreateDatabaseAsync(version, cancellationToken: Token);
+        await database.ExecuteAsync("CREATE TABLE t (id int)", Token);
+        var drop = Make("DROP TABLE public.t") with
+        {
+            DataLoss = DeploymentMessages.PreflightDataLoss(),
+            DataLossCondition = "EXISTS (SELECT FROM public.t)",
+            DataLossTable = new("public", "t"),
+        };
+
+        // The first operation sees who holds which lock.
+        var look = Make("CREATE TABLE seen AS SELECT mode FROM pg_locks WHERE relation = 'public.t'::regclass AND pid = pg_backend_pid()");
+        (await RunAsync(database, OptionSet.Default, [look, drop], [])).Code.Should().Be("");
+        (await database.ScalarAsync<bool>("SELECT bool_or(mode = 'AccessExclusiveLock') FROM seen", Token)).Should().BeTrue();
+    }
+
+    [Theory, PostgresVersionData]
+    public async Task Statements_with_semicolons_inside_run_in_one_piece(int version)
+    {
+        await using var database = await postgres.CreateDatabaseAsync(version, cancellationToken: Token);
+        string[] scripts =
+        [
+            "CREATE TABLE t (id int);",
+            "CREATE FUNCTION f() RETURNS int LANGUAGE sql BEGIN ATOMIC SELECT 1; SELECT 2; END;",
+            "CREATE OR REPLACE PROCEDURE p(x int) LANGUAGE sql BEGIN ATOMIC INSERT INTO t VALUES (x); INSERT INTO t VALUES (x + 1); END",
+            "CREATE RULE r AS ON DELETE TO t DO ALSO (SELECT 1; SELECT 2)",
+            "CREATE FUNCTION g() RETURNS text LANGUAGE plpgsql AS $$ BEGIN RETURN ';'; END $$; CALL p(1)",
+        ];
+
+        (await RunAsync(database, OptionSet.Default, [], scripts)).Code.Should().Be("");
+
+        (await database.ScalarAsync<long>("SELECT f() + count(*) FROM t", Token)).Should().Be(4);
+    }
+
+    [Theory, PostgresVersionData]
+    public async Task A_step_outside_a_transaction_can_be_applied_in_part(int version)
+    {
+        await using var database = await postgres.CreateDatabaseAsync(version, cancellationToken: Token);
+        var none = OptionSet.Default.With(DeploymentOptions.TransactionMode, TransactionMode.None);
+
+        var (code, _) = await RunAsync(database, none, [], ["DO $$ BEGIN CREATE TABLE kept (); COMMIT; RAISE 'boom'; END $$"]);
+
+        code.Should().Contain("boom. This step does not run in a transaction");
+        (await TablesAsync(database)).Should().Be("kept");
+    }
+
+    [Theory, PostgresVersionData]
+    public async Task Stopping_says_what_stays(int version)
+    {
+        await using var database = await postgres.CreateDatabaseAsync(version, cancellationToken: Token);
+        using var source = CancellationTokenSource.CreateLinkedTokenSource(Token);
+        source.CancelAfter(TimeSpan.FromSeconds(2));
+        var perBatch = OptionSet.Default.With(DeploymentOptions.TransactionMode, TransactionMode.PerBatch);
+
+        var (code, _) = await RunAsync(database, perBatch, [Make("CREATE TABLE a ()"), Make("SELECT pg_sleep(60)")], [], token: source.Token);
+
+        code.Should().Contain("PGDT4010: Step 2 of 2").And.Contain("you stopped the deployment. The changes up to step 1 stay applied.");
+        (await TablesAsync(database)).Should().Be("a");
+    }
+
+    [Theory, PostgresVersionData]
+    public async Task Values_of_variables_are_not_shown(int version)
+    {
+        await using var database = await postgres.CreateDatabaseAsync(version, cancellationToken: Token);
+        foreach (var script in new[] { "SELECT '${Pwd}'::int", "SELECT ${Pwd}", "DO $$ BEGIN RAISE 'no ${Pwd}'; END $$" })
+        {
+            var (code, _) = await RunAsync(database, OptionSet.Default, [], [script], variables: new() { ["Pwd"] = "hunter2 secret" });
+            code.Should().Contain("PGDT4010").And.Contain("***").And.NotContain("hunter2").And.NotContain("secret");
+        }
+    }
+
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
     private static Operation Make(string sql) => new(T, OperationKind.Create, sql, DeploymentMessages.StepSettings());
@@ -155,19 +241,21 @@ public sealed class DeploymentExecutorTests(PostgresFixture postgres)
     private static async Task<string?> TablesAsync(PostgresDatabase database) =>
         await database.ScalarAsync<string>("SELECT coalesce(string_agg(relname, ',' ORDER BY relname), '') FROM pg_class WHERE relkind = 'r' AND relnamespace = 'public'::regnamespace", Token);
 
-    private static async Task<(string Code, List<int> Steps)> RunAsync(PostgresDatabase database, OptionSet options, ImmutableArray<Operation> operations, string[] before, bool isTrial = false)
+    private static async Task<(string Code, List<int> Steps)> RunAsync(PostgresDatabase database, OptionSet options, ImmutableArray<Operation> operations, string[] before, bool isTrial = false,
+        Dictionary<string, string>? variables = null, CancellationToken? token = null)
     {
         var diagnostics = new DiagnosticBag();
         var content = new ScriptContent("1.0.0", new("Shop", 18, "1.0.0"), new("db", 18))
         {
             PreDeploymentScripts = [.. before.Select(text => new PackageFile("before.sql", Encoding.UTF8.GetBytes(text)))],
             IsTrial = isTrial,
+            Variables = (variables ?? []).ToImmutableSortedDictionary(StringComparer.Ordinal),
         };
         var script = DeploymentScript.Create(Plan(options, operations), content, ProductAssemblies.Messages, diagnostics)!;
         await using var target = DatabaseConnection.Create(database.ConnectionString, null, _ => null, diagnostics)!;
         await using var connection = await target.OpenAsync(diagnostics, Token);
         var steps = new List<int>();
-        var succeeded = await DeploymentExecutor.RunAsync(target, connection!, script, options, isTrial, progress => steps.Add(progress.Step.Number), diagnostics, Token);
+        var succeeded = await DeploymentExecutor.RunAsync(target, connection!, script, options, isTrial, progress => steps.Add(progress.Step.Number), diagnostics, token ?? Token);
         succeeded.Should().Be(!diagnostics.ToImmutable().Any(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error));
 
         // Nothing stays open.

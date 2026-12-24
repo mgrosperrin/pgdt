@@ -10,7 +10,8 @@ namespace PGDT.Deployment;
 /// <summary>What a preflight check can see.</summary>
 /// <param name="Plan">What would run.</param>
 /// <param name="Connection">An open connection to the Target, or <see langword="null"/> when it is not a database.</param>
-public sealed record PreflightContext(DeploymentPlan Plan, NpgsqlConnection? Connection);
+/// <param name="HasPreDeploymentScripts">Whether scripts of the project run before the plan, and can change the data.</param>
+public sealed record PreflightContext(DeploymentPlan Plan, NpgsqlConnection? Connection, bool HasPreDeploymentScripts = false);
 
 /// <summary>
 /// Looks for what would make a deployment fail or do harm, before anything is written or runs. An error stops the
@@ -114,9 +115,15 @@ public sealed class DataLossCheck : IPreflightCheck
 
         foreach (var operation in context.Plan.Operations.Where(operation => operation.DataLoss is not null))
         {
+            // A pre-deployment script can save the data: the deployment looks once it has run.
+            if (operation.DataLossCondition is not null && context.HasPreDeploymentScripts)
+            {
+                continue;
+            }
+
             if (operation.DataLossCondition is null || context.Connection is null || await IsTrueAsync(operation, context.Connection, cancellationToken))
             {
-                diagnostics.Add(new(DeploymentPlan.DataLoss, null, DeploymentMessages.PGDT4002(operation.Description, operation.DataLoss!)));
+                diagnostics.Add(new(DeploymentPlan.DataLoss, null, DeploymentMessages.PGDT4002(operation.Description, operation.DataLoss!, DeploymentMessages.ResultNothing())));
             }
         }
     }

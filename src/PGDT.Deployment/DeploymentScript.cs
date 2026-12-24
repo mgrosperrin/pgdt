@@ -1,6 +1,7 @@
 using System.Collections.Immutable;
 using System.Globalization;
 using System.Text;
+using System.Text.RegularExpressions;
 using PGDT.Comparison;
 using PGDT.Core.Diagnostics;
 using PGDT.Core.Kinds;
@@ -16,7 +17,7 @@ namespace PGDT.Deployment;
 /// <summary>What a part of a Deployment script is for.</summary>
 public enum ScriptStepKind
 {
-    /// <summary>Settings of the session, and checks that stop everything before the first change.</summary>
+    /// <summary>Settings of the session, and checks that stop the deployment before its first operation.</summary>
     Preparation,
 
     /// <summary>A pre-deployment script of the project.</summary>
@@ -40,11 +41,32 @@ public sealed record ScriptStatement(string Sql, bool IsTransactionControl = fal
 /// <param name="Description">What it does, for people.</param>
 /// <param name="Statements">What to run, in order.</param>
 /// <param name="Operation">The operation, when it is one.</param>
-public sealed record ScriptStep(
+public sealed partial record ScriptStep(
     int Number, ScriptStepKind Kind, Message Description, ImmutableArray<ScriptStatement> Statements, Operation? Operation = null)
 {
     /// <summary>The text of a script of the project, comments included.</summary>
     internal string? Text { get; init; }
+
+    /// <summary>For a check: the operation that would destroy data.</summary>
+    internal Operation? Guarded { get; init; }
+
+    /// <summary>The values of the variables that the script of the project uses. Any of them can be a secret.</summary>
+    internal ImmutableArray<string> Values { get; init; } = [];
+
+    /// <summary>
+    /// The words of the server about this step, without the values of variables. It often quotes a part of a statement,
+    /// which can be a part of a value.
+    /// </summary>
+    internal string Hide(string text)
+    {
+        const string Hidden = "***";
+        var values = Values.Where(value => !string.IsNullOrWhiteSpace(value)).OrderByDescending(value => value.Length).ToList();
+        var result = QuotedPart().Replace(text, part => values.Exists(value => value.Contains(part.Groups[1].Value, StringComparison.Ordinal)) ? $"\"{Hidden}\"" : part.Value);
+        return values.Aggregate(result, (current, value) => current.Replace(value, Hidden, StringComparison.Ordinal));
+    }
+
+    [GeneratedRegex("\"([^\"]+)\"", RegexOptions.CultureInvariant)]
+    private static partial Regex QuotedPart();
 }
 
 /// <summary>
@@ -97,10 +119,10 @@ public sealed class DeploymentScript
         var undefined = new SortedSet<string>(StringComparer.Ordinal);
         var used = new SortedSet<string>(StringComparer.Ordinal);
         var problems = new List<Diagnostic>();
-        List<(ScriptStepKind Kind, Message Description, ImmutableArray<string> Statements, Operation? Operation, string? Text)> parts =
+        List<(ScriptStepKind Kind, Message Description, ImmutableArray<string> Statements, Operation? Operation, string? Text, ImmutableArray<string> Values)> parts =
         [
             .. content.PreDeploymentScripts.Select(file => Read(file, ScriptStepKind.PreDeployment, DeploymentMessages.StepPreDeployment(file.Path))),
-            .. plan.Operations.Select(operation => (ScriptStepKind.Operation, operation.Description, ImmutableArray.Create(operation.Sql), (Operation?)operation, (string?)null)),
+            .. plan.Operations.Select(operation => (ScriptStepKind.Operation, operation.Description, ImmutableArray.Create(operation.Sql), (Operation?)operation, (string?)null, ImmutableArray<string>.Empty)),
             .. content.PostDeploymentScripts.Select(file => Read(file, ScriptStepKind.PostDeployment, DeploymentMessages.StepPostDeployment(file.Path))),
         ];
         problems.AddRange(undefined.Select(name => new Diagnostic(UndefinedVariable, null, DeploymentMessages.PGDT4008(name))));
@@ -114,25 +136,32 @@ public sealed class DeploymentScript
         var isOpen = false;
         if (parts.Count > 0)
         {
-            Add(0, ScriptStepKind.Preparation, DeploymentMessages.StepSettings(), [.. Settings(options)], null, null, needsTransaction: false);
+            Add(new(0, ScriptStepKind.Preparation, DeploymentMessages.StepSettings(), []), [.. Settings(options)], needsTransaction: false);
             string[] roles = [.. plan.Operations.SelectMany(operation => operation.Roles).Distinct().Order(StringComparer.Ordinal)];
             if (roles.Length > 0)
             {
-                Add(0, ScriptStepKind.Preparation, DeploymentMessages.StepRoles(), [RolesCheck(roles)], null, null, needsTransaction: true);
+                Add(new(0, ScriptStepKind.Preparation, DeploymentMessages.StepRoles(), []), [RolesCheck(roles)], needsTransaction: true);
             }
 
             var guards = options.Get(DeploymentOptions.BlockOnPossibleDataLoss)
                 ? plan.Operations.Select((operation, index) => (operation, Number: content.PreDeploymentScripts.Length + index + 1)).Where(item => item.operation.DataLoss is not null).ToList()
                 : [];
-            foreach (var (operation, number) in guards)
+            for (var index = 0; index <= parts.Count; index++)
             {
-                Add(0, ScriptStepKind.Preparation, DeploymentMessages.StepDataLoss(number), [DataLossCheck(operation, number, catalog)], null, null, needsTransaction: true);
-            }
+                if (index == content.PreDeploymentScripts.Length)
+                {
+                    // Not before: these scripts can save the data, and can also add some.
+                    foreach (var (operation, number) in guards)
+                    {
+                        Add(new(0, ScriptStepKind.Preparation, DeploymentMessages.StepDataLoss(number), []) { Guarded = operation }, [.. Guard(operation, number)], needsTransaction: true);
+                    }
+                }
 
-            for (var index = 0; index < parts.Count; index++)
-            {
-                var (kind, description, statements, operation, text) = parts[index];
-                Add(index + 1, kind, description, statements, operation, text, needsTransaction: operation is not { NonTransactional: true });
+                if (index < parts.Count)
+                {
+                    var part = parts[index];
+                    Add(new(index + 1, part.Kind, part.Description, [], part.Operation) { Text = part.Text, Values = part.Values }, part.Statements, needsTransaction: part.Operation is not { NonTransactional: true });
+                }
             }
 
             if (isOpen)
@@ -143,7 +172,18 @@ public sealed class DeploymentScript
 
         return new(Header(plan, content, parts.Count, used), steps.ToImmutable(), catalog);
 
-        void Add(int number, ScriptStepKind kind, Message description, ImmutableArray<string> sql, Operation? operation, string? text, bool needsTransaction)
+        IEnumerable<string> Guard(Operation operation, int number)
+        {
+            // Until the end of the transaction, so that nobody adds data between the check and the change.
+            if (operation.DataLossTable is { } table && mode == TransactionMode.Single)
+            {
+                yield return $"LOCK TABLE {table.ToSql()} IN ACCESS EXCLUSIVE MODE";
+            }
+
+            yield return DataLossCheck(operation, number, catalog);
+        }
+
+        void Add(ScriptStep step, ImmutableArray<string> sql, bool needsTransaction)
         {
             var statements = ImmutableArray.CreateBuilder<ScriptStatement>();
             var wantsTransaction = needsTransaction && mode != TransactionMode.None;
@@ -159,7 +199,7 @@ public sealed class DeploymentScript
             }
 
             statements.AddRange(sql.Select(statement => new ScriptStatement(statement)));
-            steps.Add(new(number, kind, description, statements.ToImmutable(), operation) { Text = text });
+            steps.Add(step with { Statements = statements.ToImmutable() });
             if (isOpen && mode == TransactionMode.PerBatch)
             {
                 Close();
@@ -172,7 +212,7 @@ public sealed class DeploymentScript
             isOpen = false;
         }
 
-        (ScriptStepKind, Message, ImmutableArray<string>, Operation?, string?) Read(PackageFile file, ScriptStepKind kind, Message description)
+        (ScriptStepKind, Message, ImmutableArray<string>, Operation?, string?, ImmutableArray<string>) Read(PackageFile file, ScriptStepKind kind, Message description)
         {
             SourceText written;
             try
@@ -182,10 +222,12 @@ public sealed class DeploymentScript
             catch (InvalidSourceEncodingException)
             {
                 problems.Add(new(UnreadableScript, null, DeploymentMessages.PGDT4013(file.Path)));
-                return (kind, description, [], null, null);
+                return (kind, description, [], null, null, []);
             }
 
-            var source = SourceText.From(ScriptVariables.Replace(written.Text, content.Variables, used, undefined));
+            var names = new HashSet<string>(StringComparer.Ordinal);
+            var source = SourceText.From(ScriptVariables.Replace(written.Text, content.Variables, names, undefined));
+            used.UnionWith(names);
             var tokens = PostgresSqlParser.Instance.Scan(source);
             var statements = PostgresSqlParser.Instance.Split(source);
             if ((mode != TransactionMode.None || content.IsTrial) && statements.Any(statement => ControlsTransaction(tokens, tokens.IndexAt(statement.Start))))
@@ -193,7 +235,7 @@ public sealed class DeploymentScript
                 problems.Add(new(TransactionInScript, null, DeploymentMessages.PGDT4012(file.Path)));
             }
 
-            return (kind, description, [.. statements.Select(source.GetText)], null, source.Text);
+            return (kind, description, [.. statements.Select(source.GetText)], null, source.Text, [.. names.Select(name => content.Variables.GetValueOrDefault(name)).OfType<string>()]);
         }
 
         static bool ControlsTransaction(TokenList tokens, int index)

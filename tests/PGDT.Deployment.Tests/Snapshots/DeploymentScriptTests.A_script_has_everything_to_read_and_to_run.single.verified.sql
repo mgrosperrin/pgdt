@@ -24,6 +24,13 @@ BEGIN
 END
 $pgdt$;
 
+-- pgdt: step 1/11: Run the pre-deployment script scripts/before.sql
+-- Before.
+SELECT 'x y';
+
+SELECT 'hunter2' -- no semicolon
+;
+
 -- pgdt: Stop if step 4 would destroy data
 DO $pgdt$
 BEGIN
@@ -33,13 +40,6 @@ BEGIN
   END IF;
 END
 $pgdt$;
-
--- pgdt: step 1/11: Run the pre-deployment script scripts/before.sql
--- Before.
-SELECT 'x y';
-
-SELECT 'hunter2' -- no semicolon
-;
 
 -- pgdt: step 2/11: Drop the foreign key app.orders.fk
 -- It needs the table app.customers, which is dropped or changed.

@@ -53,8 +53,9 @@ Some steps can destroy data. The report and the script warn about each one ([PGD
 
 By default, nothing is destroyed:
 
-- `pgdt publish` looks before its first change. If there is data, it stops with the exit code 3 ([PGDT4002](../diagnostics/PGDT4002.md)).
-- The script has the same protection at its beginning, because it can run later, on data that has changed.
+- `pgdt publish` looks after your pre-deployment scripts and before its own first change. If there is data, it stops with the exit code 3 ([PGDT4002](../diagnostics/PGDT4002.md)).
+- The script has the same protection, because it can run later, on data that has changed.
+- With one transaction, the default, nobody can add data between this check and the change. With `perBatch` or `none`, someone still can.
 
 If you accept the loss, use `--block-on-possible-data-loss=false`. Do not put it in a publish profile: it would be true for every later deployment too.
 
@@ -95,7 +96,7 @@ UPDATE app.settings SET value = '${Environment}' WHERE name = 'environment';
 
 The value replaces the text as it is. PGDT adds no quotes and does not protect against a value that has one, so do not use a value from someone you do not trust.
 
-The values are in the output of `pgdt script`, secrets included. They are not in its header, in the report or in the messages of PGDT.
+The values are in the output of `pgdt script`, secrets included. They are not in its header or in the report. In what PostgreSQL says about a script that uses them, PGDT replaces them with `***`. It cannot recognize a value that the server or your script has changed, such as a part of it, so do not write a secret in an error of your own.
 
 ## Roles
 

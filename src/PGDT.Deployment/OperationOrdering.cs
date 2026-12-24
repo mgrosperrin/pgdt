@@ -174,8 +174,10 @@ internal sealed class OperationOrdering
     /// <summary>A name must be free before something else takes it.</summary>
     private void AddNameRules()
     {
-        var freed = _operations.Select((operation, place) => (operation, place)).Where(item => item.operation.Kind == OperationKind.Drop)
-            .ToLookup(item => DeploymentPlanner.NameKey(_kinds, item.operation.Element), item => item.place);
+        var freed = _operations.Select((operation, place) => (operation, place)).Where(item => item.operation.Kind is OperationKind.Drop or OperationKind.Rename)
+            .ToLookup(
+                item => DeploymentPlanner.NameKey(_kinds, item.operation.Kind == OperationKind.Drop ? item.operation.Element : _toTarget(item.operation.Element) ?? item.operation.Element),
+                item => item.place);
         for (var place = 0; place < _operations.Length; place++)
         {
             if (_operations[place].Kind is OperationKind.Create or OperationKind.Rename)

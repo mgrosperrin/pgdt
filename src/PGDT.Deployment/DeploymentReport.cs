@@ -37,6 +37,7 @@ public sealed class DeploymentReport(IMessageCatalog catalog, CultureInfo cultur
         writer.WriteNumber("steps", StepCount);
         writer.WriteNumber("create", Count(OperationKind.Create));
         writer.WriteNumber("alter", Count(OperationKind.Alter));
+        writer.WriteNumber("replace", Count(OperationKind.Replace));
         writer.WriteNumber("rename", Count(OperationKind.Rename));
         writer.WriteNumber("drop", Count(OperationKind.Drop));
         writer.WriteNumber("dataLoss", Plan.Operations.Count(operation => operation.DataLoss is not null));
@@ -127,7 +128,7 @@ public sealed class DeploymentReport(IMessageCatalog catalog, CultureInfo cultur
     {
         yield return StepCount == 0
             ? DeploymentMessages.PlanReportNothing()
-            : DeploymentMessages.PlanReportSummary(StepCount, Count(OperationKind.Create), Count(OperationKind.Alter), Count(OperationKind.Rename), Count(OperationKind.Drop));
+            : DeploymentMessages.PlanReportSummary(StepCount, Count(OperationKind.Create), Count(OperationKind.Alter), Count(OperationKind.Replace), Count(OperationKind.Rename), Count(OperationKind.Drop));
         if (deployment.Diagnostics.Any(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error))
         {
             yield return DeploymentMessages.PlanReportImpossible();

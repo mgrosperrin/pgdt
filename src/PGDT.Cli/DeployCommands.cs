@@ -56,7 +56,7 @@ internal sealed partial class CommandLineTool
         var isTrial = context.Content.IsTrial;
         if (!await DeploymentExecutor.RunAsync(context.Database!, context.Connection!, script, context.Options, isTrial, Show, problems, invocation.CancellationToken))
         {
-            return ExitCode.ToolFailure;
+            return problems.ToImmutable().Any(diagnostic => diagnostic.Descriptor == DeploymentPlan.DataLoss) ? ExitCode.DataLossBlocked : ExitCode.ToolFailure;
         }
 
         Say(isTrial ? CliMessages.PublishTried(script.Count) : CliMessages.PublishDone(script.Count));

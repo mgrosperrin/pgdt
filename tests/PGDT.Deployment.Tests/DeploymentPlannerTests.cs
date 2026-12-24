@@ -66,6 +66,19 @@ public sealed class DeploymentPlannerTests
     }
 
     [Fact]
+    public void A_dependent_that_will_need_a_new_object_on_the_same_table_is_created_again()
+    {
+        var plan = Plan(
+            "CREATE TABLE t (id bigint); CREATE VIEW n AS SELECT id AS x FROM t; CREATE VIEW b AS SELECT x FROM n",
+            "CREATE TABLE t (id int); CREATE VIEW b AS SELECT id FROM t");
+
+        ProductAssemblies.Render(plan.Diagnostics).Should().Be("");
+        Sql(plan).Should().Equal(
+            "DROP VIEW public.b", "ALTER TABLE public.t ALTER COLUMN id TYPE bigint",
+            "CREATE VIEW public.n AS SELECT id AS x FROM t", "CREATE VIEW public.b AS SELECT x FROM n");
+    }
+
+    [Fact]
     public void A_dependent_that_changes_first_does_not_have_to_be_dropped()
     {
         // It stops needing the table.
@@ -137,6 +150,15 @@ public sealed class DeploymentPlannerTests
         Sql(plan).Should().Equal(
             "DROP VIEW public.old", "DROP TABLE public.t", "CREATE TABLE public.t (id integer) PARTITION BY RANGE (id)", "CREATE VIEW public.new AS SELECT id FROM t");
         plan.HasErrors.Should().BeFalse();
+    }
+
+    [Fact]
+    public void A_renamed_object_leaves_its_name_to_a_new_one()
+    {
+        var comparison = Compare("CREATE TABLE z (id int); CREATE TABLE a (x int)", "CREATE TABLE a (id int)", OptionSet.Default,
+            (new ElementId(ToyTableKind.KindId, new("public", "a")), new ElementId(ToyTableKind.KindId, new("public", "z"))));
+
+        Sql(DeploymentPlanner.Plan(ToyProject.Kinds, comparison, 18)).Should().Equal("ALTER TABLE public.a RENAME TO z", "CREATE TABLE public.a (x integer)");
     }
 
     [Fact]

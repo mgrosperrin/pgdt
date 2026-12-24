@@ -45,7 +45,8 @@ A cycle that remains is an error with its members (PGDT4004).
 | `Phase` | `Early` for a foreign key that goes, `Late` for one that comes. Otherwise leave `Main` |
 | `BreaksDependents` | PostgreSQL refuses the change while something uses the element, such as the type of a column that a view shows. Always true for a `Drop` |
 | `DataLoss` | It can destroy stored data. The Message says what |
-| `DataLossCondition` | An SQL condition can tell whether there is data. It uses the names of the **Target**, because it runs before any change, and must work with an empty `search_path`. Without it, PGDT supposes that there is |
+| `DataLossCondition` | An SQL condition can tell whether there is data. It uses the names of the **Target**, because it runs before the first operation, and must work with an empty `search_path`. Without it, PGDT supposes that there is |
+| `DataLossTable` | The condition reads a table. In one transaction, the deployment locks it before it looks |
 | `Roles` | The statement names roles. They are checked before anything runs (ADR 0004) |
 | `NonTransactional` | PostgreSQL refuses it in a transaction |
 | `RequiresExclusiveLock` | It stops all use of the table for a time that grows with the data |
@@ -58,22 +59,26 @@ Its description has no final period, because it is also a title. Rules for `Sql`
 `DeploymentScript.Steps` and its text are the same thing: the executor runs the first, `psql` the second. A test proves it, so change both or none.
 
 - It is an artifact and not a screen: always in English, the same bytes on every machine. Its comments are the English texts of the Messages.
-- The preparation, step 0, has the settings, the check of the roles and one guard for each operation with `DataLoss`. The guards are in the script too because it can run later, on other data.
+- The preparation, step 0, has the settings and the check of the roles.
+- One guard for each operation with `DataLoss` comes after the pre-deployment scripts and before the first operation: these scripts can save the data, and can also add some. In one transaction, it locks the `DataLossTable` first. With `perBatch` or `none`, someone else can still write between the guard and the operation.
 - `-- pgdt: step N/M` marks each step. The number is the one of the report, of the progress and of errors.
 - A name in a comment goes through `OneLine`: a line break in it would end the comment.
 - User scripts are kept as written, except variables. They cannot control the transaction (PGDT4012).
-- Variable values can be secret. They are in the script, because they must be, and nowhere else: not in its header, a Message or a report.
+- Variable values can be secret. They are in the script, because they must be, and nowhere else: not in its header, a Message or a report. `ScriptStep.Hide` removes them from what the server says about a script that uses them.
 
 ## Preflight checks
 
 An `IPreflightCheck` looks at the plan and at the Target before anything runs, and reports Diagnostics: an error stops the deployment. Add it to `Preflight.Checks`. The report lists every check. One that reads the data of users sets `ReadsData`, and only runs for a publish.
+
+The check of the data leaves out what a guard will see when the project has pre-deployment scripts.
 
 They run after planning, and not before as the plan of step 09 said: both checks need to know the operations.
 
 ## The executor
 
 - It runs the statements of the script one by one, and tells which step starts.
-- After a failure it cancels the open transaction, and says what stays applied (PGDT4010).
+- After a failure, or when the user stops it, it cancels the open transaction, and says what stays applied (PGDT4010). A guard that finds data gives PGDT4002.
+- Npgsql cuts a command at each semicolon. A `CREATE` with one inside, such as a function with `BEGIN ATOMIC`, runs from a `DO` block.
 - A trial (`--dry-run`) is one transaction around everything, cancelled at the end. It skips what cannot run in one (PGDT4011).
 
 ## Tests

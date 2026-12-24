@@ -12,7 +12,7 @@
     "summary": {
       "type": "object",
       "description": "Numbers of steps.",
-      "required": ["steps", "create", "alter", "rename", "drop", "dataLoss", "nonTransactional", "exclusiveLock", "kept"],
+      "required": ["steps", "create", "alter", "replace", "rename", "drop", "dataLoss", "nonTransactional", "exclusiveLock", "kept"],
       "additionalProperties": { "type": "integer", "minimum": 0 }
     },
     "steps": {

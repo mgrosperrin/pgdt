@@ -16,6 +16,7 @@
     "steps": 11,
     "create": 5,
     "alter": 1,
+    "replace": 0,
     "rename": 0,
     "drop": 3,
     "dataLoss": 1,

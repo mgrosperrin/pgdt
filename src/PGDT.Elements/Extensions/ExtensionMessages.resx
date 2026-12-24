@@ -45,7 +45,7 @@
     <comment>Shown in sentences and lists.</comment>
   </data>
   <data name="risk.dropExtension" xml:space="preserve">
-    <value>Dropping the extension {extension} also drops its objects, and the columns that use its types.</value>
+    <value>Dropping the extension {extension} also drops its objects and what its own tables contain. PostgreSQL refuses it while something else uses them.</value>
     <comment>extension: a name.</comment>
   </data>
   <data name="plan.createExtension" xml:space="preserve">

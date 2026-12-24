@@ -52,9 +52,15 @@ public sealed record Operation(ElementId Element, OperationKind Kind, string Sql
 
     /// <summary>
     /// The SQL condition that tells whether there is data to destroy, such as <c>EXISTS (SELECT FROM "app"."t")</c>. It
-    /// runs before any change, so it uses the names of the Target. Without it, the data is supposed to be there.
+    /// runs before any other operation, so it uses the names of the Target. Without it, the data is supposed to be there.
     /// </summary>
     public string? DataLossCondition { get; init; }
+
+    /// <summary>
+    /// The table that <see cref="DataLossCondition"/> reads, with its name in the Target. The deployment locks it before
+    /// it looks, so that nobody adds data before the change.
+    /// </summary>
+    public QualifiedName? DataLossTable { get; init; }
 
     /// <summary>The roles that must exist, by name. PGDT never creates one (ADR 0004).</summary>
     public ImmutableArray<string> Roles { get; init; } = [];

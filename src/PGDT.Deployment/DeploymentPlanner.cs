@@ -171,13 +171,39 @@ public static class DeploymentPlanner
 
         /// <summary>
         /// Whether an element of the Source still needs what is dropped or changed. The two sides do not always say it
-        /// at the same level: one can know the column, and the other one only the table.
+        /// at the same level: one can know the column, and the other one only the table. It can also need something that
+        /// needs it, such as a new view on a table that changes.
         /// </summary>
         private bool Needs(ElementId dependent, ElementId target)
         {
             var needed = _context.ToSource(target);
-            return Source.Find(needed) is not null && Source.Dependencies.DependenciesOf(dependent)
-                .Any(dependency => dependency.Kind != DependencyKind.Soft && Source.TopLevelOf(dependency.DependsOn).Equals(Source.TopLevelOf(needed)));
+            if (Source.Find(needed) is null)
+            {
+                return false;
+            }
+
+            var goal = Source.TopLevelOf(needed);
+            var seen = new HashSet<ElementId> { dependent };
+            var next = new Queue<ElementId>(seen);
+            while (next.TryDequeue(out var id))
+            {
+                // What can be added later, such as a foreign key, does not have to wait.
+                foreach (var dependency in Source.Dependencies.DependenciesOf(id).Where(dependency => dependency.Kind != DependencyKind.Soft && (id.Equals(dependent) || !dependency.IsBreakable)))
+                {
+                    var top = Source.TopLevelOf(dependency.DependsOn);
+                    if (top.Equals(goal))
+                    {
+                        return true;
+                    }
+
+                    foreach (var part in Source.Find(top)?.SelfAndDescendants().Select(element => element.Id).Where(seen.Add) ?? [])
+                    {
+                        next.Enqueue(part);
+                    }
+                }
+            }
+
+            return false;
         }
 
         private void Recreate(Element current, Element wanted, Message reason)

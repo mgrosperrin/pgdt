@@ -1,8 +1,10 @@
 using Npgsql;
 using PGDT.Core.Diagnostics;
-using PGDT.Core.Messages;
+using PGDT.Core.Modeling;
 using PGDT.Core.Options;
 using PGDT.Database;
+using PGDT.Parsing;
+using PGDT.Text;
 
 namespace PGDT.Deployment;
 
@@ -31,7 +33,9 @@ public static class DeploymentExecutor
     /// </param>
     /// <param name="progress">Told about each step before it starts.</param>
     /// <param name="diagnostics">Where to report a failure.</param>
-    /// <param name="cancellationToken">Stops the work. The open transaction is then cancelled.</param>
+    /// <param name="cancellationToken">
+    /// Stops the work. The open transaction is then cancelled, and a Diagnostic says what stays applied.
+    /// </param>
     /// <returns>Whether everything ran.</returns>
     public static async Task<bool> RunAsync(
         DatabaseConnection database, NpgsqlConnection connection, DeploymentScript script, OptionSet options, bool isTrial,
@@ -65,32 +69,30 @@ public static class DeploymentExecutor
                 foreach (var statement in step.Statements.Where(statement => !isTrial || !statement.IsTransactionControl))
                 {
                     isCommitting = isOpen && statement.IsTransactionControl;
-                    await ExecuteAsync(statement.Sql);
+                    await ExecuteAsync(InOnePiece(statement.Sql));
                     if (statement.IsTransactionControl)
                     {
                         isOpen = statement.Sql == "BEGIN";
                     }
 
                     // Without a transaction, a statement counts as soon as it has run.
-                    committed = isOpen ? committed : step.Number;
+                    committed = isOpen ? committed : Math.Max(committed, step.Number);
                 }
             }
-            catch (Exception exception) when (!cancellationToken.IsCancellationRequested && DatabaseConnection.IsFailure(exception))
+            catch (Exception exception) when (DatabaseConnection.IsFailure(exception) || (exception is OperationCanceledException && cancellationToken.IsCancellationRequested))
             {
-                var reason = database.Explain(exception);
-
                 // The server can have committed before the connection broke.
-                var isUnknown = isCommitting && exception is not PostgresException;
-                diagnostics.Add(new(StepFailed, null, step.Number == 0
-                    ? DeploymentMessages.PGDT4010(Before(step), reason, Result(isUnknown))
-                    : DeploymentMessages.PGDT4010(DeploymentMessages.FailedStep(step.Number, script.Count, step.Description), reason, Result(isUnknown))));
+                var result = isCommitting && exception is not PostgresException ? DeploymentMessages.ResultUnknown()
+                    : !isOpen && step.Number > 0 ? DeploymentMessages.ResultOutside()
+                    : committed == 0 ? DeploymentMessages.ResultNothing()
+                    : DeploymentMessages.ResultPartial(committed);
+                var name = step.Number == 0 ? DeploymentMessages.FailedPreparation(step.Description) : DeploymentMessages.FailedStep(step.Number, script.Count, step.Description);
+                diagnostics.Add(cancellationToken.IsCancellationRequested ? new(StepFailed, null, DeploymentMessages.PGDT4010(name, DeploymentMessages.FailedStopped(), result))
+                    : step.Guarded is { } guarded && exception is PostgresException { SqlState: PostgresErrorCodes.RaiseException }
+                        ? new(DeploymentPlan.DataLoss, null, DeploymentMessages.PGDT4002(guarded.Description, guarded.DataLoss!, result))
+                    : new(StepFailed, null, DeploymentMessages.PGDT4010(name, step.Hide(database.Explain(exception)), result)));
                 await RollBackAsync();
                 return false;
-            }
-            catch (OperationCanceledException)
-            {
-                await RollBackAsync();
-                throw;
             }
         }
 
@@ -100,10 +102,6 @@ public static class DeploymentExecutor
         }
 
         return true;
-
-        static Message Before(ScriptStep step) => DeploymentMessages.FailedPreparation(step.Description);
-
-        Message Result(bool isUnknown) => isUnknown ? DeploymentMessages.ResultUnknown() : committed == 0 ? DeploymentMessages.ResultNothing() : DeploymentMessages.ResultPartial(committed);
 
         async Task ExecuteAsync(string sql)
         {
@@ -129,5 +127,22 @@ public static class DeploymentExecutor
                 // The connection is gone, and the transaction with it.
             }
         }
+    }
+
+    /// <summary>
+    /// Npgsql cuts a command at each semicolon, even inside <c>BEGIN ATOMIC ... END</c>. It does not look inside a
+    /// text, and creating a routine there is the same.
+    /// </summary>
+    private static string InOnePiece(string sql)
+    {
+        if (!sql.Contains(';', StringComparison.Ordinal))
+        {
+            return sql;
+        }
+
+        var tokens = PostgresSqlParser.Instance.Scan(SourceText.From(sql));
+        return tokens.IsWord(0, "CREATE") && Enumerable.Range(0, tokens.Count).Any(index => tokens.IsSymbol(index, ";"))
+            ? $"DO {SqlLiteral.DollarQuote($"BEGIN EXECUTE {SqlLiteral.DollarQuote(sql)}; END")}"
+            : sql;
     }
 }
