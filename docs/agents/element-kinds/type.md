@@ -21,20 +21,25 @@ An expression that uses a column depends on the type of this column: PostgreSQL 
 
 For a comparison, `TypeNames.WithDomains` completes the `ExpressionTypes` with what only the Model knows: the type under a domain, the bounds of a range, the attributes of a composite type, and which types are enumerations. `AddedCasts` needs them to tell which casts the server added. They come from the database side, because it added the casts.
 
-PostgreSQL compares a value of a domain as one of its base type. `IN` with a domain gives an array of the base type (`CallTypes.CommonType`). It refuses to compare a domain on an enumeration with a text: PGDT does not see this error.
+PostgreSQL compares a value of a domain as one of its base type. `IN` with a domain gives an array of the base type (`CallTypes.CommonType`). It refuses to compare a domain on an enumeration with a text: PGDT does not see this error, nor any other operator that does not exist for its types.
+
+The server writes a constant of a domain through the type under it: `'1'::positive` is stored as `(1)::positive`, and `ARRAY['a']::e[]` as `ARRAY['a'::e]`. `AddedCasts` gives both sides the same form. The case `type-values` has the list.
+
+A text between quotes that becomes a value of an enumeration must be one of its values (PGDT2034): a default value, a cast, or the other side of a comparison. A text inside an array (`'{a,b}'::e[]`) is not checked.
+
+`LIKE` accepts a composite type, as PostgreSQL does. A statement about what has no element, such as `COMMENT ON TYPE` for a multirange or for the rows of a table, is PGDT1044 and not an unknown name.
 
 ## Replacing a type
 
 `TypeNames.SetAside` renames the old version to a free name (`<name>_pgdt`). `RangeTypeKind` also renames the multirange and the constructors of both, in a `DO` block: their arguments can have new names by then, and only the server knows which. The same happens when only the name of the multirange changes. The constructors of a multirange are in the schema of the range, whatever the schema of the multirange: `RangeTypeKind.ConstructorScope` has their names, and `ProjectCatalog.FindRoutines` looks there.
 
-`ColumnKind.GetReattached` tells the planner that a column can move to the new version. `ColumnPlan` drops the default value, converts the column and sets the default value again. `TypeConversion` writes the conversion:
+`ColumnKind.GetReattached` tells the planner that a column can move to the new version. `ColumnPlan` drops the default value, converts the column and sets the default value again. The conversion always goes through the text, `x::text::app.e`: it works at any depth, in arrays, domains and other types.
 
-| Type | Conversion |
-|---|---|
-| Composite, with other attributes or another order | `ROW(...)` attribute by attribute, by name |
-| Everything else | Through the text, `x::text::app.e` |
+The text of a composite value has no names, only places. `CompositeTypeKind.SetAside` therefore creates the new version with the attributes of the old one in the same order (`Transitional`). One that goes has the type `text`, which accepts any value. Once all columns are converted, `Completion` adds and drops attributes, which PostgreSQL does by name. In the database, the attributes are then not in the order of the project, as after any `ADD ATTRIBUTE`.
 
-`TypeConversion.LossOf` is the condition for the data: precise for a column of an enumeration or of an array of it. Inside another type, a value that may not fit blocks as soon as the column has values.
+`TypeConversion.LossOf` is the condition for the data: precise for a column of an enumeration or of an array of it. Inside another type, a value that may not fit blocks as soon as the column has values. An enumeration that becomes a `text` loses nothing.
+
+**Look for values everywhere.** The rows of a table can be the values of a column in another table. `TypeNames.FindColumns` goes through them, for a type and for a column that goes. A condition that only reads the table itself lets data disappear without a word.
 
 `EnumKind` refuses to replace without the option `replaceEnums` (PGDT4014). A composite type is only replaced when a column uses it and the type of an attribute changes: PostgreSQL accepts to add and to drop attributes at any time. `DomainKind` replaces for another type or collation, and `ADD CONSTRAINT` when an array or a composite type contains the domain, which PostgreSQL refuses.
 

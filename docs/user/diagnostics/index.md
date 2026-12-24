@@ -77,6 +77,7 @@ Every problem that PGDT reports has a code. The first digit tells what it is abo
 | [PGDT1041](PGDT1041.md) | error | A type has an attribute twice |
 | [PGDT1042](PGDT1042.md) | error | A domain has a clause that it cannot have |
 | [PGDT1043](PGDT1043.md) | error | A range type cannot be created |
+| [PGDT1044](PGDT1044.md) | error | A statement is about what comes with something else |
 | [PGDT2001](PGDT2001.md) | error | A name is too long |
 | [PGDT2002](PGDT2002.md) | error | An object is defined twice |
 | [PGDT2003](PGDT2003.md) | error | A statement is about an object that is not in the project |
@@ -110,6 +111,7 @@ Every problem that PGDT reports has a code. The first digit tells what it is abo
 | [PGDT2031](PGDT2031.md) | error | An aggregate is where there is only one row |
 | [PGDT2032](PGDT2032.md) | error | No value can have a type |
 | [PGDT2033](PGDT2033.md) | error | The check of a domain uses a column |
+| [PGDT2034](PGDT2034.md) | error | An enumeration does not have a value |
 | [PGDT3001](PGDT3001.md) | error | An extension is not referenced |
 | [PGDT3002](PGDT3002.md) | warning | Another version of an extension |
 | [PGDT3003](PGDT3003.md) | error | An extension needs another |

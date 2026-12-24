@@ -4,16 +4,10 @@ using PGDT.Elements.Tables;
 
 namespace PGDT.Elements.Types;
 
-/// <summary>How the values of a column go from the old version of a type to the new one.</summary>
+/// <summary>What is lost when the values of a column go from the old version of a type to the new one, through their text.</summary>
 internal static class TypeConversion
 {
     private const int MaximumDepth = 100;
-
-    /// <summary>The expression that converts a value.</summary>
-    /// <param name="value">The value, of the old type.</param>
-    /// <param name="type">The name of the type, which both versions have, with <c>[]</c> for an array.</param>
-    /// <param name="context">The deployment.</param>
-    public static string Convert(string value, string type, PlanningContext context) => Convert(value, type, type, context, 0);
 
     /// <summary>
     /// A condition on a column that tells whether some values have no place in the new type, or <see langword="null"/>
@@ -32,22 +26,6 @@ internal static class TypeConversion
         }
 
         return IsSafe(type, type, context, 0) ? null : ColumnPlan.HasValue(column, "IS DISTINCT FROM NULL");
-    }
-
-    private static string Convert(string value, string from, string to, PlanningContext context, int depth)
-    {
-        var (name, isArray) = TypeNames.NameOf(from);
-        if (depth < MaximumDepth && !isArray && TypeNames.Find(context.Target, name) is { } current && current.Id.Kind == CompositeTypeKind.KindId
-            && TypeNames.Find(context.Source, TypeNames.NameOf(to).Name) is { } wanted && wanted.Id.Kind == CompositeTypeKind.KindId && !HaveSameAttributes(current, wanted))
-        {
-            // By name, because the text of a row only has places.
-            var attributes = AttributeKind.Of(current).ToDictionary(attribute => attribute.Id.Name.Name, StringComparer.Ordinal);
-            var values = AttributeKind.Of(wanted).Select(attribute => attributes.TryGetValue(attribute.Id.Name.Name, out var old)
-                ? Convert($"({value}).{SqlIdentifier.Quote(attribute.Id.Name.Name)}", old.Get(AttributeKind.Type)!, attribute.Get(AttributeKind.Type)!, context, depth + 1) : "NULL");
-            return $"CASE WHEN {value} IS DISTINCT FROM NULL THEN ROW({string.Join(", ", values)})::{to} END";
-        }
-
-        return $"{value}::text::{to}";
     }
 
     private static bool IsSafe(string from, string to, PlanningContext context, int depth)
@@ -71,17 +49,28 @@ internal static class TypeConversion
             (null, null) => ColumnPlan.IsWider(from, to),
             (EnumKind.KindId, EnumKind.KindId) => !current!.Get(EnumKind.Labels).Except(wanted!.Get(EnumKind.Labels)).Any(),
             (RangeTypeKind.KindId, RangeTypeKind.KindId) => IsSafe(current!.Get(RangeTypeKind.Subtype)!, wanted!.Get(RangeTypeKind.Subtype)!, context, depth + 1),
-            (CompositeTypeKind.KindId, CompositeTypeKind.KindId) => AttributeKind.Of(current!).All(old =>
-                AttributeKind.Of(wanted!).FirstOrDefault(attribute => attribute.Id.Name.Name == old.Id.Name.Name) is { } attribute
-                && IsSafe(old.Get(AttributeKind.Type)!, attribute.Get(AttributeKind.Type)!, context, depth + 1)),
+
+            // The conversion keeps an attribute that goes: the operation that drops it has its own condition.
+            (CompositeTypeKind.KindId, CompositeTypeKind.KindId) => (name!.Equals(newName) || HaveSamePlaces(current!, wanted!, context)) && AttributeKind.Of(current!).All(old =>
+                AttributeKind.Of(wanted!).FirstOrDefault(attribute => attribute.Id.Name.Name == old.Id.Name.Name) is not { } attribute
+                || IsSafe(old.Get(AttributeKind.Type)!, attribute.Get(AttributeKind.Type)!, context, depth + 1)),
             _ => false,
         };
 
         static string Under(string type, Element? domain, bool isArray) => domain?.Id.Kind != DomainKind.KindId ? type : domain.Get(DomainKind.Type) + (isArray && !TypeNames.NameOf(domain.Get(DomainKind.Type)!).IsArray ? "[]" : "");
     }
 
-    private static Element? FindWanted(Element current, PlanningContext context) => context.Source.Find(context.ToSource(current.Id));
+    /// <summary>
+    /// Whether the text of a row of one type is right for another one. The two versions of one type always have the same
+    /// places while the values go from one to the other (<see cref="CompositeTypeKind.SetAside"/>).
+    /// </summary>
+    private static bool HaveSamePlaces(Element current, Element wanted, PlanningContext context)
+    {
+        return Names(current).SequenceEqual(Names(wanted), StringComparer.Ordinal)
+            && (context.Target.Find(wanted.Id) is not { } existing || Names(current).SequenceEqual(Names(existing), StringComparer.Ordinal));
 
-    private static bool HaveSameAttributes(Element current, Element wanted) =>
-        AttributeKind.Of(current).Select(attribute => attribute.Id.Name.Name).SequenceEqual(AttributeKind.Of(wanted).Select(attribute => attribute.Id.Name.Name), StringComparer.Ordinal);
+        static IEnumerable<string> Names(Element type) => AttributeKind.Of(type).Select(attribute => attribute.Id.Name.Name);
+    }
+
+    private static Element? FindWanted(Element current, PlanningContext context) => context.Source.Find(context.ToSource(current.Id));
 }

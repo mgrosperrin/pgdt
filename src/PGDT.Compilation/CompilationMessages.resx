@@ -196,4 +196,8 @@
     <value>Its version is {version}, and this version of PGDT reads version {supported}.</value>
     <comment>Follows: The build manifest cannot be used. Both are numbers.</comment>
   </data>
+  <data name="PGDT1044" xml:space="preserve">
+    <value>{type} comes with {element}, and PGDT does not support a statement about it yet.</value>
+    <comment>type, element: names.</comment>
+  </data>
 </root>

@@ -170,6 +170,10 @@ public sealed record SqlTree(string Label, string? Value, ImmutableArray<SqlTree
             case FuncCall function:
                 return new(nameof(FuncCall), null, [new(Name, NameOf(function.Funcname), []), .. Fields(function, FuncCall.FuncnameFieldNumber, FuncCall.FuncformatFieldNumber)]);
 
+            // ROW(1, 2) is (1, 2).
+            case RowExpr row:
+                return new(nameof(RowExpr), null, [.. Fields(row, RowExpr.RowFormatFieldNumber)]);
+
             case BoolExpr { Boolop: BoolExprType.AndExpr or BoolExprType.OrExpr } boolean:
                 return Combine(boolean.Boolop.ToString(), boolean.Args.Select(Convert));
 

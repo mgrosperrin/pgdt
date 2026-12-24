@@ -103,7 +103,7 @@ public sealed class AttributeKind : IElementKind, IReferenceResolver, ICatalogRe
                 {
                     DataLoss = columns.IsEmpty ? null : TypeMessages.RiskAttribute(id),
                     DataLossCondition = columns.IsEmpty ? null : string.Join(" OR ", columns.Select(column => ColumnPlan.HasValue(column, "IS DISTINCT FROM NULL"))),
-                    DataLossTable = columns is [var only] ? only.Id.Name.Qualifier : null,
+                    DataLossTables = [.. columns.Select(column => column.Id.Name.Qualifier!).Distinct()],
                 };
                 yield break;
             default:

@@ -87,7 +87,7 @@ public sealed class DeploymentExecutorTests(PostgresFixture postgres)
         {
             DataLoss = DeploymentMessages.PreflightDataLoss(),
             DataLossCondition = "EXISTS (SELECT FROM public.t)",
-            DataLossTable = new("public", "t"),
+            DataLossTables = [new("public", "t")],
         };
 
         // Before anything runs, and again in the script, which can run later and elsewhere.
@@ -167,7 +167,7 @@ public sealed class DeploymentExecutorTests(PostgresFixture postgres)
         {
             DataLoss = DeploymentMessages.PreflightDataLoss(),
             DataLossCondition = "EXISTS (SELECT FROM public.t)",
-            DataLossTable = new("public", "t"),
+            DataLossTables = [new("public", "t")],
         };
 
         // The first operation sees who holds which lock.

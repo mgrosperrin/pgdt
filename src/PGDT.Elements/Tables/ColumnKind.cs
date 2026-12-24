@@ -335,7 +335,7 @@ public sealed class ColumnKind : IElementKind, IStatementBinder, IReferenceResol
         if (element.Get(Default) is { } value)
         {
             // It hides the default value of a domain.
-            element.Set(Default, IsNull(value) && !values.IsDomain(element.Get(Type)!) ? null : values.Resolve(value));
+            element.Set(Default, IsNull(value) && !values.IsDomain(element.Get(Type)!) ? null : values.ResolveDefault(value, element.Get(Type)!));
         }
 
         if (element.Get(Generated) is { } expression)

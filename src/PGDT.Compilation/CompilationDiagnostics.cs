@@ -62,6 +62,9 @@ public static class CompilationDiagnostics
     /// <summary>PGDT1038: a base type, or a type without a definition.</summary>
     public static readonly DiagnosticDescriptor BaseType = new("PGDT1038", DiagnosticSeverity.Error);
 
+    /// <summary>PGDT1044: a statement about what comes with an element, such as the type of the rows of a table.</summary>
+    public static readonly DiagnosticDescriptor ComesWith = new("PGDT1044", DiagnosticSeverity.Error);
+
     /// <summary>PGDT2002: two definitions.</summary>
     public static readonly DiagnosticDescriptor Duplicate = new("PGDT2002", DiagnosticSeverity.Error);
 

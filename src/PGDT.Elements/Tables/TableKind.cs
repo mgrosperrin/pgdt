@@ -196,7 +196,7 @@ public sealed class TableKind : IStatementBinder, ITemplateExpander, IImplicitEl
                 {
                     DataLoss = TableMessages.RiskRows(id),
                     DataLossCondition = $"EXISTS (SELECT FROM {difference.Target!.Id.Name.ToSql()})",
-                    DataLossTable = difference.Target.Id.Name,
+                    DataLossTables = [difference.Target.Id.Name],
                 };
                 yield break;
             case DifferenceKind.Create:

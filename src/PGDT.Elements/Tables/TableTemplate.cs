@@ -6,6 +6,7 @@ using PGDT.Core.Modeling;
 using PGDT.Elements.Constraints;
 using PGDT.Elements.Expressions;
 using PGDT.Elements.Indexes;
+using PGDT.Elements.Types;
 using PGDT.Parsing;
 using PgSqlParser;
 
@@ -46,9 +47,15 @@ internal sealed record TableTemplate(int Position, TableTemplate.Part Parts, Qua
     /// <summary>Copies what the clause asks for.</summary>
     public void Expand(ElementBuilder table, ExpansionContext context)
     {
-        if (context.Find(Target) is not { } template)
+        if ((context.Find(Target) ?? context.Find(new(TypeNames.Scope, Name) { Kind = CompositeTypeKind.KindId })) is not { } template)
         {
             context.Diagnostics.Add(new(ExpressionResolver.UnknownRelation, table.Origin, ExpressionMessages.PGDT2014(Name)));
+            return;
+        }
+
+        if (template.Id.Kind == CompositeTypeKind.KindId)
+        {
+            CopyAttributes(table, template, context);
             return;
         }
 
@@ -73,9 +80,24 @@ internal sealed record TableTemplate(int Position, TableTemplate.Part Parts, Qua
         }
     }
 
-    private void CopyColumns(ElementBuilder table, Element template, List<Element> constraints, ExpansionContext context)
+    private void CopyAttributes(ElementBuilder table, Element template, ExpansionContext context)
     {
-        var columns = template.Children.Where(child => child.Id.Kind == ColumnKind.KindId).OrderBy(child => child.Get(ColumnKind.Position)).ToList();
+        foreach (var (position, attribute, id) in PlaceColumns(table, [.. template.Children.Where(child => child.Id.Kind == AttributeKind.KindId).OrderBy(child => child.Get(AttributeKind.Position))], context))
+        {
+            table.AddChild(new ElementBuilder(id) { Origin = table.Origin }
+                .Set(ColumnKind.Position, position)
+                .Set(ColumnKind.Type, attribute.Get(AttributeKind.Type))
+                .Set(ColumnKind.Collation, attribute.Get(AttributeKind.Collation)));
+            if (Parts.HasFlag(Part.Comments))
+            {
+                context.CopyComment(template, attribute.Id, id);
+            }
+        }
+    }
+
+    /// <summary>Makes room for the new columns, and refuses those that the table already has.</summary>
+    private IEnumerable<(long Position, Element Column, ElementId Id)> PlaceColumns(ElementBuilder table, List<Element> columns, ExpansionContext context)
+    {
         foreach (var later in table.Children.Where(child => child.Id.Kind == ColumnKind.KindId && child.Get(ColumnKind.Position) > Position))
         {
             later.Set(ColumnKind.Position, later.Get(ColumnKind.Position) + columns.Count);
@@ -90,9 +112,17 @@ internal sealed record TableTemplate(int Position, TableTemplate.Part Parts, Qua
                 continue;
             }
 
+            yield return (Position + index, column, id);
+        }
+    }
+
+    private void CopyColumns(ElementBuilder table, Element template, List<Element> constraints, ExpansionContext context)
+    {
+        foreach (var (position, column, id) in PlaceColumns(table, [.. template.Children.Where(child => child.Id.Kind == ColumnKind.KindId).OrderBy(child => child.Get(ColumnKind.Position))], context))
+        {
             var isInKey = constraints.Exists(child => child.Get(ConstraintKind.Type) == ConstraintKind.PrimaryKey && child.Get(ConstraintKind.Columns).Contains(column.Id));
             var copy = new ElementBuilder(id) { Origin = table.Origin }
-                .Set(ColumnKind.Position, Position + index)
+                .Set(ColumnKind.Position, position)
                 .Set(ColumnKind.Type, column.Get(ColumnKind.Type))
                 .Set(ColumnKind.Collation, column.Get(ColumnKind.Collation))
                 .Set(ColumnKind.IsNotNull, column.Get(ColumnKind.IsNotNull) || isInKey)

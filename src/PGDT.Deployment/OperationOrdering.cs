@@ -18,6 +18,7 @@ internal sealed class OperationOrdering
     // The places of the operations that make an element of the Source, and that drop one of the Target.
     private readonly ILookup<ElementId, int> _makers;
     private readonly ILookup<ElementId, int> _droppers;
+    private readonly Dictionary<ElementId, int> _replacements;
     private readonly HashSet<(int Before, int After)> _hard = [];
     private readonly HashSet<(int Before, int After)> _soft = [];
 
@@ -29,7 +30,14 @@ internal sealed class OperationOrdering
         _makers = places.Where(item => item.operation.Kind != OperationKind.Drop).ToLookup(item => item.operation.Element, item => item.place);
         _droppers = places.Where(item => item.operation.Kind == OperationKind.Drop && toTarget(item.operation.Element) is not null)
             .ToLookup(item => toTarget(item.operation.Element)!, item => item.place);
+        _replacements = places.GroupBy(item => item.operation.Element)
+            .Select(group => (Id: group.Key, Created: group.FirstOrDefault(item => item.operation.Kind == OperationKind.Create), Dropped: group.LastOrDefault(item => item.operation.Kind == OperationKind.Drop)))
+            .Where(item => item.Created.operation is not null && item.Dropped.operation is not null && item.Dropped.place > item.Created.place)
+            .ToDictionary(item => item.Id, item => item.Dropped.place);
     }
+
+    /// <summary>The elements that are made before their old version goes, and the operation that drops it.</summary>
+    public IEnumerable<ElementId> Replaced => _replacements.Keys;
 
     /// <summary>The operations in order.</summary>
     /// <param name="cycle">The elements that need each other, when no order works.</param>
@@ -40,6 +48,7 @@ internal sealed class OperationOrdering
         AddSourceRules(creation.Broken.Select(dependency => (dependency.Dependent, dependency.DependsOn)).ToHashSet());
         AddTargetRules();
         AddNameRules();
+        AddCompletionRules();
         var removal = _context.Target.CreationOrder().Order.Reverse();
         var made = creation.Order.Select((id, rank) => (id, rank)).ToDictionary(item => item.id, item => item.rank);
         var gone = removal.Select((id, rank) => (id, rank)).ToDictionary(item => item.id, item => item.rank);
@@ -114,7 +123,7 @@ internal sealed class OperationOrdering
             for (var current = id; current is not null; current = _context.Source.ParentOf(current)?.Id)
             {
                 // What follows the creation of its parent, such as a comment, is not what others need.
-                var places = current.Equals(id) && !IsCreatedWithParent(id) ? _makers[current] : _makers[current].Where(place => _operations[place].Kind == OperationKind.Create);
+                var places = _makers[current].Where(place => (current.Equals(id) && !IsCreatedWithParent(id) && !IsCompletion(place)) || _operations[place].Kind == OperationKind.Create);
                 if (places.Any())
                 {
                     return places;
@@ -144,6 +153,54 @@ internal sealed class OperationOrdering
         }
 
         return false;
+    }
+
+    /// <summary>Whether an operation is on an element after its old version is dropped: what went from one to the other did not wait for it.</summary>
+    private bool IsCompletion(int place) => _replacements.TryGetValue(_operations[place].Element, out var dropped) && place > dropped;
+
+    /// <summary>What uses an element that is replaced waits until it is complete, unless the replacement waits for it.</summary>
+    private void AddCompletionRules()
+    {
+        foreach (var (id, dropped) in _replacements)
+        {
+            var completions = _makers[id].Where(place => place > dropped).ToList();
+            if (completions.Count == 0)
+            {
+                continue;
+            }
+
+            var next = _hard.ToLookup(rule => rule.Before, rule => rule.After);
+            var parts = _context.Source.Find(id)!.SelfAndDescendants().Select(element => element.Id).ToHashSet();
+            var waiting = parts.SelectMany(part => _makers[part]).Concat(parts.SelectMany(_context.Source.Dependencies.DependentsOf)
+                .Where(dependency => dependency.Kind != DependencyKind.Soft).SelectMany(dependency => MakersOf(dependency.Dependent)));
+            foreach (var place in waiting.Distinct().Where(place => !completions.Contains(place)).ToList())
+            {
+                if (!Reaches(place, completions[^1], next))
+                {
+                    Add(completions[^1], place);
+                }
+            }
+        }
+
+        static bool Reaches(int from, int to, ILookup<int, int> next)
+        {
+            var seen = new HashSet<int> { from };
+            var waiting = new Queue<int>(seen);
+            while (waiting.TryDequeue(out var place))
+            {
+                if (place == to)
+                {
+                    return true;
+                }
+
+                foreach (var after in next[place].Where(seen.Add))
+                {
+                    waiting.Enqueue(after);
+                }
+            }
+
+            return false;
+        }
     }
 
     private void AddTargetRules()

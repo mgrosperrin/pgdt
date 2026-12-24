@@ -75,6 +75,9 @@ internal sealed class ExpressionResolver(ElementBuilder element, ElementId? tabl
     /// <summary>PGDT2033: a column in the check of a domain.</summary>
     public static readonly DiagnosticDescriptor ColumnInDomain = new("PGDT2033", DiagnosticSeverity.Error);
 
+    /// <summary>PGDT2034: a text that is not a value of an enumeration.</summary>
+    public static readonly DiagnosticDescriptor UnknownLabel = new("PGDT2034", DiagnosticSeverity.Error);
+
     /// <summary>How the check of a domain calls the value that it checks.</summary>
     public const string Value = "value";
 
@@ -99,6 +102,15 @@ internal sealed class ExpressionResolver(ElementBuilder element, ElementId? tabl
         var root = node is A_Expr expression ? new Node { AExpr = expression } : node;
         Visit(root);
         return PostgresSqlParser.Instance.Deparse(root is Node holder ? holder.Unwrap()! : root);
+    }
+
+    /// <summary>A default value with complete names.</summary>
+    /// <param name="sql">The expression.</param>
+    /// <param name="type">The type that it is for.</param>
+    public string ResolveDefault(string sql, string type)
+    {
+        CheckLabel(SqlTree.ParseNode($"ROW({sql})") is RowExpr { Args: [var only] } ? only : null, Find(type)?.Name);
+        return Resolve(sql);
     }
 
     /// <summary>The column that an expression gives as it is: a conversion to the type that it already has does nothing.</summary>
@@ -254,6 +266,7 @@ internal sealed class ExpressionResolver(ElementBuilder element, ElementId? tabl
                 Resolve(function);
                 break;
             case A_Expr expression:
+                CheckLabels(expression);
                 ResolveOperator(expression);
                 break;
             case CollateClause collate:
@@ -264,6 +277,7 @@ internal sealed class ExpressionResolver(ElementBuilder element, ElementId? tabl
                 {
                     var comparison = new A_Expr { Kind = A_Expr_Kind.AexprNullif, Lexpr = compared, Rexpr = when.CaseWhen.Expr };
                     comparison.Name.Add(new Node { String = new() { Sval = "=" } });
+                    CheckLabels(comparison);
                     ResolveOperator(comparison);
                 }
 
@@ -279,6 +293,9 @@ internal sealed class ExpressionResolver(ElementBuilder element, ElementId? tabl
                 break;
             case TypeCast { Arg.AConst: { ValCase: A_Const.ValOneofCase.Sval } constant } cast when cast.TypeName.Names[^1].String.Sval == "regclass" && cast.TypeName.ArrayBounds.Count == 0:
                 ResolveRelation(constant);
+                break;
+            case TypeCast { Arg: { AConst: not null } label } cast:
+                CheckLabel(label, _calls.Resolve(cast.TypeName));
                 break;
         }
 
@@ -479,6 +496,28 @@ internal sealed class ExpressionResolver(ElementBuilder element, ElementId? tabl
         }
 
         Report(HiddenOperator, ExpressionMessages.PGDT2030(names.First(CallTypes.IsOwn)));
+    }
+
+    /// <summary>A text next to a value of an enumeration is one too.</summary>
+    private void CheckLabels(A_Expr expression)
+    {
+        foreach (var (left, right) in Operands.ComparisonsOf(expression).Pairs)
+        {
+            CheckLabel(left, Operands.TypeOf(expression, right, _calls));
+            if (expression.Kind is not (A_Expr_Kind.AexprOpAny or A_Expr_Kind.AexprOpAll))
+            {
+                CheckLabel(right, _calls.TypeOf(left));
+            }
+        }
+    }
+
+    private void CheckLabel(Node? value, QualifiedName? type)
+    {
+        if (value?.AConst is { Isnull: false, Sval.Sval: { } label } && type is not null
+            && _catalog.FindTypes(_calls.BaseOf(type)).Items is [{ Kind: CatalogTypeKind.Enum } found, ..] && _catalog.FindOwner(found.Name) is { } owner && owner.Id.Kind == EnumKind.KindId && !owner.Get(EnumKind.Labels).Contains(label))
+        {
+            Report(UnknownLabel, ExpressionMessages.PGDT2034(owner.Id, SqlLiteral.Quote(label)));
+        }
     }
 
     private QualifiedName Choose(ImmutableArray<CatalogOperator> candidates, QualifiedName? left, QualifiedName? right, bool isUnary)

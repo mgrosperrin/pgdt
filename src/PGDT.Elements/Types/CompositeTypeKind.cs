@@ -88,8 +88,43 @@ public sealed class CompositeTypeKind : IElementKind, IStatementBinder, ICatalog
             && !TypeNames.FindColumns(difference.Target!, context).IsEmpty;
     }
 
-    /// <inheritdoc />
-    public ReplacedElement? SetAside(Difference difference, PlanningContext context) => TypeNames.SetAside(difference, "TYPE", context);
+    /// <summary>
+    /// The text of a row only has the places of the attributes, at any depth. The new version therefore starts with those
+    /// of the old one, in the same order, and gets the right ones once the values are there.
+    /// </summary>
+    public ReplacedElement? SetAside(Difference difference, PlanningContext context)
+    {
+        ArgumentNullException.ThrowIfNull(difference);
+        ArgumentNullException.ThrowIfNull(context);
+        var replaced = TypeNames.SetAside(difference, "TYPE", context);
+        ImmutableArray<Element> current = [.. AttributeKind.Of(difference.Target!)];
+        ImmutableArray<Element> wanted = [.. AttributeKind.Of(difference.Source!)];
+        ImmutableArray<Element> gone = [.. current.Where(attribute => !Contains(wanted, attribute))];
+        ImmutableArray<Element> added = [.. wanted.Where(attribute => !Contains(current, attribute))];
+        var transitional = difference.Source!.ToBuilder();
+        foreach (var attribute in added)
+        {
+            transitional.RemoveChild(attribute.Id);
+        }
+
+        foreach (var (attribute, index) in current.Select((attribute, index) => (attribute, index)))
+        {
+            // Its type can go too, and a text has room for everything.
+            var id = AttributeKind.IdOf(difference.Id.Name, attribute.Id.Name.Name);
+            (gone.Contains(attribute) ? transitional.Child(id).Set(AttributeKind.Type, "text") : transitional.Child(id)).Set(AttributeKind.Position, index + 1);
+        }
+
+        // Through the kind of the attributes, so that what can destroy data says so.
+        var changes = added.Select(attribute => new Difference(DifferenceKind.Create, attribute, null, [], []))
+            .Concat(gone.Select(attribute => new Difference(DifferenceKind.Drop, null, attribute, [], []) { Id = AttributeKind.IdOf(difference.Id.Name, attribute.Id.Name.Name) }));
+        return replaced with
+        {
+            Transitional = transitional.Build(),
+            Completion = [.. changes.SelectMany(change => context.Plan(change)).Select(operation => operation with { Element = difference.Id, Kind = OperationKind.Alter, BreaksDependents = false, Reason = replaced.Operations[0].Reason })],
+        };
+
+        static bool Contains(ImmutableArray<Element> attributes, Element attribute) => attributes.Any(other => other.Id.Name.Name == attribute.Id.Name.Name);
+    }
 
     /// <inheritdoc />
     public IEnumerable<Operation> Plan(Difference difference, PlanningContext context)

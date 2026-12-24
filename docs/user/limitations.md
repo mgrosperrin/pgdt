@@ -6,6 +6,12 @@ What PGDT does not handle. This page grows with each feature.
 
 Projects can contain [schemas and extensions](objects/schemas-extensions.md), [types and domains](objects/types.md), [sequences](objects/sequences.md) and [tables](objects/tables.md) with their [constraints](objects/constraints.md) and [indexes](objects/indexes.md). Statements about other objects are errors ([PGDT1016](diagnostics/PGDT1016.md)) until PGDT supports them.
 
+PGDT finds most errors of a project, but only PostgreSQL finds them all. A build does not see:
+
+- an operator that does not exist for its types, such as the comparison of an enumeration with `'a'::text`, or of a domain on an enumeration with a value of this enumeration;
+- a value that an enumeration does not have when it is inside an array: `'{unknown}'::status[]`;
+- a text that its type refuses, such as `DEFAULT 'abc'` for an integer.
+
 ## Reading a database
 
 `pgdt extract` and `pgdt compare` warn about the objects that they do not read ([PGDT0014](diagnostics/PGDT0014.md)). They say nothing about:
@@ -28,6 +34,7 @@ Projects can contain [schemas and extensions](objects/schemas-extensions.md), [t
 - PostgreSQL cannot move a column or an attribute: a new one goes at the end.
 - PostgreSQL refuses to change the type of a column when another table has a column with the rows of this table as its type.
 - New values of an enumeration stay when the rest of the deployment fails: see [new values of an enumeration](objects/types.md#new-values-of-an-enumeration).
+- A type that is [replaced](objects/types.md#types-that-are-replaced) loses its rights (`GRANT`) and belongs to the role that deploys.
 - Nothing stops two publishes to the same database at the same moment.
 - A deployment creates a schema with the owner of the source, but does not change the owner of a schema that exists.
 - When the source is a database, the roles that own its new schemas must exist in the target.

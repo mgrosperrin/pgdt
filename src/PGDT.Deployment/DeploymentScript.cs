@@ -184,9 +184,9 @@ public sealed class DeploymentScript
         IEnumerable<string> Guard(Operation operation, int number)
         {
             // Until the end of the transaction, so that nobody adds data between the check and the change.
-            if (operation.DataLossTable is { } table && mode == TransactionMode.Single)
+            if (!operation.DataLossTables.IsEmpty && mode == TransactionMode.Single)
             {
-                yield return $"LOCK TABLE {table.ToSql()} IN ACCESS EXCLUSIVE MODE";
+                yield return $"LOCK TABLE {string.Join(", ", operation.DataLossTables.Select(table => table.ToSql()))} IN ACCESS EXCLUSIVE MODE";
             }
 
             yield return DataLossCheck(operation, number, catalog);
@@ -209,7 +209,7 @@ public sealed class DeploymentScript
 
             statements.AddRange(sql.Select(statement => new ScriptStatement(statement)));
             steps.Add(step with { Statements = statements.ToImmutable() });
-            if (isOpen && mode == TransactionMode.PerBatch)
+            if (isOpen && mode == TransactionMode.PerBatch && step.Operation is not { JoinsNext: true })
             {
                 Close();
             }

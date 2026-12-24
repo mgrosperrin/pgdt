@@ -177,7 +177,7 @@ public sealed class DomainKind : IElementKind, IStatementBinder, IReferenceResol
         var type = element.Get(Type)!;
         if (element.Get(Default) is { } value)
         {
-            element.Set(Default, ColumnKind.IsNull(value) && !values.IsDomain(type) ? null : values.Resolve(value));
+            element.Set(Default, ColumnKind.IsNull(value) && !values.IsDomain(type) ? null : values.ResolveDefault(value, type));
             return;
         }
 

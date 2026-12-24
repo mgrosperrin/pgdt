@@ -33,8 +33,8 @@
     <comment>elements: names, with commas.</comment>
   </data>
   <data name="PGDT4005" xml:space="preserve">
-    <value>The {kind} {element} cannot be created: a {otherKind} that stays in the target has this name. Drop it first, or let PGDT drop what the source does not have, with dropObjectsNotInSource.</value>
-    <comment>kind, otherKind: such as table. element: a name. dropObjectsNotInSource: do not translate.</comment>
+    <value>The name {element} is not free in the target. In the source: {kind}. In the target: {otherKind}. Drop what the target has first, or let PGDT drop what the source does not have, with dropObjectsNotInSource.</value>
+    <comment>element: a name. kind, otherKind: such as table. dropObjectsNotInSource: do not translate.</comment>
   </data>
   <data name="PGDT4006" xml:space="preserve">
     <value>PGDT cannot tell whether the {property} of {element} is the same on both sides, and onUnverifiable is fail.</value>

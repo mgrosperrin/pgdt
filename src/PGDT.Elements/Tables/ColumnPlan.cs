@@ -70,7 +70,7 @@ internal sealed class ColumnPlan(Difference difference, PlanningContext context)
                 || (wanted.Get(ColumnKind.Default) is { } value && !IsConstant(value)),
             DataLoss = needsValue ? TableMessages.RiskNoValue(_id) : null,
             DataLossCondition = needsValue ? $"EXISTS (SELECT FROM {TargetTable().ToSql()})" : null,
-            DataLossTable = needsValue ? TargetTable() : null,
+            DataLossTables = needsValue ? [TargetTable()] : [],
         };
         if (wanted.Comment is not null)
         {
@@ -80,14 +80,16 @@ internal sealed class ColumnPlan(Difference difference, PlanningContext context)
 
     private Operation Drop(Element current, Message? reason)
     {
-        // PostgreSQL can compute the values of a generated column again.
-        var hasData = current.Get(ColumnKind.Generated) is null;
+        // PostgreSQL can compute the values of a generated column again. Not those in the rows that other columns have.
+        var isComputed = current.Get(ColumnKind.Generated) is not null;
+        var holders = TypeNames.FindColumns(context.Target.ParentOf(current.Id)!, context);
+        var hasData = !isComputed || !holders.IsEmpty;
         return new(_id, OperationKind.Drop, $"{_table} DROP COLUMN {_column}", TableMessages.PlanDropColumn(_id))
         {
             Reason = reason,
             DataLoss = hasData ? TableMessages.RiskValues(_id) : null,
-            DataLossCondition = hasData ? HasValue(current, "IS NOT NULL") : null,
-            DataLossTable = hasData ? current.Id.Name.Qualifier : null,
+            DataLossCondition = hasData ? string.Join(" OR ", holders.Select(holder => HasValue(holder, "IS DISTINCT FROM NULL")).Prepend(isComputed ? null : HasValue(current, "IS NOT NULL")).OfType<string>()) : null,
+            DataLossTables = hasData ? [.. holders.Prepend(current).Select(column => column.Id.Name.Qualifier!).Distinct()] : [],
         };
     }
 
@@ -160,7 +162,7 @@ internal sealed class ColumnPlan(Difference difference, PlanningContext context)
                 RequiresExclusiveLock = true,
                 DataLoss = TableMessages.RiskNull(_id),
                 DataLossCondition = HasValue(current, "IS NULL"),
-                DataLossTable = current.Id.Name.Qualifier,
+                DataLossTables = [current.Id.Name.Qualifier!],
             };
         }
 
@@ -201,14 +203,14 @@ internal sealed class ColumnPlan(Difference difference, PlanningContext context)
         if (type == previous && difference.Find(ColumnKind.Type) is not null)
         {
             var loss = TypeConversion.LossOf(current, previous, context);
-            return Change($"TYPE {ColumnKind.TypeOf(wanted)} USING {TypeConversion.Convert(_column, type, context)}", TableMessages.PlanReattachColumn(_id, type)) with
+            return Change($"TYPE {ColumnKind.TypeOf(wanted)} USING {_column}::text::{type}", TableMessages.PlanReattachColumn(_id, type)) with
             {
                 RequiresExclusiveLock = true,
                 BreaksDependents = true,
                 Reason = TableMessages.ReasonReplacedType(type),
                 DataLoss = loss is null ? null : TableMessages.RiskReplacedType(_id, type),
                 DataLossCondition = loss,
-                DataLossTable = loss is null ? null : current.Id.Name.Qualifier,
+                DataLossTables = loss is null ? [] : [current.Id.Name.Qualifier!],
             };
         }
 
@@ -221,14 +223,14 @@ internal sealed class ColumnPlan(Difference difference, PlanningContext context)
         // Nobody but the user knows how one value becomes several, or several become one.
         var isLost = !isGenerated && Parse(previousBase).IsArray != Parse(baseType).IsArray && !IsText(Parse(baseType)) && !IsText(Parse(previousBase));
         var conversion = isGenerated || type == previous ? "" : isLost ? $" USING NULL::{type}" : $" USING {_column}::{(HasCast(previousBase, baseType) ? "" : "text::")}{type}";
-        var isSafe = isGenerated || IsWider(previousBase, baseType);
+        var isSafe = isGenerated || IsWider(previousBase, baseType) || (TypeNames.IsEnum(previousBase, context.Target) && IsWider("text", baseType));
         return Change($"TYPE {ColumnKind.TypeOf(wanted)}{conversion}", TableMessages.PlanAlterType(_id, previous, type)) with
         {
             BreaksDependents = true,
             RequiresExclusiveLock = true,
             DataLoss = isSafe ? null : isLost ? TableMessages.RiskValues(_id) : TableMessages.RiskConversion(_id, previous, type),
             DataLossCondition = isSafe ? null : HasValue(current, "IS NOT NULL"),
-            DataLossTable = isSafe ? null : current.Id.Name.Qualifier,
+            DataLossTables = isSafe ? [] : [current.Id.Name.Qualifier!],
         };
     }
 

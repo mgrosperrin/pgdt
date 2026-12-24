@@ -73,10 +73,10 @@ public sealed record Operation(ElementId Element, OperationKind Kind, string Sql
     public string? DataLossCondition { get; init; }
 
     /// <summary>
-    /// The table that <see cref="DataLossCondition"/> reads, with its name in the Target. The deployment locks it before
-    /// it looks, so that nobody adds data before the change.
+    /// The tables that <see cref="DataLossCondition"/> reads, with their names in the Target. The deployment locks them
+    /// before it looks, so that nobody adds data before the change.
     /// </summary>
-    public QualifiedName? DataLossTable { get; init; }
+    public ImmutableArray<QualifiedName> DataLossTables { get; init; } = [];
 
     /// <summary>The roles that must exist, by name. PGDT never creates one (ADR 0004).</summary>
     public ImmutableArray<string> Roles { get; init; } = [];
@@ -92,6 +92,12 @@ public sealed record Operation(ElementId Element, OperationKind Kind, string Sql
 
     /// <summary>Whether PostgreSQL refuses it in a transaction, such as <c>CREATE INDEX CONCURRENTLY</c>.</summary>
     public bool NonTransactional { get; init; }
+
+    /// <summary>
+    /// Whether it must be in the same transaction as the operation after it, even when each has its own: what is between
+    /// the two would confuse the next deployment. Set by the planner.
+    /// </summary>
+    public bool JoinsNext { get; init; }
 
     /// <summary>Whether it stops all use of a table while it runs, for a time that grows with the data.</summary>
     public bool RequiresExclusiveLock { get; init; }
@@ -167,7 +173,14 @@ public interface IElementPlanner : IElementPart
 /// <summary>An element that gave its name to the one that replaces it.</summary>
 /// <param name="Element">The element, with the name that it has for a while.</param>
 /// <param name="Operations">What gives it this name.</param>
-public sealed record ReplacedElement(Element Element, ImmutableArray<Operation> Operations);
+public sealed record ReplacedElement(Element Element, ImmutableArray<Operation> Operations)
+{
+    /// <summary>The new element as it is first created, when what goes to it needs it to look like the old one.</summary>
+    public Element? Transitional { get; init; }
+
+    /// <summary>What makes it the wanted one, once nothing uses the old one.</summary>
+    public ImmutableArray<Operation> Completion { get; init; } = [];
+}
 
 /// <summary>What a planner can see. Immutable.</summary>
 public sealed class PlanningContext(ElementKindRegistry kinds, ComparisonContext comparison, int postgresVersion, KindServices? services = null)
@@ -205,8 +218,9 @@ public sealed class PlanningContext(ElementKindRegistry kinds, ComparisonContext
         if (mustReplace && planner?.SetAside(difference, this) is { } old)
         {
             var operations = old.Operations
-                .Concat(Plan(new(DifferenceKind.Create, difference.Source, null, [], [])))
-                .Concat(Plan(new(DifferenceKind.Drop, null, old.Element, [], []) { Id = difference.Id }));
+                .Concat(Plan(new(DifferenceKind.Create, old.Transitional ?? difference.Source, null, [], [])))
+                .Concat(Plan(new(DifferenceKind.Drop, null, old.Element, [], []) { Id = difference.Id }))
+                .Concat(old.Completion);
             return [.. operations.Select(operation => operation with { Reason = operation.Reason ?? difference.Recreation })];
         }
 

@@ -18,7 +18,7 @@ flowchart LR
 1. **Choose.** What only the Target has is kept (`DeploymentPlan.Kept`), unless `dropObjectsNotInSource`. This is about top-level elements only: a kind of children decides for its own parts, as the columns of a table will.
 2. **Ask the kinds** for the operations of each Difference (`PlanningContext.Plan`).
 3. **Create dependents again.** When an operation breaks what depends on its element, each dependent is dropped before and created after, and so on until nothing changes. A dependent that has its own change, and does not need the element any more, only has to change first. One that is not in the Source, or that the user left out, is an error (PGDT4003). What belongs to a dropped element (a `DependencyKind.Automatic` dependency, such as the sequence of a `serial` column) goes with it: the plan has no step for it, does not say that it is kept, and changes what uses it first. One that the Source keeps is separated before and attached again after: the planner plans the properties that reference the dropped element as if they had changed (`DeploymentPlanner.Separate`).
-4. **Replace side by side** what cannot change and holds data, such as a type ([ADR 0015](../adr/0015-types-are-replaced-side-by-side.md)): when `MustReplace` says so and the kind has a `SetAside`, the old version gets another name, the new one is created, the dependents move to it (`GetReattached`, for the properties that can) or are created again, and the old version is dropped. A kind that returns `null` is dropped and created as usual.
+4. **Replace side by side** what cannot change and holds data, such as a type ([ADR 0015](../adr/0015-types-are-replaced-side-by-side.md)): when `MustReplace` says so and the kind has a `SetAside`, the old version gets another name, the new one is created, the dependents move to it (`GetReattached`, for the properties that can) or are created again, and the old version is dropped. When the values can only follow by their place, as in a composite type, the new version is first created as `ReplacedElement.Transitional`, with the shape of the old one, and `Completion` brings it to the Source once nothing uses the old one. All of this is one unit: `Operation.JoinsNext` keeps the operations from the first to the last in the same transaction, also with `perBatch`, because half a replacement cannot be published again. A kind that returns `null` is dropped and created as usual.
 5. **Check names** (PGDT4005) and Unverifiable properties.
 6. **Order** (`OperationOrdering`).
 
@@ -47,7 +47,7 @@ A cycle that remains is an error with its members (PGDT4004).
 | `BreaksDependents` | PostgreSQL refuses the change while something uses the element, such as the type of a column that a view shows. Always true for a `Drop` |
 | `DataLoss` | It can destroy stored data. The Message says what |
 | `DataLossCondition` | An SQL condition can tell whether there is data. It uses the names of the **Target**, because it runs before the first operation, and must work with an empty `search_path`. Without it, PGDT supposes that there is |
-| `DataLossTable` | The condition reads a table. In one transaction, the deployment locks it before it looks |
+| `DataLossTables` | The tables that the condition reads: the one of a column, and those that hold its rows in a column of their own. In one transaction, the deployment locks them before it looks |
 | `Refusal` | The operation is possible, but the user must ask for it with an option. The Diagnostic says which. The plan then has errors |
 | `Roles` | The statement names roles. They are checked before anything runs (ADR 0004) |
 | `NonTransactional` | PostgreSQL refuses it in a transaction |
@@ -62,7 +62,7 @@ Its description has no final period, because it is also a title. Rules for `Sql`
 
 - It is an artifact and not a screen: always in English, the same bytes on every machine. Its comments are the English texts of the Messages.
 - The preparation, step 0, has the settings and the check of the roles.
-- One guard for each operation with `DataLoss` comes after the pre-deployment scripts and before the first operation: these scripts can save the data, and can also add some. In one transaction, it locks the `DataLossTable` first. With `perBatch` or `none`, someone else can still write between the guard and the operation.
+- One guard for each operation with `DataLoss` comes after the pre-deployment scripts and before the first operation: these scripts can save the data, and can also add some. In one transaction, it locks the `DataLossTables` first. With `perBatch` or `none`, someone else can still write between the guard and the operation.
 - `-- pgdt: step N/M` marks each step. The number is the one of the report, of the progress and of errors.
 - A name in a comment goes through `OneLine`: a line break in it would end the comment.
 - User scripts are kept as written, except variables. They cannot control the transaction (PGDT4012).

@@ -76,8 +76,8 @@ ALTER TYPE "app"."sized" RENAME TO "sized_pgdt";
 
 -- pgdt: step 10/40: Create the type app.sized
 CREATE TYPE "app"."sized" AS (
-    "a" bigint,
-    "b" text
+    "b" text,
+    "a" bigint
 );
 
 -- pgdt: step 11/40: Rename the old version of the type app.amount to app.amount_pgdt, until nothing uses it
@@ -191,7 +191,7 @@ DROP TYPE "app"."replaced_pgdt";
 
 -- pgdt: step 36/40: Convert the column app.t.s to the new version of the type app.sized
 -- The type app.sized is replaced by a new version
-ALTER TABLE "app"."t" ALTER COLUMN "s" TYPE app.sized USING CASE WHEN "s" IS DISTINCT FROM NULL THEN ROW(("s")."a"::text::bigint, ("s")."b"::text::text)::app.sized END;
+ALTER TABLE "app"."t" ALTER COLUMN "s" TYPE app.sized USING "s"::text::app.sized;
 
 -- pgdt: step 37/40: Drop the type app.sized
 DROP TYPE "app"."sized_pgdt";

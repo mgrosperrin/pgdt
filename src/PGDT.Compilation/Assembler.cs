@@ -514,8 +514,22 @@ internal sealed class Assembler(CompilationSettings settings, DiagnosticBag diag
         return true;
     }
 
-    private void ReportUnknown(Element element, ElementTarget target) => diagnostics.Add(new(
-        CompilationDiagnostics.UnknownTarget, element.Origin, CompilationMessages.PGDT2003(target.FullName)));
+    private void ReportUnknown(Element element, ElementTarget target) => diagnostics.Add(FindBringer(target) is { } bringer
+        ? new(CompilationDiagnostics.ComesWith, element.Origin, CompilationMessages.PGDT1044(target.FullName, bringer))
+        : new(CompilationDiagnostics.UnknownTarget, element.Origin, CompilationMessages.PGDT2003(target.FullName)));
+
+    /// <summary>The element that something without an id of its own comes with, such as the multirange of a range.</summary>
+    private ElementId? FindBringer(ElementTarget target)
+    {
+        if (target.Parent is not null || target.Kind is not null)
+        {
+            return null;
+        }
+
+        var names = settings.Options.GetCandidates(target.Name).ToHashSet();
+        return _slots.Values.OrderBy(slot => slot.Id).FirstOrDefault(slot => _kinds.Get(slot.Id.Kind).GetOtherNames(slot.Build())
+            .Any(name => name.IsReference && name.Scope == target.NameScope && names.Contains(name.Name)))?.Id;
+    }
 
     /// <summary>A top-level element. It is copied only if something changes it, so that the others are recognised as the same.</summary>
     private sealed class Slot(Element element)

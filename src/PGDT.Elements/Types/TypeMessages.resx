@@ -220,4 +220,8 @@
     <value>The values of the attribute {attribute} are lost.</value>
     <comment>attribute: a name.</comment>
   </data>
+  <data name="rangeWrongDifference" xml:space="preserve">
+    <value>The function of SUBTYPE_DIFF must return double precision.</value>
+    <comment>SUBTYPE_DIFF and double precision: do not translate.</comment>
+  </data>
 </root>

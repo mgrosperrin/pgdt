@@ -37,10 +37,10 @@ public class TypeTests(PostgresFixture postgres)
             CREATE TABLE t (id int, e e, es e[], c c, cs c[], r r, m r_multirange, d d, ds d[]);
             """, options => options.With(EnumKind.ReplaceEnums, true).With(DeploymentOptions.BlockOnPossibleDataLoss, false));
 
-        // Inside another type, PGDT does not look for the values that go.
+        // The conversion of c, where PGDT does not look for the values that go, and the attribute that goes.
         codes.Should().Equal(DeploymentPlan.PossibleDataLoss.Code);
         (await database.ScalarAsync<string>("SELECT string_agg(concat_ws('; ', id, e, es, c, r, m, d, ds), E'\\n' ORDER BY id) FROM t", Token)).Should().Be("""
-            1; a; {a,NULL,b}; ("{q,NULL}",b,2,); [1,3); {[1,2),[5,)}; 7; {8,9}
+            1; a; {a,NULL,b}; (2,b,"{q,NULL}",); [1,3); {[1,2),[5,)}; 7; {8,9}
             2; {}; empty; {}
             3; b; (,,,); (,); 1; {}
             """);
@@ -82,6 +82,73 @@ public class TypeTests(PostgresFixture postgres)
         await database.ExecuteAsync("TRUNCATE t", Token);
         await DeployAsync(database, version, After);
         (await ConvergenceHarness.CompareAsync(Compile(version, After), database)).Differences.Should().BeEmpty();
+    }
+
+    [Theory, PostgresVersionData]
+    public async Task The_attributes_of_a_replaced_type_keep_their_values_at_any_depth(int version)
+    {
+        const string Rest = """
+            CREATE TYPE o AS (i c, n int);
+            CREATE DOMAIN dc AS c;
+            CREATE TABLE t (one c, many c[], nested o, d dc, ds dc[], CHECK ((one).z IS DISTINCT FROM 0));
+            """;
+        await using var database = await CreateAsync(version, $"CREATE TYPE c AS (a int, z int, gone int); {Rest}");
+        await database.ExecuteAsync("INSERT INTO t VALUES (ROW(1, 3, 9), ARRAY[ROW(1, 3, 9)::c], ROW(ROW(1, 3, 9), 4), ROW(1, 3, 9), ARRAY[ROW(1, 3, 9)::dc])", Token);
+
+        // In place, then with a new version of the type: the order in the project is never the one of the database.
+        await DeployAsync(database, version, $"CREATE TYPE c AS (a int, b int, z int); {Rest}", options => options.With(DeploymentOptions.BlockOnPossibleDataLoss, false));
+        await database.ExecuteAsync("UPDATE t SET one.b = 2, many[1].b = 2, nested.i.b = 2, d = ROW(1, 3, 2), ds = ARRAY[ROW(1, 3, 2)::dc]", Token);
+        (await DeployAsync(database, version, $"CREATE TYPE c AS (added text, b int, z int, a bigint); {Rest}")).Codes.Should().BeEmpty();
+
+        foreach (var value in new[] { "one", "many[1]", "(nested).i", "d::c", "ds[1]::c" })
+        {
+            (await database.ScalarAsync<string>($"SELECT concat_ws(',', ({value}).a, ({value}).b, ({value}).z, ({value}).added) FROM t", Token)).Should().Be("1,2,3", value);
+        }
+
+        (await ConvergenceHarness.CompareAsync(Compile(version, $"CREATE TYPE c AS (added text, b int, z int, a bigint); {Rest}"), database)).Differences.Should().BeEmpty();
+    }
+
+    [Theory, PostgresVersionData]
+    public async Task What_goes_is_also_looked_for_in_the_rows_that_other_columns_have(int version)
+    {
+        const string Rest = "CREATE TABLE b (v a, l a[]);";
+        await using var database = await CreateAsync(version, $"CREATE TYPE c AS (x int, y int); CREATE TABLE a (k c, m int); {Rest}");
+        await database.ExecuteAsync("INSERT INTO b (l) VALUES (ARRAY[ROW(ROW(1, 2), 3)::a])", Token);
+
+        // The table itself is empty.
+        (await DeployAsync(database, version, $"CREATE TYPE c AS (x int); CREATE TABLE a (k c, m int); {Rest}")).Codes.Should().Contain(DeploymentPlan.DataLoss.Code);
+        (await DeployAsync(database, version, $"CREATE TYPE c AS (x int, y int); CREATE TABLE a (k c); {Rest}")).Codes.Should().Contain(DeploymentPlan.DataLoss.Code);
+        (await database.ScalarAsync<string>("SELECT l::text FROM b", Token)).Should().Be("""{"(\"(1,2)\",3)"}""");
+
+        await database.ExecuteAsync("TRUNCATE b", Token);
+        (await DeployAsync(database, version, $"CREATE TYPE c AS (x int); CREATE TABLE a (k c); {Rest}")).Codes.Should().Equal(DeploymentPlan.PossibleDataLoss.Code);
+    }
+
+    [Theory, PostgresVersionData]
+    public async Task A_type_is_never_replaced_by_half(int version)
+    {
+        const string After = "CREATE DOMAIN d AS int CHECK (VALUE > 0); CREATE TABLE t (l d[]); CREATE TABLE u (l d[]);";
+        await using var database = await CreateAsync(version, "CREATE DOMAIN d AS int; CREATE TABLE t (l d[]); CREATE TABLE u (l d[]);");
+        await database.ExecuteAsync("INSERT INTO t VALUES ('{1}'); INSERT INTO u VALUES ('{-1}')", Token);
+
+        (await DeployAsync(database, version, After, PerBatch)).Codes.Should().Equal("PGDT4010");
+        await database.ExecuteAsync("UPDATE u SET l = '{2}'", Token);
+        (await DeployAsync(database, version, After, PerBatch)).Codes.Should().BeEmpty();
+
+        (await ConvergenceHarness.CompareAsync(Compile(version, After), database)).Differences.Should().BeEmpty();
+
+        static OptionSet PerBatch(OptionSet options) => options.With(DeploymentOptions.TransactionMode, TransactionMode.PerBatch);
+    }
+
+    [Theory, PostgresVersionData]
+    public async Task An_enumeration_becomes_a_text_without_a_question(int version)
+    {
+        await using var database = await CreateAsync(version, "CREATE TYPE e AS ENUM ('a'); CREATE TABLE t (a e);");
+        await database.ExecuteAsync("INSERT INTO t VALUES ('a')", Token);
+
+        (await DeployAsync(database, version, "CREATE TYPE e AS ENUM ('a'); CREATE TABLE t (a text);")).Codes.Should().BeEmpty();
+
+        (await database.ScalarAsync<string>("SELECT a FROM t", Token)).Should().Be("a");
     }
 
     [Theory, PostgresVersionData]

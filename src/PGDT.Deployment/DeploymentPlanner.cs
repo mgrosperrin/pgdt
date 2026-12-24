@@ -84,8 +84,8 @@ public static class DeploymentPlanner
             ForgetCarried();
             CheckNames();
             CheckUnverifiable();
-            var operations = new OperationOrdering(_kinds, _context, [.. _operations.OrderBy(item => item.Key).SelectMany(item => item.Value)], ToTarget)
-                .Order(out var cycle);
+            var ordering = new OperationOrdering(_kinds, _context, [.. _operations.OrderBy(item => item.Key).SelectMany(item => item.Value)], ToTarget);
+            var operations = Join(ordering.Order(out var cycle), ordering.Replaced);
             if (!cycle.IsEmpty)
             {
                 _diagnostics.Add(new(DeploymentPlan.NoOrder, null, DeploymentMessages.PGDT4004(string.Join(", ", cycle.Select(id => id.ToDisplay())))));
@@ -95,6 +95,25 @@ public static class DeploymentPlanner
             _diagnostics.AddRange(operations.Where(operation => operation.DataLoss is not null)
                 .Select(operation => new Diagnostic(DeploymentPlan.PossibleDataLoss, null, DeploymentMessages.PGDT4001(operation.Description, operation.DataLoss!))));
             return new(operations, _kept, _comparison, _diagnostics.ToImmutable());
+        }
+
+        /// <summary>
+        /// When a replacement stops in the middle, nothing tells the next deployment that the two versions are the same
+        /// element. So it happens in one transaction, with all that is between its first and its last operation.
+        /// </summary>
+        private static ImmutableArray<Operation> Join(ImmutableArray<Operation> operations, IEnumerable<ElementId> replaced)
+        {
+            var result = operations.ToBuilder();
+            foreach (var id in replaced)
+            {
+                var places = Enumerable.Range(0, operations.Length).Where(place => operations[place].Element.Equals(id)).ToList();
+                for (var place = places[0]; place < places[^1]; place++)
+                {
+                    result[place] = result[place] with { JoinsNext = true };
+                }
+            }
+
+            return result.ToImmutable();
         }
 
         private void Set(Difference difference)
@@ -369,7 +388,7 @@ public static class DeploymentPlanner
                 {
                     if (kept[name].FirstOrDefault(other => !other.Equals(ToTarget(id))) is { } other)
                     {
-                        _diagnostics.Add(new(DeploymentPlan.NameTaken, null, DeploymentMessages.PGDT4005(DisplayName(id), id, DisplayName(other))));
+                        _diagnostics.Add(new(DeploymentPlan.NameTaken, null, DeploymentMessages.PGDT4005(id, DisplayName(id), DisplayName(other))));
                     }
                 }
             }

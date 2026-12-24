@@ -68,7 +68,8 @@ internal static class TypeNames
         return types with { BaseOf = type => BaseOf(type, model), RangeOf = type => RangeOf(type, model), AttributesOf = type => AttributesOf(type, model), IsEnum = type => IsEnum(type, model) };
     }
 
-    private static bool IsEnum(string type, Model model) =>
+    /// <summary>Whether a type is an enumeration of a Model.</summary>
+    public static bool IsEnum(string type, Model model) =>
         type.Contains('.', StringComparison.Ordinal) && NameOf(type) is { Name: { } name, IsArray: false } && model.Find(new ElementId(EnumKind.KindId, name)) is not null;
 
     private static ImmutableArray<(string Name, string Type)> AttributesOf(string type, Model model)
@@ -166,6 +167,12 @@ internal static class TypeNames
                     if (isInside || !onlyInside)
                     {
                         columns.Add(dependent);
+                    }
+
+                    // Other columns can have the rows of this table.
+                    if (context.Target.ParentOf(id) is { } table && seen.Add(table.Id))
+                    {
+                        next.Enqueue((table, true));
                     }
                 }
                 else if (context.Target.Find(context.Target.TopLevelOf(id)) is { } around && seen.Add(around.Id))

@@ -65,6 +65,12 @@ internal sealed class AddedCasts(ExpressionTypes types)
     /// <summary>An expression whose value goes in a column or in an attribute.</summary>
     private SqlTree Store(SqlTree tree, string type)
     {
+        // The values get the type of the cast, which says more than the one of the column.
+        if (tree.Label == SqlTree.Cast && IsArray(tree.Children[0]))
+        {
+            return Convert(tree, null);
+        }
+
         // First to the length of the column, then to its type.
         foreach (var result in new[] { type, Base(type) }.Distinct())
         {
@@ -92,9 +98,15 @@ internal sealed class AddedCasts(ExpressionTypes types)
             }
 
             // ARRAY['a']::text[] is ARRAY['a'::text].
-            return IsArray(value) && ElementOf(type) is { } element && element == Base(element) && value.Children is [{ Children: var values }] && values.All(IsUntyped)
-                ? Array(values, element)
-                : tree with { Children = [Convert(value, null), tree.Children[1]] };
+            if (IsArray(value) && ElementOf(type) is { } element && element == Base(element) && value.Children is [{ Children: var values } list])
+            {
+                var written = tree.Children[1];
+                return Convert(value with { Children = [list with { Children = [.. values.Select(item => tree with { Children = [item, IsArray(item) ? written : written with { Value = element }] })] }] }, null);
+            }
+
+            // To the type under a domain, then to the domain.
+            var under = types.BaseOf(type);
+            return tree with { Children = [Convert(value, under == type ? null : Base(under)), tree.Children[1]] };
         }
 
         // What is between quotes only means something with its type.
@@ -125,6 +137,12 @@ internal sealed class AddedCasts(ExpressionTypes types)
                 return Operator(tree, name, symbol, operands);
 
             case [{ Label: SqlTree.Name, Value: { } function } name, { Label: "args" } arguments, .. var others] when tree.Label == nameof(FuncCall):
+                if (RangeOf(function) is { IsMultirange: true } && arguments.Children is [var list] && IsArray(list) && others.Any(IsVariadic))
+                {
+                    // The ranges, as nearly everybody writes them.
+                    return Convert(tree with { Children = [name, arguments with { Children = list.Children[0].Children }, .. others.Where(child => !IsVariadic(child))] }, target);
+                }
+
                 ImmutableArray<string?> given = [.. arguments.Children.Select(TypeOf)];
                 var signature = SignatureOfRange(function, given) ?? FindFunction(function, given)?.CallArguments.Select(argument => Display(argument.Type)).ToImmutableArray();
                 var targets = TargetsOf(signature, arguments.Children);
@@ -171,7 +189,12 @@ internal sealed class AddedCasts(ExpressionTypes types)
             var (values, converted) = list.Label == SqlTree.Cast && IsArray(list.Children[0]) ? (list.Children[0], ElementOf(list.Children[1].Value!)) : (list, null);
             if (!IsArray(values) || values.Children is not [{ Children: var items }])
             {
-                return With(tree, child => Convert(child, null));
+                // Each item is compared as a value of the type under its domain.
+                var content = TypeOf(list) switch { Untyped => TypeOf(left), { } array => ElementOf(array), _ => null };
+                var chosen = content is null or Untyped ? [] : TargetsOf(FindOperator(symbol, [TypeOf(left), content]), [left, list]);
+                return chosen is [{ } first, { } second]
+                    ? tree with { Children = [Typed(name, chosen), Convert(left, first), Convert(list, second + "[]")] }
+                    : With(tree, child => Convert(child, null));
             }
 
             var isIn = converted is null && (values.Label == SqlTree.InList || items.All(item => item.Label == SqlTree.Integer));
@@ -205,7 +228,8 @@ internal sealed class AddedCasts(ExpressionTypes types)
         // The same name, such as anyarray, is the same type everywhere.
         return Certain(type) ?? Given(type) ?? type switch
         {
-            "anyelement" => ContentOf(Given("anyrange") ?? ContentOf(Given("anymultirange"))),
+            "anyelement" => ContentOf(Given("anyrange") ?? ContentOf(Given("anymultirange"))) ?? ElementOf(Given("anyarray")),
+            "anycompatible" => ElementOf(Given("anycompatiblearray")),
             "anyrange" => ContentOf(Given("anymultirange")),
             _ => null,
         };
@@ -242,6 +266,8 @@ internal sealed class AddedCasts(ExpressionTypes types)
 
     private static SqlTree Typed(SqlTree name, ImmutableArray<string?> signature) => signature.IsEmpty ? name : name with { Value = $"{name.Value}({string.Join(',', signature)})" };
 
+    private static bool IsVariadic(SqlTree tree) => tree.Label == "func_variadic";
+
     private static bool IsArray(SqlTree tree) => tree.Label is SqlTree.InList or nameof(A_ArrayExpr);
 
     /// <summary>A text between quotes, or NULL: its type comes from where it is.</summary>
@@ -265,7 +291,10 @@ internal sealed class AddedCasts(ExpressionTypes types)
     private static ImmutableArray<SqlTree> Under(SqlTree tree, string field) => [.. tree.Children.Where(child => child.Label == field).SelectMany(child => child.Children)];
 
     /// <summary>The type of an expression, without its length, or <see langword="null"/> when it is not certain.</summary>
-    private string? TypeOf(SqlTree tree) => WrittenType(tree) is { } type ? Base(types.BaseOf(type)) : null;
+    private string? TypeOf(SqlTree tree) => WrittenType(tree) is { } type ? BaseType(type) : null;
+
+    /// <summary>The type under a domain, also for the items of an array.</summary>
+    private string BaseType(string type) => Base(types.BaseOf(type)) is var found && ElementOf(found) is { } item ? Base(types.BaseOf(item)) + "[]" : found;
 
     private string? WrittenType(SqlTree tree)
     {
@@ -298,6 +327,14 @@ internal sealed class AddedCasts(ExpressionTypes types)
                 return long.TryParse(tree.Value, CultureInfo.InvariantCulture, out _) ? "bigint" : Numeric;
             case SqlTree.Boolean or nameof(BoolExprType.AndExpr) or nameof(BoolExprType.OrExpr) or nameof(BoolExpr) or nameof(NullTest) or nameof(BooleanTest):
                 return Boolean;
+            case nameof(SQLValueFunction):
+                return tree.Children.FirstOrDefault(child => child.Label == "op")?.Value switch
+                {
+                    nameof(SQLValueFunctionOp.SvfopCurrentDate) => "date",
+                    nameof(SQLValueFunctionOp.SvfopCurrentTimestamp) => "timestamp with time zone",
+                    nameof(SQLValueFunctionOp.SvfopLocaltimestamp) => "timestamp without time zone",
+                    _ => null,
+                };
             case SqlTree.Column:
                 return QualifiedName.TryParse(tree.Value!, out var column) ? types.Columns.GetValueOrDefault(column.Name) : null;
             case nameof(CollateClause):

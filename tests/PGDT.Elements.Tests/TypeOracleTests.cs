@@ -47,6 +47,8 @@ public class TypeOracleTests(PostgresFixture postgres)
         "CREATE SCHEMA s; CREATE TYPE r AS RANGE (SUBTYPE = int, MULTIRANGE_TYPE_NAME = s.many); CREATE TABLE t (a s.many DEFAULT many(r(1, 2)))",
         "CREATE DOMAIN d AS int; CREATE TABLE t (a d); CREATE INDEX x ON t ((a::text))",
         "CREATE TYPE e AS ENUM ('a'); CREATE TABLE t (a e, b e GENERATED ALWAYS AS (coalesce(a, 'a'::e)) STORED); CREATE INDEX x ON t ((a = 'a'::e))",
+        "CREATE TYPE c AS (a int, b text COLLATE \"C\"); COMMENT ON COLUMN c.a IS 'c'; CREATE TABLE t (x int, LIKE c INCLUDING ALL, y int)",
+        "CREATE TYPE e AS ENUM ('a', 'b'); CREATE DOMAIN d AS e DEFAULT 'a'; CREATE TABLE t (a e DEFAULT 'b'::e, b d DEFAULT 'b', CHECK (a IN ('a', 'b')), CHECK (a BETWEEN 'a' AND 'b'), CHECK ('a' = a), CHECK (nullif(a, 'a') IS NULL), CHECK (a::text = 'z'))",
         "CREATE DOMAIN d AS int CHECK (VALUE IN (1, 2, 3)); CREATE DOMAIN f AS text CHECK (VALUE = ANY (ARRAY['a', 'b'])) CHECK (VALUE BETWEEN 'a' AND 'c')",
     ];
 
@@ -76,6 +78,16 @@ public class TypeOracleTests(PostgresFixture postgres)
         ("CREATE TYPE r AS RANGE (SUBTYPE_DIFF = float8mi)", "PGDT1043", PostgresErrorCodes.SyntaxError),
         ("CREATE TYPE r AS RANGE (SUBTYPE = int, NOTHING = 1)", "PGDT1043", PostgresErrorCodes.SyntaxError),
         ("CREATE TYPE r AS RANGE (SUBTYPE = int, COLLATION = \"C\")", "PGDT2017", PostgresErrorCodes.WrongObjectType),
+        ("CREATE TYPE r AS RANGE (SUBTYPE = int, SUBTYPE_DIFF = int4mi)", "PGDT1043", PostgresErrorCodes.InvalidObjectDefinition),
+        ("CREATE TYPE c AS (a int); CREATE TABLE t (a int, LIKE c)", "PGDT1025", PostgresErrorCodes.DuplicateColumn),
+        ("CREATE TYPE e AS ENUM ('a'); CREATE TABLE t (LIKE e)", "PGDT2014", PostgresErrorCodes.UndefinedTable),
+        ("CREATE TYPE e AS ENUM ('a'); CREATE TABLE t (a e DEFAULT 'b')", "PGDT2034", PostgresErrorCodes.InvalidTextRepresentation),
+        ("CREATE TYPE e AS ENUM ('a'); CREATE TABLE t (a text DEFAULT 'A'::e)", "PGDT2034", PostgresErrorCodes.InvalidTextRepresentation),
+        ("CREATE TYPE e AS ENUM ('a'); CREATE TABLE t (a e, CHECK (a <> 'b'))", "PGDT2034", PostgresErrorCodes.InvalidTextRepresentation),
+        ("CREATE TYPE e AS ENUM ('a'); CREATE TABLE t (a e, CHECK (a IN ('a', 'b')))", "PGDT2034", PostgresErrorCodes.InvalidTextRepresentation),
+        ("CREATE TYPE e AS ENUM ('a'); CREATE TABLE t (a e, b e[], CHECK ('b' = ANY (b)))", "PGDT2034", PostgresErrorCodes.InvalidTextRepresentation),
+        ("CREATE TYPE e AS ENUM ('a'); CREATE TABLE t (a e, CHECK (CASE a WHEN 'b' THEN true END))", "PGDT2034", PostgresErrorCodes.InvalidTextRepresentation),
+        ("CREATE TYPE e AS ENUM ('a'); CREATE DOMAIN d AS e DEFAULT 'b'", "PGDT2034", PostgresErrorCodes.InvalidTextRepresentation),
         ("CREATE DOMAIN d AS nothing", "PGDT2010", PostgresErrorCodes.UndefinedObject),
         ("CREATE DOMAIN d AS d", "PGDT2010", PostgresErrorCodes.UndefinedObject),
         ("CREATE DOMAIN d AS anyelement", "PGDT2032", PostgresErrorCodes.DatatypeMismatch),
@@ -104,6 +116,8 @@ public class TypeOracleTests(PostgresFixture postgres)
         ("CREATE TYPE e AS ENUM ('a'); ALTER TYPE e ADD VALUE 'b'", "PGDT1015"),
         ("CREATE DOMAIN d AS int; ALTER DOMAIN d SET NOT NULL", "PGDT1015"),
         ("CREATE DOMAIN d AS int CONSTRAINT x NOT NULL", "PGDT1021"),
+        ("CREATE TABLE t (a int); COMMENT ON TYPE t IS 'c'", "PGDT1044"),
+        ("CREATE TYPE r AS RANGE (SUBTYPE = int); COMMENT ON TYPE r_multirange IS 'c'", "PGDT1044"),
     ];
 
     [Theory, PostgresVersionData]
