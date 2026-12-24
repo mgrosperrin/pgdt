@@ -41,7 +41,8 @@ From PostgreSQL 18, `NOT NULL` is a constraint with a name. PGDT compares this n
 | Constraint that is not in the source | `DROP CONSTRAINT`, also when you do not drop the tables that are not in the source | The rows stay |
 | `DEFERRABLE` and `INITIALLY DEFERRED` of a foreign key | `ALTER CONSTRAINT` | |
 | Constraint that the database has as `NOT VALID` | `VALIDATE CONSTRAINT`, at the end | |
-| Name of a `NOT NULL` | `RENAME CONSTRAINT` | |
+| Name of a `NOT NULL` | `RENAME CONSTRAINT`. When something else needs the name that a `NOT NULL` has, the `NOT NULL` first gets a generated one | |
+| Type of a column that a check uses | The check is dropped, then created again after the change | |
 | Anything else, a name included | The constraint is dropped and created again | |
 
 **Foreign keys come last**: a deployment drops those that change before everything else, and creates them once all the tables are there. Two tables that reference each other are then not a problem.
@@ -50,7 +51,7 @@ A column that goes takes its constraints. A foreign key of another table to this
 
 ## Conditions
 
-PostgreSQL does not keep the condition of a check as you write it: `code IN ('a', 'b')` becomes `code = ANY (ARRAY['a'::text, 'b'::text])`. PGDT knows most of these changes. When it cannot tell, you get a warning and nothing changes: see [what PGDT cannot tell](../guides/comparing.md#what-pgdt-cannot-tell).
+PostgreSQL does not keep the condition of a check as you write it: `code IN ('a', 'b')` becomes `code = ANY (ARRAY['a'::text, 'b'::text])`. PGDT knows most of these changes, and those of constants: `'2020-1-1'` becomes `'2020-01-01'::date`. When it cannot tell, you get a warning and nothing changes: see [what PGDT cannot tell](../guides/comparing.md#what-pgdt-cannot-tell).
 
 ## Not supported yet
 
@@ -58,5 +59,11 @@ In a script, these are errors ([PGDT1021](../diagnostics/PGDT1021.md)). In a dat
 
 - `EXCLUDE`, `WITHOUT OVERLAPS` and `PERIOD`;
 - `INCLUDE`, `WITH` and `USING INDEX TABLESPACE` for a key.
+
+Also:
+
+- `COMMENT ON CONSTRAINT` for a `NOT NULL` is an error ([PGDT2003](../diagnostics/PGDT2003.md)), and only a warning in a database.
+- A foreign key to a table that PGDT does not read, such as a partitioned one, stays in the database as it is, with a warning.
+- PGDT does not check that PostgreSQL can make an index for the type of a key: `UNIQUE` on a `json` column fails when you publish.
 
 `NOT VALID` has no meaning in a script: it says what to do with the rows of a table that exists.

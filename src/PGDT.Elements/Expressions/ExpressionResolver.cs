@@ -46,6 +46,9 @@ internal sealed class ExpressionResolver(ElementBuilder element, ElementId? tabl
     /// <summary>PGDT2016: a generated column that uses another one, or itself.</summary>
     public static readonly DiagnosticDescriptor GeneratedFromGenerated = new("PGDT2016", DiagnosticSeverity.Error);
 
+    /// <summary>PGDT2024: a query inside an expression that PostgreSQL computes for one row.</summary>
+    public static readonly DiagnosticDescriptor QueryInside = new("PGDT2024", DiagnosticSeverity.Error);
+
     // Their argument is the name of a sequence, even without a cast.
     private static readonly ImmutableHashSet<string> SequenceFunctions = ["nextval", "currval", "setval"];
 
@@ -59,9 +62,16 @@ internal sealed class ExpressionResolver(ElementBuilder element, ElementId? tabl
             return sql;
         }
 
-        // The root can be a type or a constant, which has no parent to hold it.
-        Visit(node);
-        return PostgresSqlParser.Instance.Deparse(node);
+        if (node is SelectStmt)
+        {
+            Report(QueryInside, ExpressionMessages.PGDT2024(element.Id));
+            return sql;
+        }
+
+        // The root can be a type or a constant, which has no parent to hold it. An expression can become another one.
+        var root = node is A_Expr expression ? new Node { AExpr = expression } : node;
+        Visit(root);
+        return PostgresSqlParser.Instance.Deparse(root is Node holder ? holder.Unwrap()! : root);
     }
 
     /// <summary>The type with a complete name, as PostgreSQL writes it.</summary>
@@ -75,6 +85,11 @@ internal sealed class ExpressionResolver(ElementBuilder element, ElementId? tabl
         Resolve(name);
         return SqlTree.NameOf(name);
     }
+
+    /// <summary>The name in a type, without its length.</summary>
+    public static QualifiedName TypeNameOf(string type) => SqlTree.ParseNode($"NULL::{type}") is TypeCast { TypeName: { } name }
+        ? name.ArrayBounds.Count == 0 ? NameOf(name.Names) : new([.. NameOf(name.Names).Parts[..^1], "_" + name.Names[^1].String.Sval])
+        : new(type);
 
     /// <summary>Reports a collation on a type that is not a text.</summary>
     public void CheckCollation(string type)
@@ -116,6 +131,10 @@ internal sealed class ExpressionResolver(ElementBuilder element, ElementId? tabl
 
         switch (node)
         {
+            case Node { AExpr: { Kind: A_Expr_Kind.AexprBetween or A_Expr_Kind.AexprNotBetween } between } wrapper when OwnTypeOf(between.Lexpr) is not null:
+                wrapper.BoolExpr = SplitBetween(between);
+                Visit(wrapper.BoolExpr);
+                return;
             case Node { NodeCase: not Node.NodeOneofCase.None } wrapper:
                 Visit(wrapper.Unwrap()!);
                 return;
@@ -134,6 +153,9 @@ internal sealed class ExpressionResolver(ElementBuilder element, ElementId? tabl
             case CollateClause collate:
                 ResolveCollation(collate);
                 break;
+            case SubLink:
+                Report(QueryInside, ExpressionMessages.PGDT2024(element.Id));
+                return;
             case TypeCast { Arg.AConst: { ValCase: A_Const.ValOneofCase.Sval } constant } cast when cast.TypeName.Names[^1].String.Sval == "regclass" && cast.TypeName.ArrayBounds.Count == 0:
                 ResolveRelation(constant);
                 break;
@@ -205,7 +227,12 @@ internal sealed class ExpressionResolver(ElementBuilder element, ElementId? tabl
         var answer = _catalog.ResolveRoutines(name, context.Options.SearchPath, function.Args.Count);
         if (answer.IsFound)
         {
-            Replace(function.Funcname, answer.Items[0].Name);
+            // An extension can have a version of a function of PostgreSQL for its own type.
+            ImmutableArray<QualifiedName?> types = [.. function.Args.Select(OwnTypeOf)];
+            var own = types.Any(type => type is not null)
+                ? answer.Items.FirstOrDefault(item => item.CallArguments.Zip(types).Any(pair => pair.Second is not null && pair.Second.Equals(pair.First.Type)))
+                : null;
+            Replace(function.Funcname, (own ?? answer.Items[0]).Name);
         }
         else if (answer.IsAbsent)
         {
@@ -217,10 +244,95 @@ internal sealed class ExpressionResolver(ElementBuilder element, ElementId? tabl
     {
         // PostgreSQL finds its own operators without a schema, and writes OPERATOR(app.+) for others.
         var answer = _catalog.ResolveOperators(NameOf(expression.Name), context.Options.SearchPath);
-        if (answer.IsFound && answer.Items.All(item => item.Name.Parts[0] != CatalogPack.SystemSchema))
+        if (!answer.IsFound)
+        {
+            return;
+        }
+
+        if (answer.Items.All(item => item.Name.Parts[0] != CatalogPack.SystemSchema))
         {
             Replace(expression.Name, answer.Items[0].Name);
+            return;
         }
+
+        // An extension can have = for its own type. Nothing else in the statement says so once the names have a schema,
+        // and PostgreSQL would then compare two texts.
+        var (left, right) = (OwnTypeOf(expression.Lexpr), OwnTypeOf(expression.Rexpr));
+        if ((left ?? right) is { } type && answer.Items.FirstOrDefault(item => item.Name.Parts[0] != CatalogPack.SystemSchema
+            && ((left is not null && left.Equals(item.Left)) || (right is not null && right.Equals(item.Right)))) is { } own)
+        {
+            Use(expression, own.Name, type);
+        }
+    }
+
+    /// <summary>Writes BETWEEN with its two operators, which can then have a schema.</summary>
+    private static BoolExpr SplitBetween(A_Expr between)
+    {
+        var isInside = between.Kind == A_Expr_Kind.AexprBetween;
+        var result = new BoolExpr { Boolop = isInside ? BoolExprType.AndExpr : BoolExprType.OrExpr };
+        foreach (var (index, bound) in between.Rexpr.List.Items.Index())
+        {
+            var symbol = (isInside, index) switch { (true, 0) => ">=", (true, _) => "<=", (false, 0) => "<", _ => ">" };
+            var comparison = new A_Expr { Kind = A_Expr_Kind.AexprOp, Lexpr = between.Lexpr.Clone(), Rexpr = bound.Clone() };
+            comparison.Name.Add(new Node { String = new() { Sval = symbol } });
+            result.Args.Add(new Node { AExpr = comparison });
+        }
+
+        return result;
+    }
+
+    /// <summary>Uses an operator with a schema, which only the simple forms can have.</summary>
+    private static void Use(A_Expr expression, QualifiedName name, QualifiedName type)
+    {
+        switch (expression.Kind)
+        {
+            case A_Expr_Kind.AexprOp or A_Expr_Kind.AexprOpAny or A_Expr_Kind.AexprOpAll:
+                Replace(expression.Name, name);
+                break;
+            case A_Expr_Kind.AexprLike or A_Expr_Kind.AexprIlike:
+                expression.Kind = A_Expr_Kind.AexprOp;
+                Replace(expression.Name, name);
+                break;
+            case A_Expr_Kind.AexprIn when expression.Rexpr.List.Items.All(item => item.AConst is not null):
+                var isEqual = expression.Name[^1].String.Sval == "=";
+                Replace(expression.Name, name);
+                if (expression.Rexpr.List.Items is [var only])
+                {
+                    expression.Kind = A_Expr_Kind.AexprOp;
+                    expression.Rexpr = only;
+                    break;
+                }
+
+                expression.Kind = isEqual ? A_Expr_Kind.AexprOpAny : A_Expr_Kind.AexprOpAll;
+                var array = new A_ArrayExpr();
+                array.Elements.AddRange(expression.Rexpr.List.Items.Select(item => new Node { TypeCast = new() { Arg = item, TypeName = NewType(type) } }));
+                expression.Rexpr = new() { AArrayExpr = array };
+                break;
+        }
+
+        static TypeName NewType(QualifiedName type)
+        {
+            var result = new TypeName { Typemod = -1 };
+            Replace(result.Names, type);
+            return result;
+        }
+    }
+
+    /// <summary>The type of an expression when it is certain and not one of PostgreSQL.</summary>
+    private QualifiedName? OwnTypeOf(Node? node)
+    {
+        var type = node switch
+        {
+            { ColumnRef: { } column } when table is not null && column.Fields.All(field => field.String is not null) =>
+                context.Symbols.Find(ColumnKind.IdOf(table.Name, column.Fields[^1].String.Sval))?.Get(ColumnKind.Type) is { } written ? TypeNameOf(written) : null,
+            { TypeCast.TypeName: { ArrayBounds.Count: 0 } name } => NameOf(name.Names),
+            { CollateClause.Arg: { } collated } => OwnTypeOf(collated),
+            { FuncCall: { } function } when _catalog.ResolveRoutines(NameOf(function.Funcname), context.Options.SearchPath, function.Args.Count) is { IsFound: true } found
+                && found.Items.Select(item => item.Returns).Distinct().ToList() is [var only] => only,
+            _ => null,
+        };
+        return type is not null && _catalog.ResolveType(type, context.Options.SearchPath) is { IsFound: true } answer && answer.Items[0].Name is { } result
+            && result.Parts[0] != CatalogPack.SystemSchema ? result : null;
     }
 
     private void Resolve(ColumnRef column)

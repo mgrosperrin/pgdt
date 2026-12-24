@@ -24,7 +24,12 @@ SELECT 'pg_catalog.pg_constraint'::pg_catalog.regclass::pg_catalog.oid, c.oid,
 
            -- These two came with PostgreSQL 18.
            CASE WHEN pg_catalog.to_jsonb(c) ->> 'conperiod' = 'true' THEN 'WITHOUT OVERLAPS' END], NULL),
-       COALESCE(pg_catalog.to_jsonb(c) ->> 'conenforced', 'true') = 'true'
+       COALESCE(pg_catalog.to_jsonb(c) ->> 'conenforced', 'true') = 'true',
+
+       -- What PGDT does not read, or not as something of this database.
+       c.contype = 'f' AND (r.relkind <> 'r' OR r.relispartition OR EXISTS (
+           SELECT FROM pg_catalog.pg_depend e
+           WHERE e.classid = 'pg_catalog.pg_class'::pg_catalog.regclass AND e.objid = r.oid AND e.deptype = 'e'))
 FROM pg_catalog.pg_constraint c
 JOIN pg_catalog.pg_class t ON t.oid = c.conrelid
 LEFT JOIN pg_catalog.pg_class r ON r.oid = c.confrelid

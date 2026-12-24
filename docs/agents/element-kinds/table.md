@@ -21,6 +21,7 @@ Code: `src/PGDT.Elements/Sequences`, `Tables` and `Expressions`. For users: [seq
 `ExpressionResolver` gives each name its schema, as PostgreSQL does when it stores an expression, and records the dependencies. Use it for every expression: it handles functions, types, operators, collations, columns, `'x'::regclass` and `nextval('x')`.
 
 - A type of PostgreSQL comes before a table of the same name, such as `date`. A sequence is not a type.
+- **An operator or a function of an extension is chosen by the type of its operands**: `=` between two `citext` becomes `OPERATOR(public.=)`. `IN`, `LIKE` and `BETWEEN` are rewritten, because they cannot name an operator. Without this, a deployment whose search path does not have the extension would compare texts.
 - The reader works with an empty `search_path`, so `pg_get_expr` writes every schema except `pg_catalog`.
 - **Casts that PostgreSQL adds do not count** (`AddedCasts` in [comparison.md](../comparison.md)). For a default value or a generated column, neither does a conversion to the type of the column at the root.
 - A text in a default value is read as a value of the type of the column: `DEFAULT '7'` on an `integer` is stored as `7`. `ColumnKind.Compare` adds the cast on both sides.

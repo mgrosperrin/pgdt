@@ -52,6 +52,14 @@
     <value>The foreign key has {count} columns, and references {other} columns of {table}. It needs as many.</value>
     <comment>count, other: numbers. table: a name.</comment>
   </data>
+  <data name="PGDT2022" xml:space="preserve">
+    <value>The foreign key cannot link {column}, of type {type}, to {other}, of type {otherType}: PostgreSQL cannot compare them.</value>
+    <comment>column, other: names. type, otherType: SQL types.</comment>
+  </data>
+  <data name="PGDT2023" xml:space="preserve">
+    <value>The foreign key cannot have {action}: PostgreSQL computes {column}, so nothing else can change it.</value>
+    <comment>column: a name. action: SQL key words, never translated.</comment>
+  </data>
   <data name="constraint.displayName" xml:space="preserve">
     <value>constraint</value>
     <comment>A kind of database object. Shown in sentences and lists.</comment>

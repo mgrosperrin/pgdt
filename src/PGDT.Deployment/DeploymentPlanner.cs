@@ -366,10 +366,13 @@ public static class DeploymentPlanner
         element.SelfAndDescendants().SelectMany(item => OwnNamesOf(kinds, item));
 
     /// <summary>The names of an element, without those of what it contains.</summary>
-    internal static IEnumerable<((string Scope, string Name) Name, ElementId Id)> OwnNamesOf(ElementKindRegistry kinds, Element element)
+    /// <param name="kinds">The kinds.</param>
+    /// <param name="element">The element.</param>
+    /// <param name="isExclusive">Whether to leave out the names that something else can have too.</param>
+    internal static IEnumerable<((string Scope, string Name) Name, ElementId Id)> OwnNamesOf(ElementKindRegistry kinds, Element element, bool isExclusive = true)
     {
         var kind = kinds.Get(element.Id.Kind);
-        return kind.GetOtherNames(element).Where(name => name.IsExclusive).Select(name => (Key(name.Scope, name.Name, null), element.Id))
+        return kind.GetOtherNames(element).Where(name => name.IsExclusive || !isExclusive).Select(name => (Key(name.Scope, name.Name, null), element.Id))
             .Prepend((Key(kind.NameScope, element.Id.Name, element.Id.Signature), element.Id));
 
         static (string, string) Key(string scope, QualifiedName name, string? signature) => (scope, $"{name}({signature})");

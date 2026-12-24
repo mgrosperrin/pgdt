@@ -58,6 +58,10 @@ public sealed class ColumnKind : IElementKind, IStatementBinder, IReferenceResol
     public static readonly ElementProperty<ImmutableArray<string>> IdentityOptions =
         ElementProperty.TextList("identityOptions", TableMessages.ColumnPropertyIdentityOptions());
 
+    /// <summary>The same name when it is the one that PostgreSQL gives with a number: nobody has to hear about it, but the plan needs it.</summary>
+    internal static readonly ElementProperty<string?> NumberedNotNullName =
+        ElementProperty.Text("numberedNotNullName", TableMessages.ColumnPropertyNotNullName(), PropertyComparison.NotCompared);
+
     /// <summary>The type of a <c>serial</c> column, until its sequence has a name.</summary>
     internal static readonly ElementProperty<string?> SerialType =
         ElementProperty.Text("serialType", TableMessages.ColumnPropertyType(), PropertyComparison.NotCompared);
@@ -86,10 +90,25 @@ public sealed class ColumnKind : IElementKind, IStatementBinder, IReferenceResol
 
     /// <inheritdoc />
     public ImmutableArray<ElementProperty> Properties =>
-        [Position, Type, Collation, IsNotNull, NotNullName, Default, Generated, IsVirtual, Identity, IdentityOptions, SerialType, SerialColumn];
+        [Position, Type, Collation, IsNotNull, NotNullName, NumberedNotNullName, Default, Generated, IsVirtual, Identity, IdentityOptions, SerialType, SerialColumn];
 
     /// <inheritdoc />
     public string DocumentationPage => "objects/tables.md";
+
+    /// <summary>
+    /// The name of the constraint that refuses NULL, among those of the table. Generated names avoid it. It is not
+    /// exclusive: the plan gives the constraint another name when something else needs it.
+    /// </summary>
+    public IEnumerable<TakenName> GetOtherNames(Element element)
+    {
+        ArgumentNullException.ThrowIfNull(element);
+        if (element.Get(NotNullName) is { } name)
+        {
+            var table = element.Id.Name.Qualifier!;
+            yield return new(ConstraintKind.SchemaScope, table.Qualifier!.Append(name), IsExclusive: false);
+            yield return new(ConstraintKind.KindId, table.Append(name), IsExclusive: false);
+        }
+    }
 
     /// <inheritdoc />
     public ImmutableArray<StatementShape> Statements => [StatementShape.Of<CommentStmt>(ObjectType.ObjectColumn)];
@@ -127,10 +146,19 @@ public sealed class ColumnKind : IElementKind, IStatementBinder, IReferenceResol
         column.Comment = row.IsDBNull(11) ? null : row.GetString(11);
     }), CatalogQuery.FromFile(typeof(ColumnKind), "not-null.sql", (row, context) =>
     {
-        // Nobody has to hear about the name that PostgreSQL gives.
-        if (context.Find(new(row.GetFieldValue<uint>(0), row.GetFieldValue<uint>(1), row.GetInt32(2))) is { } column && row.GetString(3) is var name && !IsUsualNotNullName(column.Id, name))
+        if (context.Find(new(row.GetFieldValue<uint>(0), row.GetFieldValue<uint>(1), row.GetInt32(2))) is not { } column)
         {
-            column.Set(NotNullName, name);
+            return;
+        }
+
+        if (row.GetString(3) is var name && name != NotNullNames.Usual(column.Id))
+        {
+            column.Set(NotNullNames.IsUsual(column.Id, name) ? NumberedNotNullName : NotNullName, name);
+        }
+
+        if (row.GetBoolean(4))
+        {
+            context.Diagnostics.Add(new(TableKind.UnreadClauses, null, TableMessages.PGDT0018(column.Id.Name.Qualifier!, "COMMENT ON CONSTRAINT")));
         }
     }, minimumVersion: 18)];
 
@@ -324,7 +352,7 @@ public sealed class ColumnKind : IElementKind, IStatementBinder, IReferenceResol
     {
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(target);
-        if (ReferenceEquals(definition, NotNullName) && source.Get(NotNullName) is { } name && target.Get(NotNullName) is null && IsUsualNotNullName(target.Id, name))
+        if (ReferenceEquals(definition, NotNullName) && source.Get(NotNullName) is { } name && target.Get(NotNullName) is null && NotNullNames.IsUsual(target.Id, name))
         {
             return ComparisonResult.Equal;
         }
@@ -350,16 +378,6 @@ public sealed class ColumnKind : IElementKind, IStatementBinder, IReferenceResol
         return result == ComparisonResult.Unverifiable && ReferenceEquals(definition, Default) && type != currentType
             ? ComparisonResult.Different
             : result;
-    }
-
-    /// <summary>The name that PostgreSQL 18 gives to the constraint of a column that refuses NULL.</summary>
-    internal static string UsualNotNullName(ElementId column) => GeneratedName.Make(column.Name.Qualifier!.Name, column.Name.Name, "not_null");
-
-    /// <summary>Also when another constraint of the schema had the name, which adds a number.</summary>
-    private static bool IsUsualNotNullName(ElementId column, string name)
-    {
-        var label = "not_null" + name[name.AsSpan().TrimEnd("0123456789").Length..];
-        return name == GeneratedName.Make(column.Name.Qualifier!.Name, column.Name.Name, label);
     }
 
     /// <summary>The types that the expressions of a column or of a constraint start from: those of the database, which added the casts.</summary>

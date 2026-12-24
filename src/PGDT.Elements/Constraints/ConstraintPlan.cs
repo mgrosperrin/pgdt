@@ -1,11 +1,12 @@
 using PGDT.Core.Kinds;
 using PGDT.Core.Messages;
 using PGDT.Core.Modeling;
+using PGDT.Elements.Tables;
 
 namespace PGDT.Elements.Constraints;
 
 /// <summary>The statements that change a constraint.</summary>
-internal sealed class ConstraintPlan(Difference difference)
+internal sealed class ConstraintPlan(Difference difference, PlanningContext context)
 {
     private readonly ElementId _id = difference.Id;
     private readonly string _table = $"ALTER TABLE {difference.Id.Name.Qualifier!.ToSql()}";
@@ -37,6 +38,11 @@ internal sealed class ConstraintPlan(Difference difference)
 
     private IEnumerable<Operation> Create(Element wanted)
     {
+        foreach (var operation in NotNullNames.Release(_id, _id.Name.Name, context))
+        {
+            yield return operation;
+        }
+
         yield return new(_id, OperationKind.Create, $"{_table} ADD {ConstraintKind.Definition(wanted)}", ConstraintMessages.PlanCreateConstraint(_id))
         {
             Phase = PhaseOf(wanted),

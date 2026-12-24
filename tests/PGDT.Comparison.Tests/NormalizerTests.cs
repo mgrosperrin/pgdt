@@ -75,18 +75,46 @@ public sealed class NormalizerTests(PostgresFixture postgres)
     [InlineData("a || b", "a || b || b")]
     [InlineData("nextval('s'::regclass)", "nextval('t'::regclass)")]
     [InlineData("'{\"a\":1}'::jsonb", "'{\"a\":2}'::jsonb")]
+    [InlineData("n >= 0.01", "n > (0)::numeric")]
+    [InlineData("r <= 99.5", "r <= (100)::double precision")]
+    [InlineData("b < 3000000000", "b < 100")]
+    [InlineData("z > '2025-01-01'", "z > '2020-01-01 00:00:00+00'::timestamp with time zone")]
+    [InlineData("d > '2025-01-01'", "d > '2020-01-01'::date")]
+    [InlineData("n IN (2)", "n = (1)::numeric")]
+    [InlineData("m > '2.00'", "m > '$1.00'::money")]
+    [InlineData("CASE v WHEN 'b' THEN 1 ELSE 2 END", "CASE v WHEN 'a'::text THEN 1 ELSE 2 END")]
+    [InlineData("t COLLATE \"POSIX\" > 'a'", "(t COLLATE \"C\") > 'a'::text")]
+    [InlineData("e = 'old'", "e = 'new'::app.status")]
+    [InlineData("a = '{1,3}'", "a = '{1,2}'::integer[]")]
+    [InlineData("b = 't'", "b = false")]
     public void A_name_or_a_constant_that_changed_is_a_difference(string left, string right) =>
         ExpressionNormalizer.Compare(left, right).Should().Be(ComparisonResult.Different);
 
     [Theory, UnitTest]
     [InlineData("'{\"b\":1,\"a\":[1, 2]}'::jsonb", "'{\"a\": [1, 2], \"b\": 1}'::jsonb")]
     [InlineData("'pg_catalog.pg_class'::regclass", "'pg_class'::regclass")]
+    [InlineData("'2020-1-1'::date", "'2020-01-01'::date")]
+    [InlineData("'2020-01-01T10:00'::timestamp", "'2020-01-01 10:00:00'::timestamp without time zone")]
+    [InlineData("'2020-01-01 10:00Z'::timestamptz", "'2020-01-01 12:00:00+02'::timestamp with time zone")]
+    [InlineData("'2020-01-01'::timestamptz", "'2020-01-01 00:00:00+01'::timestamp with time zone")]
+    [InlineData("'1 month 2 days 3 hours'::interval", "'1 mon 2 days 03:00:00'::interval")]
+    [InlineData("'-90 min'::interval", "'-01:30:00'::interval")]
+    [InlineData("'9:30'::time", "'09:30:00'::time without time zone")]
+    [InlineData("'1000'::money", "'$1,000.00'::money")]
+    [InlineData("'A0EEBC99-9C0B-4EF8-BB6D-6BB9BD380A11'::uuid", "'a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11'::uuid")]
+    [InlineData("'{1, 2, NULL}'::int[]", "'{1,2,NULL}'::integer[]")]
+    [InlineData("'1e3'::float8", "'1000'::double precision")]
+    [InlineData("B'101'", "'101'::\"bit\"")]
+    [InlineData("X'1F'", "'00011111'::\"bit\"")]
+    [InlineData("a IN (b, 3)", "(a = b) OR (a = 3)")]
+    [InlineData("a IN (3, b, 4)", "(a = ANY (ARRAY[3, 4])) OR (a = b)")]
+    [InlineData("a NOT IN (b, 3)", "(a <> b) AND (a <> 3)")]
+    [InlineData("(a, b) IN ((1, 2), (3, 4))", "((a = 1) AND (b = 2)) OR ((a = 3) AND (b = 4))")]
     public void Some_types_have_one_way_to_write_a_value(string left, string right) =>
         ExpressionNormalizer.Compare(left, right).Should().Be(ComparisonResult.Equal);
 
     [Theory, UnitTest]
     [InlineData("a = 'x'", "(a = 'x'::text)")]
-    [InlineData("'2020-1-1'::date", "'2020-01-01'::date")]
     [InlineData("t.a", "a")]
     [InlineData("a > '2020-1-1'", "a > '2020-01-01 00:00:00'::timestamp without time zone")]
     [InlineData("SELECT * FROM t", "SELECT a FROM t")]
@@ -96,7 +124,6 @@ public sealed class NormalizerTests(PostgresFixture postgres)
     [InlineData("t IS NULL", "t.* IS NULL")]
     [InlineData("a NEW SYNTAX", "a")]
     [InlineData("x IN ('a ', 'b')", "x = ANY (ARRAY['a ', 'b'])")]
-    [InlineData("x IN (y, 1)", "x = ANY (ARRAY[y, 1])")]
     public void What_only_a_database_can_tell_is_unverifiable(string left, string right)
     {
         ExpressionNormalizer.Compare(left, right).Should().Be(ComparisonResult.Unverifiable);
@@ -125,6 +152,11 @@ public sealed class NormalizerTests(PostgresFixture postgres)
     [InlineData("CASE WHEN v = 'x' THEN 1 ELSE m END > 2", "CASE WHEN ((v)::text = 'x'::text) THEN (1)::numeric ELSE m END > (2)::numeric")]
     [InlineData("v COLLATE \"C\" < t", "((v)::text COLLATE \"C\") < t")]
     [InlineData("v = ANY (ARRAY['x', 'y'])", "(v)::text = ANY (ARRAY['x'::text, 'y'::text])")]
+    [InlineData("z > '2020-01-01'", "z > '2020-01-01 00:00:00+00'::timestamp with time zone")]
+    [InlineData("z - interval '1 day' > '2020-01-01 10:00'", "(z - '1 day'::interval) > '2020-01-01 10:00:00+00'::timestamp with time zone")]
+    [InlineData("t IN ('a')", "t = 'a'::text")]
+    [InlineData("v IN (t, 'a')", "((v)::text = t) OR ((v)::text = 'a'::text)")]
+    [InlineData("ci = 'a'", "ci OPERATOR(ext.=) 'a'::ext.citext")]
     public void Casts_that_postgresql_adds_do_not_count(string written, string stored)
     {
         ExpressionNormalizer.Compare(written, stored, Types).Should().Be(ComparisonResult.Equal);
@@ -162,6 +194,7 @@ public sealed class NormalizerTests(PostgresFixture postgres)
         ["z"] = "timestamp with time zone",
         ["a"] = "integer[]",
         ["e"] = "app.status",
+        ["ci"] = "ext.citext",
     });
 
     [Theory, UnitTest]
@@ -180,13 +213,13 @@ public sealed class NormalizerTests(PostgresFixture postgres)
         string[] same =
         [
             "n BETWEEN 1 AND 3", "n NOT BETWEEN 1 AND 3", "n IN (1, 2, 3)", "n NOT IN (1, 2)", "n + 1 * 2 > 0 AND n < 5 AND b", "NOT b OR n IS NULL",
-            "n > -1", "coalesce(n, 0) = 0", "CASE WHEN b THEN 1 ELSE 2 END = n", "lower(m) = upper(m)", "n IS DISTINCT FROM 1", "b IS NOT TRUE",
+            "n > -1", "n IN (1)", "n IN (n + 1, 3)", "n NOT IN (1, n * 2, 3)", "m COLLATE \"POSIX\" < m", "(n, 1) = (1, n)", "(n, 1) IN ((1, n), (2, 3))", "coalesce(n, 0) = 0", "CASE WHEN b THEN 1 ELSE 2 END = n", "lower(m) = upper(m)", "n IS DISTINCT FROM 1", "b IS NOT TRUE",
             "nullif(n, 1) IS NOT NULL", "greatest(n, 2) = 2", "d < CURRENT_DATE", "d < now()", "a[1] = n", "a @> ARRAY[1]", "n = ANY (a)", "m COLLATE \"C\" < m",
         ];
         string[] unknown =
         [
             "n::text = m::text", "extract(year FROM d) > n", "m = 'x'", "m LIKE 'a%'", "m IN ('x', 'y')", "d > '2020-1-1'", "d > date '2020-1-1'", "n = 1.50", "m ~ '^a'", "length(trim(m)) > 0", "substring(m from 1 for 2) = m",
-            "n::bigint = 5", "d + interval '1 day' > d", "position('a' in m) > 0", "m SIMILAR TO 'a'", "(n, 1) = (1, n)", "d AT TIME ZONE 'UTC' > d", "overlay(m placing 'a' from 1) = m",
+            "n::bigint = 5", "d + interval '1 day' > d", "position('a' in m) > 0", "m SIMILAR TO 'a'", "d AT TIME ZONE 'UTC' > d", "overlay(m placing 'a' from 1) = m",
         ];
         await using var database = await postgres.CreateDatabaseAsync(version, cancellationToken: token);
         await database.ExecuteAsync("CREATE TABLE t (n int, m text, b boolean, d timestamp, a int[])", token);
@@ -258,8 +291,13 @@ public sealed class NormalizerTests(PostgresFixture postgres)
                 {
                     foreach (var other in valid.DistinctBy(expression => stored[expression]))
                     {
-                        var isEqual = ExpressionNormalizer.Compare(written, stored[other]!, known) == ComparisonResult.Equal;
-                        if (isEqual && stored[written] != stored[other])
+                        var result = ExpressionNormalizer.Compare(written, stored[other]!, known);
+                        var isEqual = result == ComparisonResult.Equal;
+                        if (result == ComparisonResult.Different && stored[written] == stored[other])
+                        {
+                            wrong.Add($"{written} / {stored[other]} are the same");
+                        }
+                        else if (isEqual && stored[written] != stored[other])
                         {
                             wrong.Add($"{written} / {stored[other]} but {stored[written]}");
                         }

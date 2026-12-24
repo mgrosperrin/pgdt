@@ -21,6 +21,8 @@ Projects can contain [schemas and extensions](objects/schemas-extensions.md), [s
 - When someone removed the comment that PostgreSQL gives to `public` or to an extension, a comparison with a project that has the object but does not mention this comment does not show it.
 - PGDT cannot always tell whether two expressions mean the same: see [what PGDT cannot tell](guides/comparing.md#what-pgdt-cannot-tell).
 
+- A constant of the type `timestamp with time zone` without a time zone is read in the one of the session. When the target has another time zone than the one in use when the constraint was made, PGDT makes the constraint again.
+
 ## Deploying
 
 - PostgreSQL cannot move a column: a new one goes at the end of its table.
@@ -29,6 +31,8 @@ Projects can contain [schemas and extensions](objects/schemas-extensions.md), [s
 - When the source is a database, the roles that own its new schemas must exist in the target.
 - Renames are not detected: an object with a new name is a new object, and the old one is only in the target.
 - `pgdt publish --dry-run` cannot try a step that PostgreSQL refuses in a transaction, or a script with `COMMIT`.
+
+- With a type of an extension that has its own operators, such as `citext`, `IS DISTINCT FROM`, `NULLIF`, `CASE a WHEN b` and `IN` with other columns cannot say which operator to use: PostgreSQL has no syntax for it. If the schema of the extension is not in the `search_path` of the deployment, PostgreSQL compares texts, so upper and lower case count. Write `=` instead.
 
 ## SQL syntax
 

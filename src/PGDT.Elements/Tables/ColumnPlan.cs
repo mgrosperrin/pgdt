@@ -54,6 +54,11 @@ internal sealed class ColumnPlan(Difference difference, PlanningContext context)
     {
         var needsValue = wanted.Get(ColumnKind.IsNotNull)
             && wanted.Get(ColumnKind.Default) is null && wanted.Get(ColumnKind.Generated) is null && wanted.Get(ColumnKind.Identity) is null;
+        foreach (var operation in ReleaseName(wanted))
+        {
+            yield return operation;
+        }
+
         yield return new(_id, OperationKind.Create, $"{_table} ADD COLUMN {ColumnKind.Definition(wanted)}", TableMessages.PlanCreateColumn(_id))
         {
             Reason = reason,
@@ -131,12 +136,21 @@ internal sealed class ColumnPlan(Difference difference, PlanningContext context)
         if (difference.Find(ColumnKind.IsNotNull) is null && wanted.Get(ColumnKind.IsNotNull) && difference.Find(ColumnKind.NotNullName) is not null
             && wanted.Get(ColumnKind.NotNullName) is { } name)
         {
-            var previousName = current.Get(ColumnKind.NotNullName) ?? ColumnKind.UsualNotNullName(current.Id);
-            yield return new(_id, OperationKind.Alter, $"{_table} RENAME CONSTRAINT {SqlIdentifier.Quote(previousName)} TO {SqlIdentifier.Quote(name)}", TableMessages.PlanRenameNotNull(_id));
+            foreach (var operation in ReleaseName(wanted))
+            {
+                yield return operation;
+            }
+
+            yield return new(_id, OperationKind.Alter, $"{_table} RENAME CONSTRAINT {SqlIdentifier.Quote(NotNullNames.After(current, context))} TO {SqlIdentifier.Quote(name)}", TableMessages.PlanRenameNotNull(_id));
         }
 
         if (difference.Find(ColumnKind.IsNotNull) is not null && wanted.Get(ColumnKind.IsNotNull))
         {
+            foreach (var operation in ReleaseName(wanted))
+            {
+                yield return operation;
+            }
+
             var setNotNull = Change("SET NOT NULL", TableMessages.PlanSetNotNull(_id));
             yield return (wanted.Get(ColumnKind.NotNullName) is { } newName
                 ? setNotNull with { Sql = $"{_table} ADD CONSTRAINT {SqlIdentifier.Quote(newName)} NOT NULL {_column}" }
@@ -172,6 +186,9 @@ internal sealed class ColumnPlan(Difference difference, PlanningContext context)
             yield return ColumnKind.PlanComment(wanted);
         }
     }
+
+    private IEnumerable<Operation> ReleaseName(Element wanted) =>
+        wanted.Get(ColumnKind.NotNullName) is { } name ? NotNullNames.Release(_id, name, context) : [];
 
     private Operation Change(string action, Message description) =>
         new(_id, OperationKind.Alter, $"{_table} ALTER COLUMN {_column} {action}", description);

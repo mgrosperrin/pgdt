@@ -25,6 +25,7 @@ public sealed record SqlTree(string Label, string? Value, ImmutableArray<SqlTree
 {
     internal const string Boolean = "Boolean";
     internal const string Cast = "Cast";
+    internal const string Collation = "Collation";
     internal const string Column = "Column";
     internal const string Decimal = "Decimal";
     internal const string InList = "InList";
@@ -148,6 +149,14 @@ public sealed record SqlTree(string Label, string? Value, ImmutableArray<SqlTree
             case A_Const { Isnull: false, ValCase: A_Const.ValOneofCase.Sval } constant:
                 return new(Literal, constant.Sval.Sval, []);
 
+            // b and the bits, or x and hexadecimal digits.
+            case A_Const { Isnull: false, ValCase: A_Const.ValOneofCase.Bsval } constant:
+                var digits = constant.Bsval.Bsval;
+                return ConvertCast(new(Literal, digits[0] == 'x' ? string.Concat(digits[1..].Select(digit => System.Convert.ToInt32(digit.ToString(), 16).ToString("b4", CultureInfo.InvariantCulture))) : digits[1..], []), "bit");
+
+            case CollateClause collate:
+                return new(nameof(CollateClause), null, [new("arg", null, [Convert(collate.Arg)]), new(Collation, NameOf(collate.Collname), [])]);
+
             // The last name, then what qualifies it: PostgreSQL adds the table.
             case ColumnRef column when column.Fields.All(field => field.NodeCase == Node.NodeOneofCase.String):
                 return new(Column, NameOf(column.Fields), []);
@@ -172,7 +181,7 @@ public sealed record SqlTree(string Label, string? Value, ImmutableArray<SqlTree
     internal static bool IsTypeName(string name) =>
         QualifiedName.TryParse(name, out var parsed) && parsed.Parts.Length == 1 && CatalogPacks.PostgreSql(PostgresSqlParser.GrammarVersion).FindTypes(new(CatalogPack.SystemSchema, parsed.Name)).IsFound;
 
-    private static SqlTree ConvertCast(SqlTree argument, string type)
+    internal static SqlTree ConvertCast(SqlTree argument, string type)
     {
         argument = (argument, type) switch
         {
@@ -183,6 +192,12 @@ public sealed record SqlTree(string Label, string? Value, ImmutableArray<SqlTree
                 argument with { Value = relation[(CatalogPack.SystemSchema.Length + 1)..] },
             _ => argument,
         };
+
+        // PostgreSQL writes 't'::boolean as true.
+        if (type == "boolean" && argument is { Label: Literal, Value: { } word } && ConstantComparer.Truth(word) is { } truth)
+        {
+            return new(Boolean, truth ? "true" : "false", []);
+        }
 
         // PostgreSQL writes -1 as '-1'::integer.
         if (type == "integer" && argument is { Label: Literal, Value: { } text }
@@ -237,11 +252,7 @@ public sealed record SqlTree(string Label, string? Value, ImmutableArray<SqlTree
                 return Combine(nameof(BoolExprType.OrExpr), Bounds("<", ">"));
 
             case A_Expr_Kind.AexprIn when expression.Rexpr.List is { } list:
-                // The type of IN comes from both sides, and the one of an array only from its elements: x IN ('a ') can
-                // ignore the space where x = ANY (ARRAY['a ']) does not.
-                ImmutableArray<SqlTree> items = [.. list.Items.Select(Convert)];
-                var array = new SqlTree(items.All(item => item.Label == Integer) ? nameof(A_ArrayExpr) : InList, null, [new("elements", null, items)]);
-                return Apply(name == "=" ? nameof(A_Expr_Kind.AexprOpAny) : nameof(A_Expr_Kind.AexprOpAll), name, left, array);
+                return ConvertIn(name, left!, [.. list.Items.Select(Convert)]);
 
             // LIKE is the operator ~~.
             case A_Expr_Kind.AexprLike or A_Expr_Kind.AexprIlike:
@@ -254,9 +265,39 @@ public sealed record SqlTree(string Label, string? Value, ImmutableArray<SqlTree
         IEnumerable<SqlTree> Bounds(string lower, string upper) => expression.Rexpr.List.Items.Zip([lower, upper])
             .Select(bound => Apply(nameof(A_Expr_Kind.AexprOp), bound.Second, left, Convert(bound.First)));
 
-        static SqlTree Apply(string kind, string name, SqlTree? left, SqlTree? right) =>
-            new(kind, null, [new(Operator, name, []), .. left is null ? [] : new[] { left }, .. right is null ? [] : new[] { right }]);
     }
+
+    /// <summary>PostgreSQL makes an array of the values, if there are several, and compares each expression that uses a column on its own.</summary>
+    private static SqlTree ConvertIn(string name, SqlTree left, ImmutableArray<SqlTree> items)
+    {
+        ImmutableArray<SqlTree> values = left.Label == nameof(RowExpr) ? [] : [.. items.Where(item => !item.UsesColumn())];
+        var comparisons = (values.Length > 1 ? items.Where(item => item.UsesColumn()) : items).Select(item => Apply(nameof(A_Expr_Kind.AexprOp), name, left, item));
+        if (values.Length > 1)
+        {
+            // The type of IN comes from both sides, and the one of an array only from its elements: x IN ('a ') can
+            // ignore the space where x = ANY (ARRAY['a ']) does not.
+            var array = new SqlTree(values.All(item => item.Label == Integer) ? nameof(A_ArrayExpr) : InList, null, [new("elements", null, values)]);
+            comparisons = comparisons.Prepend(Apply(name == "=" ? nameof(A_Expr_Kind.AexprOpAny) : nameof(A_Expr_Kind.AexprOpAll), name, left, array));
+        }
+
+        ImmutableArray<SqlTree> all = [.. comparisons];
+        return all is [var only] ? only : Combine(name == "=" ? nameof(BoolExprType.OrExpr) : nameof(BoolExprType.AndExpr), all);
+    }
+
+    private static SqlTree Apply(string kind, string name, SqlTree? left, SqlTree? right)
+    {
+        // (a, b) = (1, 2) is a = 1 AND b = 2.
+        if (kind == nameof(A_Expr_Kind.AexprOp) && name is "=" or "<>" && left is { Label: nameof(RowExpr), Children: [{ Label: "args", Children: var first }, ..] }
+            && right is { Label: nameof(RowExpr), Children: [{ Label: "args", Children: var second }, ..] } && first.Length == second.Length)
+        {
+            return first.Length == 1 ? Apply(kind, name, first[0], second[0])
+                : Combine(name == "=" ? nameof(BoolExprType.AndExpr) : nameof(BoolExprType.OrExpr), first.Zip(second, (one, other) => Apply(kind, name, one, other)));
+        }
+
+        return new(kind, null, [new(Operator, name, []), .. left is null ? [] : new[] { left }, .. right is null ? [] : new[] { right }]);
+    }
+
+    private bool UsesColumn() => DeepRecursion.HasRoom ? Label == Column || (Label != nameof(SubLink) && Children.Any(child => child.UsesColumn())) : DeepRecursion.Run(UsesColumn);
 
     /// <summary><c>(a AND b) AND c</c> is <c>a AND b AND c</c>.</summary>
     private static SqlTree Combine(string label, IEnumerable<SqlTree> operands) =>

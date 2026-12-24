@@ -8,6 +8,10 @@ public class ConstraintOracleTests(PostgresFixture postgres)
 {
     private static readonly string[] Valid =
     [
+        "CREATE TABLE t (a int UNIQUE); CREATE TABLE u (LIKE t INCLUDING INDEXES, UNIQUE (a))",
+        "CREATE TABLE t (a int PRIMARY KEY); CREATE TABLE u (LIKE t INCLUDING INDEXES, UNIQUE (a))",
+        "CREATE TABLE t (a int PRIMARY KEY, b numeric UNIQUE, c varchar(3) UNIQUE, d date UNIQUE, e int[] UNIQUE); CREATE TABLE u (a bigint REFERENCES t, b int REFERENCES t (b), c char(2) REFERENCES t (c), d timestamptz REFERENCES t (d), e int[] REFERENCES t (e), f text REFERENCES t (c))",
+        "CREATE TABLE t (a int PRIMARY KEY, x int GENERATED ALWAYS AS (1) STORED REFERENCES t ON DELETE CASCADE)",
         "CREATE TABLE t (a int PRIMARY KEY, b text UNIQUE, c int CHECK (c > 0), d int REFERENCES t)",
         "CREATE TABLE t (a int, b int, PRIMARY KEY (a, b), UNIQUE (b, a), UNIQUE NULLS NOT DISTINCT (b))",
         "CREATE TABLE t (a int NOT NULL PRIMARY KEY, b int CONSTRAINT x UNIQUE CONSTRAINT y CHECK (b > 0))",
@@ -67,6 +71,14 @@ public class ConstraintOracleTests(PostgresFixture postgres)
         ("CREATE TABLE t (a int); CREATE TABLE u (a int, LIKE t)", "PGDT1025", PostgresErrorCodes.DuplicateColumn),
         ("CREATE TABLE t (a int PRIMARY KEY); CREATE TABLE u (LIKE t INCLUDING INDEXES, b int PRIMARY KEY)", "PGDT1028", PostgresErrorCodes.InvalidTableDefinition),
         ("CREATE TABLE t (LIKE t)", "PGDT2021", PostgresErrorCodes.UndefinedTable),
+        ("CREATE TABLE t (a int PRIMARY KEY); CREATE TABLE u (x text REFERENCES t)", "PGDT2022", PostgresErrorCodes.DatatypeMismatch),
+        ("CREATE TABLE t (a int PRIMARY KEY); CREATE TABLE u (x numeric REFERENCES t)", "PGDT2022", PostgresErrorCodes.DatatypeMismatch),
+        ("CREATE TABLE t (a int PRIMARY KEY); CREATE TABLE u (x int[] REFERENCES t)", "PGDT2022", PostgresErrorCodes.DatatypeMismatch),
+        ("CREATE TABLE t (a int PRIMARY KEY, x int GENERATED ALWAYS AS (1) STORED REFERENCES t ON DELETE SET NULL)", "PGDT2023", PostgresErrorCodes.SyntaxError),
+        ("CREATE TABLE t (a int PRIMARY KEY, x int GENERATED ALWAYS AS (1) STORED REFERENCES t ON UPDATE CASCADE)", "PGDT2023", PostgresErrorCodes.SyntaxError),
+        ("CREATE TABLE t (a int CHECK (a > (SELECT 1)))", "PGDT2024", PostgresErrorCodes.FeatureNotSupported),
+        ("CREATE TABLE t (a int CHECK (a IN (SELECT 1)))", "PGDT2024", PostgresErrorCodes.FeatureNotSupported),
+        ("CREATE TABLE t (a int DEFAULT (SELECT 1))", "PGDT2024", PostgresErrorCodes.FeatureNotSupported),
     ];
 
     private static readonly (string Script, string Code)[] Strict =
@@ -95,7 +107,12 @@ public class ConstraintOracleTests(PostgresFixture postgres)
         postgres,
         version,
         Valid.Concat(Newer.Where(item => item.Version <= version).Select(item => item.Script)),
-        Invalid.Concat(version < 18 ? [] : [("CREATE TABLE t (a int NULL PRIMARY KEY)", "PGDT1022", PostgresErrorCodes.SyntaxError)]).Concat(Newer.Where(item => item.Version > version).Select(item => (item.Script, "PGDT1026", PostgresErrorCodes.SyntaxError))),
+        Invalid.Concat(version < 18 ? [] :
+        [
+            ("CREATE TABLE t (a int NULL PRIMARY KEY)", "PGDT1022", PostgresErrorCodes.SyntaxError),
+            ("CREATE TABLE t (a int CONSTRAINT x NOT NULL, b int CONSTRAINT x NOT NULL)", "PGDT1027", PostgresErrorCodes.DuplicateObject),
+            ("CREATE TABLE t (a int CONSTRAINT x NOT NULL, b int CONSTRAINT x CHECK (b > 0))", "PGDT1027", PostgresErrorCodes.UniqueViolation),
+        ]).Concat(Newer.Where(item => item.Version > version).Select(item => (item.Script, "PGDT1026", PostgresErrorCodes.SyntaxError))),
 
         // Before, PostgreSQL forgets the name of NOT NULL, and accepts a primary key with NULL.
         Strict.Concat(version < 18 ? [("CREATE TABLE t (a int CONSTRAINT x NOT NULL)", "PGDT1026"), ("CREATE TABLE t (a int NULL PRIMARY KEY)", "PGDT1022")] : []));

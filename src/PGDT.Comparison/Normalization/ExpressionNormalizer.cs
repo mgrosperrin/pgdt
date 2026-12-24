@@ -1,4 +1,3 @@
-using System.Globalization;
 using PGDT.Core.Kinds;
 using PGDT.Core.Modeling;
 using PGDT.Parsing;
@@ -35,8 +34,15 @@ public sealed class ExpressionNormalizer : IPropertyNormalizer
             return source == target ? ComparisonResult.Equal : ComparisonResult.Unverifiable;
         }
 
-        return left.Equals(right) || (types is not null && new AddedCasts(types).Remove(left).Equals(new AddedCasts(types).Remove(right))) ? ComparisonResult.Equal
-            : FindDifference(left, right) == true || (ContentOf(left) is { } content && ContentOf(right) is { } other && !content.SetEquals(other)) ? ComparisonResult.Different
+        // Without the casts that PostgreSQL adds, more is certain.
+        var result = IsDifferent(left, right, null);
+        if (result is null && types is not null)
+        {
+            result = IsDifferent(new AddedCasts(types).Remove(left), new AddedCasts(types).Remove(right), null);
+        }
+
+        return result == false ? ComparisonResult.Equal
+            : result == true || (ContentOf(left) is { } content && ContentOf(right) is { } other && !content.SetEquals(other)) ? ComparisonResult.Different
             : ComparisonResult.Unverifiable;
     }
 
@@ -81,24 +87,33 @@ public sealed class ExpressionNormalizer : IPropertyNormalizer
 
     private static string LastPart(string name) => QualifiedName.TryParse(name, out var parsed) ? parsed.Name : name;
 
-    private static bool? FindDifferenceElsewhere(SqlTree left, SqlTree right) => DeepRecursion.Run(() => FindDifference(left, right));
+    private static bool? IsDifferentElsewhere(SqlTree left, SqlTree right, string? type) => DeepRecursion.Run(() => IsDifferent(left, right, type));
 
     /// <summary>
-    /// Whether two trees of the same shape have another column, function, operator or constant at the same place, which
-    /// PostgreSQL never changes by itself.
+    /// Whether two trees have another column, function, operator or constant at the same place, which PostgreSQL never
+    /// changes by itself. One is enough, whatever the rest is.
     /// </summary>
-    /// <returns><see langword="null"/> when the shapes are not the same, so nobody knows.</returns>
-    private static bool? FindDifference(SqlTree left, SqlTree right)
+    /// <param name="left">A tree.</param>
+    /// <param name="right">Another one.</param>
+    /// <param name="type">The type that both become, when they are constants and it is certain.</param>
+    /// <returns><see langword="false"/> when they are the same, <see langword="null"/> when nobody knows.</returns>
+    private static bool? IsDifferent(SqlTree left, SqlTree right, string? type)
     {
         if (!DeepRecursion.HasRoom)
         {
-            return FindDifferenceElsewhere(left, right);
+            return IsDifferentElsewhere(left, right, type);
         }
 
         // A cast on one side only can be one that PostgreSQL added.
         if (left.Label == SqlTree.Cast != (right.Label == SqlTree.Cast))
         {
-            return left.Label == SqlTree.Cast ? Uncertain(left.Children[0], right) : Uncertain(left, right.Children[0]);
+            var (cast, other) = left.Label == SqlTree.Cast ? (left, right) : (right, left);
+            return IsDifferent(cast.Children[0], other, cast.Children[1].Value) == true ? true : null;
+        }
+
+        if (IsConstant(left) && IsConstant(right))
+        {
+            return AreConstantsDifferent(left, right, type);
         }
 
         if (left.Label != right.Label || left.Children.Length != right.Children.Length)
@@ -106,29 +121,42 @@ public sealed class ExpressionNormalizer : IPropertyNormalizer
             return null;
         }
 
-        var result = left.Value != right.Value && left.Label switch
+        bool? result = left.Value == right.Value ? false : left.Label switch
         {
-            SqlTree.Boolean or SqlTree.Integer or SqlTree.Literal => true,
-            SqlTree.Decimal => decimal.TryParse(left.Value, CultureInfo.InvariantCulture, out var first) && decimal.TryParse(right.Value, CultureInfo.InvariantCulture, out var second) && first != second,
-            SqlTree.Column or SqlTree.Name => LastPart(left.Value!) != LastPart(right.Value!),
-            SqlTree.Operator => left.Value!.Split('.')[^1] != right.Value!.Split('.')[^1],
-            _ => false,
+            SqlTree.Collation or SqlTree.Column or SqlTree.Name => LastPart(WithoutTypes(left.Value)) != LastPart(WithoutTypes(right.Value)) ? true : null,
+            SqlTree.Operator => WithoutTypes(left.Value).Split('.')[^1] != WithoutTypes(right.Value).Split('.')[^1] ? true : null,
+            _ => null,
         };
+        var inside = left.Label == SqlTree.Cast && left.Children[1].Value == right.Children[1].Value ? left.Children[1].Value : null;
         foreach (var (first, second) in left.Children.Zip(right.Children))
         {
-            // PostgreSQL shows a constant as its type writes it: only text stays the same.
-            var isRewritten = left.Label == SqlTree.Cast && left.Children[1].Value is not ("text" or "character varying" or "regclass" or "jsonb");
-            if ((isRewritten ? Uncertain(first, second) : FindDifference(first, second)) is not { } isDifferent)
-            {
-                return null;
-            }
-
-            result |= isDifferent;
+            var isDifferent = IsDifferent(first, second, inside);
+            result = result == true || isDifferent == true ? true : result is null || isDifferent is null ? null : false;
         }
 
         return result;
-
-        static bool? Uncertain(SqlTree left, SqlTree right) =>
-            left.Label == SqlTree.Literal && right.Label is SqlTree.Literal ? false : FindDifference(left, right);
     }
+
+    private static bool IsConstant(SqlTree tree) => tree.Label is SqlTree.Boolean or SqlTree.Decimal or SqlTree.Integer or SqlTree.Literal;
+
+    private static bool? AreConstantsDifferent(SqlTree left, SqlTree right, string? type)
+    {
+        var (first, second) = (left.Value!, right.Value!);
+        if (left.Label == SqlTree.Literal && right.Label == SqlTree.Literal)
+        {
+            return type is null ? first != second : !ConstantComparer.AreEqual(type, first, second);
+        }
+
+        if (left.Label == right.Label && first == second)
+        {
+            return false;
+        }
+
+        // 5 and 5.0 can be of two types.
+        var known = left.Label == SqlTree.Boolean || right.Label == SqlTree.Boolean ? "boolean" : "numeric";
+        return ConstantComparer.AreEqual(known, first, second) == false ? true : null;
+    }
+
+    /// <summary>The name of an operator or of a function without the types that <see cref="AddedCasts"/> writes after it.</summary>
+    private static string WithoutTypes(string? name) => name!.EndsWith(')') ? name[..name.IndexOf('(', StringComparison.Ordinal)] : name;
 }

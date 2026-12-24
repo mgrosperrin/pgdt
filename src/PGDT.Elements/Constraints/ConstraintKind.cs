@@ -103,6 +103,14 @@ public sealed class ConstraintKind : IStatementBinder, INameGenerator, IReferenc
             return;
         }
 
+        if (row.GetBoolean(23))
+        {
+            // No script can say it yet, so nothing may drop it.
+            var reference = $"CONSTRAINT {SqlIdentifier.Quote(row.GetString(4))} FOREIGN KEY ... REFERENCES {new QualifiedName(row.GetString(13), row.GetString(14)).ToSql()}";
+            context.Diagnostics.Add(new(TableKind.UnreadClauses, null, TableMessages.PGDT0018(table.Id, reference)));
+            return;
+        }
+
         var constraint = context.DefineChild(table, IdOf(table.Id.Name, row.GetString(4)), new(row.GetFieldValue<uint>(0), row.GetFieldValue<uint>(1)));
         var type = row.GetString(5) switch { "p" => PrimaryKey, "u" => Unique, "c" => Check, _ => ForeignKey };
         var isEnforced = row.GetBoolean(22);
@@ -197,9 +205,36 @@ public sealed class ConstraintKind : IStatementBinder, INameGenerator, IReferenc
     {
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(target);
-        return ReferenceEquals(definition, Expression) && source.Get(Expression) is { } wanted && target.Get(Expression) is { } current
-            ? ExpressionNormalizer.Compare(wanted, current, ColumnKind.TypesFor(source, target, context))
-            : null;
+        if (!ReferenceEquals(definition, Expression) || source.Get(Expression) is not { } wanted || target.Get(Expression) is not { } current)
+        {
+            return null;
+        }
+
+        var result = ExpressionNormalizer.Compare(wanted, current, ColumnKind.TypesFor(source, target, context));
+
+        // PostgreSQL reads the condition again when the type of a column changes: it can refuse it, or keep casts for the
+        // type that the column had. It reads all the rows anyway.
+        return result != ComparisonResult.Different && UsesChangedType(wanted, source, target, context) ? ComparisonResult.Different : result;
+    }
+
+    private static bool UsesChangedType(string expression, Element source, Element target, ComparisonContext context)
+    {
+        if (context.Source.ParentOf(source.Id) is not { } table || context.Target.ParentOf(target.Id) is not { } previous)
+        {
+            return false;
+        }
+
+        // The length counts for nothing in the casts.
+        var types = previous.Children.Where(child => child.Id.Kind == ColumnKind.KindId).ToDictionary(column => context.ToSource(column.Id), TypeOf);
+        return SqlTree.Parse(expression)?.Columns().Select(column => table.Children.FirstOrDefault(child => child.Id.Equals(ColumnKind.IdOf(table.Id.Name, column.Name)))).OfType<Element>()
+            .Any(column => types.TryGetValue(column.Id, out var type) && type != TypeOf(column)) == true;
+
+        static string TypeOf(Element column)
+        {
+            var type = TypeNameNormalizer.Normalize(column.Get(ColumnKind.Type)!);
+            var (start, end) = (type.IndexOf('(', StringComparison.Ordinal), type.IndexOf(')', StringComparison.Ordinal));
+            return start < 0 ? type : type.Remove(start, end - start + 1);
+        }
     }
 
     /// <summary>A foreign key is created after all the tables.</summary>
@@ -227,7 +262,8 @@ public sealed class ConstraintKind : IStatementBinder, INameGenerator, IReferenc
     public IEnumerable<Operation> Plan(Difference difference, PlanningContext context)
     {
         ArgumentNullException.ThrowIfNull(difference);
-        return new ConstraintPlan(difference).Operations();
+        ArgumentNullException.ThrowIfNull(context);
+        return new ConstraintPlan(difference, context).Operations();
     }
 
     /// <summary>The constraint as <c>CREATE TABLE</c> and <c>ADD</c> say it.</summary>

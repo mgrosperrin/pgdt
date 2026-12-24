@@ -59,13 +59,19 @@ internal sealed class AddedCasts(ExpressionTypes types)
             var (value, type) = (tree.Children[0], tree.Children[1].Value!);
             if (Exact(type) == target || type == WrittenType(value))
             {
-                return value.Label == SqlTree.Cast ? Convert(value, null) : Convert(value, target);
+                return value.Label == SqlTree.Cast ? Convert(value, null) : Convert(value, target ?? (value.Label == SqlTree.Literal ? type : null));
             }
 
             // ARRAY['a']::text[] is ARRAY['a'::text].
             return IsArray(value) && ElementOf(type) is { } element && element == Base(element) && value.Children is [{ Children: var values }] && values.All(IsUntyped)
                 ? Array(values, element)
                 : tree with { Children = [Convert(value, null), tree.Children[1]] };
+        }
+
+        // What is between quotes only means something with its type.
+        if (tree.Label == SqlTree.Literal)
+        {
+            return target is null ? tree : SqlTree.ConvertCast(tree, target);
         }
 
         if (IsArray(tree) && tree.Children is [{ Children: var items }])
@@ -94,6 +100,18 @@ internal sealed class AddedCasts(ExpressionTypes types)
                         .. others.Select(child => Convert(child, null)),
                     ],
                 };
+        }
+
+        // CASE a WHEN b compares a with b, and PostgreSQL does not show what it does to a.
+        if (tree.Label == nameof(CaseExpr) && Under(tree, "arg") is [var compared])
+        {
+            tree = tree with
+            {
+                Children = [.. tree.Children.Select(child => child.Label != "args" ? child : child with { Children = [.. child.Children.Select(when => when with { Children = [.. when.Children.Select(WithType)] })] })],
+            };
+
+            SqlTree WithType(SqlTree part) => part.Label == "expr" && part.Children is [var value]
+                && TargetsOf(FindOperator("=", [TypeOf(compared), TypeOf(value)]), [compared, value]) is [_, { } type] ? part with { Children = [Convert(value, type)] } : part;
         }
 
         // The results of COALESCE, GREATEST and CASE have one type.
@@ -130,6 +148,12 @@ internal sealed class AddedCasts(ExpressionTypes types)
         }
 
         var targets = TargetsOf(FindOperator(symbol, [.. operands.Select(TypeOf)]), operands);
+        if (!targets.IsEmpty && targets.All(target => target is not null && !IsBuiltIn(target)))
+        {
+            // The one of the type, wherever it is.
+            name = name with { Value = symbol[(symbol.LastIndexOf('.') + 1)..] };
+        }
+
         return tree with { Children = [Typed(name, targets), .. operands.Select((operand, index) => Convert(operand, targets.IsEmpty ? null : targets[index]))] };
     }
 
@@ -275,7 +299,7 @@ internal sealed class AddedCasts(ExpressionTypes types)
         };
 
         // An enumeration, or a type of an extension, has its own operators to compare.
-        if (written is [{ } first, var second] && first == second && symbol is "=" or "<>" or "<" or "<=" or ">" or ">=" && ElementOf(first) is null && !IsBuiltIn(first))
+        if (written is [{ } first, var second] && first == second && (symbol is "=" or "<>" or "<" or "<=" or ">" or ">=" || symbol.Contains('.', StringComparison.Ordinal)) && ElementOf(first) is null && !IsBuiltIn(first))
         {
             return [first, first];
         }

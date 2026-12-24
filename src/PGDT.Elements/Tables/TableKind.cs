@@ -125,6 +125,15 @@ public sealed class TableKind : IStatementBinder, ITemplateExpander, IImplicitEl
             ColumnKind.BindNotNull(table, constraint, statement, context);
         }
 
+        foreach (var item in table.Children.Where(child => child.Get(ColumnKind.NotNullName) is not null).OrderBy(child => child.Get(ColumnKind.Position)))
+        {
+            var name = item.Get(ColumnKind.NotNullName)!;
+            if (table.HasChild(ConstraintKind.IdOf(table.Id.Name, name)) || table.Children.Any(other => other.Get(ColumnKind.NotNullName) == name && other.Get(ColumnKind.Position) < item.Get(ColumnKind.Position)))
+            {
+                context.Diagnostics.Add(new(ConstraintBinder.RepeatedName, item.Origin, ConstraintMessages.PGDT1027(table.Id, name)));
+            }
+        }
+
         if (constraints.UnnamedCount > 0)
         {
             context.Diagnostics.Add(new(ConstraintBinder.Unnamed, table.Origin, ConstraintMessages.PGDT1033(table.Id, constraints.UnnamedCount)));

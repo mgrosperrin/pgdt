@@ -44,4 +44,8 @@
     <value>The type {type} has no collation. Only texts have one.</value>
     <comment>type: an SQL type.</comment>
   </data>
+  <data name="PGDT2024" xml:space="preserve">
+    <value>The expression of {element} cannot contain a query: it can only use the values of the row.</value>
+    <comment>element: a name.</comment>
+  </data>
 </root>

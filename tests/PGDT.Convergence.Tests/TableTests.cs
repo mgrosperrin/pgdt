@@ -95,6 +95,18 @@ public class TableTests(PostgresFixture postgres)
     }
 
     [Theory, PostgresVersionData]
+    public async Task A_foreign_key_to_something_that_is_not_read_stays(int version)
+    {
+        await using var database = await postgres.CreateDatabaseAsync(version, cancellationToken: TestContext.Current.CancellationToken);
+        await database.ExecuteAsync("CREATE TABLE parts (a int PRIMARY KEY) PARTITION BY RANGE (a); CREATE TABLE t (a int REFERENCES parts)", TestContext.Current.CancellationToken);
+
+        await PublishAsync(database, version, "CREATE TABLE t (a int, b int);");
+
+        (await database.ScalarAsync<long>("SELECT count(*) FROM pg_constraint WHERE conname = 't_a_fkey'", TestContext.Current.CancellationToken)).Should().Be(1);
+        (await database.ScalarAsync<long>("SELECT count(*) FROM pg_attribute WHERE attrelid = 't'::regclass AND attname = 'b'", TestContext.Current.CancellationToken)).Should().Be(1);
+    }
+
+    [Theory, PostgresVersionData]
     public async Task Rows_that_break_a_new_constraint_stop_the_publish(int version)
     {
         await using var database = await postgres.CreateDatabaseAsync(version, cancellationToken: TestContext.Current.CancellationToken);

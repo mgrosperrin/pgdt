@@ -199,18 +199,22 @@ internal sealed class OperationOrdering
             .ToLookup(item => item.name, item => item.place);
         for (var place = 0; place < _operations.Length; place++)
         {
-            if (_operations[place].Kind is OperationKind.Create or OperationKind.Rename)
+            // A column that changes can take a name for its constraint.
+            var names = Names(_context.Source.Find(_operations[place].Element), _operations[place].Kind);
+            if (_operations[place].Kind == OperationKind.Alter && _toTarget(_operations[place].Element) is { } current)
             {
-                foreach (var drop in Names(_context.Source.Find(_operations[place].Element), _operations[place].Kind).SelectMany(name => freed[name]).Distinct())
-                {
-                    Add(drop, place);
-                }
+                names = names.Except(Names(_context.Target.Find(current), OperationKind.Alter));
+            }
+
+            foreach (var drop in _operations[place].Kind == OperationKind.Drop ? [] : names.SelectMany(name => freed[name]).Distinct())
+            {
+                Add(drop, place);
             }
         }
 
         // The parts of an element that gets another name keep theirs.
         IEnumerable<(string Scope, string Name)> Names(Element? element, OperationKind operation) => (element is null ? []
-            : operation == OperationKind.Rename ? DeploymentPlanner.OwnNamesOf(_kinds, element) : DeploymentPlanner.NamesOf(_kinds, element)).Select(item => item.Name);
+            : operation is OperationKind.Rename or OperationKind.Alter ? DeploymentPlanner.OwnNamesOf(_kinds, element, operation == OperationKind.Rename) : DeploymentPlanner.NamesOf(_kinds, element)).Select(item => item.Name);
     }
 
     private void Add(int before, int after, bool isPreference = false)

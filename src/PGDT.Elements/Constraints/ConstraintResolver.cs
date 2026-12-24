@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using PGDT.Catalogs;
 using PGDT.Core.Diagnostics;
 using PGDT.Core.Kinds;
 using PGDT.Core.Modeling;
@@ -19,6 +20,13 @@ internal sealed class ConstraintResolver(ElementBuilder constraint, ResolutionCo
     /// <summary>PGDT2020: a foreign key that does not have as many columns as what it references.</summary>
     public static readonly DiagnosticDescriptor WrongCount = new("PGDT2020", DiagnosticSeverity.Error);
 
+    /// <summary>PGDT2022: a foreign key between types that PostgreSQL cannot compare.</summary>
+    public static readonly DiagnosticDescriptor IncompatibleTypes = new("PGDT2022", DiagnosticSeverity.Error);
+
+    /// <summary>PGDT2023: an action that would have to change a generated column.</summary>
+    public static readonly DiagnosticDescriptor ActionOnGenerated = new("PGDT2023", DiagnosticSeverity.Error);
+
+    private readonly ICatalog _catalog = context.Services.Get<ICatalog>();
     private readonly Element _table = context.Parent!;
 
     /// <summary>Does the work.</summary>
@@ -48,6 +56,8 @@ internal sealed class ConstraintResolver(ElementBuilder constraint, ResolutionCo
             return;
         }
 
+        // PostgreSQL only looks for the same key twice inside a statement, and makes those that LIKE copies on their own.
+        var isCopy = _table.Origin is not null && _table.Origin.Equals(constraint.Origin);
         var before = _table.Children
             .Where(child => child.Id.Kind == ConstraintKind.KindId && child.Get(ConstraintKind.Type) is ConstraintKind.PrimaryKey or ConstraintKind.Unique)
             .OrderBy(child => child.Origin?.Span.Start).ThenBy(child => child.Id).TakeWhile(child => !child.Id.Equals(constraint.Id)).ToList();
@@ -55,7 +65,7 @@ internal sealed class ConstraintResolver(ElementBuilder constraint, ResolutionCo
         {
             Report(ConstraintBinder.SecondPrimaryKey, ConstraintMessages.PGDT1028(_table.Id));
         }
-        else if (before.Exists(key => key.Get(ConstraintKind.Columns).SequenceEqual(constraint.Get(ConstraintKind.Columns))
+        else if (!isCopy && before.Exists(key => !(_table.Origin is not null && _table.Origin.Equals(key.Origin)) && key.Get(ConstraintKind.Columns).SequenceEqual(constraint.Get(ConstraintKind.Columns))
             && key.Get(ConstraintKind.IsDeferrable) == constraint.Get(ConstraintKind.IsDeferrable)
             && key.Get(ConstraintKind.IsInitiallyDeferred) == constraint.Get(ConstraintKind.IsInitiallyDeferred)
             && key.Get(ConstraintKind.IsNullsNotDistinct) == constraint.Get(ConstraintKind.IsNullsNotDistinct)))
@@ -117,6 +127,41 @@ internal sealed class ConstraintResolver(ElementBuilder constraint, ResolutionCo
             {
                 CheckColumns(columns, other, DependencyKind.Normal);
             }
+
+            CheckTypes(columns);
+            CheckActions();
+        }
+    }
+
+    private void CheckTypes(ImmutableArray<ElementId> others)
+    {
+        foreach (var (column, other) in constraint.Get(ConstraintKind.Columns).Zip(others))
+        {
+            if (TypeOf(column) is { } type && TypeOf(other) is { } referenced && !CanCompare(referenced, type))
+            {
+                Report(IncompatibleTypes, ConstraintMessages.PGDT2022(column, SqlTypeNames.ToDisplay(type), other, SqlTypeNames.ToDisplay(referenced)));
+            }
+        }
+
+        // The columns of the other table can still have the names of the script.
+        QualifiedName? TypeOf(ElementId id) => context.Symbols.Find(id)?.Get(ColumnKind.Type) is { } type
+            && _catalog.ResolveType(ExpressionResolver.TypeNameOf(type), context.Options.SearchPath) is { IsFound: true } answer ? answer.Items[0].Name : null;
+    }
+
+    /// <summary>Whether the values of a column can be looked for in a key: with an operator, or after a conversion.</summary>
+    private bool CanCompare(QualifiedName key, QualifiedName column) =>
+        key.Equals(column)
+        || key.Parts[0] != CatalogPack.SystemSchema || column.Parts[0] != CatalogPack.SystemSchema
+        || _catalog.FindOperators(new(CatalogPack.SystemSchema, "=")).Items.Any(item => key.Equals(item.Left) && column.Equals(item.Right))
+        || _catalog.FindCasts(column, key).Items.Any(cast => cast.Context == CatalogCastContext.Implicit);
+
+    private void CheckActions()
+    {
+        var (onUpdate, onDelete) = (constraint.Get(ConstraintKind.OnUpdate), constraint.Get(ConstraintKind.OnDelete));
+        var action = onUpdate is "cascade" or "set null" or "set default" ? $"ON UPDATE {onUpdate}" : onDelete is "set null" or "set default" ? $"ON DELETE {onDelete}" : null;
+        if (action is not null && constraint.Get(ConstraintKind.Columns).Select(context.Symbols.Find).FirstOrDefault(column => column?.Get(ColumnKind.Generated) is not null) is { } generated)
+        {
+            Report(ActionOnGenerated, ConstraintMessages.PGDT2023(action.ToUpperInvariant(), generated.Id));
         }
     }
 

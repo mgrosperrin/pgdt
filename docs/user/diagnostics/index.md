@@ -87,6 +87,9 @@ Every problem that PGDT reports has a code. The first digit tells what it is abo
 | [PGDT2019](PGDT2019.md) | error | No key matches a foreign key |
 | [PGDT2020](PGDT2020.md) | error | A foreign key has the wrong number of columns |
 | [PGDT2021](PGDT2021.md) | error | A table is a copy of itself |
+| [PGDT2022](PGDT2022.md) | error | A foreign key links two types that PostgreSQL cannot compare |
+| [PGDT2023](PGDT2023.md) | error | A foreign key would change a generated column |
+| [PGDT2024](PGDT2024.md) | error | An expression contains a query |
 | [PGDT3001](PGDT3001.md) | error | An extension is not referenced |
 | [PGDT3002](PGDT3002.md) | warning | Another version of an extension |
 | [PGDT3003](PGDT3003.md) | error | An extension needs another |
