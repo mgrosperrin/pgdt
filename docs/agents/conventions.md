@@ -23,8 +23,25 @@ The rules for every change, by people and by agents. Rule numbers are stable: th
 - **Some uses of the ambient culture are not caught.** Watch for them when the result leaves the process:
   - Text built from numbers or dates: interpolation (`$"{value}"`), concatenation (`value + "x"`), `string.Join` and `Console.Write`. Use `string.Create(CultureInfo.InvariantCulture, $"...")`.
   - Sorting strings: `Order()`, `OrderBy(x => x.Name)`, a query's `orderby`, `Array.Sort`, `List.Sort`, `SortedSet` and `SortedDictionary` compare with the ambient culture by default. Pass `StringComparer.Ordinal`.
+- `eng/BannedSymbols.Console.txt` bans the console outside `PGDT.Cli`, and `eng/BannedSymbols.txt` bans creating a `Message` by hand ([localization.md](localization.md)).
 - `eng/BannedSymbols.Parser.txt` bans the functions of the parser library outside `PGDT.Parsing` ([parsing.md](parsing.md)).
 - XML docs are required on public APIs (CS1591). A missing one usually means the type should be `internal` (C12).
+
+## Diagnostic codes and Message IDs
+
+A code is `PGDT` and four digits. The first digit is the category; take the next free number in it, and never reuse one.
+
+| Codes | Category |
+|---|---|
+| `PGDT0xxx` | The tool, files |
+| `PGDT1xxx` | Syntax, unsupported statements |
+| `PGDT2xxx` | Names, references, semantics |
+| `PGDT3xxx` | Project, References, Package |
+| `PGDT4xxx` | Deployment, Data loss |
+| `PGDT5xxx` | Comparison, Unverifiable |
+| `PGDT9xxx` | Tests of PGDT only |
+
+The Message of a Diagnostic has the code as ID. Other Message IDs are dotted, in camelCase, from the general to the particular: `plan.dataLoss.dropColumn`.
 
 ## Dependencies
 

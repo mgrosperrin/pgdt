@@ -8,3 +8,4 @@ All notable changes to this project are documented here. The format follows [Kee
 
 - Repository foundations: build configuration, continuous integration, PostgreSQL test kit, contributor and agent documentation.
 - SQL parsing layer, with the grammar of PostgreSQL 18: statements, tokens, error positions, PL/pgSQL bodies and deparsing.
+- Core model: elements, names, dependencies, Diagnostics, options, localizable messages and the contract of element kinds.

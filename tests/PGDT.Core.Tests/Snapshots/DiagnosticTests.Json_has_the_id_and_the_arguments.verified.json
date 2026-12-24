@@ -1,0 +1,39 @@
+{
+  "schemaVersion": 1,
+  "diagnostics": [
+    {
+      "code": "PGDT2001",
+      "severity": "error",
+      "location": {
+        "path": "a.sql",
+        "offset": 3,
+        "length": 1,
+        "line": 2,
+        "column": 2,
+        "endLine": 2,
+        "endColumn": 3
+      },
+      "messageId": "PGDT2001",
+      "arguments": {
+        "name": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "maximum": 63,
+        "length": 64
+      },
+      "message": "The name aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa is too long: PostgreSQL would cut it. Maximum length in UTF-8 bytes: 63. Length of this name: 64.",
+      "helpLink": "https://github.com/mgrosperrin/pgdt/blob/main/docs/user/diagnostics/PGDT2001.md"
+    },
+    {
+      "code": "PGDT9001",
+      "severity": "warning",
+      "messageId": "PGDT9001",
+      "arguments": {
+        "table": {
+          "messageId": "toy.table.displayName",
+          "arguments": {}
+        }
+      },
+      "message": "The table table has no column.",
+      "helpLink": "https://github.com/mgrosperrin/pgdt/blob/main/docs/user/diagnostics/PGDT9001.md"
+    }
+  ]
+}

@@ -22,6 +22,7 @@
 ## Gotchas
 
 - `dotnet test` uses VSTest, through the `xunit.v3.mtp-off` package. The plain `xunit.v3` package switches to Microsoft.Testing.Platform, where `--filter` does not exist and a project with no matching test fails the run.
+- After a change in `PGDT.Messages.Generator`, run `dotnet build-server shutdown` if the generated methods look old: the compiler server keeps the previous generator loaded.
 - `artifacts/local-feed` is a NuGet source for packages built here, used to test the SDK before publication. `nuget.config` maps every `PGDT.*` package to it, so such a package is never downloaded from nuget.org.
 - In a cloud agent session the .NET 11 SDK may be missing. If `builds.dotnet.microsoft.com` is blocked, copy `/usr/share/dotnet` out of the `mcr.microsoft.com/dotnet/sdk:11.0` image. The Docker daemon may also need starting: `dockerd &`.
 

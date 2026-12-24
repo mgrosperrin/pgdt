@@ -1,0 +1,225 @@
+{
+  "formatVersion": 1,
+  "elements": [
+    {
+      "id": "other:x",
+      "provider": {
+        "kind": "catalogPack",
+        "name": "postgresql-18"
+      },
+      "properties": {
+        "map": {
+          "a": [
+            false
+          ],
+          "b": -1
+        }
+      }
+    },
+    {
+      "id": "other:y",
+      "provider": {
+        "kind": "reference",
+        "name": "Shell"
+      }
+    },
+    {
+      "id": "toy-routine:app.f(integer)",
+      "origin": {
+        "path": "1.sql",
+        "offset": 174,
+        "length": 63,
+        "line": 4,
+        "column": 1,
+        "endLine": 4,
+        "endColumn": 64
+      },
+      "properties": {
+        "body": "SELECT 1",
+        "returns": "integer"
+      }
+    },
+    {
+      "id": "toy-sequence:app.\"É t_id_seq\"",
+      "impliedBy": "toy-column:app.\"É t\".id",
+      "origin": {
+        "path": "1.sql",
+        "offset": 29,
+        "length": 2,
+        "line": 1,
+        "column": 30,
+        "endLine": 1,
+        "endColumn": 32
+      },
+      "properties": {
+        "ownedBy": {
+          "$ref": "toy-column:app.\"É t\".id"
+        }
+      }
+    },
+    {
+      "id": "toy-table:app.b",
+      "origin": {
+        "path": "1.sql",
+        "offset": 163,
+        "length": 1,
+        "line": 3,
+        "column": 14,
+        "endLine": 3,
+        "endColumn": 15
+      },
+      "children": [
+        {
+          "id": "toy-column:app.b.x",
+          "origin": {
+            "path": "1.sql",
+            "offset": 166,
+            "length": 1,
+            "line": 3,
+            "column": 17,
+            "endLine": 3,
+            "endColumn": 18
+          },
+          "properties": {
+            "position": 1,
+            "type": "integer"
+          }
+        }
+      ]
+    },
+    {
+      "id": "toy-table:app.\"É t\"",
+      "comment": "<a> \"b\" \uD83D\uDE00",
+      "origin": {
+        "path": "1.sql",
+        "offset": 22,
+        "length": 5,
+        "line": 1,
+        "column": 23,
+        "endLine": 1,
+        "endColumn": 28
+      },
+      "properties": {
+        "isUnlogged": true
+      },
+      "children": [
+        {
+          "id": "toy-column:app.\"É t\".i",
+          "origin": {
+            "path": "1.sql",
+            "offset": 49,
+            "length": 1,
+            "line": 1,
+            "column": 50,
+            "endLine": 1,
+            "endColumn": 51
+          },
+          "properties": {
+            "default": {
+              "$sql": "f(1)"
+            },
+            "position": 2,
+            "type": "numeric(10, 2)"
+          }
+        },
+        {
+          "id": "toy-column:app.\"É t\".id",
+          "origin": {
+            "path": "1.sql",
+            "offset": 29,
+            "length": 2,
+            "line": 1,
+            "column": 30,
+            "endLine": 1,
+            "endColumn": 32
+          },
+          "properties": {
+            "isNotNull": true,
+            "isSerial": true,
+            "position": 1,
+            "type": "integer"
+          }
+        },
+        {
+          "id": "toy-column:app.\"É t\".parent",
+          "origin": {
+            "path": "1.sql",
+            "offset": 80,
+            "length": 6,
+            "line": 1,
+            "column": 81,
+            "endLine": 1,
+            "endColumn": 87
+          },
+          "properties": {
+            "position": 3,
+            "type": "integer"
+          }
+        },
+        {
+          "id": "toy-foreign-key:app.\"É t\".\"É t_parent_fkey\"",
+          "origin": {
+            "path": "1.sql",
+            "offset": 102,
+            "length": 5,
+            "line": 1,
+            "column": 103,
+            "endLine": 1,
+            "endColumn": 108
+          },
+          "properties": {
+            "columns": [
+              "parent"
+            ],
+            "references": {
+              "$ref": "toy-table:app.b"
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "dependencies": [
+    {
+      "dependent": "toy-column:app.\"É t\".i",
+      "dependsOn": "toy-routine:app.f(integer)",
+      "location": {
+        "path": "1.sql",
+        "offset": 49,
+        "length": 1,
+        "line": 1,
+        "column": 50,
+        "endLine": 1,
+        "endColumn": 51
+      }
+    },
+    {
+      "dependent": "toy-foreign-key:app.\"É t\".\"É t_parent_fkey\"",
+      "dependsOn": "toy-table:app.b",
+      "isBreakable": true,
+      "location": {
+        "path": "1.sql",
+        "offset": 102,
+        "length": 5,
+        "line": 1,
+        "column": 103,
+        "endLine": 1,
+        "endColumn": 108
+      }
+    },
+    {
+      "dependent": "toy-sequence:app.\"É t_id_seq\"",
+      "dependsOn": "toy-column:app.\"É t\".id",
+      "kind": "automatic",
+      "location": {
+        "path": "1.sql",
+        "offset": 29,
+        "length": 2,
+        "line": 1,
+        "column": 30,
+        "endLine": 1,
+        "endColumn": 32
+      }
+    }
+  ]
+}

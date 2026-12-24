@@ -1,0 +1,2 @@
+; Only the command line writes to the console (rule C13). Applied to every project except PGDT.Cli and *.Tests.
+T:System.Console;Return a result that carries Messages: only the output layer of PGDT.Cli writes to the console (rule C13)

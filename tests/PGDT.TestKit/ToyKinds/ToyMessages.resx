@@ -1,0 +1,126 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <data name="PGDT9001" xml:space="preserve">
+    <value>The table {table} has no column.</value>
+    <comment>table: a name.</comment>
+  </data>
+  <data name="PGDT9002" xml:space="preserve">
+    <value>Nothing has the name {name}.</value>
+    <comment>name: a name written in a script.</comment>
+  </data>
+  <data name="PGDT9003" xml:space="preserve">
+    <value>The property {property} of {element} has two values.</value>
+    <comment>property: a property name. element: a name.</comment>
+  </data>
+  <data name="toy.table.displayName" xml:space="preserve">
+    <value>table</value>
+  </data>
+  <data name="toy.column.displayName" xml:space="preserve">
+    <value>column</value>
+  </data>
+  <data name="toy.foreignKey.displayName" xml:space="preserve">
+    <value>foreign key</value>
+  </data>
+  <data name="toy.sequence.displayName" xml:space="preserve">
+    <value>sequence</value>
+  </data>
+  <data name="toy.routine.displayName" xml:space="preserve">
+    <value>routine</value>
+  </data>
+  <data name="toy.property.unlogged" xml:space="preserve">
+    <value>unlogged</value>
+  </data>
+  <data name="toy.property.owner" xml:space="preserve">
+    <value>owner</value>
+  </data>
+  <data name="toy.property.partitionKey" xml:space="preserve">
+    <value>partition key</value>
+  </data>
+  <data name="toy.property.position" xml:space="preserve">
+    <value>position</value>
+  </data>
+  <data name="toy.property.type" xml:space="preserve">
+    <value>type</value>
+  </data>
+  <data name="toy.property.notNull" xml:space="preserve">
+    <value>not null</value>
+  </data>
+  <data name="toy.property.serial" xml:space="preserve">
+    <value>serial</value>
+  </data>
+  <data name="toy.property.default" xml:space="preserve">
+    <value>default</value>
+  </data>
+  <data name="toy.property.columns" xml:space="preserve">
+    <value>columns</value>
+  </data>
+  <data name="toy.property.references" xml:space="preserve">
+    <value>referenced table</value>
+  </data>
+  <data name="toy.property.ownedBy" xml:space="preserve">
+    <value>owned by</value>
+  </data>
+  <data name="toy.property.returns" xml:space="preserve">
+    <value>return type</value>
+  </data>
+  <data name="toy.property.body" xml:space="preserve">
+    <value>body</value>
+  </data>
+  <data name="toy.plan.create" xml:space="preserve">
+    <value>Create the {kind} {name}.</value>
+    <comment>kind: the name of an element kind. name: a name.</comment>
+  </data>
+  <data name="toy.plan.alter" xml:space="preserve">
+    <value>Change the {kind} {name}.</value>
+    <comment>kind: the name of an element kind. name: a name.</comment>
+  </data>
+  <data name="toy.plan.drop" xml:space="preserve">
+    <value>Drop the {kind} {name}.</value>
+    <comment>kind: the name of an element kind. name: a name.</comment>
+  </data>
+  <data name="toy.plan.rename" xml:space="preserve">
+    <value>Rename the {kind} {old} to {name}.</value>
+    <comment>kind: the name of an element kind. old and name: names.</comment>
+  </data>
+  <data name="toy.plan.partitionKeyChanged" xml:space="preserve">
+    <value>PostgreSQL cannot change the partition key of an existing table.</value>
+  </data>
+  <data name="toy.plan.returnTypeChanged" xml:space="preserve">
+    <value>PostgreSQL cannot change the return type of an existing routine.</value>
+  </data>
+  <data name="toy.dataLoss.rows" xml:space="preserve">
+    <value>All rows of {table} are lost.</value>
+    <comment>table: a name.</comment>
+  </data>
+  <data name="toy.dataLoss.values" xml:space="preserve">
+    <value>All values of {column} are lost.</value>
+    <comment>column: a name.</comment>
+  </data>
+  <data name="toy.option.dropColumns" xml:space="preserve">
+    <value>Drop the columns that the Source does not have.</value>
+  </data>
+  <data name="toy.option.lockTimeout" xml:space="preserve">
+    <value>The number of seconds to wait for a lock.</value>
+  </data>
+  <data name="toy.option.mode" xml:space="preserve">
+    <value>How to change large tables.</value>
+  </data>
+  <data name="toy.option.schemas" xml:space="preserve">
+    <value>The only schemas to change.</value>
+  </data>
+  <data name="toy.template.table" xml:space="preserve">
+    <value>Table</value>
+  </data>
+</root>

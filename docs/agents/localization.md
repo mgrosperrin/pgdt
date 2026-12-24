@@ -1,0 +1,58 @@
+# Localization
+
+Everything a tool shows to a user is a `Message` (ADR 0010, rule C13): the ID of a catalog entry and arguments. Its wording is chosen by whoever shows it, for an explicit culture. No translation exists yet; this page is about keeping text translatable.
+
+## Add a Message
+
+1. Add an entry to a `*Messages.resx` file: the one of your folder, or a new one. Create one per family of features, so that parallel work does not collide.
+
+   ```xml
+   <data name="plan.dataLoss.dropColumn" xml:space="preserve">
+     <value>All values of {column} are lost.</value>
+     <comment>column: the name of a column.</comment>
+   </data>
+   ```
+
+2. Build. A source generator (`PGDT.Messages.Generator`) turns the file `TableMessages.resx` into a class `TableMessages` with one method per entry, whose parameters are the placeholders: `TableMessages.PlanDataLossDropColumn(column.Id)`.
+3. Pass the `Message` along. Never render it below an entry point.
+
+A Diagnostic uses its code as ID. Other IDs are dotted, from the general to the particular, in camelCase: `plan.dataLoss.dropColumn`. IDs are stable once released, because JSON outputs contain them.
+
+## Write text that can be translated
+
+- **Whole sentences.** Never build one from pieces, or from a Message and a string. A list of alternatives is several entries.
+- **Names, SQL and numbers are arguments.** They are never translated. The display name of a kind or of a property is a Message, and can be an argument of another one.
+- **No plural.** Write "Tables found: {count}", not "{count} tables found": the rules of plurals differ between languages.
+- **Explain the placeholders** in the comment, and anything a translator cannot guess without the code.
+- Write a brace of the text itself twice: `{{`.
+
+## Show a Message
+
+An entry point has a `MessageCatalog` over the PGDT assemblies and a culture. The culture comes from `--locale`, else `PGDT_UI_LANGUAGE`, else English (decision P11); IDEs pass theirs. It travels as a parameter.
+
+```csharp
+catalog.Render(diagnostic.Message, culture);
+new DiagnosticFormatter(catalog, culture).ToMSBuild(diagnostic);
+```
+
+`CultureInfo.CurrentCulture` and `CurrentUICulture` are banned. Numbers in messages are always written the invariant way.
+
+## The pseudo-locale
+
+`--locale qps-ploc` shows accented and longer text in brackets: `[Çrééààtéé théé [tààbléé] app.orders.]`. Text without brackets skipped the catalog; arguments must be intact. Render your output with `PseudoLocale.Culture` in a test.
+
+## What the build and the tests check
+
+| Check | By |
+|---|---|
+| A message that does not exist, or a missing argument | The compiler, on the generated method |
+| A placeholder without a name, an empty text, two IDs that give one method | The generator (`PGDTGEN01`) |
+| `new Message(...)` outside generated code | Banned symbol |
+| The console, outside `PGDT.Cli` | Banned symbol, and a test on the assemblies |
+| An entry that nothing uses, an ID in two catalogs, a Diagnostic without a message | `ProductAssemblyRules`, in every test project |
+
+A string that is rendered or concatenated by hand is not caught: look for it in review.
+
+## Translations, later
+
+`TableMessages.fr.resx` next to `TableMessages.resx` is enough for French: .NET builds a satellite assembly, and an entry without a translation falls back to English. How translations are stored and managed is not decided; `IMessageCatalog` is what a later phase replaces.

@@ -69,3 +69,4 @@ M:System.TimeOnly.ToLongTimeString;Use ToString with an explicit format and Cult
 M:System.Text.StringBuilder.Append(System.Single);Append value.ToString(CultureInfo.InvariantCulture) (rule C9)
 M:System.Text.StringBuilder.Append(System.Double);Append value.ToString(CultureInfo.InvariantCulture) (rule C9)
 M:System.Text.StringBuilder.Append(System.Decimal);Append value.ToString(CultureInfo.InvariantCulture) (rule C9)
+M:PGDT.Core.Messages.Message.#ctor(System.String,System.Collections.Immutable.ImmutableArray{PGDT.Core.Messages.MessageArgument});Add the text to a *Messages.resx catalog and call the generated method (rule C13)

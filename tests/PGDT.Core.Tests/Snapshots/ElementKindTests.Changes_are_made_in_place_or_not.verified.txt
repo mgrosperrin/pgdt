@@ -1,0 +1,32 @@
+Early Drop: Drop the foreign key app.a.a_b_id_fkey.
+  ALTER TABLE "app"."a" DROP CONSTRAINT "a_b_id_fkey";
+Main Replace: Change the routine app.f().
+  CREATE OR REPLACE FUNCTION "app"."f"() RETURNS integer LANGUAGE sql AS $toy$SELECT 2$toy$;
+Main Drop: Drop the routine app.g().
+  reason: PostgreSQL cannot change the return type of an existing routine.
+  DROP FUNCTION "app"."g"();
+Main Create: Create the routine app.g().
+  reason: PostgreSQL cannot change the return type of an existing routine.
+  CREATE FUNCTION "app"."g"() RETURNS bigint LANGUAGE sql AS $toy$SELECT 1$toy$;
+Main Create: Create the column app.a.added.
+  ALTER TABLE "app"."a" ADD COLUMN "added" text;
+Main Drop: Drop the column app.a.dropped.
+  data loss: All values of app.a.dropped are lost.
+  ALTER TABLE "app"."a" DROP COLUMN "dropped";
+Main Alter: Change the column app.a.retyped.
+  exclusive lock
+  ALTER TABLE "app"."a" ALTER COLUMN "retyped" TYPE bigint;
+Main Alter: Change the table app.a.
+  exclusive lock
+  ALTER TABLE "app"."a" SET UNLOGGED;
+Main Drop: Drop the table app.b.
+  reason: PostgreSQL cannot change the partition key of an existing table.
+  data loss: All rows of app.b are lost.
+  DROP TABLE "app"."b";
+Main Create: Create the table app.b.
+  reason: PostgreSQL cannot change the partition key of an existing table.
+  CREATE TABLE "app"."b" ("x" integer);
+Main Rename: Rename the table app.old to app.new.
+  ALTER TABLE "app"."old" RENAME TO "new";
+Main Create: Create the column app.new.y.
+  ALTER TABLE "app"."new" ADD COLUMN "y" integer;
