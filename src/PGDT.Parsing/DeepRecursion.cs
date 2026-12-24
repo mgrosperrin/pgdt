@@ -4,7 +4,7 @@ using System.Runtime.ExceptionServices;
 namespace PGDT.Parsing;
 
 /// <summary>
-/// Runs what calls itself once per level of a parse tree. The parser accepts about 2,000 levels, and a thread of .NET
+/// Runs what calls itself once per level of a parse tree. The parser accepts about 2,000 levels on Linux, fewer on Windows, and a thread of .NET
 /// has a stack of 1.5 MB: too little, above all on Windows. A stack that overflows ends the process.
 /// </summary>
 public static class DeepRecursion

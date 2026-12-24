@@ -2,6 +2,8 @@ using System.Collections;
 using System.Collections.Frozen;
 using System.Collections.Immutable;
 using System.Globalization;
+using System.Text.Json;
+using System.Text.Json.Nodes;
 using Google.Protobuf;
 using PGDT.Catalogs;
 using PGDT.Core.Modeling;
@@ -173,8 +175,22 @@ public sealed record SqlTree(string Label, string? Value, ImmutableArray<SqlTree
 
     private static SqlTree ConvertElsewhere(IMessage node) => DeepRecursion.Run(() => Convert(node));
 
+    /// <summary>Whether a function has the name of a type of PostgreSQL.</summary>
+    internal static bool IsTypeName(string name) =>
+        QualifiedName.TryParse(name, out var parsed) && parsed.Parts.Length == 1 && CatalogPacks.PostgreSql(PostgresSqlParser.GrammarVersion).FindTypes(new(CatalogPack.SystemSchema, parsed.Name)).IsFound;
+
     private static SqlTree ConvertCast(SqlTree argument, string type)
     {
+        argument = (argument, type) switch
+        {
+            ({ Label: Literal, Value: { } json }, "jsonb") => argument with { Value = Canonical(json) },
+
+            // PostgreSQL does not write the schema of its own tables.
+            ({ Label: Literal, Value: { } relation }, "regclass") when relation.StartsWith(CatalogPack.SystemSchema + ".", StringComparison.Ordinal) =>
+                argument with { Value = relation[(CatalogPack.SystemSchema.Length + 1)..] },
+            _ => argument,
+        };
+
         // PostgreSQL writes -1 as '-1'::integer.
         if (type == "integer" && argument is { Label: Literal, Value: { } text }
             && int.TryParse(text, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var number))
@@ -192,6 +208,26 @@ public sealed record SqlTree(string Label, string? Value, ImmutableArray<SqlTree
 
         var isSame = argument is { Label: Cast } && argument.Children[1].Value == type;
         return isSame ? argument : new(Cast, null, [argument, new(Type, type, [])]);
+    }
+
+    /// <summary>jsonb does not keep spaces, the order of the keys, nor a key that is there twice.</summary>
+    private static string Canonical(string json)
+    {
+        try
+        {
+            return Sort(JsonNode.Parse(json, documentOptions: new() { AllowDuplicateProperties = false }))?.ToJsonString() ?? "null";
+        }
+        catch (JsonException)
+        {
+            return json;
+        }
+
+        static JsonNode? Sort(JsonNode? node) => node switch
+        {
+            JsonObject item => new JsonObject(item.OrderBy(entry => entry.Key, StringComparer.Ordinal).Select(entry => KeyValuePair.Create(entry.Key, Sort(entry.Value)))),
+            JsonArray items => new JsonArray([.. items.Select(Sort)]),
+            _ => node?.DeepClone(),
+        };
     }
 
     /// <summary>Some forms of operators are other ones once PostgreSQL has read them.</summary>

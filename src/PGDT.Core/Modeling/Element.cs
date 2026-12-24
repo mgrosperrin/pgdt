@@ -88,7 +88,7 @@ public sealed class Element : IEquatable<Element>
     }
 
     /// <summary>The value to compare for a property, or <see langword="null"/> for the default.</summary>
-    internal PropertyValue? ValueOf(ElementProperty property) => ReferenceEquals(property, ElementProperty.Comment)
+    public PropertyValue? ValueOf(ElementProperty property) => ReferenceEquals(property, ElementProperty.Comment)
         ? ElementProperty.Comment.ToValue(Comment)
         : Values.GetValueOrDefault(property.Name);
 

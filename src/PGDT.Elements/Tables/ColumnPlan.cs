@@ -36,6 +36,9 @@ internal sealed class ColumnPlan(Difference difference, PlanningContext context)
         return (expression is not null && previous is null)
             || (expression is null && previous is not null && current.Get(ColumnKind.IsVirtual))
             || (expression is not null && difference.Find(ColumnKind.IsVirtual) is not null)
+
+            // PostgreSQL would convert the values of the old expression.
+            || (expression is not null && difference.Find(ColumnKind.Generated) is not null && difference.Find(ColumnKind.Type) is not null)
             || (expression is not null && difference.Find(ColumnKind.Generated) is not null && context.PostgresVersion < 17);
     }
 
@@ -119,7 +122,10 @@ internal sealed class ColumnPlan(Difference difference, PlanningContext context)
 
         if (value is not null && (changesDefault || dropsDefault))
         {
-            yield return Change($"SET DEFAULT {ColumnKind.DefaultOf(value)}", TableMessages.PlanSetDefault(_id));
+            yield return Change($"SET DEFAULT {ColumnKind.DefaultOf(value)}", TableMessages.PlanSetDefault(_id)) with
+            {
+                Reason = difference.Find(ColumnKind.Default) is { IsUnverifiable: true } ? TableMessages.ReasonUnsureDefault() : null,
+            };
         }
 
         if (difference.Find(ColumnKind.IsNotNull) is not null && wanted.Get(ColumnKind.IsNotNull))
@@ -139,7 +145,10 @@ internal sealed class ColumnPlan(Difference difference, PlanningContext context)
         }
         else if (identity is not null && (difference.Find(ColumnKind.Identity) is not null || difference.Find(ColumnKind.IdentityOptions) is not null))
         {
-            yield return Change($"SET GENERATED {identity.ToUpperInvariant()} {OptionsOf(wanted).ToFullSql("SET ")}", TableMessages.PlanAlterIdentity(_id));
+            // The value that it had cannot be right any more when the two ranges have nothing in common.
+            var (options, previousOptions) = (OptionsOf(wanted), OptionsOf(current));
+            var restart = previousOptions.Maximum < options.Minimum || previousOptions.Minimum > options.Maximum ? " RESTART" : "";
+            yield return Change($"SET GENERATED {identity.ToUpperInvariant()} {options.ToFullSql("SET ")}{restart}", TableMessages.PlanAlterIdentity(_id));
         }
 
         // An identity column cannot accept NULL.
@@ -163,13 +172,16 @@ internal sealed class ColumnPlan(Difference difference, PlanningContext context)
 
         // PostgreSQL refuses USING for a generated column: it computes it again.
         var isGenerated = wanted.Get(ColumnKind.Generated) is not null;
-        var conversion = isGenerated || type == previous ? "" : $" USING {_column}::{(HasCast(previous, type) ? "" : "text::")}{type}";
+
+        // Nobody but the user knows how one value becomes several, or several become one.
+        var isLost = !isGenerated && Parse(previous).IsArray != Parse(type).IsArray && !IsText(Parse(type)) && !IsText(Parse(previous));
+        var conversion = isGenerated || type == previous ? "" : isLost ? $" USING NULL::{type}" : $" USING {_column}::{(HasCast(previous, type) ? "" : "text::")}{type}";
         var isSafe = isGenerated || IsWider(previous, type);
         return Change($"TYPE {ColumnKind.TypeOf(wanted)}{conversion}", TableMessages.PlanAlterType(_id, previous, type)) with
         {
             BreaksDependents = true,
             RequiresExclusiveLock = true,
-            DataLoss = isSafe ? null : TableMessages.RiskConversion(_id, previous, type),
+            DataLoss = isSafe ? null : isLost ? TableMessages.RiskValues(_id) : TableMessages.RiskConversion(_id, previous, type),
             DataLossCondition = isSafe ? null : HasValue(current, "IS NOT NULL"),
             DataLossTable = isSafe ? null : current.Id.Name.Qualifier,
         };
@@ -179,16 +191,17 @@ internal sealed class ColumnPlan(Difference difference, PlanningContext context)
     private bool HasCast(string from, string to)
     {
         var (source, target) = (Parse(from), Parse(to));
-        if (source.Name.Equals(target.Name) || IsText(source.Name) || IsText(target.Name))
+        if (source.Name.Equals(target.Name) || IsText(source) || IsText(target))
         {
             return true;
         }
 
         var version = Math.Clamp(context.PostgresVersion, Core.Options.ProjectOptions.MinimumPostgresVersion, Core.Options.ProjectOptions.MaximumPostgresVersion);
         return source.IsArray == target.IsArray && CatalogPacks.PostgreSql(version).FindCasts(source.Name, target.Name).IsFound;
-
-        static bool IsText(QualifiedName name) => name is { Parts: [CatalogPack.SystemSchema, "text" or "varchar" or "bpchar"] };
     }
+
+    private static bool IsText((QualifiedName Name, ImmutableArray<int> Modifiers, bool IsArray) type) =>
+        !type.IsArray && type.Name is { Parts: [CatalogPack.SystemSchema, "text" or "varchar" or "bpchar"] };
 
     /// <summary>Whether every value of a type stays the same in another one.</summary>
     internal static bool IsWider(string from, string to)

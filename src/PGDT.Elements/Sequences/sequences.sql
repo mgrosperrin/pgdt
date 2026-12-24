@@ -6,7 +6,7 @@ FROM pg_catalog.pg_sequence s
 JOIN pg_catalog.pg_class c ON c.oid = s.seqrelid
 JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
 LEFT JOIN LATERAL (
-    SELECT tn.nspname, t.relname, a.attname
+    SELECT tn.nspname, t.relname, a.attname, t.relkind = 'r' AND NOT t.relispartition AS is_table
     FROM pg_catalog.pg_depend d
     JOIN pg_catalog.pg_class t ON t.oid = d.refobjid
     JOIN pg_catalog.pg_namespace tn ON tn.oid = t.relnamespace
@@ -14,7 +14,8 @@ LEFT JOIN LATERAL (
     WHERE d.classid = 'pg_catalog.pg_class'::pg_catalog.regclass AND d.objid = c.oid AND d.objsubid = 0
         AND d.refclassid = 'pg_catalog.pg_class'::pg_catalog.regclass AND d.refobjsubid > 0 AND d.deptype = 'a'
 ) o ON true
-WHERE c.relnamespace = ANY ($1)
+-- One that belongs to something PGDT does not read, such as a partitioned table, is a part of it.
+WHERE c.relnamespace = ANY ($1) AND COALESCE(o.is_table, true)
     AND NOT EXISTS (
         SELECT FROM pg_catalog.pg_depend d
         WHERE d.classid = 'pg_catalog.pg_class'::pg_catalog.regclass AND d.objid = c.oid AND d.deptype = 'i')

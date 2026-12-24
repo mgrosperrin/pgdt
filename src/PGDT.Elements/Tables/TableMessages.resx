@@ -148,6 +148,10 @@
     <value>PostgreSQL cannot change this about a generated column in place</value>
     <comment>Why an operation is needed.</comment>
   </data>
+  <data name="reason.unsureDefault" xml:space="preserve">
+    <value>PGDT cannot tell whether the two values are the same</value>
+    <comment>Why an operation is needed.</comment>
+  </data>
   <data name="risk.conversion" xml:space="preserve">
     <value>Some values of {column} may not fit when {previous} becomes {type}.</value>
     <comment>column: a name. previous, type: SQL types.</comment>

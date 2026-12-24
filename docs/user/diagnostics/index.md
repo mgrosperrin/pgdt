@@ -75,6 +75,7 @@ Every problem that PGDT reports has a code. The first digit tells what it is abo
 | [PGDT2014](PGDT2014.md) | error | A table or a sequence in an expression does not exist |
 | [PGDT2015](PGDT2015.md) | error | A default value uses a column |
 | [PGDT2016](PGDT2016.md) | error | A generated column uses another one |
+| [PGDT2017](PGDT2017.md) | error | A type has no collation |
 | [PGDT3001](PGDT3001.md) | error | An extension is not referenced |
 | [PGDT3002](PGDT3002.md) | warning | Another version of an extension |
 | [PGDT3003](PGDT3003.md) | error | An extension needs another |

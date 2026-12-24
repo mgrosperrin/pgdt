@@ -39,6 +39,7 @@ For a new table, prefer `GENERATED ALWAYS AS IDENTITY`: it is the SQL standard, 
 | Column that is not in the source | `DROP COLUMN` | **Blocked if it has values** |
 | Type that has room for all the old values, such as `integer` to `bigint` or `varchar(10)` to `varchar(50)` | `ALTER COLUMN ... TYPE` | |
 | Any other type | `ALTER COLUMN ... TYPE ... USING`, with the conversion of PostgreSQL, or through `text` when there is none | **Blocked if the column has values** |
+| A single value to an array, or an array to a single value | `ALTER COLUMN ... TYPE`, and the column is empty: nobody but you knows how to convert it. Do it in a pre-deployment script | **Blocked if the column has values** |
 | Refuse NULL | `SET NOT NULL` | Blocked if a row has no value |
 | Default value, comment, `NULL` accepted | In place | |
 | Identity: added, changed or removed | In place. A new identity starts at its first value, not after the values of the table | |

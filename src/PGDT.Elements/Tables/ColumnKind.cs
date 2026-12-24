@@ -256,6 +256,7 @@ public sealed class ColumnKind : IElementKind, IStatementBinder, IReferenceResol
         if (element.Get(Collation) is { } collation)
         {
             element.Set(Collation, values.ResolveCollation(collation));
+            values.CheckCollation(element.Get(Type)!);
         }
 
         if (element.Get(SerialType) is not null)
@@ -320,6 +321,9 @@ public sealed class ColumnKind : IElementKind, IStatementBinder, IReferenceResol
         // The key word would mean bit(1).
         return $"{value}::{(withoutLength == "bit" ? "\"bit\"" : withoutLength)}";
     }
+
+    /// <summary>The next row gets the same default value.</summary>
+    public bool CanSetAgain(ElementProperty definition) => ReferenceEquals(definition, Default);
 
     /// <inheritdoc />
     public bool IsCreatedWithParent(Element child) => true;

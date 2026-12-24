@@ -39,6 +39,9 @@ public class TableOracleTests(PostgresFixture postgres)
         "CREATE EXTENSION pg_trgm; CREATE TABLE t (a text, b real GENERATED ALWAYS AS (similarity(a, 'b')) STORED)",
         "CREATE SCHEMA a; CREATE TABLE a.t (id serial, x int); CREATE TABLE t (id serial)",
         "CREATE TABLE \"select\" (\"from\" int, \"é\" text DEFAULT '€')",
+        "CREATE TABLE date (id int); CREATE SEQUENCE money; CREATE TABLE t (a date, b money)",
+        "CREATE TABLE t (a int, b text GENERATED ALWAYS AS (tableoid::text) STORED)",
+        "CREATE TABLE t (a name COLLATE \"C\", b varchar(3)[] COLLATE \"C\", c \"char\")",
         "CREATE TABLE t (a xid8, b tid, c pg_catalog.\"char\", d name)",
     ];
 
@@ -61,6 +64,8 @@ public class TableOracleTests(PostgresFixture postgres)
         ("CREATE TABLE t (a nothing)", "PGDT2010", PostgresErrorCodes.UndefinedObject),
         ("CREATE TABLE nowhere.t (a int)", "PGDT2005", PostgresErrorCodes.InvalidSchemaName),
         ("CREATE TABLE t (a text COLLATE public.nothing)", "PGDT2013", PostgresErrorCodes.UndefinedObject),
+        ("CREATE SEQUENCE s; CREATE TABLE t (a s)", "PGDT2010", PostgresErrorCodes.UndefinedObject),
+        ("CREATE TABLE t (a int DEFAULT 1 COLLATE \"C\")", "PGDT2017", PostgresErrorCodes.DatatypeMismatch),
         ("CREATE TABLE t (a int DEFAULT nothing())", "PGDT2011", PostgresErrorCodes.UndefinedFunction),
         ("CREATE TABLE t (a text DEFAULT upper())", "PGDT2011", PostgresErrorCodes.UndefinedFunction),
         ("CREATE TABLE t (a int, b int DEFAULT a)", "PGDT2015", PostgresErrorCodes.FeatureNotSupported),

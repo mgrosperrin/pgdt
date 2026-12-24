@@ -39,6 +39,9 @@ internal sealed class ExpressionResolver(ElementBuilder element, ElementId? tabl
     /// <summary>PGDT2015: a column in a default value.</summary>
     public static readonly DiagnosticDescriptor ColumnInDefault = new("PGDT2015", DiagnosticSeverity.Error);
 
+    /// <summary>PGDT2017: a collation for a type without any.</summary>
+    public static readonly DiagnosticDescriptor NoCollation = new("PGDT2017", DiagnosticSeverity.Error);
+
     /// <summary>PGDT2016: a generated column that uses another one, or itself.</summary>
     public static readonly DiagnosticDescriptor GeneratedFromGenerated = new("PGDT2016", DiagnosticSeverity.Error);
 
@@ -70,6 +73,22 @@ internal sealed class ExpressionResolver(ElementBuilder element, ElementId? tabl
 
         Resolve(name);
         return SqlTree.NameOf(name);
+    }
+
+    /// <summary>Reports a collation on a type that is not a text.</summary>
+    public void CheckCollation(string type)
+    {
+        if (SqlTree.ParseNode($"NULL::{type}") is not TypeCast { TypeName: { } name } || _catalog.ResolveType(NameOf(name.Names), context.Options.SearchPath) is not { IsFound: true } answer)
+        {
+            return;
+        }
+
+        // The category S has the types of texts. A domain, a range or an array has the collation of what it is made of.
+        var found = answer.Items[0];
+        if (found is { Category: not 'S', Element: null, Base: null, Kind: CatalogTypeKind.Base } && found.Name.Parts[0] == CatalogPack.SystemSchema)
+        {
+            Report(NoCollation, ExpressionMessages.PGDT2017(type));
+        }
     }
 
     /// <summary>The complete name of a collation, or <see langword="null"/> for the one that every type has.</summary>
@@ -148,8 +167,9 @@ internal sealed class ExpressionResolver(ElementBuilder element, ElementId? tabl
     {
         var name = NameOf(type.Names);
 
-        // A table is also the type of its rows.
-        if (context.Find(name, TableKind.RelationScope) is [var relation, ..])
+        // A table is also the type of its rows. The types of PostgreSQL come first: a table can have the name date.
+        if (!(name.Parts.Length == 1 && _catalog.FindTypes(new(CatalogPack.SystemSchema, name.Name)).IsFound)
+            && context.Find(name, TableKind.RelationScope) is [{ Kind: not Sequences.SequenceKind.KindId } relation, ..])
         {
             context.AddDependency(element.Id, relation, location: element.Origin);
             Replace(type.Names, relation.Name);
@@ -224,6 +244,12 @@ internal sealed class ExpressionResolver(ElementBuilder element, ElementId? tabl
             }
 
             Replace(column.Fields, new(name.Name));
+            return;
+        }
+
+        // The only system column that an expression can use.
+        if (isOwn && name.Name == "tableoid")
+        {
             return;
         }
 

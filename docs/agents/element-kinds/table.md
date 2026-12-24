@@ -10,6 +10,9 @@ Code: `src/PGDT.Elements/Sequences`, `Tables` and `Expressions`. For users: [seq
 - **`OWNED BY` is an automatic and breakable dependency.** The plan attaches a sequence in the phase `Late`, and separates it from a column in `Early`, so that a column that goes does not take a sequence that stays.
 - **The planner forgets what goes by itself**: the target of an automatic dependency that is dropped takes its dependents (`DeploymentPlanner.ForgetCarried`). A change that `BreaksDependents` spares them.
 - **A type is stored as PostgreSQL writes it**, `character varying(20)`, with the schema of a type that is not in `pg_catalog`.
+- **An array and a single value have no conversion**: the change empties the column, and is guarded as the loss of its values. A pre-deployment script can do better.
+- **A default value that nobody can compare is set again** (`CanSetAgain`). A generated expression is not, because it writes the whole table.
+- **A sequence of something that is not read**, such as a partitioned table, is not read either: dropping it would break its owner.
 - **A conversion that can lose data is guarded by a condition**, and not refused when planning. Without a cast in `pg_cast`, it goes through `text`, which always exists.
 - **`DROP IDENTITY` is in `Early`**: it frees the name of its sequence, which a new `serial` can take.
 
@@ -17,6 +20,7 @@ Code: `src/PGDT.Elements/Sequences`, `Tables` and `Expressions`. For users: [seq
 
 `ExpressionResolver` gives each name its schema, as PostgreSQL does when it stores an expression, and records the dependencies. Use it for every expression: it handles functions, types, operators, collations, columns, `'x'::regclass` and `nextval('x')`.
 
+- A type of PostgreSQL comes before a table of the same name, such as `date`. A sequence is not a type.
 - The reader works with an empty `search_path`, so `pg_get_expr` writes every schema except `pg_catalog`.
 - **Casts are transparent in a default value**, because PostgreSQL adds them up to the type of the column. Not for `character(n)`, where they change what spaces mean.
 - A text in a default value is read as a value of the type of the column: `DEFAULT '7'` on an `integer` is stored as `7`. `ColumnKind.Compare` adds the cast on both sides.

@@ -179,20 +179,40 @@ public class ParseScriptTests
 
     /// <summary>A thread of .NET has little stack on Windows, and code that is not optimised yet needs a lot.</summary>
     [Theory]
-    [InlineData("coalesce(", ")")]
-    [InlineData("- ", "")]
-    [InlineData("a || ", "")]
-    public void Deep_trees_do_not_need_a_large_stack(string start, string end)
+    [InlineData("coalesce(", 200)]
+    [InlineData("coalesce(", 600)]
+    [InlineData("coalesce(", 1_900)]
+    [InlineData("- ", 200)]
+    [InlineData("- ", 1_900)]
+    [InlineData("a || ", 200)]
+    [InlineData("a || ", 1_900)]
+    public void Deep_trees_do_not_need_a_large_stack(string start, int levels)
     {
-        var deep = string.Concat(Enumerable.Repeat(start, 1_900)) + "1" + string.Concat(Enumerable.Repeat(end, 1_900));
+        var deep = string.Concat(Enumerable.Repeat(start, levels)) + "1" + new string(')', start.EndsWith('(') ? levels : 0);
         var sql = $"CREATE FUNCTION f(\"A\" int DEFAULT {deep}) RETURNS int LANGUAGE sql AS 'SELECT 1'";
-        var result = "";
+        string? result = null;
+        IReadOnlyList<SqlSyntaxError> errors = [];
 
-        var thread = new Thread(() => result = Sql.Deparse(Parse(sql).Statements[0].Statement), maxStackSize: 512 * 1024);
+        var thread = new Thread(
+            () =>
+            {
+                var script = Parse(sql);
+                errors = script.Errors;
+                result = script.Statements is [var only] ? Sql.Deparse(only.Statement) : null;
+            },
+            maxStackSize: 512 * 1024);
         thread.Start();
         thread.Join();
 
-        result.Should().Contain("\"A\"");
+        // The parser refuses what is too deep for it, which happens earlier on Windows.
+        if (levels == 200 || errors.Count == 0)
+        {
+            result.Should().Contain("\"A\"");
+        }
+        else
+        {
+            errors.Select(error => error.Kind).Should().Equal(SqlSyntaxErrorKind.TooComplex);
+        }
     }
 
     [Fact]

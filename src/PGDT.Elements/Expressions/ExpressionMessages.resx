@@ -40,4 +40,8 @@
     <value>The expression of {column} cannot use {other}, which is a generated column.</value>
     <comment>column, other: names.</comment>
   </data>
+  <data name="PGDT2017" xml:space="preserve">
+    <value>The type {type} has no collation. Only texts have one.</value>
+    <comment>type: an SQL type.</comment>
+  </data>
 </root>
