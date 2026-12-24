@@ -2,7 +2,6 @@ using System.Collections.Immutable;
 using PGDT.Core.Diagnostics;
 using PGDT.Core.Kinds;
 using PGDT.Core.Modeling;
-using PGDT.Core.Options;
 
 namespace PGDT.Compilation;
 
@@ -34,10 +33,10 @@ internal sealed class ResolvedElements
 
     /// <summary>Resolves top-level elements with everything in them.</summary>
     public static ResolvedElements Resolve(
-        ImmutableArray<Element> elements, ElementKindRegistry kinds, ProjectOptions options, ProvidedCatalogs provided,
-        ResolvedElements? previous, ParallelOptions parallel)
+        ImmutableArray<Element> elements, CompilationSettings settings, ProvidedCatalogs provided, ResolvedElements? previous,
+        ParallelOptions parallel)
     {
-        var symbols = new SymbolTable(kinds, elements);
+        var symbols = new SymbolTable(settings.Kinds, elements);
         var results = new ResolvedElement[elements.Length];
         var newCount = 0;
         var kept = ReferenceEquals(previous?.Provided, provided) ? previous._elements : [];
@@ -51,32 +50,50 @@ internal sealed class ResolvedElements
             }
 
             Interlocked.Increment(ref newCount);
-            results[index] = ResolveOne(element, symbols, kinds, options, provided.Services);
+            results[index] = ResolveOne(element, symbols, settings, provided.Services);
         });
         return new(results, provided, newCount);
     }
 
-    private static ResolvedElement ResolveOne(
-        Element element, SymbolTable symbols, ElementKindRegistry kinds, ProjectOptions options, KindServices services)
+    /// <summary>Whether the scripts of the project define a top-level element or something in it.</summary>
+    public bool HasPartOfProject(ElementId id) => IsOfProject(_elements[id].Input);
+
+    private static bool IsOfProject(Element element) => element.Provider is null || element.Children.Any(IsOfProject);
+
+    private static ResolvedElement ResolveOne(Element element, SymbolTable symbols, CompilationSettings settings, KindServices services)
     {
         var trace = new SymbolTrace();
         var recorder = symbols.Record(trace);
         var diagnostics = new DiagnosticBag();
         var dependencies = ImmutableArray.CreateBuilder<Dependency>();
+        if (element.Provider is not null)
+        {
+            dependencies.AddRange(settings.Packages.DependenciesOf(element.Id));
+            if (!IsOfProject(element))
+            {
+                return new(element, trace, settings.Packages.Finish(element), dependencies.ToImmutable(), []);
+            }
+        }
+
         var builder = element.ToBuilder();
         Visit(builder, element, parent: null);
-        return new(element, trace, builder.Build(), dependencies.ToImmutable(), diagnostics.ToImmutable());
+        return new(element, trace, settings.Packages.Finish(builder.Build()), dependencies.ToImmutable(), diagnostics.ToImmutable());
 
         void Visit(ElementBuilder part, Element input, Element? parent)
         {
-            var context = new ResolutionContext(recorder, options, parent, services);
-            foreach (var resolver in kinds.PartsOf(part.Id.Kind).OfType<IReferenceResolver>())
+            // The names of a Package are resolved, with its own search path.
+            if (input.Provider is null)
             {
-                resolver.Resolve(part, context);
+                var context = new ResolutionContext(recorder, settings.Options, parent, services);
+                foreach (var resolver in settings.Kinds.PartsOf(part.Id.Kind).OfType<IReferenceResolver>())
+                {
+                    resolver.Resolve(part, context);
+                }
+
+                diagnostics.AddRange(context.Diagnostics.ToImmutable());
+                dependencies.AddRange(context.Dependencies);
             }
 
-            diagnostics.AddRange(context.Diagnostics.ToImmutable());
-            dependencies.AddRange(context.Dependencies);
             foreach (var child in input.Children)
             {
                 Visit(part.Child(child.Id), child, input);

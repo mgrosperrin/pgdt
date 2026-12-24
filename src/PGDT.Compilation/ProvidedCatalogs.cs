@@ -26,7 +26,8 @@ internal sealed record ProvidedCatalogs(KindServices Services, ImmutableArray<El
         ImmutableArray<ICatalog> catalogs =
         [
             settings.Services.Get<ICatalog>(),
-            .. sources.GroupBy(element => element.Id.Kind).SelectMany(group =>
+            .. sources.Concat(settings.Packages.Elements.Where(element => settings.Kinds.Get(element.Id.Kind) is ICatalogSource))
+                .GroupBy(element => element.Id.Kind).SelectMany(group =>
                 ((ICatalogSource)settings.Kinds.Get(group.Key)).GetCatalogs([.. group.DistinctBy(element => element.Id)], settings.Options, settings.Services)),
         ];
         return new(settings.Services.With<ICatalog>(new CompositeCatalog(catalogs)), sources);

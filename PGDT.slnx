@@ -6,6 +6,7 @@
     <Project Path="src/PGDT.Core/PGDT.Core.csproj" />
     <Project Path="src/PGDT.Elements/PGDT.Elements.csproj" />
     <Project Path="src/PGDT.Messages.Generator/PGDT.Messages.Generator.csproj" />
+    <Project Path="src/PGDT.Package/PGDT.Package.csproj" />
     <Project Path="src/PGDT.Parsing/PGDT.Parsing.csproj" />
     <Project Path="src/PGDT.Text/PGDT.Text.csproj" />
   </Folder>
@@ -16,6 +17,7 @@
     <Project Path="tests/PGDT.Compilation.Tests/PGDT.Compilation.Tests.csproj" />
     <Project Path="tests/PGDT.Core.Tests/PGDT.Core.Tests.csproj" />
     <Project Path="tests/PGDT.Elements.Tests/PGDT.Elements.Tests.csproj" />
+    <Project Path="tests/PGDT.Package.Tests/PGDT.Package.Tests.csproj" />
     <Project Path="tests/PGDT.Parsing.Tests/PGDT.Parsing.Tests.csproj" />
     <Project Path="tests/PGDT.TestKit/PGDT.TestKit.csproj" />
     <Project Path="tests/PGDT.TestKit.Tests/PGDT.TestKit.Tests.csproj" />

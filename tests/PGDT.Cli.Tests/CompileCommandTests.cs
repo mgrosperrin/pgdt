@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Text;
 using System.Text.Json;
 using PGDT.Core.Modeling;
+using PGDT.Package;
 
 namespace PGDT.Cli.Tests;
 
@@ -21,7 +22,7 @@ public sealed class CompileCommandTests : IDisposable
             {
               "schemaVersion": 1,
               "projectDirectory": "obj\\..",
-              "output": "obj\\new folder/model.json",
+              "output": "obj\\new folder/p.pgpac",
               "properties": { "postgresVersion": 17, "searchPath": ["app", "public"] },
               "items": [
                 { "kind": "build", "path": "schemas\\app.sql" },
@@ -35,10 +36,115 @@ public sealed class CompileCommandTests : IDisposable
 
         Run("compile", "--manifest", "project.json").Should().Be((ExitCode.Success, "", ""));
 
-        var model = ModelJson.Deserialize(File.ReadAllBytes(Path.Combine(_directory, "obj/new folder/model.json")));
+        var model = ReadPackage("obj/new folder/p.pgpac").ReadModel();
         model.Elements.Select(element => element.Id.ToString()).Should().Equal("extension:pg_trgm", "schema:app");
         model.Elements[1].Origin!.Path.Should().Be("schemas/app.sql");
         Directory.GetFiles(Path.Combine(_directory, "obj/new folder")).Should().ContainSingle("the temporary file is gone");
+    }
+
+    [Fact]
+    public void A_package_has_the_files_and_the_references_of_the_project()
+    {
+        WriteFile("shell/shell.sql", "CREATE SCHEMA shell; CREATE EXTENSION hstore SCHEMA shell;");
+        WriteFile("shell/shell.json", """
+            { "schemaVersion": 1, "output": "Shell.pgpac", "version": "2.1.0",
+              "items": [ { "kind": "build", "path": "shell.sql" } ], "references": [ { "kind": "extension", "name": "hstore" } ] }
+            """);
+        WriteFile("audit/audit.json", """{ "schemaVersion": 1, "output": "Audit.pgpac", "properties": { "postgresVersion": 15 } }""");
+        var absolute = Path.Combine(_directory, "plugin", "sub", "b.sql").Replace("\\", "\\\\", StringComparison.Ordinal);
+        WriteFile("plugin/sub/b.sql", "CREATE SCHEMA b;\r\n");
+        WriteFile("common/a.sql", "CREATE SCHEMA a;");
+        WriteFile("plugin/z.sql", "SELECT 1;");
+        WriteFile("plugin/y.sql", "SELECT 2;");
+        WriteFile("plugin/plugin.json", $$"""
+            {
+              "schemaVersion": 1, "output": "bin/x.pgpac", "name": "Plugin", "version": "1.2.3-beta",
+              "items": [
+                { "kind": "build", "path": "{{absolute}}" },
+                { "kind": "build", "path": "../common/a.sql" },
+                { "kind": "postDeploy", "path": "z.sql" },
+                { "kind": "postDeploy", "path": "y.sql" },
+                { "kind": "preDeploy", "path": "y.sql" }
+              ],
+              "references": [
+                { "kind": "package", "path": "..\\shell\\Shell.pgpac", "mode": "merge" },
+                { "kind": "package", "path": "../shell/Shell.pgpac" },
+                { "kind": "package", "path": "../audit/Audit.pgpac" },
+                { "kind": "extension", "name": "pg_trgm", "version": "1.6" }
+              ]
+            }
+            """);
+
+        foreach (var manifest in new[] { "shell/shell.json", "audit/audit.json", "plugin/plugin.json" })
+        {
+            Run("compile", "--manifest", manifest).Should().Be((ExitCode.Success, "", ""));
+        }
+
+        using var package = ReadPackage("plugin/bin/x.pgpac");
+        (package.Manifest.Name, package.Manifest.Version).Should().Be(("Plugin", "1.2.3-beta"));
+        package.ReadScripts().Select(file => file.Path).Should().Equal("_parent/common/a.sql", "sub/b.sql");
+        package.ReadScripts()[1].Content.ToArray().Should().Equal("CREATE SCHEMA b;\r\n"u8.ToArray());
+        package.ReadPreDeploymentScripts().Select(file => file.Path).Should().Equal("y.sql");
+        package.ReadPostDeploymentScripts().Select(file => file.Path).Should().Equal("z.sql", "y.sql");
+        package.ReadModel().Elements.Where(element => element.IsDeployed).Select(element => element.Id.ToString())
+            .Should().Equal("extension:hstore", "schema:a", "schema:b", "schema:shell");
+        package.ReadReferences().Should().Equal(
+            new(PackageReferenceKind.Extension, "hstore", "1.8"),
+            new(PackageReferenceKind.Extension, "pg_trgm", "1.6"),
+            new(PackageReferenceKind.Package, "Audit", "1.0.0"),
+            new(PackageReferenceKind.Package, "Shell", "2.1.0", PackageReferenceMode.Merge));
+    }
+
+    [Fact]
+    public void Packages_that_cannot_be_used_are_reported()
+    {
+        WriteFile("text.pgpac", "not a package");
+        Write("newer.pgpac", "Newer", 19, "schema:a");
+        Write("own.pgpac", "p", 18, "schema:a");
+        Write("future.pgpac", "Future", 18, "hologram:a");
+        Write("gis.pgpac", "Gis", 18, "schema:a", new PackageReference(PackageReferenceKind.Extension, "postgis", "3.5"));
+        WriteFile("project.json", """
+            {
+              "schemaVersion": 1, "output": "p.pgpac",
+              "references": [
+                { "kind": "package", "path": "text.pgpac" },
+                { "kind": "package", "path": "newer.pgpac" },
+                { "kind": "package", "path": "own.pgpac" },
+                { "kind": "package", "path": "future.pgpac" },
+                { "kind": "package", "path": "gis.pgpac" },
+                { "kind": "package", "path": "nowhere.pgpac" },
+                { "kind": "extension", "name": "hstore", "version": "1.0" }
+              ]
+            }
+            """);
+
+        var (code, _, error) = Run("compile", "--manifest", "project.json");
+
+        code.Should().Be(ExitCode.ProjectErrors);
+        error.ReplaceLineEndings("\n").Should().Be("""
+            pgdt: warning PGDT3015: The package Gis needs the extension postgis, whose objects PGDT does not know. It cannot check all names. Reference a catalog pack of this extension.
+            pgdt: warning PGDT3016: The project asks for version 1.0 of hstore, and its catalog pack describes version 1.8. PGDT uses this pack: it can accept a name that does not exist, or reject one that does.
+            future.pgpac(1,1): error PGDT3011: The package cannot be used. It contains a kind of object that this version of PGDT does not know: hologram. Update PGDT.
+            newer.pgpac(1,1): error PGDT3014: The package Newer is for PostgreSQL 19, and the project is for PostgreSQL 18, which is older. Raise PostgresVersion in this project, or reference another package.
+            nowhere.pgpac(1,1): error PGDT0001: The file cannot be read. It does not exist.
+            own.pgpac(1,1): error PGDT3013: Two packages have the name p, among this project and its references. Remove one of the references, or change PackageName in one of the projects.
+            text.pgpac(1,1): error PGDT3011: The package cannot be used. It is damaged, or it is not a package of PGDT.
+
+            """);
+
+        void Write(string path, string name, int version, string id, params PackageReference[] references)
+        {
+            var parts = id.Split(':');
+            File.WriteAllBytes(Path.Combine(_directory, path), PackageWriter.Write(new()
+            {
+                Name = name,
+                Version = "1.0.0",
+                PostgresVersion = version,
+                SearchPath = ["public"],
+                Model = Model.Create([new ElementBuilder(new(parts[0], new(parts[1]))).Build()], []),
+                References = [.. references],
+            }));
+        }
     }
 
     [Fact]
@@ -56,7 +162,7 @@ public sealed class CompileCommandTests : IDisposable
             2.sql(1,8): error PGDT1001: PostgreSQL does not accept this text: syntax error at or near "TABEL".
 
             """.ReplaceLineEndings("\n"));
-        File.Exists(Path.Combine(_directory, "model.json")).Should().BeFalse();
+        File.Exists(Path.Combine(_directory, "p.pgpac")).Should().BeFalse();
     }
 
     [Fact]
@@ -93,14 +199,14 @@ public sealed class CompileCommandTests : IDisposable
     {
         WriteProject("CREATE SCHEMA app; SET work_mem = 1; COMMENT ON SCHEMA app IS 'c';");
         var english = Run("compile", "--manifest", "project.json");
-        var model = File.ReadAllText(Path.Combine(_directory, "model.json"));
+        var model = File.ReadAllBytes(Path.Combine(_directory, "p.pgpac"));
 
         var other = option is null
             ? RunIn(tag, ["compile", "--manifest", "project.json"], TestContext.Current.CancellationToken)
             : RunIn("en", ["compile", "--manifest", "project.json", option, tag], TestContext.Current.CancellationToken);
 
         other.Code.Should().Be(english.Code).And.Be(ExitCode.Success);
-        File.ReadAllText(Path.Combine(_directory, "model.json")).Should().Be(model);
+        File.ReadAllBytes(Path.Combine(_directory, "p.pgpac")).Should().Equal(model);
         other.Error.Should().StartWith("1.sql(1,20): warning PGDT1012: [").And.Contain("work_mem").And.NotContain("Setting");
     }
 
@@ -170,10 +276,11 @@ public sealed class CompileCommandTests : IDisposable
     [InlineData("""{ "schemaVersion": 1, "output": "o", "properties": { "searchPath": ["pg_catalog"] } }""", "properties.searchPath cannot be pg_catalog.")]
     [InlineData("""{ "schemaVersion": 1, "output": "o", "properties": { "searchPath": [null] } }""", "properties.searchPath cannot be null.")]
     [InlineData("""{ "schemaVersion": 1, "output": "o", "items": [{ "kind": "build", "path": "" }] }""", "items[0].path is missing.")]
-    [InlineData("""{ "schemaVersion": 1, "output": "o", "items": [{ "kind": "postDeploy", "path": "a" }] }""",
-        "This version of PGDT does not support the value postDeploy of items[0].kind yet.")]
-    [InlineData("""{ "schemaVersion": 1, "output": "o", "references": [{ "kind": "project", "path": "a", "mode": "merge" }] }""",
-        "This version of PGDT does not support the value project of references[0].kind yet.")]
+    [InlineData("""{ "schemaVersion": 1, "output": "o", "items": [{ "kind": "refactorlog", "path": "a" }] }""",
+        "This version of PGDT does not support the value refactorlog of items[0].kind yet.")]
+    [InlineData("""{ "schemaVersion": 1, "output": "o", "references": [{ "kind": "package", "name": "a", "mode": "merge" }] }""", "references[0].path is missing.")]
+    [InlineData("""{ "schemaVersion": 1, "output": "o", "name": "" }""", "name is missing.")]
+    [InlineData("""{ "schemaVersion": 1, "output": "o", "version": "" }""", "version is missing.")]
     [InlineData("""{ "schemaVersion": 1, "output": "o", "references": [{ "kind": "extension" }] }""", "references[0].name is missing.")]
     public void A_wrong_manifest_is_explained(string manifest, string reason)
     {
@@ -193,7 +300,7 @@ public sealed class CompileCommandTests : IDisposable
         WriteFile("project.json", """
             {
               "schemaVersion": 1,
-              "output": "model.json",
+              "output": "p.pgpac",
               "items": [ { "kind": "build", "path": "latin.sql" }, { "kind": "build", "path": "nowhere/a.sql" } ],
               "references": [
                 { "kind": "extension", "name": "postgis" },
@@ -227,11 +334,11 @@ public sealed class CompileCommandTests : IDisposable
             (ExitCode.ToolFailure, "", $"nowhere.json(1,1): error PGDT0001: The file cannot be read. It does not exist.{Environment.NewLine}"));
 
         WriteProject("CREATE SCHEMA a");
-        Directory.CreateDirectory(Path.Combine(_directory, "model.json"));
+        Directory.CreateDirectory(Path.Combine(_directory, "p.pgpac"));
         var (code, _, error) = Run("compile", "--manifest", "project.json");
         code.Should().Be(ExitCode.ToolFailure);
-        error.Should().Contain("PGDT0006").And.Contain("model.json").And.NotContain("   at ");
-        File.Exists(Path.Combine(_directory, "model.json.tmp")).Should().BeFalse();
+        error.Should().Contain("PGDT0006").And.Contain("p.pgpac").And.NotContain("   at ");
+        File.Exists(Path.Combine(_directory, "p.pgpac.tmp")).Should().BeFalse();
     }
 
     [Fact]
@@ -240,7 +347,7 @@ public sealed class CompileCommandTests : IDisposable
         WriteProject("CREATE SCHEMA a");
 
         RunIn(null, ["compile", "--manifest", "project.json"], new CancellationToken(canceled: true)).Should().Be((ExitCode.ToolFailure, "", ""));
-        File.Exists(Path.Combine(_directory, "model.json")).Should().BeFalse();
+        File.Exists(Path.Combine(_directory, "p.pgpac")).Should().BeFalse();
     }
 
     [Fact]
@@ -262,6 +369,8 @@ public sealed class CompileCommandTests : IDisposable
         error.Should().StartWith("1.sql(1,1): error PGDT1013: ").And.Contain("PGDT2002: été is already defined");
     }
 
+    private PackageReader ReadPackage(string path) => PackageReader.Open(File.OpenRead(Path.Combine(_directory, path)));
+
     private void WriteProject(params string[] scripts) => WriteProject([], scripts);
 
     private void WriteProject(string[] properties, params string[] scripts)
@@ -273,7 +382,7 @@ public sealed class CompileCommandTests : IDisposable
 
         var items = string.Join(", ", scripts.Select((_, index) => $$"""{ "kind": "build", "path": "{{index + 1}}.sql" }"""));
         WriteFile("project.json", $$"""
-            { "schemaVersion": 1, "output": "model.json", "properties": { {{string.Join(", ", properties)}} }, "items": [ {{items}} ] }
+            { "schemaVersion": 1, "output": "p.pgpac", "properties": { {{string.Join(", ", properties)}} }, "items": [ {{items}} ] }
             """);
     }
 

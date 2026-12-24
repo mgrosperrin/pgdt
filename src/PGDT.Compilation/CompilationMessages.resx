@@ -116,6 +116,42 @@
     <value>PGDT has no catalog pack of {extension} for PostgreSQL {version}. Correct the name, or make a pack from a database that has the extension.</value>
     <comment>extension: a name. version: a major version.</comment>
   </data>
+  <data name="PGDT3008" xml:space="preserve">
+    <value>The package {package}, which this project references, already defines {element}. Remove one of the two definitions.</value>
+    <comment>package, element: names.</comment>
+  </data>
+  <data name="PGDT3009" xml:space="preserve">
+    <value>The packages {first} and {second} both define {element}. A project can reference only one of them.</value>
+    <comment>element, first, second: names.</comment>
+  </data>
+  <data name="PGDT3010" xml:space="preserve">
+    <value>{element} belongs to the package {package}, and this project does not deploy it. Make this change in the project of the package, or set Mode="Merge" on the reference to deploy the package with this project.</value>
+    <comment>element, package: names. Mode="Merge" is what to type.</comment>
+  </data>
+  <data name="PGDT3011" xml:space="preserve">
+    <value>The package cannot be used. {reason}</value>
+    <comment>reason: one of the messages package.*.</comment>
+  </data>
+  <data name="PGDT3012" xml:space="preserve">
+    <value>The package {package} is merged into this project and needs {element} of the package {provider}. Reference a version of {provider} that has it.</value>
+    <comment>package, element, provider: names.</comment>
+  </data>
+  <data name="PGDT3013" xml:space="preserve">
+    <value>Two packages have the name {package}, among this project and its references. Remove one of the references, or change PackageName in one of the projects.</value>
+    <comment>package: a name. PackageName is a property: do not translate it.</comment>
+  </data>
+  <data name="PGDT3014" xml:space="preserve">
+    <value>The package {package} is for PostgreSQL {packageVersion}, and the project is for PostgreSQL {version}, which is older. Raise PostgresVersion in this project, or reference another package.</value>
+    <comment>package: a name. packageVersion, version: major versions. PostgresVersion is a property: do not translate it.</comment>
+  </data>
+  <data name="PGDT3015" xml:space="preserve">
+    <value>The package {package} needs the extension {extension}, whose objects PGDT does not know. It cannot check all names. Reference a catalog pack of this extension.</value>
+    <comment>package, extension: names.</comment>
+  </data>
+  <data name="PGDT3016" xml:space="preserve">
+    <value>The project asks for version {version} of {extension}, and its catalog pack describes version {known}. PGDT uses this pack: it can accept a name that does not exist, or reject one that does.</value>
+    <comment>extension: a name. version, known: versions of the extension.</comment>
+  </data>
   <data name="file.forbidden" xml:space="preserve">
     <value>Access to it is denied.</value>
     <comment>Follows: The file cannot be read.</comment>
@@ -143,6 +179,10 @@
   <data name="manifest.value" xml:space="preserve">
     <value>{member} cannot be {value}.</value>
     <comment>Follows: The build manifest cannot be used. member: a place in the JSON file.</comment>
+  </data>
+  <data name="package.unknownKind" xml:space="preserve">
+    <value>It contains a kind of object that this version of PGDT does not know: {kind}. Update PGDT.</value>
+    <comment>Follows: The package cannot be used. kind: a word such as table.</comment>
   </data>
   <data name="manifest.version" xml:space="preserve">
     <value>Its version is {version}, and this version of PGDT reads version {supported}.</value>

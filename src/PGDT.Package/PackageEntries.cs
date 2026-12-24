@@ -1,0 +1,28 @@
+namespace PGDT.Package;
+
+/// <summary>The names of the entries of a Package.</summary>
+internal static class PackageEntries
+{
+    public const string Manifest = "manifest.json";
+    public const string Model = "model.json";
+    public const string References = "references.json";
+    public const string Refactorlog = "refactorlog.json";
+    public const string Scripts = "scripts/";
+    public const string PreDeployment = "predeploy/";
+    public const string PostDeployment = "postdeploy/";
+
+    /// <summary>
+    /// The name of the entry of a file. A project can have files outside its folder; an entry never has a path that
+    /// leaves the place where someone extracts the Package.
+    /// </summary>
+    public static string Of(string folder, string path)
+    {
+        var parts = path.Split('/').Where(part => part is not ("" or ".")).Select(part => part switch
+        {
+            ".." => "_parent",
+            [.., ':'] => part[..^1],
+            _ => part,
+        });
+        return folder + string.Join('/', parts);
+    }
+}

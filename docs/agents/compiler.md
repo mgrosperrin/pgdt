@@ -14,9 +14,9 @@ A Model is always there, even with errors: it has what could be understood. Use 
 
 | Phase | Where | Depends on |
 |---|---|---|
-| Load: read files, in UTF-8 | `SourceFile`, `BuildManifest` | the disk |
+| Load: read files, in UTF-8, and references | `SourceFile`, `BuildManifest`, `ReferenceLoader` | the disk |
 | Parse, reject, bind | `BoundFile`, `StatementRules` | one file |
-| Provide: the objects of PostgreSQL and of extensions | `ProvidedCatalogs` | the elements whose kind is an `ICatalogSource` |
+| Provide: the objects of PostgreSQL and of extensions | `ProvidedCatalogs` | the elements whose kind is an `ICatalogSource`, those of referenced Packages included |
 | Assemble: signatures, children defined elsewhere, generated names, implicit elements, supplements | `Assembler` | all files |
 | Resolve names, collect dependencies | `ResolvedElements` | one element, and the names that it looks for |
 | Validate | `ProjectCompilation` | the Model |
@@ -41,7 +41,7 @@ A `ProjectCompilation` is immutable. Several threads can use it, and a cancelled
 
 A statement or an `ALTER TABLE` command that no `StatementShape` accepts is an error, never ignored:
 
-- PGDT1015 when `CREATE` can say it, from the list in `StatementRules.BelongsInCreate`;
+- PGDT1015 when `CREATE` can say it, from the list in `StatementRules.CreateCanSay`;
 - PGDT1016 otherwise: "not supported yet".
 
 So a kind that wants to read an `ALTER` form only declares its shape. If its `CREATE` can say the same thing, do not declare it. `StatementName.Of` gives the words of a statement for a message, such as `ALTER TABLE ... ROW LEVEL SECURITY`; it takes them from the script.
@@ -62,7 +62,9 @@ The references of the project are in the service `ReferencedExtensions`.
 {
   "schemaVersion": 1,
   "projectDirectory": "..",
-  "output": "obj/Debug/model.json",
+  "output": "bin/Debug/Shop.pgpac",
+  "name": "Shop",
+  "version": "1.2.0",
   "properties": {
     "postgresVersion": 18,
     "searchPath": ["public"],
@@ -70,10 +72,14 @@ The references of the project are in the service `ReferencedExtensions`.
     "warningsAsErrors": [],
     "noWarn": ["PGDT1012"]
   },
-  "items": [ { "kind": "build", "path": "app/customer.sql" } ],
+  "items": [
+    { "kind": "build", "path": "app/customer.sql" },
+    { "kind": "postDeploy", "path": "after/seed.sql" }
+  ],
   "references": [
-    { "kind": "extension", "name": "pg_trgm" },
-    { "kind": "extension", "path": "packs/postgis.json" }
+    { "kind": "extension", "name": "pg_trgm", "version": "1.6" },
+    { "kind": "extension", "path": "packs/postgis.json" },
+    { "kind": "package", "path": "../Shell/bin/Debug/Shell.pgpac", "mode": "merge" }
   ]
 }
 ```
@@ -81,8 +87,10 @@ The references of the project are in the service `ReferencedExtensions`.
 - `schemaVersion`, `output`, and the `kind` and `path` of an item are required. A member that PGDT does not know is an error: it would be a setting without effect.
 - `projectDirectory` is relative to the manifest, and is its folder by default. All other paths are relative to `projectDirectory`, and Diagnostics show them as written, with `/`.
 - A file listed twice is compiled once, even when its path is written in two ways: MSBuild patterns often overlap. Every path of the manifest can have the separator of Windows.
-- An extension has a `name` for a built-in pack, or a `path` for another one.
-- Kinds of items: `build`; `preDeploy`, `postDeploy` and `refactorlog` are reserved. Kinds of references: `extension`; `project` and `package`, with the `mode` `external` or `merge`, are reserved. A reserved kind is an error for now.
+- The output is a Package. `name` is by default the name of the output file, and `version` is `1.0.0`.
+- An extension has a `name` for a built-in pack, or a `path` for another one. Its `version` is optional: PGDT3016 warns when the pack describes another one.
+- A package has a `path`, and a `mode`: `external` (by default) or `merge`. See [sdk-and-package.md](sdk-and-package.md).
+- Kinds of items: `build`, `preDeploy` and `postDeploy`, in the order in which they run; `refactorlog` is reserved, and an error for now.
 
 Change `BuildManifest.SchemaVersion` when an older reader would be wrong.
 

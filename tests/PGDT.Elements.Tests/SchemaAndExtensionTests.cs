@@ -5,6 +5,7 @@ using PGDT.Core.Modeling;
 using PGDT.Core.Options;
 using PGDT.Elements.Extensions;
 using PGDT.Elements.Schemas;
+using PGDT.Package;
 using PGDT.Text;
 
 namespace PGDT.Elements.Tests;
@@ -140,6 +141,23 @@ public class SchemaAndExtensionTests
         string.Join(' ', result.Model.Elements.Where(element => element.ImpliedBy is not null)
             .Select(element => $"{element.ImpliedBy!.Name}>{element.Id.Name}").Order(StringComparer.Ordinal)).Should().Be(implied);
         string.Join(' ', result.CreationOrder.Order.Where(id => result.Model.Find(id)!.IsDeployed).Select(id => id.Name)).Should().Be(order);
+    }
+
+    [Fact]
+    public void An_extension_of_a_package_brings_its_objects()
+    {
+        var shell = new ReferencedPackage("Shell", PackageReferenceMode.External, Compile("CREATE SCHEMA ext; CREATE EXTENSION cube SCHEMA ext").Model);
+        var compilation = ProjectCompilation.Create(ElementKinds.All, new(), Referenced.Select(name => ReferencedExtension.BuiltIn(18, name)!), [shell]);
+
+        var result = compilation.WithAddedFile("1.sql", SourceText.From("CREATE EXTENSION earthdistance SCHEMA ext")).GetResult(TestContext.Current.CancellationToken);
+
+        result.Diagnostics.Should().BeEmpty();
+        result.Model.Elements.Where(element => element.IsDeployed).Select(element => element.Id.Name.Name).Should().Equal("earthdistance");
+        result.Model.Dependencies.DependenciesOf(result.Model.Elements[1].Id).Select(dependency => dependency.DependsOn.ToString())
+            .Should().Equal("extension:cube", "schema:ext");
+        result.Resolved.Provided.Services.Get<ICatalog>().FindTypes(new("ext", "cube")).IsFound.Should().BeTrue();
+        compilation.WithAddedFile("1.sql", SourceText.From("CREATE SCHEMA ext")).GetResult(TestContext.Current.CancellationToken)
+            .Diagnostics.Should().ContainSingle().Which.Message.ToString().Should().Be("PGDT3008(package: Shell, element: ext)");
     }
 
     [Fact]

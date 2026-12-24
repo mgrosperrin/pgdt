@@ -82,6 +82,9 @@ public sealed class ElementKindRegistry
     /// <summary>All facets.</summary>
     public ImmutableArray<IElementFacet> Facets { get; }
 
+    /// <summary>Whether there is a kind with an id.</summary>
+    public bool Contains(string id) => _byId.ContainsKey(id);
+
     /// <summary>The kind with an id.</summary>
     /// <exception cref="KeyNotFoundException">There is none.</exception>
     public IElementKind Get(string id) => _byId.TryGetValue(id, out var kind)

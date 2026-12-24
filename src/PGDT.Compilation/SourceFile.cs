@@ -13,11 +13,16 @@ public static class SourceFile
     /// <param name="path">What Diagnostics show.</param>
     /// <param name="text">The content.</param>
     /// <param name="diagnostics">Where to report that it cannot be read.</param>
-    public static bool TryRead(string fullPath, string path, [NotNullWhen(true)] out SourceText? text, DiagnosticBag diagnostics)
+    public static bool TryRead(string fullPath, string path, [NotNullWhen(true)] out SourceText? text, DiagnosticBag diagnostics) =>
+        TryRead(fullPath, path, out text, out _, diagnostics);
+
+    /// <summary>Reads a file in UTF-8, and gives its bytes too.</summary>
+    internal static bool TryRead(
+        string fullPath, string path, [NotNullWhen(true)] out SourceText? text, [NotNullWhen(true)] out byte[]? bytes, DiagnosticBag diagnostics)
     {
         ArgumentNullException.ThrowIfNull(diagnostics);
         text = null;
-        if (TryReadBytes(fullPath, path, out var bytes, diagnostics))
+        if (TryReadBytes(fullPath, path, out bytes, diagnostics))
         {
             try
             {
@@ -29,7 +34,7 @@ public static class SourceFile
             }
         }
 
-        return text is not null;
+        return text is not null && bytes is not null;
     }
 
     /// <summary>Reads a file that is not a script.</summary>
@@ -59,5 +64,6 @@ public static class SourceFile
         }
     }
 
-    private static SourceLocation Start(string path) => SourceLocation.Create(path, SourceText.From(""), new(0, 0));
+    /// <summary>The place of what is about a whole file.</summary>
+    internal static SourceLocation Start(string path) => SourceLocation.Create(path, SourceText.From(""), new(0, 0));
 }

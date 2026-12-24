@@ -1,0 +1,47 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://raw.githubusercontent.com/mgrosperrin/pgdt/main/docs/schemas/package-references.schema.json",
+  "title": "references.json of a PGDT package",
+  "type": "object",
+  "required": [
+    "references"
+  ],
+  "properties": {
+    "references": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "kind",
+          "name",
+          "mode"
+        ],
+        "properties": {
+          "kind": {
+            "enum": [
+              "extension",
+              "package"
+            ],
+            "description": "An extension of PostgreSQL, or another package."
+          },
+          "name": {
+            "type": "string",
+            "description": "The name of the extension or of the package.",
+            "minLength": 1
+          },
+          "version": {
+            "type": "string",
+            "description": "The version that the package was built with, when it is known."
+          },
+          "mode": {
+            "enum": [
+              "external",
+              "merge"
+            ],
+            "description": "external: something else deploys it. merge: its elements are in this package."
+          }
+        }
+      }
+    }
+  }
+}
