@@ -1,0 +1,14 @@
+CREATE TYPE app.status AS ENUM ('new', 'in progress', 'it''s done');
+CREATE TYPE app.empty_enum AS ENUM ();
+CREATE TYPE app.address AS (street text, zip varchar(10) COLLATE "C", geo point);
+CREATE TYPE app.floatrange AS RANGE (subtype = float8, subtype_diff = float8mi, multirange_type_name = app.floatmultirange);
+CREATE TYPE app.shell;
+CREATE TYPE app.base (INPUT = app.base_in, OUTPUT = app.base_out, INTERNALLENGTH = 16, ALIGNMENT = double, STORAGE = plain, LIKE = point);
+CREATE DOMAIN app.email AS text COLLATE "C" DEFAULT 'none' NOT NULL CONSTRAINT email_ck CHECK (VALUE ~ '^[^@]+@[^@]+$');
+CREATE DOMAIN app.positive AS int CHECK (VALUE > 0) CHECK (VALUE < 100);
+COMMENT ON TYPE app.status IS 'progress';
+COMMENT ON DOMAIN app.email IS 'address';
+COMMENT ON CONSTRAINT email_ck ON DOMAIN app.email IS 'format';
+ALTER TYPE app.status OWNER TO app_owner;
+ALTER TYPE app.status ADD VALUE IF NOT EXISTS 'archived' AFTER 'new';
+ALTER DOMAIN app.email OWNER TO app_owner;

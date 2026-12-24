@@ -4,4 +4,9 @@
     <ProjectReference Include="../../src/PGDT.Parsing/PGDT.Parsing.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- Npgsql cuts a command at every semicolon, even inside a BEGIN ATOMIC body, unless told not to. -->
+    <RuntimeHostConfigurationOption Include="Npgsql.EnableSqlRewriting" Value="false" />
+  </ItemGroup>
+
 </Project>

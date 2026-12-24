@@ -13,6 +13,8 @@ public sealed class InvalidSourceEncodingException : Exception
     /// <summary>The encoding that was tried, for example <c>utf-8</c>.</summary>
     public string EncodingName { get; }
 
-    /// <summary>Where the first invalid sequence starts in the file.</summary>
+    /// <summary>
+    /// Where the first invalid sequence is in the file: its start in UTF-8, its start or its end in UTF-16.
+    /// </summary>
     public long ByteOffset { get; }
 }

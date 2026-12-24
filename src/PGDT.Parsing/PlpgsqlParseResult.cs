@@ -7,17 +7,14 @@ namespace PGDT.Parsing;
 /// The outcome of parsing a PL/pgSQL body. Exactly one of <see cref="Function"/>, <see cref="Error"/> and
 /// <see cref="UnsupportedReason"/> is set.
 /// </summary>
-public sealed class PlpgsqlParseResult
+public sealed record PlpgsqlParseResult
 {
-    private readonly SourceText _source;
-    private readonly TextSpan _body;
-    private readonly IReadOnlyDictionary<string, string> _typeNames;
+    private readonly PlpgsqlBody _body;
 
-    internal PlpgsqlParseResult(SourceText source, TextSpan body, IReadOnlyDictionary<string, string> typeNames)
+    internal PlpgsqlParseResult(PlpgsqlBody body, IReadOnlyList<PlpgsqlVariable> variables)
     {
-        _source = source;
         _body = body;
-        _typeNames = typeNames;
+        Variables = variables;
     }
 
     /// <summary>The parsed body.</summary>
@@ -33,48 +30,17 @@ public sealed class PlpgsqlParseResult
     public string? UnsupportedReason { get; internal init; }
 
     /// <summary>
-    /// The type of a variable as the source writes it, from the <c>typname</c> of its <c>PLpgSQL_type</c> node.
+    /// The variables of the <c>DECLARE</c> sections, in order, except cursors and aliases. Take types from here: the
+    /// tree in <see cref="Function"/> has none for a record, and a temporary name for some other variables.
     /// </summary>
-    /// <remarks>
-    /// The parser cannot read a type name qualified by a schema, so those are parsed under a temporary name. Always
-    /// read type names through this method.
-    /// </remarks>
-    public string GetTypeName(string typname)
-    {
-        ArgumentNullException.ThrowIfNull(typname);
-        foreach (var (temporary, original) in _typeNames)
-        {
-            // The parser adds "[]" to the name of an array type.
-            if (typname.StartsWith(temporary, StringComparison.Ordinal)
-                && (typname.Length == temporary.Length || !char.IsAsciiDigit(typname[temporary.Length])))
-            {
-                return original + typname[temporary.Length..];
-            }
-        }
-
-        return typname;
-    }
+    public IReadOnlyList<PlpgsqlVariable> Variables { get; }
 
     /// <summary>The line of the script for a <c>lineno</c> of the parse tree, which counts from the body's start.</summary>
-    public TextSpan GetLineSpan(int lineNumber)
-    {
-        var line = _source.GetLinePosition(_body.Start).Line + Math.Max(1, lineNumber) - 1;
-        var last = _source.GetLinePosition(_body.End).Line;
-        var span = _source.GetLineSpan(Math.Min(line, last));
-
-        // Only the part of the line that belongs to the body, without the spaces around it.
-        var start = Math.Max(span.Start, _body.Start);
-        var end = Math.Min(span.End, _body.End);
-        while (start < end && char.IsWhiteSpace(_source.Text[start]))
-        {
-            start++;
-        }
-
-        while (end > start && char.IsWhiteSpace(_source.Text[end - 1]))
-        {
-            end--;
-        }
-
-        return TextSpan.FromBounds(start, Math.Max(start, end));
-    }
+    public TextSpan GetLineSpan(int lineNumber) => _body.GetLineSpan(lineNumber);
 }
+
+/// <summary>A variable declared in a PL/pgSQL body.</summary>
+/// <param name="Name">The name, folded to lower case unless it is quoted, as <c>refname</c> has it in the tree.</param>
+/// <param name="TypeName">The type as written, such as <c>app.orders.id%TYPE</c> or <c>app.status[]</c>.</param>
+/// <param name="TypeSpan">Where the type is in the script.</param>
+public sealed record PlpgsqlVariable(string Name, string TypeName, TextSpan TypeSpan);

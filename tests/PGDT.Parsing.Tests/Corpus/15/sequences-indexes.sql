@@ -1,0 +1,14 @@
+CREATE SEQUENCE app.seq;
+CREATE SEQUENCE IF NOT EXISTS app.seq2 AS smallint INCREMENT BY -1 MINVALUE -100 MAXVALUE 100 START WITH 100 CACHE 10 CYCLE OWNED BY app.orders.id;
+CREATE SEQUENCE app.seq3 NO MINVALUE NO MAXVALUE NO CYCLE OWNED BY NONE;
+CREATE UNLOGGED SEQUENCE app.seq4;
+COMMENT ON SEQUENCE app.seq IS 'numbers';
+ALTER SEQUENCE app.seq OWNER TO app_owner;
+CREATE INDEX ON app.orders (customer_id);
+CREATE UNIQUE INDEX orders_ux ON app.orders USING btree (customer_id DESC NULLS LAST, lower(note) text_pattern_ops) INCLUDE (total) NULLS NOT DISTINCT WITH (fillfactor = 70, deduplicate_items = off) TABLESPACE fast WHERE total > 0;
+CREATE INDEX CONCURRENTLY IF NOT EXISTS orders_tags_ix ON app.orders USING gin (tags) WITH (fastupdate = off);
+CREATE INDEX orders_note_trgm ON app.orders USING gist (note app.gist_trgm_ops (siglen = 32));
+CREATE INDEX orders_expr ON app.orders ((total + tax), (note COLLATE "en_US"));
+CREATE INDEX orders_brin ON app.orders USING brin (created_at timestamptz_minmax_multi_ops) WITH (pages_per_range = 32);
+CREATE INDEX orders_only ON ONLY app.orders USING hash (id);
+COMMENT ON INDEX app.orders_ux IS 'one per customer';
