@@ -32,7 +32,7 @@ Use the node types of `PgSqlParser` anywhere, with their tree helpers (`Walk`, `
 - **Splitting.** `Split` works on text that does not parse. A semicolon in the parentheses of `CREATE RULE` or in a `BEGIN ATOMIC` body does not end a statement. Unlike psql, a missing parenthesis elsewhere does not swallow the statements that follow.
 - **psql commands** such as `\connect` are syntax errors. They end with their line, so the SQL of the next line is read.
 - **`Walk` and `Descendants`** leave out the node they start from.
-- **Too deep.** Several thousand nested expressions, or `a || b || ...` terms, give an error of kind `TooComplex`, not a crash.
+- **Too deep.** Several thousand nested expressions, or `a || b || ...` terms, give an error of kind `TooComplex`, not a crash. The parser accepts about 2,000 levels, and a thread of .NET has a stack of 1.5 MB, which the code of protobuf fills with 200 levels on Windows. Code that calls itself for each level must therefore check `DeepRecursion.HasRoom`, and continue with `DeepRecursion.Run` when there is none. A stack that overflows ends the process: the CI log then only says that the test process did not respond.
 - **Deparse** gives SQL with the same meaning, not the same layout, and loses comments. The library writes some names without quotes; `Deparser` corrects those in the corpus file `names-that-need-quotes.sql`. When you deparse a new kind of statement, add it there with names that need quotes. `GRANT ... ON PARAMETER` and a routine body that ends with `$` are refused with an `ArgumentException`.
 
 ## PL/pgSQL

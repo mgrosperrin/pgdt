@@ -11,7 +11,10 @@ namespace PGDT.Parsing;
 /// </remarks>
 internal static class Deparser
 {
-    public static Result<string> Deparse(IMessage node)
+    public static Result<string> Deparse(IMessage node) =>
+        AllNodes(node).Take(DeepRecursion.SafeNodes).Count() < DeepRecursion.SafeNodes ? DeparseHere(node) : DeepRecursion.Run(() => DeparseHere(node));
+
+    private static Result<string> DeparseHere(IMessage node)
     {
         // The parameter name is lost, and the statement written is another one.
         if (AllNodes(node).Any(item => item is GrantStmt { Objtype: ObjectType.ObjectParameterAcl }))

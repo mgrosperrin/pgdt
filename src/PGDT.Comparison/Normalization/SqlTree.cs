@@ -68,6 +68,11 @@ public sealed record SqlTree(string Label, string? Value, ImmutableArray<SqlTree
     public bool EqualsButForAddedCasts(SqlTree other)
     {
         ArgumentNullException.ThrowIfNull(other);
+        if (!DeepRecursion.HasRoom)
+        {
+            return Elsewhere(this, other);
+        }
+
         return (Label == Cast, other.Label == Cast) switch
         {
             (true, true) when Children[1].Value == other.Children[1].Value => Children[0].EqualsButForAddedCasts(other.Children[0]),
@@ -81,9 +86,15 @@ public sealed record SqlTree(string Label, string? Value, ImmutableArray<SqlTree
         };
     }
 
+    // Apart, so that the usual case does not create a delegate.
+    private static bool Elsewhere(SqlTree left, SqlTree right) => DeepRecursion.Run(() => left.EqualsButForAddedCasts(right));
+
     /// <inheritdoc />
-    public bool Equals(SqlTree? other) => other is not null
-        && Label == other.Label && Value == other.Value && Children.AsSpan().SequenceEqual(other.Children.AsSpan());
+    public bool Equals(SqlTree? other) => DeepRecursion.HasRoom
+        ? other is not null && Label == other.Label && Value == other.Value && Children.AsSpan().SequenceEqual(other.Children.AsSpan())
+        : EqualsElsewhere(other);
+
+    private bool EqualsElsewhere(SqlTree? other) => DeepRecursion.Run(() => Equals(other));
 
     /// <inheritdoc />
     public override int GetHashCode() => HashCode.Combine(Label, Value, Children.Length);
@@ -114,6 +125,11 @@ public sealed record SqlTree(string Label, string? Value, ImmutableArray<SqlTree
 
     private static SqlTree Convert(IMessage node)
     {
+        if (!DeepRecursion.HasRoom)
+        {
+            return ConvertElsewhere(node);
+        }
+
         switch (node is Node wrapper ? wrapper.Unwrap() : node)
         {
             case null:
@@ -154,6 +170,8 @@ public sealed record SqlTree(string Label, string? Value, ImmutableArray<SqlTree
                 return new(other.Descriptor.Name, null, [.. Fields(other)]);
         }
     }
+
+    private static SqlTree ConvertElsewhere(IMessage node) => DeepRecursion.Run(() => Convert(node));
 
     private static SqlTree ConvertCast(SqlTree argument, string type)
     {

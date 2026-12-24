@@ -177,6 +177,32 @@ public class ParseScriptTests
             .Should().Contain("\"A\"");
     }
 
+    /// <summary>A thread of .NET has little stack on Windows, and code that is not optimised yet needs a lot.</summary>
+    [Theory]
+    [InlineData("coalesce(", ")")]
+    [InlineData("- ", "")]
+    [InlineData("a || ", "")]
+    public void Deep_trees_do_not_need_a_large_stack(string start, string end)
+    {
+        var deep = string.Concat(Enumerable.Repeat(start, 1_900)) + "1" + string.Concat(Enumerable.Repeat(end, 1_900));
+        var sql = $"CREATE FUNCTION f(\"A\" int DEFAULT {deep}) RETURNS int LANGUAGE sql AS 'SELECT 1'";
+        var result = "";
+
+        var thread = new Thread(() => result = Sql.Deparse(Parse(sql).Statements[0].Statement), maxStackSize: 512 * 1024);
+        thread.Start();
+        thread.Join();
+
+        result.Should().Contain("\"A\"");
+    }
+
+    [Fact]
+    public void A_large_stack_gives_exceptions_back()
+    {
+        var run = () => DeepRecursion.Run<int>(() => throw new InvalidOperationException("x"));
+
+        run.Should().Throw<InvalidOperationException>().WithMessage("x");
+    }
+
     [Fact]
     public void Deparse_refuses_a_body_it_would_write_wrong()
     {

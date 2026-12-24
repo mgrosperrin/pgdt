@@ -139,4 +139,25 @@ public sealed class NormalizerTests(PostgresFixture postgres)
 
         results.Should().BeEmpty();
     }
+
+    /// <summary>A thread of .NET has little stack on Windows, and code that is not optimised yet needs a lot.</summary>
+    [Fact, UnitTest]
+    public void Deep_expressions_do_not_need_a_large_stack()
+    {
+        var (left, right) = (Deep("a"), Deep("b"));
+        ComparisonResult[] results = [];
+
+        var thread = new Thread(
+            () => results =
+            [
+                ExpressionNormalizer.Compare(left, left), ExpressionNormalizer.Compare(left, right), ExpressionNormalizer.Compare(left, right, castsAreTransparent: true),
+            ],
+            maxStackSize: 512 * 1024);
+        thread.Start();
+        thread.Join();
+
+        results.Should().Equal(ComparisonResult.Equal, ComparisonResult.Different, ComparisonResult.Different);
+
+        static string Deep(string last) => string.Concat(Enumerable.Repeat("1 + (", 950)) + last + new string(')', 950);
+    }
 }

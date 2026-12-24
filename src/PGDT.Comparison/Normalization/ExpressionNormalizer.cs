@@ -1,6 +1,7 @@
 using System.Globalization;
 using PGDT.Core.Kinds;
 using PGDT.Core.Modeling;
+using PGDT.Parsing;
 
 namespace PGDT.Comparison.Normalization;
 
@@ -38,6 +39,8 @@ public sealed class ExpressionNormalizer : IPropertyNormalizer
             : ComparisonResult.Unverifiable;
     }
 
+    private static bool? FindDifferenceElsewhere(SqlTree left, SqlTree right) => DeepRecursion.Run(() => FindDifference(left, right));
+
     /// <summary>
     /// Whether two trees of the same shape have another column, function, operator or constant at the same place, which
     /// PostgreSQL never changes by itself.
@@ -45,6 +48,11 @@ public sealed class ExpressionNormalizer : IPropertyNormalizer
     /// <returns><see langword="null"/> when the shapes are not the same, so nobody knows.</returns>
     private static bool? FindDifference(SqlTree left, SqlTree right)
     {
+        if (!DeepRecursion.HasRoom)
+        {
+            return FindDifferenceElsewhere(left, right);
+        }
+
         // A cast on one side only can be one that PostgreSQL added.
         if (left.Label == SqlTree.Cast != (right.Label == SqlTree.Cast))
         {

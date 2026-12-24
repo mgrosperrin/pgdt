@@ -88,6 +88,12 @@ internal sealed class ExpressionResolver(ElementBuilder element, ElementId? tabl
 
     private void Visit(IMessage node)
     {
+        if (!DeepRecursion.HasRoom)
+        {
+            VisitElsewhere(node);
+            return;
+        }
+
         switch (node)
         {
             case Node { NodeCase: not Node.NodeOneofCase.None } wrapper:
@@ -131,6 +137,12 @@ internal sealed class ExpressionResolver(ElementBuilder element, ElementId? tabl
             }
         }
     }
+
+    private void VisitElsewhere(IMessage node) => DeepRecursion.Run(() =>
+    {
+        Visit(node);
+        return true;
+    });
 
     private void Resolve(TypeName type)
     {

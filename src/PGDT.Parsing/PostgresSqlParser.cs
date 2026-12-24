@@ -68,7 +68,7 @@ public sealed class PostgresSqlParser : ISqlParser
     public IReadOnlyList<TextSpan> Split(SourceText text) => StatementSplitter.Split(Scan(text));
 
     /// <inheritdoc />
-    public PlpgsqlParseResult ParsePlpgsql(ParsedStatement statement) => PlpgsqlReader.Parse(statement);
+    public PlpgsqlParseResult ParsePlpgsql(ParsedStatement statement) => DeepRecursion.Run(() => PlpgsqlReader.Parse(statement));
 
     /// <inheritdoc />
     public string Deparse(IMessage node)
@@ -79,7 +79,9 @@ public sealed class PostgresSqlParser : ISqlParser
             : throw new ArgumentException($"{node.Descriptor.Name} cannot be written as SQL: {error.Message}", nameof(node));
     }
 
-    private static Result<ParseResult> Parse(string sql) => Parser.Parse(sql, ParserOptions.Default);
+    private static Result<ParseResult> Parse(string sql) => sql.Length <= DeepRecursion.SafeLength
+        ? Parser.Parse(sql, ParserOptions.Default)
+        : DeepRecursion.Run(() => Parser.Parse(sql, ParserOptions.Default));
 
     /// <param name="script">The script.</param>
     /// <param name="tree">The parse tree of the script, or of a part of it.</param>
