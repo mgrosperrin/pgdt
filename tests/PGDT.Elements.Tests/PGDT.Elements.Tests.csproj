@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <PackageReference Include="Npgsql" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../../src/PGDT.Compilation/PGDT.Compilation.csproj" />
+    <ProjectReference Include="../../src/PGDT.Elements/PGDT.Elements.csproj" />
+  </ItemGroup>
+
+</Project>

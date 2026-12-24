@@ -32,7 +32,7 @@ jobs:
         with:
           global-json-file: global.json
       - run: dotnet build PGDT.slnx --configuration Release
-      - run: dotnet test PGDT.slnx --configuration Release --no-build --filter Category=Unit --logger trx --results-directory artifacts/test-results -- RunConfiguration.TreatNoTestsAsError=true
+      - run: dotnet test PGDT.slnx --configuration Release --no-build --filter Category=Unit --blame --logger trx --results-directory artifacts/test-results -- RunConfiguration.TreatNoTestsAsError=true
       - name: Check formatting
         if: runner.os == 'Linux'
         run: eng/build.sh format
@@ -42,6 +42,7 @@ jobs:
           name: test-results-unit-${{ matrix.os }}
           path: |
             artifacts/test-results/**/*.trx
+            artifacts/test-results/**/Sequence_*.xml
             tests/**/*.received.*
 
   integration:

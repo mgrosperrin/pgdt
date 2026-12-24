@@ -123,7 +123,7 @@ public class ModelTests
         var builder = new ElementBuilder(Toy.Table("a")) { Comment = "one" }.Set(ToyOwnerFacet.Owner, "alice");
         var other = new ElementBuilder(Toy.Table("a")) { Comment = "two" }.Set(ToyOwnerFacet.Owner, "bob").Set(ToyTableKind.IsUnlogged, true);
 
-        builder.Merge(other.Build()).Should().Equal("owner", "comment");
+        builder.Merge(other.Build()).Should().Equal("comment", "owner");
         builder.Get(ToyOwnerFacet.Owner).Should().Be("alice");
         builder.Get(ToyTableKind.IsUnlogged).Should().BeTrue();
         builder.Merge(other.Build()).Should().HaveCount(2);

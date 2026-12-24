@@ -15,4 +15,43 @@ Every problem that PGDT reports has a code. The first digit tells what it is abo
 
 | Code | Severity | Meaning |
 |---|---|---|
+| [PGDT0001](PGDT0001.md) | error | A file cannot be read |
+| [PGDT0002](PGDT0002.md) | error | A file is not in UTF-8 |
+| [PGDT0003](PGDT0003.md) | error | The build manifest cannot be used |
+| [PGDT0004](PGDT0004.md) | error | The command line is wrong |
+| [PGDT0005](PGDT0005.md) | error | An error inside PGDT |
+| [PGDT0006](PGDT0006.md) | error | The result cannot be written |
+| [PGDT1001](PGDT1001.md) | error | A syntax error |
+| [PGDT1002](PGDT1002.md) | error | A NUL character in a script |
+| [PGDT1003](PGDT1003.md) | error | A statement is nested too deeply |
+| [PGDT1004](PGDT1004.md) | error | A psql command |
+| [PGDT1005](PGDT1005.md) | error | A statement defines nothing |
+| [PGDT1006](PGDT1006.md) | error | A DO block |
+| [PGDT1007](PGDT1007.md) | error | A table made from a query |
+| [PGDT1008](PGDT1008.md) | error | A temporary object |
+| [PGDT1009](PGDT1009.md) | error | An object of the server |
+| [PGDT1010](PGDT1010.md) | error | Transaction control |
+| [PGDT1011](PGDT1011.md) | error | The search path is changed in a script |
+| [PGDT1012](PGDT1012.md) | warning | A setting is ignored |
+| [PGDT1013](PGDT1013.md) | error | A DROP statement |
+| [PGDT1014](PGDT1014.md) | error | A rename or a change of schema |
+| [PGDT1015](PGDT1015.md) | error | A change that belongs in CREATE |
+| [PGDT1016](PGDT1016.md) | error | A statement is not supported yet |
+| [PGDT1017](PGDT1017.md) | error | Objects inside CREATE SCHEMA |
+| [PGDT1018](PGDT1018.md) | error | A role that depends on the session |
+| [PGDT1019](PGDT1019.md) | error | An option is written twice |
 | [PGDT2001](PGDT2001.md) | error | A name is too long |
+| [PGDT2002](PGDT2002.md) | error | An object is defined twice |
+| [PGDT2003](PGDT2003.md) | error | A statement is about an object that is not in the project |
+| [PGDT2004](PGDT2004.md) | error | Two statements disagree |
+| [PGDT2005](PGDT2005.md) | error | A schema does not exist |
+| [PGDT2006](PGDT2006.md) | error | Objects need each other |
+| [PGDT2007](PGDT2007.md) | error | A reserved schema name |
+| [PGDT2008](PGDT2008.md) | error | An object cannot contain another |
+| [PGDT3001](PGDT3001.md) | error | An extension is not referenced |
+| [PGDT3002](PGDT3002.md) | warning | Another version of an extension |
+| [PGDT3003](PGDT3003.md) | error | An extension needs another |
+| [PGDT3004](PGDT3004.md) | error | An extension in the wrong schema |
+| [PGDT3005](PGDT3005.md) | error | A file is not a catalog pack |
+| [PGDT3006](PGDT3006.md) | error | A catalog pack for another version of PostgreSQL |
+| [PGDT3007](PGDT3007.md) | error | No built-in catalog pack |

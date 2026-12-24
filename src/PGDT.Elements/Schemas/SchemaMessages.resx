@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <data name="PGDT1017" xml:space="preserve">
+    <value>PGDT does not read objects inside CREATE SCHEMA. Write each one as its own statement, with the schema in its name.</value>
+  </data>
+  <data name="PGDT1018" xml:space="preserve">
+    <value>{role} is not the name of one role: it depends on who deploys, or means every role. Write the name of a role.</value>
+    <comment>role: SQL key words, such as CURRENT_USER.</comment>
+  </data>
+  <data name="PGDT2005" xml:space="preserve">
+    <value>The schema {schema} does not exist. Add CREATE SCHEMA to a script of the project, or correct the name.</value>
+    <comment>schema: a name.</comment>
+  </data>
+  <data name="PGDT2007" xml:space="preserve">
+    <value>The name {schema} is reserved: PostgreSQL keeps it for its own schemas. Choose another one.</value>
+    <comment>schema: a name.</comment>
+  </data>
+  <data name="property.owner" xml:space="preserve">
+    <value>owner</value>
+    <comment>The role that owns an object. Shown in sentences and lists.</comment>
+  </data>
+  <data name="schema.displayName" xml:space="preserve">
+    <value>schema</value>
+    <comment>A kind of database object. Shown in sentences and lists.</comment>
+  </data>
+</root>

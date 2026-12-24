@@ -30,6 +30,15 @@ public sealed class Model : IEquatable<Model>
             .Select(element => new Dependency(element.Id, element.ImpliedBy!, DependencyKind.Automatic))));
     }
 
+    /// <summary>Creates a Model of finished elements. <see cref="ModelBuilder"/> can also change them.</summary>
+    /// <exception cref="InvalidOperationException">Two elements have the same id.</exception>
+    public static Model Create(IEnumerable<Element> elements, IEnumerable<Dependency> dependencies)
+    {
+        ArgumentNullException.ThrowIfNull(elements);
+        ArgumentNullException.ThrowIfNull(dependencies);
+        return new(elements, dependencies);
+    }
+
     /// <summary>A Model without elements.</summary>
     public static Model Empty { get; } = new([], []);
 
@@ -62,8 +71,28 @@ public sealed class Model : IEquatable<Model>
         return id;
     }
 
-    /// <summary>The order in which the top-level elements can be created; children count for their parent.</summary>
-    public DependencyOrder CreationOrder() => Dependencies.Lift(TopLevelOf).Order(Elements.Select(element => element.Id));
+    /// <summary>
+    /// The order in which the top-level elements can be created. Children count for their parent. What an implied
+    /// element needs must be there before the element that brings it.
+    /// </summary>
+    public DependencyOrder CreationOrder()
+    {
+        var inherited = Dependencies.Dependencies
+            .Select(dependency => dependency with { Dependent = Source(dependency.Dependent), DependsOn = TopLevelOf(dependency.DependsOn) })
+            .Where(dependency => !dependency.Dependent.Equals(Source(dependency.DependsOn)));
+        return new DependencyGraph(Dependencies.Dependencies.Concat(inherited)).Lift(TopLevelOf).Order(Elements.Select(element => element.Id));
+
+        ElementId Source(ElementId id)
+        {
+            id = TopLevelOf(id);
+            for (var step = 0; step < Elements.Length && Find(id)?.ImpliedBy is { } source; step++)
+            {
+                id = TopLevelOf(source);
+            }
+
+            return id;
+        }
+    }
 
     /// <summary>A builder that starts with the content of this Model.</summary>
     public ModelBuilder ToBuilder() => new(this);

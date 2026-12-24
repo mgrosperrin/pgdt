@@ -8,7 +8,7 @@ One language server, in C#, shared by Visual Studio and VS Code, that keeps a li
 
 ## Read first
 
-`docs/plan/00-overview.md`, `docs/agents/compiler.md` (the incremental `Compilation` API is the engine), `docs/agents/sdk-and-package.md`, `docs/agents/extension-points.md`.
+`docs/plan/00-overview.md`, `docs/agents/compiler.md` (the incremental `ProjectCompilation` API is the engine), `docs/agents/sdk-and-package.md`, `docs/agents/extension-points.md`.
 
 ## Requirements
 
@@ -16,7 +16,7 @@ One language server, in C#, shared by Visual Studio and VS Code, that keeps a li
 
 **Project discovery.** For each workspace folder, find `.pgproj` files. Evaluate a project's items and properties through MSBuild itself (`dotnet msbuild -getItem:... -getProperty:...`, cached and invalidated on `.pgproj`, `*.props`, `*.targets` and `global.json` changes) so conditions and imports behave exactly as in a build. Support several projects in one workspace and References between them.
 
-**Document model.** Open documents override disk content (full and incremental sync). Each change goes through `Compilation.WithChangedFile` with debouncing and cancellation of stale work. Files not belonging to a project are ignored by this server. Definition scripts excluded from the project get no diagnostics.
+**Document model.** Open documents override disk content (full and incremental sync). Each change goes through `ProjectCompilation.WithChangedFile` with debouncing and cancellation of stale work. Files not belonging to a project are ignored by this server. Definition scripts excluded from the project get no diagnostics.
 
 **Features.** `publishDiagnostics` with code, severity and a `codeDescription` link to `docs/user/diagnostics/PGDT####.md`; document symbols (an outline of the elements in the file); workspace symbols (search any element by name and kind); go to definition (to the element's origin, across files and projects; for built-ins, a hover-style description instead; for elements of a referenced Package, its script opened read-only); find references (from the dependency edges' spans); hover (kind, signature, columns, comment, owning project; for built-ins their signature from the catalog pack); folding ranges for statements and dollar-quoted bodies.
 

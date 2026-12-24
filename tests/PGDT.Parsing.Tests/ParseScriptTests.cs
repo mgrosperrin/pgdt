@@ -135,6 +135,20 @@ public class ParseScriptTests
         Parse(sql).Statements.Should().HaveCount(count);
     }
 
+    [Theory]
+    [InlineData("\\set x 1\nCREATE TABLE a (b int);\n\\echo done; \\echo it\r\nCREATE TABLE c (d int)", 2, "\\set x 1|CREATE TABLE a (b int)|\\echo done; \\echo it|CREATE TABLE c (d int)")]
+    [InlineData("SELECT 1; \\q", 1, "SELECT 1|\\q")]
+    [InlineData("SELECT (1 \\gexec now\nSELECT 2", 1, "SELECT (1|\\gexec now|SELECT 2")]
+    [InlineData("\\connect a\n\n", 0, "\\connect a")]
+    public void A_command_of_psql_ends_with_its_line(string sql, int statements, string parts)
+    {
+        var text = SourceText.From(sql);
+
+        string.Join('|', Sql.Split(text).Select(text.GetText)).Should().Be(parts);
+        Parse(sql).Statements.Should().HaveCount(statements);
+        Parse(sql).Errors.Should().HaveCount(parts.Split('|').Length - statements);
+    }
+
     [Fact]
     public void Deparse_accepts_parts_of_a_statement_and_refuses_what_is_not_sql()
     {

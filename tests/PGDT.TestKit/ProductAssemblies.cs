@@ -9,6 +9,8 @@ namespace PGDT.TestKit;
 /// <summary>The PGDT assemblies that a test project uses, and rules that all of them follow.</summary>
 public static class ProductAssemblies
 {
+    private const BindingFlags Members = BindingFlags.Static | BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly;
+
     /// <summary>The PGDT assemblies next to the test assembly, this one included because it has toy kinds.</summary>
     public static ImmutableArray<Assembly> All { get; } =
     [
@@ -53,17 +55,30 @@ public static class ProductAssemblies
         ];
     }
 
+    /// <summary>The generated methods of message catalogs.</summary>
+    public static IEnumerable<MethodInfo> FindMessageMethods(Assembly assembly)
+    {
+        ArgumentNullException.ThrowIfNull(assembly);
+        return assembly.GetTypes()
+            .Where(type => type.IsAbstract && type.IsSealed && type.Name.EndsWith("Messages", StringComparison.Ordinal))
+            .SelectMany(type => type.GetMethods(Members))
+            .Where(method => method.ReturnType == typeof(Message));
+    }
+
+    /// <summary>A message with an argument of its own for each parameter, to see where they go.</summary>
+    /// <param name="method">One of <see cref="FindMessageMethods"/>.</param>
+    public static Message Example(MethodInfo method)
+    {
+        ArgumentNullException.ThrowIfNull(method);
+        return (Message)method.Invoke(null, [.. method.GetParameters().Select(parameter => (object)(MessageValue)$"<{parameter.Name} é>")])!;
+    }
+
     /// <summary>The generated methods of message catalogs that no code of the same assembly calls.</summary>
     public static IReadOnlyList<string> FindUnusedMessages(Assembly assembly)
     {
         ArgumentNullException.ThrowIfNull(assembly);
-        const BindingFlags Members = BindingFlags.Static | BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly;
         var types = assembly.GetTypes();
-        var accessors = types
-            .Where(type => type.IsAbstract && type.IsSealed && type.Name.EndsWith("Messages", StringComparison.Ordinal))
-            .SelectMany(type => type.GetMethods(Members))
-            .Where(method => method.ReturnType == typeof(Message))
-            .ToDictionary(method => method.MetadataToken, method => $"{method.DeclaringType!.Name}.{method.Name}");
+        var accessors = FindMessageMethods(assembly).ToDictionary(method => method.MetadataToken, method => $"{method.DeclaringType!.Name}.{method.Name}");
 
         // A call is the opcode 0x28 and the token of the method.
         foreach (var method in types.SelectMany(type => type.GetMethods(Members).Cast<MethodBase>().Concat(type.GetConstructors(Members))))

@@ -22,15 +22,6 @@ public static class Toy
     /// <summary>An error.</summary>
     public static readonly DiagnosticDescriptor UnknownName = new("PGDT9002", DiagnosticSeverity.Error);
 
-    /// <summary>An error about two statements.</summary>
-    public static readonly DiagnosticDescriptor Conflict = new("PGDT9003", DiagnosticSeverity.Error);
-
-    /// <summary>An error about a statement that no kind reads.</summary>
-    public static readonly DiagnosticDescriptor Unsupported = new("PGDT9004", DiagnosticSeverity.Error);
-
-    /// <summary>An error about two definitions.</summary>
-    public static readonly DiagnosticDescriptor Duplicate = new("PGDT9005", DiagnosticSeverity.Error);
-
     /// <summary>An option that is true or false.</summary>
     public static readonly OptionDefinition<bool> DropColumns =
         OptionDefinition.Flag("dropColumnsNotInSource", OptionScope.Deployment, ToyMessages.ToyOptionDropColumns());
@@ -64,8 +55,6 @@ public static class Toy
     }
 
     internal static Message UnknownNameMessage(QualifiedName name) => ToyMessages.PGDT9002(name);
-
-    internal static Message ConflictMessage(string property, ElementId element) => ToyMessages.PGDT9003(property, element);
 
     internal static QualifiedName NameOf(RangeVar range) =>
         range.Schemaname.Length > 0 ? new(range.Schemaname, range.Relname) : new(range.Relname);

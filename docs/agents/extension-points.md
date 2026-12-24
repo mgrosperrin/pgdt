@@ -2,7 +2,7 @@
 
 How to add an element kind, a Diagnostic, an option or a Message. All four are found by scanning assemblies: there is no list to edit, so parallel slices do not touch the same file.
 
-Working examples of everything below: the toy kinds in `tests/PGDT.TestKit/ToyKinds` and `tests/PGDT.Core.Tests/ElementKindTests.cs`.
+Working examples: `SchemaKind` and `ExtensionKind` in `src/PGDT.Elements`, and for what they do not use, the toy kinds in `tests/PGDT.TestKit/ToyKinds` and `tests/PGDT.Core.Tests/ElementKindTests.cs`.
 
 ## Add an element kind
 
@@ -34,7 +34,7 @@ Working examples of everything below: the toy kinds in `tests/PGDT.TestKit/ToyKi
    | `IItemTemplateSource` | Offers files to start from |
 
 4. **Write its messages** in a `<Family>Messages.resx` next to the class: display name, one entry per property, descriptions of operations ([localization.md](localization.md)).
-5. **Write its page** in `docs/user` and return it in `DocumentationPage`. A test fails when it is missing.
+5. **Write its page** in `docs/user/objects` and return it in `DocumentationPage`. A test fails when it is missing. Decisions that the next agent needs go to `docs/agents/element-kinds/`.
 
 ### Bind a statement
 
@@ -45,11 +45,11 @@ A binder sees one statement, and other files may not be read yet. So it never de
 | Creates a top-level element: `CREATE TABLE t` | `Define(id, span)`, with `QualifyNew` for the schema |
 | Creates a part of that element: its columns | `DefineChild(parent, id, span)` |
 | Creates a part of an element from another statement: `CREATE TRIGGER tr ON t` | `DefineChild(target, kind, name, span)` |
-| Completes an element from another statement: `COMMENT ON`, `GRANT`, `OWNER TO` | `Supplement(target, span)` |
+| Completes an element from another statement: `COMMENT ON`, `GRANT`, `OWNER TO` | `Supplement(target, span)`. Set only what the statement says: a default value or an empty comment counts as said, and conflicts with another statement that says something else |
 
 A target is a name in a `NameScope`, as written: `t` can be a table or a view, in any schema of the search path. It is resolved when all statements are read, and one that means nothing is an error. An element without a name gets a provisional one that is unique in the statement, and `IsNameGenerated`.
 
-`ALTER TABLE` has one `StatementShape` for each command, so that several kinds and facets can each read theirs. A shape that nobody reads is reported.
+`ALTER TABLE` has one `StatementShape` for each command, so that several kinds and facets can each read theirs. A shape that nobody reads is reported. [compiler.md](compiler.md) tells which statements no kind may read.
 
 ### Rules that are easy to miss
 
@@ -62,6 +62,8 @@ A target is a name in a `NameScope`, as written: `t` can be a table or a view, i
 - **Signatures** must be the same text from the binder (after `ISignatureResolver`) and from the catalog reader: ids are compared as text.
 - **Renames** are already applied to references and to children when values are compared. A name inside a text, such as a type, is yours: use `context.ToSource`.
 - **Names are stored without quotes**, as the server stores them. Write them in SQL with `QualifiedName.ToSql()` or `SqlIdentifier.Quote`, and nothing else.
+- **The schema of a top-level element is checked for you**: the facet `SchemaMembership` applies to every kind without a parent. A statement with a list of options calls `StatementOptions`, which reports an option written twice.
+- **A resolver sees other elements only through its context**, and does not use their `Origin`: [compiler.md](compiler.md#what-makes-it-incremental).
 - **What a context lacks** may be a service: `context.Services.Get<T>()`. Add one there rather than a parameter to the contract.
 
 ## Add properties to other kinds

@@ -1,0 +1,76 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <data name="PGDT0004" xml:space="preserve">
+    <value>The command line is not right. {reason} Run pgdt --help.</value>
+    <comment>reason: one of the messages usage.*.</comment>
+  </data>
+  <data name="PGDT0006" xml:space="preserve">
+    <value>The result cannot be written to {path}. Check that the folder can be written to, that the disk is not full and that no other program has the file open.</value>
+    <comment>path: a file.</comment>
+  </data>
+  <data name="PGDT0005" xml:space="preserve">
+    <value>PGDT stopped because of an error of its own: {error}. Report it with the text below.</value>
+    <comment>error: the words of a program exception, in English.</comment>
+  </data>
+  <data name="help.command.compile" xml:space="preserve">
+    <value>Checks the scripts of a project and writes its model.</value>
+    <comment>Description of the command compile.</comment>
+  </data>
+  <data name="help.commands" xml:space="preserve">
+    <value>Commands:</value>
+    <comment>Above a list.</comment>
+  </data>
+  <data name="help.option.diagnosticsFormat" xml:space="preserve">
+    <value>How to write errors and warnings: text (as MSBuild does) or json.</value>
+    <comment>text and json are values: do not translate them.</comment>
+  </data>
+  <data name="help.option.help" xml:space="preserve">
+    <value>Shows this help.</value>
+  </data>
+  <data name="help.option.locale" xml:space="preserve">
+    <value>The language of the messages, such as en or fr. Also: the environment variable PGDT_UI_LANGUAGE.</value>
+  </data>
+  <data name="help.option.manifest" xml:space="preserve">
+    <value>The build manifest: a JSON file that says what to compile.</value>
+  </data>
+  <data name="help.options" xml:space="preserve">
+    <value>Options:</value>
+    <comment>Above a list.</comment>
+  </data>
+  <data name="help.usage" xml:space="preserve">
+    <value>Usage: {command}</value>
+    <comment>command: what to type, never translated.</comment>
+  </data>
+  <data name="usage.command" xml:space="preserve">
+    <value>{command} is not a command.</value>
+    <comment>command: a word that the user typed.</comment>
+  </data>
+  <data name="usage.missing" xml:space="preserve">
+    <value>{option} is missing.</value>
+    <comment>option: such as --manifest.</comment>
+  </data>
+  <data name="usage.option" xml:space="preserve">
+    <value>{option} is not an option of this command.</value>
+    <comment>option: a word that the user typed.</comment>
+  </data>
+  <data name="usage.value" xml:space="preserve">
+    <value>{option} cannot be {value}.</value>
+    <comment>option: such as --locale. value: a word that the user typed.</comment>
+  </data>
+  <data name="usage.valueMissing" xml:space="preserve">
+    <value>{option} needs a value.</value>
+    <comment>option: such as --manifest.</comment>
+  </data>
+</root>

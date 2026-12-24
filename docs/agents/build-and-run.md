@@ -15,6 +15,7 @@
 | Integration tests on PostgreSQL 17 | `dotnet test --filter Category=Integration` |
 | Integration tests on one other version | `PGDT_PG_VERSIONS=19 dotnet test --filter Category=Integration` |
 | All supported versions, as CI does | `PGDT_PG_VERSIONS=15,16,17,18,19 PGDT_REQUIRE_DOCKER=1 dotnet test --filter Category=Integration` |
+| Compile a project by hand | `dotnet run --project src/PGDT.Cli -- compile --manifest <path>` ([manifest](compiler.md#the-build-manifest)) |
 | Benchmarks | `dotnet run -c Release --project tests/PGDT.Benchmarks -- --filter '*'` |
 | Fix formatting | `dotnet format` |
 | Format, build, unit tests, and integration tests on all versions | `eng/build.sh all` or `eng/build.ps1 all`; Docker is required |
@@ -26,6 +27,8 @@
 - After a change in `PGDT.Messages.Generator`, run `dotnet build-server shutdown` if the generated methods look old: the compiler server keeps the previous generator loaded.
 - `artifacts/local-feed` is a NuGet source for packages built here, used to test the SDK before publication. `nuget.config` maps every `PGDT.*` package to it, so such a package is never downloaded from nuget.org.
 - In a cloud agent session the .NET 11 SDK may be missing. If `builds.dotnet.microsoft.com` is blocked, copy `/usr/share/dotnet` out of the `mcr.microsoft.com/dotnet/sdk:11.0` image. The Docker daemon may also need starting: `dockerd &`.
+
+- Unit tests run with `--blame` in CI: when the test process crashes, `Sequence_*.xml` in the test results names the tests that were running.
 
 ## Workflows
 

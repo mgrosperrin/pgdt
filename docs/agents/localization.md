@@ -50,8 +50,9 @@ new DiagnosticFormatter(catalog, culture).ToMSBuild(diagnostic);
 | `new Message(...)` outside generated code | Banned symbol |
 | The console, outside `PGDT.Cli` | Banned symbol, and a test on the assemblies |
 | An entry that nothing uses, an ID in two catalogs, a Diagnostic without a message | `ProductAssemblyRules`, in every test project |
+| A message that loses an argument in the pseudo-locale | The same class |
 
-A string that is rendered or concatenated by hand is not caught: look for it in review.
+Two things are not caught, so look for them in review and in the English text of a test: a string that is rendered or concatenated by hand, and two arguments in the wrong order. The parameters of a generated method are in the order of the placeholders in the text.
 
 ## Translations, later
 

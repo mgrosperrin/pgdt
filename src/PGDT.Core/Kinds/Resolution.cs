@@ -67,13 +67,15 @@ public interface IReferenceResolver : IElementPart
 /// <summary>Every element that a name can mean: those of the project, implicit ones and provided ones.</summary>
 public sealed class SymbolTable
 {
-    private readonly Dictionary<ElementId, Element> _elements = [];
+    private readonly Dictionary<ElementId, Element> _elements;
     private readonly ILookup<(string NameScope, QualifiedName Name), ElementId> _ids;
+    private readonly SymbolTrace? _trace;
 
     /// <summary>Creates a table of elements and of everything in them, as they are before names are resolved.</summary>
     public SymbolTable(ElementKindRegistry kinds, IEnumerable<Element> elements)
     {
         ArgumentNullException.ThrowIfNull(kinds);
+        _elements = [];
         foreach (var element in elements.SelectMany(element => element.SelfAndDescendants()))
         {
             _elements.TryAdd(element.Id, element);
@@ -82,11 +84,65 @@ public sealed class SymbolTable
         _ids = _elements.Keys.Order().ToLookup(id => (kinds.Get(id.Kind).NameScope, id.Name));
     }
 
-    /// <summary>The elements with a complete name; several when they have signatures.</summary>
-    public IEnumerable<ElementId> Find(string scope, QualifiedName name) => _ids[(scope, name)];
+    private SymbolTable(SymbolTable table, SymbolTrace trace)
+    {
+        _elements = table._elements;
+        _ids = table._ids;
+        _trace = trace;
+    }
 
-    /// <summary>The element with an id, or <see langword="null"/>.</summary>
-    public Element? Find(ElementId id) => _elements.GetValueOrDefault(id);
+    /// <summary>The elements with a complete name; several when they have signatures.</summary>
+    public IEnumerable<ElementId> Find(string scope, QualifiedName name)
+    {
+        var found = _ids[(scope, name)];
+        if (_trace is not null)
+        {
+            _trace.Names[(scope, name)] = [.. found];
+        }
+
+        return found;
+    }
+
+    /// <summary>
+    /// The element with an id, or <see langword="null"/>. Do not use its <see cref="Element.Origin"/> to resolve another
+    /// element: what is resolved is kept when only the place of the other one changes.
+    /// </summary>
+    public Element? Find(ElementId id)
+    {
+        var found = _elements.GetValueOrDefault(id);
+        if (_trace is not null)
+        {
+            _trace.Elements[id] = found;
+        }
+
+        return found;
+    }
+
+    /// <summary>The same table, which also records what it is asked.</summary>
+    public SymbolTable Record(SymbolTrace trace)
+    {
+        ArgumentNullException.ThrowIfNull(trace);
+        return new(this, trace);
+    }
+}
+
+/// <summary>
+/// The questions asked to a <see cref="SymbolTable"/> and its answers, to know later whether another table would give
+/// the same ones. Not thread-safe while it records.
+/// </summary>
+public sealed class SymbolTrace
+{
+    internal Dictionary<(string NameScope, QualifiedName Name), ImmutableArray<ElementId>> Names { get; } = [];
+
+    internal Dictionary<ElementId, Element?> Elements { get; } = [];
+
+    /// <summary>Whether a table answers the same to all questions.</summary>
+    public bool Matches(SymbolTable symbols)
+    {
+        ArgumentNullException.ThrowIfNull(symbols);
+        return Names.All(asked => symbols.Find(asked.Key.NameScope, asked.Key.Name).SequenceEqual(asked.Value))
+            && Elements.All(asked => Equals(symbols.Find(asked.Key), asked.Value));
+    }
 }
 
 /// <summary>Resolves names and collects dependencies. One instance per element.</summary>
@@ -112,7 +168,7 @@ public sealed class ResolutionContext(SymbolTable symbols, ProjectOptions option
 
     /// <summary>
     /// The elements that a name in a script means. A name of one part is looked for in <c>pg_catalog</c>, then in the
-    /// search path; the first schema that has it wins, as in PostgreSQL.
+    /// search path; the first schema that has it wins, as in PostgreSQL. It can also be an object without a schema.
     /// </summary>
     /// <param name="name">The name as written, folded.</param>
     /// <param name="scopes">
@@ -122,7 +178,7 @@ public sealed class ResolutionContext(SymbolTable symbols, ProjectOptions option
     /// <returns>One element, several when they have signatures, or none.</returns>
     public ImmutableArray<ElementId> Find(QualifiedName name, params ReadOnlySpan<string> scopes)
     {
-        foreach (var candidate in Candidates(name))
+        foreach (var candidate in Options.GetCandidates(name))
         {
             if (FindIn(candidate, scopes) is { IsEmpty: false } found)
             {
@@ -140,7 +196,7 @@ public sealed class ResolutionContext(SymbolTable symbols, ProjectOptions option
     public ImmutableArray<ElementId> FindAll(QualifiedName name, params ReadOnlySpan<string> scopes)
     {
         var found = ImmutableArray.CreateBuilder<ElementId>();
-        foreach (var candidate in Candidates(name))
+        foreach (var candidate in Options.GetCandidates(name))
         {
             found.AddRange(FindIn(candidate, scopes));
         }
@@ -162,14 +218,6 @@ public sealed class ResolutionContext(SymbolTable symbols, ProjectOptions option
         }
 
         return found.ToImmutable();
-    }
-
-    private ImmutableArray<QualifiedName> Candidates(QualifiedName name)
-    {
-        ArgumentNullException.ThrowIfNull(name);
-        return name.Parts.Length > 1 ? [name]
-            : Options.SearchPath.Contains(ProjectOptions.SystemSchema) ? [.. Options.SearchPath.Select(schema => new QualifiedName(schema, name.Name))]
-            : [new(ProjectOptions.SystemSchema, name.Name), .. Options.SearchPath.Select(schema => new QualifiedName(schema, name.Name))];
     }
 }
 

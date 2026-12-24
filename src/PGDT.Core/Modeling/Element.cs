@@ -31,6 +31,7 @@ public sealed class Element : IEquatable<Element>
     {
         Id = builder.Id;
         Values = builder.Values.ToImmutableSortedDictionary(StringComparer.Ordinal);
+        SetNames = [.. builder.SetNames];
         Children = [.. builder.Children.Select(child => child.Build()).OrderBy(child => child.Id)];
         Comment = builder.Comment;
         Origin = builder.Origin;
@@ -46,6 +47,9 @@ public sealed class Element : IEquatable<Element>
     /// The properties that do not have their default value, by name. Read them with <see cref="Get{T}"/>.
     /// </summary>
     public ImmutableSortedDictionary<string, PropertyValue> Values { get; }
+
+    /// <summary>What was given a value, for <see cref="ElementBuilder.Merge"/>. It does not count when elements are compared.</summary>
+    internal ImmutableArray<string> SetNames { get; }
 
     /// <summary>
     /// The parts of the element, sorted by id whatever the order of the script. When a position matters, as for

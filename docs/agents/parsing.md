@@ -25,11 +25,12 @@ Use the node types of `PgSqlParser` anywhere, with their tree helpers (`Walk`, `
 
 - Everything in PGDT counts UTF-16 characters from the start of the text, without the byte order mark. A line ends with LF, CRLF or CR.
 - A node's `Location` is in UTF-8 bytes, gives only a start, and is negative when unknown. Convert it with the `GetTokenSpan` or `GetNameSpan` of the **statement it comes from**: after a syntax error, statements are parsed one by one and their locations no longer count from the start of the script.
+- Many statements have no location for the name of their object. `GetNameSpanAfter("SCHEMA")` finds it after a key word.
 
 ## What to know
 
 - **Splitting.** `Split` works on text that does not parse. A semicolon in the parentheses of `CREATE RULE` or in a `BEGIN ATOMIC` body does not end a statement. Unlike psql, a missing parenthesis elsewhere does not swallow the statements that follow.
-- **psql commands** such as `\connect` are syntax errors.
+- **psql commands** such as `\connect` are syntax errors. They end with their line, so the SQL of the next line is read.
 - **`Walk` and `Descendants`** leave out the node they start from.
 - **Too deep.** Several thousand nested expressions, or `a || b || ...` terms, give an error of kind `TooComplex`, not a crash.
 - **Deparse** gives SQL with the same meaning, not the same layout, and loses comments. The library writes some names without quotes; `Deparser` corrects those in the corpus file `names-that-need-quotes.sql`. When you deparse a new kind of statement, add it there with names that need quotes. `GRANT ... ON PARAMETER` and a routine body that ends with `$` are refused with an `ArgumentException`.

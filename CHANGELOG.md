@@ -10,3 +10,5 @@ All notable changes to this project are documented here. The format follows [Kee
 - SQL parsing layer, with the grammar of PostgreSQL 18: statements, tokens, error positions, PL/pgSQL bodies and deparsing.
 - Core model: elements, names, dependencies, Diagnostics, options, localizable messages and the contract of element kinds.
 - Catalog packs of PostgreSQL 15 to 19, of the extensions of its official distribution and of pgvector.
+- Compiler: definition scripts become a checked model, whatever the order of files, with a Diagnostic and advice for each statement that does not describe a final state. The command `pgdt compile` runs it.
+- Schemas and extensions.

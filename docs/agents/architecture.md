@@ -8,6 +8,9 @@ What exists today. The target layout and the reasons behind it are in `docs/plan
 | `src/PGDT.Parsing` | `ISqlParser` over libpg_query: statements, tokens, splitter, PL/pgSQL, deparse ([parsing.md](parsing.md)) |
 | `src/PGDT.Core` | Model, names, dependency graph, Diagnostics, messages, options, element-kind contract (below) |
 | `src/PGDT.Catalogs` | What exists in PostgreSQL and its extensions: Catalog packs and `ICatalog` ([catalog-packs.md](catalog-packs.md)) |
+| `src/PGDT.Compilation` | Scripts to Model: `ProjectCompilation`, its incremental phases, the build manifest ([compiler.md](compiler.md)) |
+| `src/PGDT.Elements` | The element kinds, one folder per family ([element-kinds/](element-kinds/)) |
+| `src/PGDT.Cli` | The program `pgdt`, the only one that writes to the console |
 | `src/PGDT.Messages.Generator` | Source generator: one method per entry of the `*Messages.resx` catalogs ([localization.md](localization.md)) |
 | `tests/PGDT.TestKit` | PostgreSQL fixture, version selection, snapshots, test categories, toy element kinds ([testing.md](testing.md)) |
 | `tests/Shared` | Source files compiled into every test project |
@@ -38,6 +41,6 @@ flowchart LR
   X --> P[plan] --> O[Operations]
 ```
 
-`ToyProject` in the test kit is a small version of this pipeline. The real phases are steps 05 (scripts), 07 (database), 08 (comparison) and 09 (plan).
+`PGDT.Compilation` runs the first line. For the rest, which steps 07 (database), 08 (comparison) and 09 (plan) bring, `ToyProject` in the test kit has a small version.
 
 **Dependencies** are edges from an element to one it needs. `DependencyGraph.Order` gives a creation order that depends only on the graph. In a cycle, the order breaks as few dependencies as it can: soft ones (a table in a PL/pgSQL body) rather than breakable ones (foreign keys). A cycle of other dependencies is reported with its members. Dependencies may point to an element that the Model does not have, such as a built-in type.

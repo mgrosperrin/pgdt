@@ -14,7 +14,7 @@ Ask an `ICatalog`:
 
 `CatalogPacks.PostgreSql(18)` loads a pack once. `CatalogPacks.Extension(18, "pg_trgm", schema)` loads one at each call, because the schema changes its names: keep the result. A `CompositeCatalog` puts several catalogs together.
 
-**An answer is not only yes or no.** `IsAbsent` means that the name certainly means nothing: only then can it be an error. When `IsComplete` is `false`, or `Contains` gives `null`, something else could have the name, so report nothing. Add `UnknownCatalog.Instance` to the composite when the project uses an extension without a pack.
+**An answer is not only yes or no.** `IsAbsent` means that the name certainly means nothing: only then can it be an error. When `IsComplete` is `false`, or `Contains` gives `null`, something else could have the name, so report nothing. Kinds do not build the composite: `context.Services.Get<ICatalog>()` has PostgreSQL and the extensions of the project ([compiler.md](compiler.md#catalogs-from-elements)).
 
 Things that surprise:
 

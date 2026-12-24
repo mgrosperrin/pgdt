@@ -1,0 +1,138 @@
+{
+  "formatVersion": 1,
+  "elements": [
+    {
+      "id": "extension:cube",
+      "comment": "With earthdistance",
+      "impliedBy": "extension:earthdistance",
+      "origin": {
+        "path": "5.sql",
+        "offset": 31,
+        "length": 13,
+        "line": 1,
+        "column": 32,
+        "endLine": 1,
+        "endColumn": 45
+      },
+      "properties": {
+        "installsRequired": true,
+        "schema": {
+          "$ref": "schema:extensions"
+        }
+      }
+    },
+    {
+      "id": "extension:earthdistance",
+      "origin": {
+        "path": "5.sql",
+        "offset": 31,
+        "length": 13,
+        "line": 1,
+        "column": 32,
+        "endLine": 1,
+        "endColumn": 45
+      },
+      "properties": {
+        "installsRequired": true,
+        "schema": {
+          "$ref": "schema:extensions"
+        },
+        "version": "1.2"
+      }
+    },
+    {
+      "id": "extension:pg_trgm",
+      "comment": "Similar texts",
+      "origin": {
+        "path": "6.sql",
+        "offset": 17,
+        "length": 7,
+        "line": 1,
+        "column": 18,
+        "endLine": 1,
+        "endColumn": 25
+      },
+      "properties": {
+        "schema": {
+          "$ref": "schema:public"
+        }
+      }
+    },
+    {
+      "id": "schema:\"Bob\"",
+      "origin": {
+        "path": "3.sql",
+        "offset": 28,
+        "length": 5,
+        "line": 1,
+        "column": 29,
+        "endLine": 1,
+        "endColumn": 34
+      },
+      "properties": {
+        "owner": "Bob"
+      }
+    },
+    {
+      "id": "schema:app",
+      "comment": "The shop",
+      "origin": {
+        "path": "1.sql",
+        "offset": 14,
+        "length": 3,
+        "line": 1,
+        "column": 15,
+        "endLine": 1,
+        "endColumn": 18
+      },
+      "properties": {
+        "owner": "alice"
+      }
+    },
+    {
+      "id": "schema:extensions",
+      "origin": {
+        "path": "4.sql",
+        "offset": 28,
+        "length": 10,
+        "line": 1,
+        "column": 29,
+        "endLine": 1,
+        "endColumn": 39
+      }
+    }
+  ],
+  "dependencies": [
+    {
+      "dependent": "extension:cube",
+      "dependsOn": "extension:earthdistance",
+      "kind": "automatic"
+    },
+    {
+      "dependent": "extension:cube",
+      "dependsOn": "schema:extensions",
+      "location": {
+        "path": "5.sql",
+        "offset": 31,
+        "length": 13,
+        "line": 1,
+        "column": 32,
+        "endLine": 1,
+        "endColumn": 45
+      }
+    },
+    {
+      "dependent": "extension:earthdistance",
+      "dependsOn": "schema:extensions",
+      "location": {
+        "path": "5.sql",
+        "offset": 31,
+        "length": 13,
+        "line": 1,
+        "column": 32,
+        "endLine": 1,
+        "endColumn": 45
+      }
+    }
+  ]
+}

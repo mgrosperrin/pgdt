@@ -27,12 +27,19 @@ public class ProductAssemblyRules
             .Should().BeEmpty();
 
     [Fact]
-    public void Every_message_is_translatable_text()
+    public void Every_message_can_be_translated_and_keeps_its_arguments()
     {
-        var catalog = ProductAssemblies.Messages;
-        foreach (var id in catalog.Ids)
+        var messages = ProductAssemblies.All.SelectMany(ProductAssemblies.FindMessageMethods).Select(ProductAssemblies.Example).ToArray();
+
+        messages.Select(message => message.Id).Should().BeEquivalentTo(ProductAssemblies.Messages.Ids);
+        foreach (var message in messages)
         {
-            catalog.Render(new Message(id), PseudoLocale.Culture).Should().StartWith("[").And.EndWith("]");
+            var text = ProductAssemblies.Render(message, PseudoLocale.Culture);
+            text.Should().StartWith("[").And.EndWith("]").And.NotContainAny("{", "}");
+            foreach (var argument in message.Arguments)
+            {
+                text.Should().Contain(argument.Value.ToString(), message.Id);
+            }
         }
     }
 

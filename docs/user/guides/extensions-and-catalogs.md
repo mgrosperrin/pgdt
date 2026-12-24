@@ -8,13 +8,13 @@ PGDT checks your scripts without a database. To know that `now()` or `gin_trgm_o
 - The extensions of the official PostgreSQL distribution, except the languages PL/Perl, PL/Python and PL/Tcl and their transforms: `btree_gist`, `citext`, `hstore`, `ltree`, `pg_stat_statements`, `pg_trgm`, `pgcrypto`, `postgres_fdw`, `unaccent` and `uuid-ossp`.
 - `vector` (pgvector).
 
-An extension is known by the name that you write in `CREATE EXTENSION`. How a project says which extensions it uses comes with the project file, *which is not available yet*.
+An extension is known by the name that you write in `CREATE EXTENSION`. A project must also refer to the extensions that it uses, except `plpgsql`. Until the project file exists, the references are in the manifest of `pgdt compile`.
 
 ## Other extensions
 
 PGDT does not have a pack for the others, such as PostGIS, whose licence is not compatible with the one of PGDT. You can make one from a database where the extension is installed, with the command `pgdt catalog extract` (*available with version 1 of the command line*).
 
-Without a pack, PGDT cannot tell whether a name comes from the extension. It then says nothing about the names that it does not know, rather than report errors that are not there.
+A project that creates an extension without a reference to its pack has an error ([PGDT3001](../diagnostics/PGDT3001.md)). PGDT then says nothing about the names that it does not know, because they may come from the extension.
 
 ## What PGDT cannot know
 

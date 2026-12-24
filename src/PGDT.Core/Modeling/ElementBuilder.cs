@@ -3,7 +3,12 @@ namespace PGDT.Core.Modeling;
 /// <summary>Builds an <see cref="Element"/>. Not thread-safe.</summary>
 public sealed class ElementBuilder
 {
+    private const string CommentName = "comment";
+
     private readonly SortedDictionary<ElementId, ElementBuilder> _children = [];
+
+    // What the elements merged into this one gave a value to, default values included.
+    private readonly HashSet<string> _merged = new(StringComparer.Ordinal);
 
     /// <summary>Starts an empty element.</summary>
     public ElementBuilder(ElementId id)
@@ -20,6 +25,8 @@ public sealed class ElementBuilder
         IsNameGenerated = element.IsNameGenerated;
         ImpliedBy = element.ImpliedBy;
         Provider = element.Provider;
+        SetNames.Clear();
+        SetNames.UnionWith(element.SetNames);
         foreach (var (name, value) in element.Values)
         {
             Values.Add(name, value);
@@ -34,8 +41,16 @@ public sealed class ElementBuilder
     /// <summary>What identifies the element.</summary>
     public ElementId Id { get; }
 
-    /// <summary>The text of <c>COMMENT ON</c>.</summary>
-    public string? Comment { get; set; }
+    /// <summary>The text of <c>COMMENT ON</c>. An empty one is none, as in PostgreSQL.</summary>
+    public string? Comment
+    {
+        get;
+        set
+        {
+            field = value is "" ? null : value;
+            SetNames.Add(CommentName);
+        }
+    }
 
     /// <summary>Where the element is defined.</summary>
     public SourceLocation? Origin { get; set; }
@@ -56,6 +71,11 @@ public sealed class ElementBuilder
     public IReadOnlyCollection<ElementBuilder> Children => _children.Values;
 
     internal SortedDictionary<string, PropertyValue> Values { get; } = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// What was given a value, even the default one: a statement that says "no comment" is not one that says nothing.
+    /// </summary>
+    internal HashSet<string> SetNames { get; } = new(StringComparer.Ordinal);
 
     /// <summary>Sets a property; its default value removes it.</summary>
     public ElementBuilder Set<T>(ElementProperty<T> property, T value)
@@ -84,6 +104,15 @@ public sealed class ElementBuilder
         return child;
     }
 
+    /// <summary>Adds a child.</summary>
+    /// <exception cref="ArgumentException">A child with the same id exists.</exception>
+    public ElementBuilder AddChild(ElementBuilder child)
+    {
+        ArgumentNullException.ThrowIfNull(child);
+        _children.Add(child.Id, child);
+        return this;
+    }
+
     /// <summary>Whether a child with this id exists.</summary>
     public bool HasChild(ElementId id) => _children.ContainsKey(id);
 
@@ -105,6 +134,9 @@ public sealed class ElementBuilder
             ImpliedBy = ImpliedBy,
             Provider = Provider,
         };
+        result.SetNames.Clear();
+        result.SetNames.UnionWith(SetNames);
+        result._merged.UnionWith(_merged);
         foreach (var (name, value) in Values)
         {
             result.Values.Add(name, value);
@@ -125,7 +157,8 @@ public sealed class ElementBuilder
     /// </summary>
     /// <returns>
     /// The names of the properties that both set to different values, which keep their first value; <c>comment</c> for
-    /// the comment. Those of a child start with its id.
+    /// the comment. Those of a child start with its id. A default value counts when a merged element set it, but not in
+    /// the element that is completed: its statement can leave it out.
     /// </returns>
     public IReadOnlyList<string> Merge(Element other)
     {
@@ -136,20 +169,35 @@ public sealed class ElementBuilder
         }
 
         var conflicts = new List<string>();
-        foreach (var (name, value) in other.Values)
+        foreach (var name in other.SetNames.Order(StringComparer.Ordinal))
         {
-            if (!Values.TryAdd(name, value) && !Values[name].Equals(value))
+            var isKnown = !_merged.Add(name);
+            if (name == CommentName)
+            {
+                if ((isKnown || Comment is not null) && Comment != other.Comment)
+                {
+                    conflicts.Add(name);
+                }
+                else
+                {
+                    Comment = other.Comment;
+                }
+
+                continue;
+            }
+
+            var value = other.Values.GetValueOrDefault(name);
+            var current = Values.GetValueOrDefault(name);
+            if ((isKnown || current is not null) && !Equals(current, value))
             {
                 conflicts.Add(name);
             }
+            else
+            {
+                SetValue(name, value);
+            }
         }
 
-        if (other.Comment is not null && Comment is not null && Comment != other.Comment)
-        {
-            conflicts.Add("comment");
-        }
-
-        Comment ??= other.Comment;
         Origin ??= other.Origin;
         ImpliedBy ??= other.ImpliedBy;
         Provider ??= other.Provider;
@@ -166,6 +214,7 @@ public sealed class ElementBuilder
 
     internal void SetValue(string name, PropertyValue? value)
     {
+        SetNames.Add(name);
         if (value is null)
         {
             Values.Remove(name);
