@@ -35,7 +35,7 @@ jobs:
       - run: dotnet test PGDT.slnx --configuration Release --no-build --filter Category=Unit --logger trx --results-directory artifacts/test-results -- RunConfiguration.TreatNoTestsAsError=true
       - name: Check formatting
         if: runner.os == 'Linux'
-        run: dotnet format PGDT.slnx --verify-no-changes --no-restore
+        run: eng/build.sh format
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}
         with:

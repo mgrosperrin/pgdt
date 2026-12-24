@@ -2,11 +2,14 @@
 
 How to add an element kind, a Diagnostic, an option or a Message. All four are found by scanning assemblies: there is no list to edit, so parallel slices do not touch the same file.
 
-Working examples of everything below: the toy kinds in `tests/PGDT.TestKit/ToyKinds` (a table with columns, foreign keys and an implicit sequence; a routine with overloads) and `tests/PGDT.Core.Tests/ElementKindTests.cs`.
+Working examples of everything below: the toy kinds in `tests/PGDT.TestKit/ToyKinds` and `tests/PGDT.Core.Tests/ElementKindTests.cs`.
 
 ## Add an element kind
 
-1. **Create a class** that implements `IElementKind`, without state, with a constructor without parameters. Its `Id` is stable: Packages store it. Set `ParentKind` for a part of another element (a column of a table).
+1. **Create a class** that implements `IElementKind`, without state, with a constructor without parameters.
+   - `Id` is stable: Packages store it.
+   - `NameScope` is the set of names it shares with other kinds. Tables, views, indexes and sequences share one, because PostgreSQL refuses a view with the name of a table.
+   - `ParentKinds` lists what can contain it: a table for a column, a table or a view for a trigger.
 2. **Declare the properties** as `public static readonly` fields, and return them in `Properties`:
 
    ```csharp
@@ -19,7 +22,9 @@ Working examples of everything below: the toy kinds in `tests/PGDT.TestKit/ToyKi
 
    | Interface | Does |
    |---|---|
-   | `IStatementBinder` | Turns a statement into elements (`Define`, `DefineChild`), or completes an element that another statement creates (`Supplement`) |
+   | `IStatementBinder` | Turns a statement into elements, or into additions to an element that another statement creates |
+   | `ISignatureResolver` | For ids with a signature: writes its types in the one canonical way |
+   | `INameGenerator` | Names an element that the script does not name, as PostgreSQL would |
    | `IImplicitElementSource` | Gives the elements PostgreSQL creates along with this one |
    | `IReferenceResolver` | Finds what the names mean, sets reference properties and adds dependencies |
    | `IElementValidator` | Checks the other rules |
@@ -31,14 +36,35 @@ Working examples of everything below: the toy kinds in `tests/PGDT.TestKit/ToyKi
 4. **Write its messages** in a `<Family>Messages.resx` next to the class: display name, one entry per property, descriptions of operations ([localization.md](localization.md)).
 5. **Write its page** in `docs/user` and return it in `DocumentationPage`. A test fails when it is missing.
 
-Rules that are easy to miss:
+### Bind a statement
 
-- **Binding sees one statement.** Other files may not be read yet. A name without a schema that refers to something else stays as written until `IReferenceResolver`; a name that the statement *creates* goes through `context.QualifyNew`.
-- **A parent handles its children** when it binds, resolves and validates. When it plans, it calls `context.Plan(child)` for the children it does not write inside its own statement.
-- **An element that cannot change in place** gives a `Drop` and a `Create` operation, with a `Reason`. The planner takes care of what depends on it.
-- **Cycles.** Mark a dependency `isBreakable` only if the kind really creates the dependent first and completes it later, as a foreign key in the phase `Late`.
-- **Signatures** must be written in one canonical way, by the binder and by the catalog reader: ids are compared as text.
+A binder sees one statement, and other files may not be read yet. So it never decides what a name refers to.
+
+| The statement | Call |
+|---|---|
+| Creates a top-level element: `CREATE TABLE t` | `Define(id, span)`, with `QualifyNew` for the schema |
+| Creates a part of that element: its columns | `DefineChild(parent, id, span)` |
+| Creates a part of an element from another statement: `CREATE TRIGGER tr ON t` | `DefineChild(target, kind, name, span)` |
+| Completes an element from another statement: `COMMENT ON`, `GRANT`, `OWNER TO` | `Supplement(target, span)` |
+
+A target is a name in a `NameScope`, as written: `t` can be a table or a view, in any schema of the search path. It is resolved when all statements are read, and one that means nothing is an error. An element without a name gets a provisional one that is unique in the statement, and `IsNameGenerated`.
+
+`ALTER TABLE` has one `StatementShape` for each command, so that several kinds and facets can each read theirs. A shape that nobody reads is reported.
+
+### Rules that are easy to miss
+
+- **Resolving, validating and planning reach children by themselves.** Do not walk through them: a kind does not know all kinds of children it can have.
+- **A child says how it is planned with its parent**: `IsCreatedWithParent` for a column, `IsDroppedWithParent` returning `false` for a foreign key.
+- **An element that cannot change in place** gives a `Drop` and a `Create` operation, with a `Reason`. Its children and facets are then created again without your help. What depends on it is the work of the planner.
+- **Cycles.** Mark a dependency `isBreakable` only if the kind really creates the dependent first and completes it later: a foreign key in the phase `Late`, or a sequence `OWNED BY` a column whose default uses it.
+- **Signatures** must be the same text from the binder (after `ISignatureResolver`) and from the catalog reader: ids are compared as text.
+- **Renames** are already applied to references and to children when values are compared. A name inside a text, such as a type, is yours: use `context.ToSource`.
 - **Names are stored without quotes**, as the server stores them. Write them in SQL with `QualifiedName.ToSql()` or `SqlIdentifier.Quote`, and nothing else.
+- **What a context lacks** may be a service: `context.Services.Get<T>()`. Add one there rather than a parameter to the contract.
+
+## Add properties to other kinds
+
+An `IElementFacet` adds properties to all the kinds it chooses: an owner, privileges, row-level security. It implements the same capabilities as a kind (`IStatementBinder`, `ICatalogReader`, `IPropertyComparer`, `IElementPlanner`...), for its own properties only. The kinds do not change. `ToyOwnerFacet` is an example.
 
 ## Add a Diagnostic
 

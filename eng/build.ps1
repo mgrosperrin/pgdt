@@ -16,7 +16,8 @@ function Build { Invoke-DotNet build PGDT.slnx --configuration Release }
 function Test([string] $Category) {
     Invoke-DotNet test PGDT.slnx --configuration Release --no-build --filter "Category=$Category"
 }
-function Format { Invoke-DotNet format PGDT.slnx --verify-no-changes }
+# dotnet format loads the projects in Debug, and needs the source generator to exist there.
+function Format { Invoke-DotNet build src/PGDT.Messages.Generator; Invoke-DotNet format PGDT.slnx --verify-no-changes }
 
 Push-Location (Join-Path $PSScriptRoot '..')
 try {

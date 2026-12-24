@@ -25,11 +25,11 @@ What exists today. The target layout and the reasons behind it are in `docs/plan
 
 **The Model** is immutable and has no code of its own per kind: an `Element` is an id, described properties, children and a comment ([ADR 0012](../adr/0012-elements-are-property-bags.md)). It does not depend on the order of files or statements. Two Models are equal when they describe the same structure; where it was written does not count. A `ModelBuilder` makes a Model or a changed copy.
 
-**Element kinds** know PostgreSQL; everything around them is generic. The phases call them in this order:
+**Element kinds** know PostgreSQL; everything around them is generic. A **facet** adds the same properties to several kinds, such as an owner. The phases call them in this order:
 
 ```mermaid
 flowchart LR
-  S[Definition scripts] --> B[bind] --> I[implicit elements] --> R[resolve] --> V[validate] --> M1[Source Model]
+  S[Definition scripts] --> B[bind] --> A[assemble: targets, signatures, generated names] --> I[implicit elements] --> R[resolve] --> V[validate] --> M1[Source Model]
   D[(Live database)] --> C[read the catalog] --> M2[Target Model]
   M1 --> X[compare]
   M2 --> X
@@ -38,4 +38,4 @@ flowchart LR
 
 `ToyProject` in the test kit is a small version of this pipeline. The real phases are steps 05 (scripts), 07 (database), 08 (comparison) and 09 (plan).
 
-**Dependencies** are edges from an element to one it needs. `DependencyGraph.Order` gives a creation order that depends only on the graph. In a cycle, soft dependencies give way first (a table in a PL/pgSQL body), then breakable ones (foreign keys); a cycle that remains is reported with its members. Dependencies may point to an element that the Model does not have, such as a built-in type.
+**Dependencies** are edges from an element to one it needs. `DependencyGraph.Order` gives a creation order that depends only on the graph. In a cycle, the order breaks as few dependencies as it can: soft ones (a table in a PL/pgSQL body) rather than breakable ones (foreign keys). A cycle of other dependencies is reported with its members. Dependencies may point to an element that the Model does not have, such as a built-in type.

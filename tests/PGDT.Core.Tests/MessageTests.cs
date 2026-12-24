@@ -37,7 +37,7 @@ public class MessageTests
         Diagnostic[] diagnostics =
         [
             NameDiagnostics.CheckLength(new string('a', 64), location)!,
-            .. ToyProject.Analyze(new(), "CREATE TABLE a (); CREATE TABLE b (x int REFERENCES zz); COMMENT ON TABLE a IS 'x'; COMMENT ON TABLE a IS 'y'").Diagnostics,
+            .. ToyProject.Analyze(new(), "CREATE TABLE a (); CREATE TABLE b (x int REFERENCES zz); COMMENT ON TABLE a IS 'x'; COMMENT ON TABLE a IS 'y'; CREATE VIEW a AS SELECT 1; DROP TABLE a").Diagnostics,
         ];
 
         diagnostics.Select(diagnostic => diagnostic.Descriptor).Should().BeEquivalentTo(

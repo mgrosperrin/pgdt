@@ -8,6 +8,9 @@ Main Drop: Drop the routine app.g().
 Main Create: Create the routine app.g().
   reason: PostgreSQL cannot change the return type of an existing routine.
   CREATE FUNCTION "app"."g"() RETURNS bigint LANGUAGE sql AS $toy$SELECT 1$toy$;
+Main Alter: Change the table app.a.
+  exclusive lock
+  ALTER TABLE "app"."a" SET UNLOGGED;
 Main Create: Create the column app.a.added.
   ALTER TABLE "app"."a" ADD COLUMN "added" text;
 Main Drop: Drop the column app.a.dropped.
@@ -16,9 +19,6 @@ Main Drop: Drop the column app.a.dropped.
 Main Alter: Change the column app.a.retyped.
   exclusive lock
   ALTER TABLE "app"."a" ALTER COLUMN "retyped" TYPE bigint;
-Main Alter: Change the table app.a.
-  exclusive lock
-  ALTER TABLE "app"."a" SET UNLOGGED;
 Main Drop: Drop the table app.b.
   reason: PostgreSQL cannot change the partition key of an existing table.
   data loss: All rows of app.b are lost.

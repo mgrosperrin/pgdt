@@ -5,8 +5,7 @@ namespace PGDT.Core.Modeling;
 /// <summary>An order in which elements can be created, each after what it needs.</summary>
 /// <param name="Order">Every element, once.</param>
 /// <param name="Broken">
-/// The dependencies the order does not respect, because they were part of a cycle: breakable and soft ones, and those
-/// of the unbreakable cycles below.
+/// The dependencies that the order does not respect. They are breakable or soft, or part of a cycle below.
 /// </param>
 /// <param name="Cycles">
 /// The cycles that cannot be broken. Each lists its members: every one needs the next, and the last needs the first.
@@ -28,6 +27,7 @@ public sealed class DependencyGraph : IEquatable<DependencyGraph>
         // Among duplicates, keep the first location so that the result does not depend on the input order.
         Dependencies = [.. dependencies
             .OrderBy(dependency => dependency)
+            .ThenBy(dependency => dependency.Location is null)
             .ThenBy(dependency => dependency.Location?.Path, StringComparer.Ordinal)
             .ThenBy(dependency => dependency.Location?.Span)
             .Distinct()];
@@ -83,54 +83,20 @@ public sealed class DependencyGraph : IEquatable<DependencyGraph>
     /// elements: among those that could come next, the smallest id is first.
     /// </summary>
     /// <remarks>
-    /// An element may depend on itself, such as a recursive function: that is not a cycle. In a real cycle, soft
-    /// dependencies give way first, then breakable ones.
+    /// An element may depend on itself, such as a recursive function: that is not a cycle. In a real cycle, the element
+    /// that breaks the fewest dependencies comes first; soft ones count less than breakable ones.
     /// </remarks>
     public DependencyOrder Order(IEnumerable<ElementId> ids)
     {
         ArgumentNullException.ThrowIfNull(ids);
-        var nodes = new SortedSet<ElementId>(ids);
-        var active = nodes.ToDictionary(
-            id => id,
-            id => _byDependent[id].Where(dependency => !dependency.DependsOn.Equals(id) && nodes.Contains(dependency.DependsOn)).ToList());
-        var broken = new List<Dependency>();
-        var cycles = new List<ImmutableArray<ElementId>>();
-
-        // Each pass removes dependencies from every remaining cycle, so there are at most a few.
-        for (var groups = FindCycles(nodes, active); groups.Count > 0; groups = FindCycles(nodes, active))
-        {
-            foreach (var group in groups)
-            {
-                if (!Break(group, dependency => dependency.Kind == DependencyKind.Soft)
-                    && !Break(group, dependency => dependency.IsBreakable))
-                {
-                    cycles.Add(ShortestCycle(group, active));
-                    Break(group, _ => true);
-                }
-            }
-        }
-
-        return new(Sort(nodes, active), [.. broken.Order()], [.. cycles.OrderBy(cycle => cycle[0])]);
-
-        bool Break(HashSet<ElementId> group, Predicate<Dependency> canBreak)
-        {
-            var count = broken.Count;
-            foreach (var id in group)
-            {
-                active[id].RemoveAll(dependency =>
-                {
-                    var remove = group.Contains(dependency.DependsOn) && canBreak(dependency);
-                    if (remove)
-                    {
-                        broken.Add(dependency);
-                    }
-
-                    return remove;
-                });
-            }
-
-            return broken.Count > count;
-        }
+        var order = new DependencyOrdering([.. ids.Distinct().Order()], id => _byDependent[id]);
+        var positions = order.Order.Select((id, position) => (id, position)).ToDictionary(item => item.id, item => item.position);
+        return new(
+            order.Order,
+            [.. Dependencies.Where(dependency => positions.TryGetValue(dependency.Dependent, out var dependent)
+                && positions.TryGetValue(dependency.DependsOn, out var dependsOn)
+                && dependent < dependsOn)],
+            order.Cycles);
     }
 
     /// <inheritdoc />
@@ -142,134 +108,4 @@ public sealed class DependencyGraph : IEquatable<DependencyGraph>
 
     /// <inheritdoc />
     public override int GetHashCode() => Dependencies.Aggregate(Dependencies.Length, HashCode.Combine);
-
-    private static ImmutableArray<ElementId> Sort(SortedSet<ElementId> nodes, Dictionary<ElementId, List<Dependency>> active)
-    {
-        var missing = nodes.ToDictionary(id => id, id => active[id].Select(dependency => dependency.DependsOn).Distinct().Count());
-        var dependents = active.SelectMany(entry => entry.Value).ToLookup(dependency => dependency.DependsOn, dependency => dependency.Dependent);
-        var ready = new SortedSet<ElementId>(nodes.Where(id => missing[id] == 0));
-        var order = ImmutableArray.CreateBuilder<ElementId>(nodes.Count);
-        while (ready.Min is { } next)
-        {
-            ready.Remove(next);
-            order.Add(next);
-            foreach (var dependent in dependents[next].Distinct())
-            {
-                if (--missing[dependent] == 0)
-                {
-                    ready.Add(dependent);
-                }
-            }
-        }
-
-        return order.ToImmutable();
-    }
-
-    /// <summary>
-    /// The groups of elements that all need each other (Tarjan's strongly connected components), without recursion so
-    /// that long chains do not overflow the stack.
-    /// </summary>
-    private static List<HashSet<ElementId>> FindCycles(SortedSet<ElementId> nodes, Dictionary<ElementId, List<Dependency>> active)
-    {
-        var groups = new List<HashSet<ElementId>>();
-        var indexes = new Dictionary<ElementId, int>();
-        var lowest = new Dictionary<ElementId, int>();
-        var onPath = new HashSet<ElementId>();
-        var path = new Stack<ElementId>();
-        var calls = new Stack<(ElementId Id, int Next)>();
-
-        foreach (var root in nodes)
-        {
-            if (!indexes.ContainsKey(root))
-            {
-                Enter(root);
-            }
-
-            while (calls.TryPop(out var call))
-            {
-                var (id, next) = call;
-                if (next < active[id].Count)
-                {
-                    calls.Push((id, next + 1));
-                    var target = active[id][next].DependsOn;
-                    if (!indexes.TryGetValue(target, out var targetIndex))
-                    {
-                        Enter(target);
-                    }
-                    else if (onPath.Contains(target))
-                    {
-                        lowest[id] = Math.Min(lowest[id], targetIndex);
-                    }
-
-                    continue;
-                }
-
-                if (calls.TryPeek(out var caller))
-                {
-                    lowest[caller.Id] = Math.Min(lowest[caller.Id], lowest[id]);
-                }
-
-                if (lowest[id] == indexes[id])
-                {
-                    var group = new HashSet<ElementId>();
-                    ElementId member;
-                    do
-                    {
-                        member = path.Pop();
-                        onPath.Remove(member);
-                        group.Add(member);
-                    }
-                    while (!member.Equals(id));
-
-                    if (group.Count > 1)
-                    {
-                        groups.Add(group);
-                    }
-                }
-            }
-        }
-
-        return groups;
-
-        void Enter(ElementId id)
-        {
-            indexes[id] = lowest[id] = indexes.Count;
-            path.Push(id);
-            onPath.Add(id);
-            calls.Push((id, 0));
-        }
-    }
-
-    /// <summary>The shortest cycle through the smallest id of a group.</summary>
-    private static ImmutableArray<ElementId> ShortestCycle(HashSet<ElementId> group, Dictionary<ElementId, List<Dependency>> active)
-    {
-        var start = group.Min()!;
-        var cameFrom = new Dictionary<ElementId, ElementId>();
-        var pending = new Queue<ElementId>([start]);
-        while (pending.TryDequeue(out var id))
-        {
-            foreach (var next in active[id].Select(dependency => dependency.DependsOn).Where(group.Contains))
-            {
-                if (next.Equals(start))
-                {
-                    var cycle = new List<ElementId> { id };
-                    while (!id.Equals(start))
-                    {
-                        id = cameFrom[id];
-                        cycle.Add(id);
-                    }
-
-                    cycle.Reverse();
-                    return [.. cycle];
-                }
-
-                if (cameFrom.TryAdd(next, id))
-                {
-                    pending.Enqueue(next);
-                }
-            }
-        }
-
-        throw new InvalidOperationException("The elements do not form a cycle.");
-    }
 }

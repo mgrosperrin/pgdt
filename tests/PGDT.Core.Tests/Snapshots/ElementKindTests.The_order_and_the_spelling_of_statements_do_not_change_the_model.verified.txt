@@ -1,0 +1,12 @@
+toy-routine:app.f(): body=, returns=trigger
+toy-routine:app.f(app.t): body=, returns=integer d
+toy-sequence:app.t_id_seq: ownedBy=app.t.id
+toy-table:app.t:  in app, not in public
+toy-column:app.t.id: isSerial=true, position=1, type=integer c
+toy-column:app.t.other: position=3, type=integer
+toy-column:app.t.parent: position=2, type=integer
+toy-foreign-key:app.t.t_parent_fkey: columns=other, references=app.t
+toy-foreign-key:app.t.t_parent_fkey1: columns=parent, references=app.t
+toy-trigger:app.t.tr: function=app.f
+toy-view:app.v: owner=alice, query=SELECT id FROM t
+toy-trigger:app.v.tr: function=app.f

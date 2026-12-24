@@ -5,21 +5,61 @@ using PGDT.Core.Options;
 
 namespace PGDT.Core.Kinds;
 
+/// <summary>
+/// For a kind whose ids have a signature. The types in it can be names without a schema, known only when all
+/// statements are read; the same routine must have the same id however it is written.
+/// </summary>
+public interface ISignatureResolver : IElementKind
+{
+    /// <summary>
+    /// The signature with every type named in the one way that the kind uses, which is also that of its catalog reader.
+    /// Called for definitions and for the statements that refer to them, before anything uses the ids.
+    /// </summary>
+    /// <param name="signature">The signature as bound.</param>
+    /// <param name="context">
+    /// Looks names up. A name that means nothing stays as it is: <see cref="IReferenceResolver"/> reports it.
+    /// </param>
+    string ResolveSignature(string signature, ResolutionContext context);
+}
+
+/// <summary>
+/// For a kind whose elements can have no name in the script. PostgreSQL then makes one that nothing else has, so the
+/// other names must be known.
+/// </summary>
+public interface INameGenerator : IElementKind
+{
+    /// <summary>
+    /// The name PostgreSQL gives to an element with <see cref="Element.IsNameGenerated"/>. Called for one element after
+    /// the other, sorted by provisional id; the context knows the names already given.
+    /// </summary>
+    /// <param name="element">The element, under a provisional id that is unique in its statement.</param>
+    /// <param name="parent">What contains it, for a child.</param>
+    /// <param name="context">Knows the names in use.</param>
+    QualifiedName GenerateName(Element element, Element? parent, NamingContext context);
+}
+
+/// <summary>Knows the names in use.</summary>
+public sealed class NamingContext(Func<string, QualifiedName, bool> isUsed, KindServices? services = null) : KindContext(services)
+{
+    /// <summary>Whether an element of a name scope has a name.</summary>
+    public bool IsUsed(string scope, QualifiedName name) => isUsed(scope, name);
+}
+
 /// <summary>Knows which elements PostgreSQL creates along with an element: a row type, the sequence of a serial column.</summary>
 public interface IImplicitElementSource : IElementKind
 {
     /// <summary>
     /// The top-level elements that exist because this one does. Set <see cref="ElementBuilder.ImpliedBy"/> of each.
     /// </summary>
-    IEnumerable<ElementBuilder> GetImplicitElements(Element element);
+    IEnumerable<ElementBuilder> GetImplicitElements(Element element, NamingContext context);
 }
 
 /// <summary>Finds what an element uses, once all elements are known.</summary>
-public interface IReferenceResolver : IElementKind
+public interface IReferenceResolver : IElementPart
 {
     /// <summary>
     /// Adds the dependencies of an element, and replaces the names in its properties by the ids or qualified names
-    /// they stand for. Children are resolved with their parent, by the parent's kind.
+    /// they stand for. Called for every element that the part applies to, children included, parents first.
     /// </summary>
     void Resolve(ElementBuilder element, ResolutionContext context);
 }
@@ -27,24 +67,42 @@ public interface IReferenceResolver : IElementKind
 /// <summary>Every element that a name can mean: those of the project, implicit ones and provided ones.</summary>
 public sealed class SymbolTable
 {
-    private readonly ILookup<(string Kind, QualifiedName Name), ElementId> _ids;
+    private readonly Dictionary<ElementId, Element> _elements = [];
+    private readonly ILookup<(string NameScope, QualifiedName Name), ElementId> _ids;
 
-    /// <summary>Creates a table from the ids of all elements, children included.</summary>
-    public SymbolTable(IEnumerable<ElementId> ids) => _ids = ids.Distinct().Order().ToLookup(id => (id.Kind, id.Name));
+    /// <summary>Creates a table of elements and of everything in them, as they are before names are resolved.</summary>
+    public SymbolTable(ElementKindRegistry kinds, IEnumerable<Element> elements)
+    {
+        ArgumentNullException.ThrowIfNull(kinds);
+        foreach (var element in elements.SelectMany(element => element.SelfAndDescendants()))
+        {
+            _elements.TryAdd(element.Id, element);
+        }
 
-    /// <summary>The elements with a name; several when they have signatures.</summary>
-    public IEnumerable<ElementId> Find(string kind, QualifiedName name) => _ids[(kind, name)];
+        _ids = _elements.Keys.Order().ToLookup(id => (kinds.Get(id.Kind).NameScope, id.Name));
+    }
+
+    /// <summary>The elements with a complete name; several when they have signatures.</summary>
+    public IEnumerable<ElementId> Find(string scope, QualifiedName name) => _ids[(scope, name)];
+
+    /// <summary>The element with an id, or <see langword="null"/>.</summary>
+    public Element? Find(ElementId id) => _elements.GetValueOrDefault(id);
 }
 
 /// <summary>Resolves names and collects dependencies. One instance per element.</summary>
-public sealed class ResolutionContext(SymbolTable symbols, ProjectOptions options)
+public sealed class ResolutionContext(SymbolTable symbols, ProjectOptions options, Element? parent = null, KindServices? services = null)
+    : KindContext(services)
 {
-    private const string SystemSchema = "pg_catalog";
-
     private readonly List<Dependency> _dependencies = [];
 
     /// <summary>The settings of the project.</summary>
     public ProjectOptions Options { get; } = options;
+
+    /// <summary>What contains the element, before its own names were resolved; for a child.</summary>
+    public Element? Parent { get; } = parent;
+
+    /// <summary>All elements, before their names were resolved.</summary>
+    public SymbolTable Symbols { get; } = symbols;
 
     /// <summary>Where to report a name that means nothing.</summary>
     public DiagnosticBag Diagnostics { get; } = new();
@@ -57,46 +115,73 @@ public sealed class ResolutionContext(SymbolTable symbols, ProjectOptions option
     /// search path; the first schema that has it wins, as in PostgreSQL.
     /// </summary>
     /// <param name="name">The name as written, folded.</param>
-    /// <param name="kinds">The kinds that are possible here: a table or a view after <c>FROM</c>.</param>
+    /// <param name="scopes">
+    /// The sets of names that are possible here (<see cref="IElementKind.NameScope"/>). What is found may be of a kind
+    /// that is not allowed, such as an index after <c>FROM</c>: PostgreSQL does not look further, and reports it.
+    /// </param>
     /// <returns>One element, several when they have signatures, or none.</returns>
-    public ImmutableArray<ElementId> Find(QualifiedName name, params ReadOnlySpan<string> kinds)
+    public ImmutableArray<ElementId> Find(QualifiedName name, params ReadOnlySpan<string> scopes)
     {
-        ArgumentNullException.ThrowIfNull(name);
-        ImmutableArray<QualifiedName> candidates = name.Parts.Length > 1
-            ? [name]
-            : [new(SystemSchema, name.Name), .. Options.SearchPath.Where(schema => schema != SystemSchema).Select(schema => new QualifiedName(schema, name.Name))];
-        foreach (var candidate in candidates)
+        foreach (var candidate in Candidates(name))
         {
-            var found = ImmutableArray.CreateBuilder<ElementId>();
-            foreach (var kind in kinds)
+            if (FindIn(candidate, scopes) is { IsEmpty: false } found)
             {
-                found.AddRange(symbols.Find(kind, candidate));
-            }
-
-            if (found.Count > 0)
-            {
-                return found.ToImmutable();
+                return found;
             }
         }
 
         return [];
     }
 
-    /// <summary>Records that an element, or one of its children, needs another one.</summary>
+    /// <summary>
+    /// The elements with a name in every schema of the search path, in its order. For routines and operators, where
+    /// the arguments choose among all of them.
+    /// </summary>
+    public ImmutableArray<ElementId> FindAll(QualifiedName name, params ReadOnlySpan<string> scopes)
+    {
+        var found = ImmutableArray.CreateBuilder<ElementId>();
+        foreach (var candidate in Candidates(name))
+        {
+            found.AddRange(FindIn(candidate, scopes));
+        }
+
+        return found.ToImmutable();
+    }
+
+    /// <summary>Records that an element needs another one.</summary>
     public void AddDependency(
         ElementId dependent, ElementId dependsOn, DependencyKind kind = DependencyKind.Normal, bool isBreakable = false,
         SourceLocation? location = null) => _dependencies.Add(new(dependent, dependsOn, kind, isBreakable, location));
+
+    private ImmutableArray<ElementId> FindIn(QualifiedName name, ReadOnlySpan<string> scopes)
+    {
+        var found = ImmutableArray.CreateBuilder<ElementId>();
+        foreach (var scope in scopes)
+        {
+            found.AddRange(Symbols.Find(scope, name));
+        }
+
+        return found.ToImmutable();
+    }
+
+    private ImmutableArray<QualifiedName> Candidates(QualifiedName name)
+    {
+        ArgumentNullException.ThrowIfNull(name);
+        return name.Parts.Length > 1 ? [name]
+            : Options.SearchPath.Contains(ProjectOptions.SystemSchema) ? [.. Options.SearchPath.Select(schema => new QualifiedName(schema, name.Name))]
+            : [new(ProjectOptions.SystemSchema, name.Name), .. Options.SearchPath.Select(schema => new QualifiedName(schema, name.Name))];
+    }
 }
 
 /// <summary>Checks the rules that the syntax and the names do not cover.</summary>
-public interface IElementValidator : IElementKind
+public interface IElementValidator : IElementPart
 {
-    /// <summary>Checks one element. Children are checked with their parent, by the parent's kind.</summary>
+    /// <summary>Checks one element. Called for every element that the part applies to, children included.</summary>
     void Validate(Element element, ValidationContext context);
 }
 
 /// <summary>What a validator can see. Safe to share between threads.</summary>
-public sealed class ValidationContext(Model model, ProjectOptions options)
+public sealed class ValidationContext(Model model, ProjectOptions options, KindServices? services = null) : KindContext(services)
 {
     /// <summary>The whole Model, resolved.</summary>
     public Model Model { get; } = model;

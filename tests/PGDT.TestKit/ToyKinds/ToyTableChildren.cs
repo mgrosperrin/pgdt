@@ -2,11 +2,13 @@ using System.Collections.Immutable;
 using PGDT.Core.Kinds;
 using PGDT.Core.Messages;
 using PGDT.Core.Modeling;
+using PGDT.Parsing;
+using PgSqlParser;
 
 namespace PGDT.TestKit.ToyKinds;
 
 /// <summary>A child kind with its own reader, comparison and planner.</summary>
-public sealed class ToyColumnKind : ICatalogReader, IPropertyComparer, IElementPlanner
+public sealed class ToyColumnKind : IElementKind, IStatementBinder, IReferenceResolver, ICatalogReader, IPropertyComparer, IElementPlanner
 {
     /// <summary>The id of the kind.</summary>
     public const string KindId = "toy-column";
@@ -34,7 +36,7 @@ public sealed class ToyColumnKind : ICatalogReader, IPropertyComparer, IElementP
     public Message DisplayName => ToyMessages.ToyColumnDisplayName();
 
     /// <inheritdoc />
-    public string ParentKind => ToyTableKind.KindId;
+    public ImmutableArray<string> ParentKinds => [ToyTableKind.KindId];
 
     /// <inheritdoc />
     public ImmutableArray<ElementProperty> Properties => [Position, Type, IsNotNull, IsSerial, Default];
@@ -52,7 +54,34 @@ public sealed class ToyColumnKind : ICatalogReader, IPropertyComparer, IElementP
     ];
 
     /// <inheritdoc />
-    public ComparisonResult? Compare(ElementProperty definition, Element source, Element target) =>
+    public ImmutableArray<StatementShape> Statements => [StatementShape.Of<CommentStmt>(ObjectType.ObjectColumn)];
+
+    /// <inheritdoc />
+    public void Bind(ParsedStatement statement, BindingContext context)
+    {
+        var comment = (CommentStmt)statement.Statement;
+        ImmutableArray<string> parts = [.. comment.Object.List.Items.Select(item => item.String.Sval)];
+        var relation = new ElementTarget(Toy.Relation, new(parts[..^1]));
+        context.Supplement(new(KindId, new(parts[^1]), Parent: relation), statement.Span).Comment = comment.Comment;
+    }
+
+    /// <inheritdoc />
+    public void Resolve(ElementBuilder element, ResolutionContext context)
+    {
+        foreach (var name in element.Get(Default) is { } expression ? ToyRoutineKind.CalledRoutines($"SELECT {expression}") : [])
+        {
+            if (Toy.Find(name, element, context, ToyRoutineKind.KindId) is { } routine)
+            {
+                context.AddDependency(element.Id, routine, location: element.Origin);
+            }
+        }
+    }
+
+    /// <inheritdoc />
+    public bool IsCreatedWithParent(Element child) => true;
+
+    /// <inheritdoc />
+    public ComparisonResult? Compare(ElementProperty definition, Element source, Element target, ComparisonContext context) =>
         ReferenceEquals(definition, Type) && source.Get(Type) == "decimal" && target.Get(Type) == "numeric"
             ? ComparisonResult.Equal
             : null;
@@ -115,7 +144,7 @@ public sealed class ToyColumnKind : ICatalogReader, IPropertyComparer, IElementP
 }
 
 /// <summary>A child kind that is created after everything else, so that two tables can reference each other.</summary>
-public sealed class ToyForeignKeyKind : IElementPlanner
+public sealed class ToyForeignKeyKind : INameGenerator, IReferenceResolver, IElementPlanner
 {
     /// <summary>The id of the kind.</summary>
     public const string KindId = "toy-foreign-key";
@@ -139,10 +168,29 @@ public sealed class ToyForeignKeyKind : IElementPlanner
     public Message DisplayName => ToyMessages.ToyForeignKeyDisplayName();
 
     /// <inheritdoc />
-    public string ParentKind => ToyTableKind.KindId;
+    public ImmutableArray<string> ParentKinds => [ToyTableKind.KindId];
 
     /// <inheritdoc />
     public ImmutableArray<ElementProperty> Properties => [Columns, References, WrittenReference];
+
+    /// <inheritdoc />
+    public QualifiedName GenerateName(Element element, Element? parent, NamingContext context) =>
+        Toy.FreeName(parent!.Id.Name, $"{parent.Id.Name.Name}_{string.Join('_', element.Get(Columns))}_fkey", KindId, context);
+
+    /// <inheritdoc />
+    public void Resolve(ElementBuilder element, ResolutionContext context)
+    {
+        var name = QualifiedName.Parse(element.Get(WrittenReference)!);
+        element.Set(WrittenReference, null);
+        if (Toy.Find(name, element, context, Toy.Relation) is { } table)
+        {
+            element.Set(References, table);
+            context.AddDependency(element.Id, table, isBreakable: true, location: element.Origin);
+        }
+    }
+
+    /// <inheritdoc />
+    public bool IsDroppedWithParent(Element child) => false;
 
     /// <inheritdoc />
     public string DocumentationPage => "concepts.md";
@@ -176,7 +224,7 @@ public sealed class ToyForeignKeyKind : IElementPlanner
 }
 
 /// <summary>A kind whose elements come with others.</summary>
-public sealed class ToySequenceKind : IReferenceResolver
+public sealed class ToySequenceKind : IElementKind, IReferenceResolver
 {
     /// <summary>The id of the kind.</summary>
     public const string KindId = "toy-sequence";
@@ -189,6 +237,9 @@ public sealed class ToySequenceKind : IReferenceResolver
 
     /// <inheritdoc />
     public Message DisplayName => ToyMessages.ToySequenceDisplayName();
+
+    /// <inheritdoc />
+    public string NameScope => Toy.Relation;
 
     /// <inheritdoc />
     public ImmutableArray<ElementProperty> Properties => [OwnedBy];

@@ -23,7 +23,7 @@ public class ElementKindTests(PostgresFixture postgres)
     [Fact, UnitTest]
     public void Kinds_are_found_by_scanning_with_parents_first() =>
         ToyProject.Kinds.Kinds.Select(kind => kind.Id).Should().Equal(
-            "toy-routine", "toy-sequence", "toy-table", "toy-column", "toy-foreign-key");
+            "toy-routine", "toy-sequence", "toy-table", "toy-view", "toy-column", "toy-foreign-key", "toy-trigger");
 
     [Fact, UnitTest]
     public void Implicit_elements_and_dependencies_are_in_the_model()
@@ -92,7 +92,7 @@ public class ElementKindTests(PostgresFixture postgres)
         var owned = ToyProject.Compile("CREATE TABLE a (x int); ALTER TABLE a OWNER TO alice");
 
         ToyProject.Compare(plain, owned).Should().BeEmpty();
-        ToyProject.Compare(owned, plain).Should().ContainSingle().Which.Find(ToyTableKind.Owner).Should().NotBeNull();
+        ToyProject.Compare(owned, plain).Should().ContainSingle().Which.Find(ToyOwnerFacet.Owner).Should().NotBeNull();
     }
 
     [Theory, UnitTest]
@@ -114,6 +114,120 @@ public class ElementKindTests(PostgresFixture postgres)
 
         diagnostics.Select(diagnostic => diagnostic.Location!.ToString()).Should().Equal("1.sql(2,3)");
         diagnostics[0].Message.Arguments[0].Value.ToString().Should().HaveLength(32);
+    }
+
+    [Fact, UnitTest]
+    public void The_order_and_the_spelling_of_statements_do_not_change_the_model()
+    {
+        string[] statements =
+        [
+            "CREATE TABLE app.t (id serial, parent int REFERENCES t, other int CONSTRAINT t_parent_fkey REFERENCES t)",
+            "COMMENT ON TABLE t IS 'in app, not in public'",
+            "COMMENT ON COLUMN t.id IS 'c'",
+            "ALTER TABLE v OWNER TO alice",
+            "CREATE VIEW v AS SELECT id FROM t",
+            "CREATE TRIGGER tr AFTER INSERT ON t EXECUTE FUNCTION f()",
+            "CREATE TRIGGER tr AFTER INSERT ON v EXECUTE FUNCTION app.f()",
+            "CREATE FUNCTION f() RETURNS trigger LANGUAGE sql AS ''",
+            "CREATE FUNCTION f(a t) RETURNS int LANGUAGE sql AS ''",
+            "COMMENT ON FUNCTION app.f(app.t) IS 'd'",
+        ];
+        var options = new ProjectOptions { SearchPath = ["app", "public"] };
+        var (expected, diagnostics) = ToyProject.Analyze(options, statements);
+
+        diagnostics.Should().BeEmpty();
+        Snapshot.Text(string.Concat(expected.Elements.SelectMany(element => element.SelfAndDescendants()).Select(element =>
+            $"{element.Id}: {string.Join(", ", element.Values.Select(value => $"{value.Key}={value.Value}"))} {element.Comment}".TrimEnd() + "\n")));
+        var random = new Random(1);
+        for (var round = 0; round < 20; round++)
+        {
+            random.Shuffle(statements);
+            ToyProject.Analyze(options, statements).Model.Should().Be(expected);
+        }
+    }
+
+    [Theory, UnitTest]
+    [InlineData("CREATE TABLE a (x int); CREATE VIEW a AS SELECT 1", "1.sql(1,37): error PGDT9005: public.a is defined twice.\n")]
+    [InlineData("CREATE FUNCTION f(int) RETURNS int LANGUAGE sql AS ''; CREATE FUNCTION public.f(b integer) RETURNS int LANGUAGE sql AS ''",
+        "1.sql(1,56): error PGDT9005: public.f(integer) is defined twice.\n")]
+    [InlineData("CREATE VIEW v AS SELECT 1; COMMENT ON COLUMN v.c IS ''", "1.sql(1,28): error PGDT9002: Nothing has the name v.c.\n")]
+    [InlineData("CREATE TRIGGER t AFTER INSERT ON v EXECUTE FUNCTION f()", "1.sql(1,1): error PGDT9002: Nothing has the name v.\n")]
+    [InlineData("CREATE TABLE a (x int); ALTER TABLE a OWNER TO b, ADD y int, DROP x",
+        "1.sql(1,25): error PGDT9004: The statement AlterTableStmt ObjectTable AtAddColumn is not supported.\n"
+        + "1.sql(1,25): error PGDT9004: The statement AlterTableStmt ObjectTable AtDropColumn is not supported.\n")]
+    public void What_cannot_be_understood_is_reported(string script, string expected) =>
+        ProductAssemblies.Render(ToyProject.Analyze(new(), script).Diagnostics).Should().Be(expected);
+
+    [Fact, UnitTest]
+    public void A_rename_changes_nothing_else()
+    {
+        const string Script = """
+            CREATE TABLE app.old (id int, parent int CONSTRAINT k REFERENCES app.old);
+            CREATE TABLE app.other (x int CONSTRAINT k REFERENCES app.old);
+            CREATE TRIGGER tr AFTER INSERT ON app.old EXECUTE FUNCTION app.f();
+            CREATE FUNCTION app.f() RETURNS trigger LANGUAGE sql AS '';
+            """;
+        var target = ToyProject.Compile(Script);
+        var source = ToyProject.Compile(Script.Replace("app.old", "app.new", StringComparison.Ordinal).Replace("id int", "key int", StringComparison.Ordinal));
+        var (oldTable, newTable) = (Toy.Table("app", "old"), Toy.Table("app", "new"));
+
+        var difference = ToyProject.Compare(source, target, (oldTable, newTable), (Toy.Column(oldTable, "id"), Toy.Column(newTable, "key")))
+            .Should().ContainSingle().Subject;
+
+        difference.RenamedFrom.Should().Be(oldTable);
+        difference.Properties.Should().BeEmpty();
+        difference.Children.Should().ContainSingle().Which.RenamedFrom.Should().Be(Toy.Column(oldTable, "id"));
+        ToyProject.Plan(source, target, null, (oldTable, newTable), (Toy.Column(oldTable, "id"), Toy.Column(newTable, "key")))
+            .Should().ContainSingle().Which.Kind.Should().Be(OperationKind.Rename);
+    }
+
+    [Fact, UnitTest]
+    public void What_others_add_to_an_element_comes_back_when_it_is_recreated()
+    {
+        const string Script = """
+            CREATE TABLE a (x int, y int REFERENCES b) PARTITION BY RANGE (x);
+            CREATE TABLE b (x int);
+            ALTER TABLE a OWNER TO alice;
+            CREATE TRIGGER tr AFTER INSERT ON a EXECUTE FUNCTION f();
+            CREATE FUNCTION f() RETURNS trigger LANGUAGE sql AS '';
+            """;
+
+        Snapshot.Text(Describe(ToyProject.Plan(ToyProject.Compile(Script.Replace("(x);", "(y);", StringComparison.Ordinal)), ToyProject.Compile(Script))));
+    }
+
+    [Fact, UnitTest]
+    public void Properties_are_compared_as_they_say()
+    {
+        var kind = new ComparedKind();
+        var comparer = new ElementComparer(new([kind]), new(Model.Empty, Model.Empty));
+        string[] Compare(Action<ElementBuilder> source, Action<ElementBuilder> target)
+        {
+            var (left, right) = (new ElementBuilder(ElementId.Parse("compared:a")), new ElementBuilder(ElementId.Parse("compared:a")));
+            source(left);
+            target(right);
+            return [.. comparer.Compare(left.Build(), right.Build())?.Properties.Select(difference =>
+                difference.Property.Name + (difference.IsUnverifiable ? "?" : "")) ?? []];
+        }
+
+        Compare(source => source.Set(ComparedKind.IgnoreCase, "A").Set(ComparedKind.Set, ["a", "b", "a"]),
+            target => target.Set(ComparedKind.IgnoreCase, "a").Set(ComparedKind.Set, ["b", "a"])).Should().BeEmpty();
+        Compare(source => source.Set(ComparedKind.IgnoreCase, "A").Set(ComparedKind.Set, ["a", "b"]),
+            target => target.Set(ComparedKind.IgnoreCase, "b").Set(ComparedKind.Set, ["a", "c"])).Should().Equal("ignoreCase", "set");
+        Compare(source => source.Set(ComparedKind.Ordered, ["a", "b"]), target => target.Set(ComparedKind.Ordered, ["b", "a"])).Should().Equal("ordered");
+        Compare(source => source.Set(ComparedKind.Expression, "a"), target => target.Set(ComparedKind.Expression, "b")).Should().Equal("expression?");
+        Compare(source => source.Set(ComparedKind.Expression, "a"), _ => { }).Should().Equal("expression");
+        Compare(_ => { }, target => target.Set(ComparedKind.Unmanaged, "b")).Should().BeEmpty();
+        Compare(source => source.Set(ComparedKind.Unmanaged, "a"), _ => { }).Should().Equal("unmanaged");
+    }
+
+    [Fact, UnitTest]
+    public void A_service_is_given_by_type()
+    {
+        var services = KindServices.None.With("text");
+
+        new NamingContext((_, _) => false, services).Services.Get<string>().Should().Be("text");
+        var get = () => KindServices.None.Get<string>();
+        get.Should().Throw<InvalidOperationException>().WithMessage("This phase has no String.");
     }
 
     [Fact, UnitTest]
@@ -173,9 +287,10 @@ public class ElementKindTests(PostgresFixture postgres)
         }
 
         var source = ToyProject.Compile(Script.Replace("dropped integer, ", "", StringComparison.Ordinal));
-        ToyProject.Compare(source, builder.Build()).SelectMany(difference => difference.Children)
-            .Should().OnlyContain(difference => difference.Properties.All(property => property.IsUnverifiable));
-        builder.Build().OfKind(ToyColumnKind.KindId).Should().HaveCount(3);
+        var target = builder.Build();
+        ToyProject.Compare(source, target).Should().BeEmpty();
+        target.Elements.Select(element => $"{element.Id.Name} {element.Comment} {element.Get(ToyTableKind.IsUnlogged)} {element.Children.Length}")
+            .Should().Equal("app.t é False 2", "app.u  True 1");
     }
 
     private static string Describe(IEnumerable<Operation> operations)
@@ -193,13 +308,30 @@ public class ElementKindTests(PostgresFixture postgres)
         return text.ToString();
     }
 
+    private sealed class ComparedKind : IElementKind
+    {
+        public static readonly ElementProperty<string?> IgnoreCase = ElementProperty.Text("ignoreCase", new("x"), PropertyComparison.IgnoreCase);
+        public static readonly ElementProperty<ImmutableArray<string>> Set = ElementProperty.TextList("set", new("x"), PropertyComparison.UnorderedSet);
+        public static readonly ElementProperty<ImmutableArray<string>> Ordered = ElementProperty.TextList("ordered", new("x"));
+        public static readonly ElementProperty<string?> Expression = ElementProperty.Sql("expression", new("x"));
+        public static readonly ElementProperty<string?> Unmanaged = ElementProperty.Text("unmanaged", new("x"), absence: PropertyAbsence.Unmanaged);
+
+        public string Id => "compared";
+
+        public Message DisplayName => new("fake");
+
+        public ImmutableArray<ElementProperty> Properties => [IgnoreCase, Set, Ordered, Expression, Unmanaged];
+
+        public string DocumentationPage => "";
+    }
+
     private sealed class FakeKind(string id, string? parentKind) : IElementKind
     {
         public string Id => id;
 
         public Message DisplayName => new("fake");
 
-        public string? ParentKind => parentKind;
+        public ImmutableArray<string> ParentKinds => parentKind is null ? [] : [parentKind];
 
         public ImmutableArray<ElementProperty> Properties => [];
 

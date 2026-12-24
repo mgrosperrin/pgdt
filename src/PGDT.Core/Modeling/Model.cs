@@ -23,7 +23,11 @@ public sealed class Model : IEquatable<Model>
 
         _byKind = Elements.SelectMany(element => element.SelfAndDescendants()).OrderBy(element => element.Id)
             .ToLookup(element => element.Id.Kind, StringComparer.Ordinal);
-        Dependencies = new(dependencies);
+
+        // What comes with an element cannot exist before it.
+        Dependencies = new(dependencies.Concat(Elements
+            .Where(element => element.ImpliedBy is not null)
+            .Select(element => new Dependency(element.Id, element.ImpliedBy!, DependencyKind.Automatic))));
     }
 
     /// <summary>A Model without elements.</summary>

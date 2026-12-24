@@ -24,5 +24,6 @@ This changes two defaults of step 03, which asked for elements serialized by Sys
 
 - Property names and value types are part of the Package format (rule C6): renaming one means a new format version.
 - A property is not stored when it has its default value, so that "absent" and "default" cannot differ.
+- Properties can come from somewhere else than the kind: a facet adds an owner or privileges to many kinds, without editing them.
 - What is a child and what is top-level follows the plan: columns, constraints, triggers and policies are children, whose id contains the name of their parent; everything named inside a schema is top-level.
 - Children are sorted by id, never by position. A position that matters is a property.

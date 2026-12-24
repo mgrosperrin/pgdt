@@ -1,16 +1,17 @@
 using System.Collections.Immutable;
 using System.Data.Common;
+using PGDT.Core.Diagnostics;
 using PGDT.Core.Modeling;
 using PGDT.Core.Options;
 
 namespace PGDT.Core.Kinds;
 
 /// <summary>Reads elements from the system catalogs of a live database.</summary>
-public interface ICatalogReader : IElementKind
+public interface ICatalogReader : IElementPart
 {
     /// <summary>
-    /// The queries, run in this order after those of <see cref="IElementKind.ParentKind"/>. Declared as data so that
-    /// the caller can send those of all kinds in one round trip.
+    /// The queries, run in this order after those of <see cref="IElementKind.ParentKinds"/>, or of all kinds for a
+    /// facet. Declared as data so that the caller can send them all in one round trip.
     /// </summary>
     ImmutableArray<CatalogQuery> Queries { get; }
 }
@@ -39,12 +40,15 @@ public sealed record CatalogQuery(
 public readonly record struct CatalogAddress(uint ClassId, uint ObjectId, int SubId = 0);
 
 /// <summary>Collects the elements read from a database. Not thread-safe.</summary>
-public sealed class CatalogReadContext(int postgresVersion, ModelBuilder model)
+public sealed class CatalogReadContext(int postgresVersion, ModelBuilder model, KindServices? services = null) : KindContext(services)
 {
     private readonly Dictionary<CatalogAddress, ElementBuilder> _elements = [];
 
     /// <summary>The major version of the server.</summary>
     public int PostgresVersion { get; } = postgresVersion;
+
+    /// <summary>Where to report what the Model cannot say, such as an index that PostgreSQL marks as invalid.</summary>
+    public DiagnosticBag Diagnostics { get; } = new();
 
     /// <summary>The Model being read.</summary>
     public ModelBuilder Model { get; } = model;

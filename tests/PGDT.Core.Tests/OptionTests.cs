@@ -39,11 +39,11 @@ public class OptionTests
     }
 
     [Fact]
-    public void The_search_path_is_the_default_schema_unless_it_is_set()
+    public void The_default_schema_is_the_first_of_the_search_path()
     {
         new ProjectOptions().SearchPath.Should().Equal("public");
-        new ProjectOptions { DefaultSchema = "app" }.SearchPath.Should().Equal("app");
-        new ProjectOptions { DefaultSchema = "app", SearchPath = ["a", "b"] }.SearchPath.Should().Equal("a", "b");
+        new ProjectOptions().DefaultSchema.Should().Be("public");
+        new ProjectOptions { SearchPath = ["pg_catalog", "a", "b"] }.DefaultSchema.Should().Be("a");
     }
 
     [Theory]

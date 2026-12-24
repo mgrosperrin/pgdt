@@ -17,6 +17,7 @@ public sealed class ElementBuilder
     {
         Comment = element.Comment;
         Origin = element.Origin;
+        IsNameGenerated = element.IsNameGenerated;
         ImpliedBy = element.ImpliedBy;
         Provider = element.Provider;
         foreach (var (name, value) in element.Values)
@@ -38,6 +39,12 @@ public sealed class ElementBuilder
 
     /// <summary>Where the element is defined.</summary>
     public SourceLocation? Origin { get; set; }
+
+    /// <summary>
+    /// Whether the script does not name the element. Its kind then chooses a name (<c>INameGenerator</c>), once the
+    /// names that the scripts give are known.
+    /// </summary>
+    public bool IsNameGenerated { get; set; }
 
     /// <summary>The element whose creation also creates this one.</summary>
     public ElementId? ImpliedBy { get; set; }
@@ -79,6 +86,38 @@ public sealed class ElementBuilder
 
     /// <summary>Whether a child with this id exists.</summary>
     public bool HasChild(ElementId id) => _children.ContainsKey(id);
+
+    /// <summary>Removes a child.</summary>
+    /// <returns>Whether it existed.</returns>
+    public bool RemoveChild(ElementId id) => _children.Remove(id);
+
+    /// <summary>
+    /// The same content under another id. The ids of the parts follow; references elsewhere do not, so give ids before
+    /// anything refers to them.
+    /// </summary>
+    public ElementBuilder WithId(ElementId id)
+    {
+        var result = new ElementBuilder(id)
+        {
+            Comment = Comment,
+            Origin = Origin,
+            IsNameGenerated = IsNameGenerated,
+            ImpliedBy = ImpliedBy,
+            Provider = Provider,
+        };
+        foreach (var (name, value) in Values)
+        {
+            result.Values.Add(name, value);
+        }
+
+        foreach (var child in Children)
+        {
+            var childId = child.Id.Rebase(Id, id);
+            result._children.Add(childId, child.WithId(childId));
+        }
+
+        return result;
+    }
 
     /// <summary>
     /// Adds what another description of the same element says: properties, children and comment. This is how

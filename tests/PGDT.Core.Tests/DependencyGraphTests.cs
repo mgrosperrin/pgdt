@@ -43,6 +43,42 @@ public class DependencyGraphTests
     }
 
     [Fact]
+    public void All_the_cycles_of_a_group_are_reported() =>
+        Graph("a>b", "b>a", "b>c", "c>b", "c>d", "d>a").Order(Ids("abcd")).Cycles.Select(cycle => Names(cycle)).Should().Equal("ab", "abcd", "bc");
+
+    [Fact]
+    public void As_few_dependencies_as_possible_are_broken()
+    {
+        var order = Graph("a~b", "b>c", "c~a", "d~c", "e?d").Order(Ids("abcde"));
+
+        Names(order.Order).Should().Be("acbde");
+        order.Broken.Select(dependency => dependency.ToString()).Should().Equal("t:a -> t:b");
+    }
+
+    [Fact]
+    public void Many_cycles_do_not_take_long()
+    {
+        const int Count = 2_000;
+        var ids = Enumerable.Range(0, Count).Select(index => new ElementId("t", new($"n{index}"))).ToArray();
+        var random = new Random(1);
+        var graph = new DependencyGraph(Enumerable.Range(0, Count * 5).Select(index =>
+            new Dependency(ids[random.Next(Count)], ids[random.Next(Count)], IsBreakable: index % 5 != 0)));
+
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        graph.Order(ids).Order.Should().HaveCount(Count);
+        watch.Elapsed.Should().BeLessThan(TimeSpan.FromSeconds(20));
+    }
+
+    [Fact]
+    public void Of_the_same_dependency_the_one_with_a_place_is_kept()
+    {
+        var location = new SourceLocation("a.sql", default, default);
+        var dependency = new Dependency(Ids("a")[0], Ids("b")[0]);
+
+        new DependencyGraph([dependency, dependency with { Location = location }]).Dependencies.Should().ContainSingle().Which.Location.Should().Be(location);
+    }
+
+    [Fact]
     public void A_cycle_is_broken_where_that_is_possible()
     {
         var order = Graph("a>b", "b?a", "c>d", "d~c", "d?c").Order(Ids("abcd"));

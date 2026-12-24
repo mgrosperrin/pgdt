@@ -88,13 +88,43 @@ public class ModelTests
     }
 
     [Fact]
+    public void Deep_values_survive_a_round_trip()
+    {
+        PropertyValue value = new PropertyValue.Flag(true);
+        for (var depth = 0; depth < 200; depth++)
+        {
+            value = new PropertyValue.List([value]);
+        }
+
+        var builder = new ModelBuilder();
+        builder.Element(ElementId.Parse("t:a")).SetValue("deep", value);
+        var model = builder.Build();
+
+        ModelJson.Deserialize(ModelJson.Serialize(model)).Should().Be(model);
+    }
+
+    [Fact]
+    public void What_uses_an_implicit_element_comes_after_the_element_that_brings_it()
+    {
+        var (table, sequence, function) = (ElementId.Parse("table:t"), ElementId.Parse("sequence:t_id_seq"), ElementId.Parse("function:f()"));
+        var builder = new ModelBuilder();
+        var column = builder.Element(table).Child(ElementId.Parse("column:t.id"));
+        builder.Element(sequence).ImpliedBy = column.Id;
+        builder.Element(function);
+        var model = builder.Add(new(function, sequence)).Build();
+
+        model.CreationOrder().Order.Should().Equal(table, sequence, function);
+        model.Dependencies.AllDependentsOf([column.Id]).Should().Equal(function, sequence);
+    }
+
+    [Fact]
     public void Merging_keeps_the_first_value_and_tells_the_conflicts()
     {
-        var builder = new ElementBuilder(Toy.Table("a")) { Comment = "one" }.Set(ToyTableKind.Owner, "alice");
-        var other = new ElementBuilder(Toy.Table("a")) { Comment = "two" }.Set(ToyTableKind.Owner, "bob").Set(ToyTableKind.IsUnlogged, true);
+        var builder = new ElementBuilder(Toy.Table("a")) { Comment = "one" }.Set(ToyOwnerFacet.Owner, "alice");
+        var other = new ElementBuilder(Toy.Table("a")) { Comment = "two" }.Set(ToyOwnerFacet.Owner, "bob").Set(ToyTableKind.IsUnlogged, true);
 
         builder.Merge(other.Build()).Should().Equal("owner", "comment");
-        builder.Get(ToyTableKind.Owner).Should().Be("alice");
+        builder.Get(ToyOwnerFacet.Owner).Should().Be("alice");
         builder.Get(ToyTableKind.IsUnlogged).Should().BeTrue();
         builder.Merge(other.Build()).Should().HaveCount(2);
     }
@@ -109,7 +139,7 @@ public class ModelTests
 
     private static Model Sample()
     {
-        var model = ToyProject.Analyze(new ProjectOptions { DefaultSchema = "app" }, """
+        var model = ToyProject.Analyze(new ProjectOptions { SearchPath = ["app"] }, """
             CREATE UNLOGGED TABLE "É t" (id serial NOT NULL, i numeric(10, 2) DEFAULT f(1), parent int REFERENCES app.b);
             COMMENT ON TABLE "É t" IS '<a> "b" 😀';
             CREATE TABLE b (x int);

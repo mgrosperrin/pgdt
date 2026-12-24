@@ -123,4 +123,28 @@
   <data name="toy.template.table" xml:space="preserve">
     <value>Table</value>
   </data>
+  <data name="PGDT9004" xml:space="preserve">
+    <value>The statement {statement} is not supported.</value>
+    <comment>statement: a technical name.</comment>
+  </data>
+  <data name="PGDT9005" xml:space="preserve">
+    <value>{element} is defined twice.</value>
+    <comment>element: a name.</comment>
+  </data>
+  <data name="toy.view.displayName" xml:space="preserve">
+    <value>view</value>
+  </data>
+  <data name="toy.trigger.displayName" xml:space="preserve">
+    <value>trigger</value>
+  </data>
+  <data name="toy.property.query" xml:space="preserve">
+    <value>query</value>
+  </data>
+  <data name="toy.property.function" xml:space="preserve">
+    <value>function</value>
+  </data>
+  <data name="toy.plan.owner" xml:space="preserve">
+    <value>Change the owner of {name}.</value>
+    <comment>name: a name.</comment>
+  </data>
 </root>

@@ -9,7 +9,7 @@ using PgSqlParser;
 namespace PGDT.TestKit.ToyKinds;
 
 /// <summary>A routine-like kind: overloads told apart by their signature, and a body that is a text.</summary>
-public sealed class ToyRoutineKind : IStatementBinder, IReferenceResolver, IElementPlanner
+public sealed class ToyRoutineKind : IStatementBinder, ISignatureResolver, IReferenceResolver, IElementPlanner
 {
     /// <summary>The id of the kind.</summary>
     public const string KindId = "toy-routine";
@@ -33,11 +33,21 @@ public sealed class ToyRoutineKind : IStatementBinder, IReferenceResolver, IElem
     public string DocumentationPage => "concepts.md";
 
     /// <inheritdoc />
-    public ImmutableArray<StatementShape> Statements => [StatementShape.Of<CreateFunctionStmt>()];
+    public ImmutableArray<StatementShape> Statements =>
+        [StatementShape.Of<CreateFunctionStmt>(), StatementShape.Of<CommentStmt>(ObjectType.ObjectFunction)];
 
     /// <inheritdoc />
     public void Bind(ParsedStatement statement, BindingContext context)
     {
+        if (statement.Statement is CommentStmt comment)
+        {
+            var target = comment.Object.ObjectWithArgs;
+            context.Supplement(
+                new(KindId, new([.. target.Objname.Select(part => part.String.Sval)]), string.Join(", ", target.Objargs.Select(node => Toy.TypeText(node.TypeName)))),
+                statement.Span).Comment = comment.Comment;
+            return;
+        }
+
         var create = (CreateFunctionStmt)statement.Statement;
         ImmutableArray<string> name = [.. create.Funcname.Select(part => part.String.Sval)];
         var signature = string.Join(", ", create.Parameters
@@ -49,6 +59,12 @@ public sealed class ToyRoutineKind : IStatementBinder, IReferenceResolver, IElem
             .Set(Returns, Toy.TypeText(create.ReturnType))
             .Set(Body, create.Options.Select(node => node.DefElem).First(option => option.Defname == "as").Arg.List.Items[0].String.Sval);
     }
+
+    /// <inheritdoc />
+    public string ResolveSignature(string signature, ResolutionContext context) => string.Join(", ", signature.Split(", ")
+        .Select(type => QualifiedName.TryParse(type, out var name) && context.Find(name, Toy.Relation) is [var relation, ..]
+            ? relation.Name.ToString()
+            : type));
 
     /// <inheritdoc />
     public void Resolve(ElementBuilder element, ResolutionContext context)
@@ -68,7 +84,7 @@ public sealed class ToyRoutineKind : IStatementBinder, IReferenceResolver, IElem
 
         foreach (var routine in CalledRoutines(element.Get(Body)!))
         {
-            foreach (var overload in context.Find(routine, KindId))
+            foreach (var overload in context.FindAll(routine, KindId))
             {
                 context.AddDependency(element.Id, overload, DependencyKind.Soft, location: element.Origin);
             }
@@ -76,7 +92,7 @@ public sealed class ToyRoutineKind : IStatementBinder, IReferenceResolver, IElem
 
         void AddDependencies(QualifiedName name, DependencyKind kind)
         {
-            foreach (var table in context.Find(name, ToyTableKind.KindId))
+            foreach (var table in context.Find(name, Toy.Relation))
             {
                 context.AddDependency(element.Id, table, kind, location: element.Origin);
             }
@@ -97,7 +113,7 @@ public sealed class ToyRoutineKind : IStatementBinder, IReferenceResolver, IElem
             };
         }
 
-        if (difference.Source is { } routine)
+        if (difference.Source is { } routine && (difference.Kind == DifferenceKind.Create || mustRecreate || difference.Find(Body) is not null))
         {
             var isReplaced = difference.Kind == DifferenceKind.Alter && !mustRecreate;
             yield return new(id, isReplaced ? OperationKind.Replace : OperationKind.Create,
@@ -112,6 +128,6 @@ public sealed class ToyRoutineKind : IStatementBinder, IReferenceResolver, IElem
     internal static IEnumerable<QualifiedName> CalledRoutines(string sql) => Nodes<FuncCall>(sql)
         .Select(call => new QualifiedName([.. call.Funcname.Select(part => part.String.Sval)]));
 
-    private static IEnumerable<T> Nodes<T>(string sql) => PostgresSqlParser.Instance.ParseScript(SourceText.From(sql))
+    internal static IEnumerable<T> Nodes<T>(string sql) => PostgresSqlParser.Instance.ParseScript(SourceText.From(sql))
         .Statements.SelectMany(statement => statement.Node.Descendants()).OfType<T>();
 }

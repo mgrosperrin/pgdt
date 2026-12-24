@@ -1,9 +1,9 @@
 using System.Collections.Immutable;
+using System.Globalization;
 using PGDT.Core.Kinds;
 using PGDT.Core.Messages;
 using PGDT.Core.Modeling;
 using PGDT.Parsing;
-using PGDT.Text;
 using PgSqlParser;
 
 namespace PGDT.TestKit.ToyKinds;
@@ -13,17 +13,13 @@ namespace PGDT.TestKit.ToyKinds;
 /// possible in place or not.
 /// </summary>
 public sealed class ToyTableKind
-    : IStatementBinder, IImplicitElementSource, IReferenceResolver, IElementValidator, ICatalogReader, IElementPlanner, IItemTemplateSource
+    : IStatementBinder, IImplicitElementSource, IElementValidator, ICatalogReader, IElementPlanner, IItemTemplateSource
 {
     /// <summary>The id of the kind.</summary>
     public const string KindId = "toy-table";
 
     /// <summary>Can change in place.</summary>
     public static readonly ElementProperty<bool> IsUnlogged = ElementProperty.Flag("isUnlogged", ToyMessages.ToyPropertyUnlogged());
-
-    /// <summary>Not compared when the project does not set it.</summary>
-    public static readonly ElementProperty<string?> Owner =
-        ElementProperty.Text("owner", ToyMessages.ToyPropertyOwner(), absence: PropertyAbsence.Unmanaged);
 
     /// <summary>Cannot change in place.</summary>
     public static readonly ElementProperty<string?> PartitionKey =
@@ -36,19 +32,17 @@ public sealed class ToyTableKind
     public Message DisplayName => ToyMessages.ToyTableDisplayName();
 
     /// <inheritdoc />
-    public ImmutableArray<ElementProperty> Properties => [IsUnlogged, Owner, PartitionKey];
+    public string NameScope => Toy.Relation;
+
+    /// <inheritdoc />
+    public ImmutableArray<ElementProperty> Properties => [IsUnlogged, PartitionKey];
 
     /// <inheritdoc />
     public string DocumentationPage => "concepts.md";
 
     /// <inheritdoc />
     public ImmutableArray<StatementShape> Statements =>
-    [
-        StatementShape.Of<CreateStmt>(),
-        StatementShape.Of<AlterTableStmt>(ObjectType.ObjectTable),
-        StatementShape.Of<CommentStmt>(ObjectType.ObjectTable),
-        StatementShape.Of<CommentStmt>(ObjectType.ObjectColumn),
-    ];
+        [StatementShape.Of<CreateStmt>(), StatementShape.Of<CommentStmt>(ObjectType.ObjectTable)];
 
     /// <inheritdoc />
     public ImmutableArray<ItemTemplate> Templates =>
@@ -76,69 +70,27 @@ public sealed class ToyTableKind
     /// <inheritdoc />
     public void Bind(ParsedStatement statement, BindingContext context)
     {
-        switch (statement.Statement)
+        if (statement.Statement is CreateStmt create)
         {
-            case CreateStmt create:
-                BindCreate(create, statement, context);
-                break;
-            case AlterTableStmt alter:
-                var altered = context.Supplement(TableId(alter.Relation, context), NameSpan(statement, alter.Relation.Location));
-                foreach (var command in alter.Cmds.Select(node => node.AlterTableCmd).Where(command => command.Subtype == AlterTableType.AtChangeOwner))
-                {
-                    altered.Set(Owner, command.Newowner.Rolename);
-                }
-
-                break;
-            case CommentStmt comment:
-                ImmutableArray<string> parts = [.. comment.Object.List.Items.Select(item => item.String.Sval)];
-                var isColumn = comment.Objtype == ObjectType.ObjectColumn;
-                var tableParts = isColumn ? parts[..^1] : parts;
-                var tableId = new ElementId(KindId, tableParts.Length == 1 ? context.QualifyNew(null, tableParts[0]) : new(tableParts));
-                (isColumn
-                    ? context.Supplement(Toy.Column(tableId, parts[^1]), statement.Span, tableId)
-                    : context.Supplement(tableId, statement.Span)).Comment = comment.Comment;
-                break;
+            BindCreate(create, statement, context);
+        }
+        else if (statement.Statement is CommentStmt comment)
+        {
+            var name = new QualifiedName([.. comment.Object.List.Items.Select(item => item.String.Sval)]);
+            context.Supplement(new(Toy.Relation, name), statement.Span).Comment = comment.Comment;
         }
     }
 
     /// <inheritdoc />
-    public IEnumerable<ElementBuilder> GetImplicitElements(Element element) => element.Children
+    public IEnumerable<ElementBuilder> GetImplicitElements(Element element, NamingContext context) => element.Children
         .Where(child => child.Id.Kind == ToyColumnKind.KindId && child.Get(ToyColumnKind.IsSerial))
         .Select(column => new ElementBuilder(new(
             ToySequenceKind.KindId,
-            element.Id.Name.Qualifier!.Append($"{element.Id.Name.Name}_{column.Id.Name.Name}_seq")))
+            Toy.FreeName(element.Id.Name.Qualifier!, $"{element.Id.Name.Name}_{column.Id.Name.Name}_seq", Toy.Relation, context)))
         {
             ImpliedBy = column.Id,
             Origin = column.Origin,
         }.Set(ToySequenceKind.OwnedBy, column.Id));
-
-    /// <inheritdoc />
-    public void Resolve(ElementBuilder element, ResolutionContext context)
-    {
-        foreach (var child in element.Children)
-        {
-            if (child.Id.Kind == ToyForeignKeyKind.KindId)
-            {
-                var name = QualifiedName.Parse(child.Get(ToyForeignKeyKind.WrittenReference)!);
-                child.Set(ToyForeignKeyKind.WrittenReference, null);
-                if (Find(name, child, context, KindId) is { } table)
-                {
-                    child.Set(ToyForeignKeyKind.References, table);
-                    context.AddDependency(child.Id, table, isBreakable: true, location: child.Origin);
-                }
-            }
-            else if (child.Get(ToyColumnKind.Default) is { } expression)
-            {
-                foreach (var name in ToyRoutineKind.CalledRoutines($"SELECT {expression}"))
-                {
-                    if (Find(name, child, context, ToyRoutineKind.KindId) is { } routine)
-                    {
-                        context.AddDependency(child.Id, routine, location: child.Origin);
-                    }
-                }
-            }
-        }
-    }
 
     /// <inheritdoc />
     public void Validate(Element element, ValidationContext context)
@@ -153,32 +105,37 @@ public sealed class ToyTableKind
     public IEnumerable<Operation> Plan(Difference difference, PlanningContext context)
     {
         var id = difference.Id;
-        return difference.Kind switch
+        var mustRecreate = difference.Find(PartitionKey) is not null;
+        var reason = mustRecreate ? ToyMessages.ToyPlanPartitionKeyChanged() : null;
+        if (difference.Target is { } old && (mustRecreate || difference.Kind == DifferenceKind.Drop))
         {
-            DifferenceKind.Create => Create(difference.Source!, context, reason: null),
-            DifferenceKind.Drop => Drop(difference.Target!, context, reason: null),
-            _ when difference.Find(PartitionKey) is not null =>
-            [
-                .. Drop(difference.Target!, context, ToyMessages.ToyPlanPartitionKeyChanged()),
-                .. Create(difference.Source!, context, ToyMessages.ToyPlanPartitionKeyChanged()),
-            ],
-            _ => Alter(),
-        };
+            yield return new(id, OperationKind.Drop, $"DROP TABLE {old.Id.Name.ToSql()}", ToyMessages.ToyPlanDrop(DisplayName, id))
+            {
+                DataLoss = ToyMessages.ToyDataLossRows(id),
+                Reason = reason,
+            };
+        }
 
-        IEnumerable<Operation> Alter()
+        if (difference.Source is { } table && (mustRecreate || difference.Kind == DifferenceKind.Create))
         {
-            if (difference.RenamedFrom is { } old)
+            var columns = table.Children
+                .Where(child => child.Id.Kind == ToyColumnKind.KindId)
+                .OrderBy(column => column.Get(ToyColumnKind.Position))
+                .Select(ToyColumnKind.Definition);
+            var key = table.Get(PartitionKey) is { } partitionKey ? $" PARTITION BY {partitionKey}" : "";
+            yield return new(id, OperationKind.Create,
+                $"CREATE {(table.Get(IsUnlogged) ? "UNLOGGED " : "")}TABLE {id.Name.ToSql()} ({string.Join(", ", columns)}){key}",
+                ToyMessages.ToyPlanCreate(DisplayName, id))
             {
-                yield return new(id, OperationKind.Rename, $"ALTER TABLE {old.Name.ToSql()} RENAME TO {SqlIdentifier.Quote(id.Name.Name)}",
-                    ToyMessages.ToyPlanRename(DisplayName, old, id));
-            }
-
-            foreach (var child in difference.Children)
+                Reason = reason,
+            };
+        }
+        else if (difference.Kind == DifferenceKind.Alter)
+        {
+            if (difference.RenamedFrom is { } oldId)
             {
-                foreach (var operation in context.Plan(child))
-                {
-                    yield return operation;
-                }
+                yield return new(id, OperationKind.Rename, $"ALTER TABLE {oldId.Name.ToSql()} RENAME TO {SqlIdentifier.Quote(id.Name.Name)}",
+                    ToyMessages.ToyPlanRename(DisplayName, oldId, id));
             }
 
             if (difference.Find(IsUnlogged) is not null)
@@ -193,43 +150,9 @@ public sealed class ToyTableKind
         }
     }
 
-    private static IEnumerable<Operation> Create(Element table, PlanningContext context, Message? reason)
-    {
-        var columns = table.Children
-            .Where(child => child.Id.Kind == ToyColumnKind.KindId)
-            .OrderBy(column => column.Get(ToyColumnKind.Position))
-            .Select(ToyColumnKind.Definition);
-        var key = table.Get(PartitionKey) is { } partitionKey ? $" PARTITION BY {partitionKey}" : "";
-        yield return new(table.Id, OperationKind.Create,
-            $"CREATE {(table.Get(IsUnlogged) ? "UNLOGGED " : "")}TABLE {table.Id.Name.ToSql()} ({string.Join(", ", columns)}){key}",
-            ToyMessages.ToyPlanCreate(ToyMessages.ToyTableDisplayName(), table.Id))
-        {
-            Reason = reason,
-        };
-
-        foreach (var operation in ForeignKeys(table).SelectMany(key => context.Plan(new(DifferenceKind.Create, key, null, [], []))))
-        {
-            yield return operation;
-        }
-    }
-
-    private static IEnumerable<Operation> Drop(Element table, PlanningContext context, Message? reason) =>
-    [
-        .. ForeignKeys(table).SelectMany(key => context.Plan(new(DifferenceKind.Drop, null, key, [], []))),
-        new(table.Id, OperationKind.Drop, $"DROP TABLE {table.Id.Name.ToSql()}",
-            ToyMessages.ToyPlanDrop(ToyMessages.ToyTableDisplayName(), table.Id))
-        {
-            DataLoss = ToyMessages.ToyDataLossRows(table.Id),
-            Reason = reason,
-        },
-    ];
-
-    private static IEnumerable<Element> ForeignKeys(Element table) =>
-        table.Children.Where(child => child.Id.Kind == ToyForeignKeyKind.KindId);
-
     private static void BindCreate(CreateStmt create, ParsedStatement statement, BindingContext context)
     {
-        var table = context.Define(TableId(create.Relation, context), NameSpan(statement, create.Relation.Location));
+        var table = context.Define(new(KindId, context.QualifyNew(create.Relation.Schemaname, create.Relation.Relname)), Toy.NameSpan(statement, create.Relation.Location));
         table.Set(IsUnlogged, create.Relation.Relpersistence == "u");
         if (create.Partspec is { } partition)
         {
@@ -252,7 +175,7 @@ public sealed class ToyTableKind
     private static void BindColumn(ElementBuilder table, ColumnDef definition, ParsedStatement statement, BindingContext context)
     {
         var type = Toy.TypeText(definition.TypeName);
-        var column = context.DefineChild(table, Toy.Column(table.Id, definition.Colname), NameSpan(statement, definition.Location));
+        var column = context.DefineChild(table, Toy.Column(table.Id, definition.Colname), Toy.NameSpan(statement, definition.Location));
         column
             .Set(ToyColumnKind.Position, table.Children.Count(child => child.Id.Kind == ToyColumnKind.KindId))
             .Set(ToyColumnKind.IsSerial, type == "serial")
@@ -278,26 +201,10 @@ public sealed class ToyTableKind
     private static void BindForeignKey(
         ElementBuilder table, Constraint constraint, ImmutableArray<string> columns, ParsedStatement statement, BindingContext context)
     {
-        var name = constraint.Conname.Length > 0 ? constraint.Conname : $"{table.Id.Name.Name}_{string.Join('_', columns)}_fkey";
-        context.DefineChild(table, new(ToyForeignKeyKind.KindId, table.Id.Name.Append(name)), NameSpan(statement, constraint.Pktable.Location))
-            .Set(ToyForeignKeyKind.Columns, columns)
-            .Set(ToyForeignKeyKind.WrittenReference, Toy.NameOf(constraint.Pktable).ToString());
+        var isUnnamed = constraint.Conname.Length == 0;
+        var name = isUnnamed ? string.Create(CultureInfo.InvariantCulture, $"?{table.Children.Count:D4}") : constraint.Conname;
+        var key = context.DefineChild(table, new(ToyForeignKeyKind.KindId, table.Id.Name.Append(name)), Toy.NameSpan(statement, constraint.Pktable.Location));
+        key.IsNameGenerated = isUnnamed;
+        key.Set(ToyForeignKeyKind.Columns, columns).Set(ToyForeignKeyKind.WrittenReference, Toy.NameOf(constraint.Pktable).ToString());
     }
-
-    private static ElementId? Find(QualifiedName name, ElementBuilder element, ResolutionContext context, string kind)
-    {
-        var found = context.Find(name, kind);
-        if (found.IsEmpty)
-        {
-            context.Diagnostics.Add(new(Toy.UnknownName, element.Origin, Toy.UnknownNameMessage(name)));
-            return null;
-        }
-
-        return found[0];
-    }
-
-    private static ElementId TableId(RangeVar range, BindingContext context) =>
-        new(KindId, context.QualifyNew(range.Schemaname, range.Relname));
-
-    private static TextSpan NameSpan(ParsedStatement statement, int location) => statement.GetNameSpan(location) ?? statement.Span;
 }

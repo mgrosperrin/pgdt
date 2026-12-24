@@ -13,8 +13,11 @@ public static class ModelJson
     /// <summary>The version of the format. It changes when a reader of the previous version would be wrong.</summary>
     public const int FormatVersion = 1;
 
+    private const int MaxDepth = 1000;
+
     private static readonly JsonWriterOptions WriterOptions = new()
     {
+        MaxDepth = MaxDepth,
         Indented = true,
         NewLine = "\n",
         Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
@@ -54,7 +57,7 @@ public static class ModelJson
     /// <exception cref="JsonException">The content is not a Model that this version can read.</exception>
     public static Model Deserialize(ReadOnlyMemory<byte> json)
     {
-        using var document = JsonDocument.Parse(json);
+        using var document = JsonDocument.Parse(json, new JsonDocumentOptions { MaxDepth = MaxDepth });
         try
         {
             var root = document.RootElement;

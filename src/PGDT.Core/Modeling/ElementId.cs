@@ -85,6 +85,18 @@ public sealed class ElementId : IEquatable<ElementId>, IComparable<ElementId>
         !string.IsNullOrEmpty(kind)
         && kind.All(character => char.IsAsciiLetterLower(character) || char.IsAsciiDigit(character) || character == '-');
 
+    /// <summary>The id of the same part when what contains it gets another name.</summary>
+    /// <param name="parent">The id of what contains it.</param>
+    /// <param name="newParent">Its new id.</param>
+    public ElementId Rebase(ElementId parent, ElementId newParent)
+    {
+        ArgumentNullException.ThrowIfNull(parent);
+        ArgumentNullException.ThrowIfNull(newParent);
+        return parent.Name.Equals(newParent.Name)
+            ? this
+            : new(Kind, new([.. newParent.Name.Parts, .. Name.Parts.Skip(parent.Name.Parts.Length)]), Signature);
+    }
+
     /// <inheritdoc />
     public bool Equals(ElementId? other) => ReferenceEquals(this, other)
         || (other is not null && Kind == other.Kind && Name.Equals(other.Name) && Signature == other.Signature);

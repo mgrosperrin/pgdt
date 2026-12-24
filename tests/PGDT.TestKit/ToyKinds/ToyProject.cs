@@ -35,53 +35,49 @@ public static class ToyProject
         var diagnostics = new DiagnosticBag();
         var bound = scripts.SelectMany((script, index) => Bind(
             string.Create(CultureInfo.InvariantCulture, $"{index + 1}.sql"), SourceText.From(script), options, diagnostics)).ToArray();
+        var elements = new ToyAssembler(Kinds, options, diagnostics).Assemble(bound);
 
-        // Definitions first: a supplement can come before the statement that it completes.
+        // Names, once everything is known.
+        var symbols = new SymbolTable(Kinds, elements);
         var builder = new ModelBuilder();
-        foreach (var definition in bound.Where(element => !element.IsSupplement))
+        foreach (var element in elements)
         {
-            Merge(builder.Element(definition.Element.Id), definition.Element, diagnostics);
-        }
-
-        foreach (var supplement in bound.Where(element => element.IsSupplement))
-        {
-            var element = builder.Element(supplement.ParentId ?? supplement.Element.Id);
-            Merge(supplement.ParentId is null ? element : element.Child(supplement.Element.Id), supplement.Element, diagnostics);
-        }
-
-        foreach (var element in builder.Build().Elements)
-        {
-            foreach (var implicitElement in (Kinds.Get(element.Id.Kind) as IImplicitElementSource)?.GetImplicitElements(element) ?? [])
-            {
-                builder.TryAdd(implicitElement.Build());
-            }
-        }
-
-        var unresolved = builder.Build();
-        var symbols = new SymbolTable(unresolved.Elements.SelectMany(element => element.SelfAndDescendants()).Select(element => element.Id));
-        foreach (var element in unresolved.Elements)
-        {
-            if (Kinds.Get(element.Id.Kind) is IReferenceResolver resolver)
-            {
-                var context = new ResolutionContext(symbols, options);
-                resolver.Resolve(builder.Element(element.Id), context);
-                diagnostics.AddRange(context.Diagnostics.ToImmutable());
-                foreach (var dependency in context.Dependencies)
-                {
-                    builder.Add(dependency);
-                }
-            }
+            builder.TryAdd(element);
+            Resolve(builder.Element(element.Id), parent: null);
         }
 
         var model = builder.Build();
         var validation = new ValidationContext(model, options);
-        foreach (var element in model.Elements)
+        foreach (var element in model.Elements.SelectMany(element => element.SelfAndDescendants()))
         {
-            (Kinds.Get(element.Id.Kind) as IElementValidator)?.Validate(element, validation);
+            foreach (var validator in Kinds.PartsOf(element.Id.Kind).OfType<IElementValidator>())
+            {
+                validator.Validate(element, validation);
+            }
         }
 
         diagnostics.AddRange(validation.Diagnostics.ToImmutable());
         return (model, diagnostics.ToImmutable(options.Diagnostics));
+
+        void Resolve(ElementBuilder element, Element? parent)
+        {
+            var context = new ResolutionContext(symbols, options, parent);
+            foreach (var resolver in Kinds.PartsOf(element.Id.Kind).OfType<IReferenceResolver>())
+            {
+                resolver.Resolve(element, context);
+            }
+
+            diagnostics.AddRange(context.Diagnostics.ToImmutable());
+            foreach (var dependency in context.Dependencies)
+            {
+                builder.Add(dependency);
+            }
+
+            foreach (var child in element.Children.ToArray())
+            {
+                Resolve(child, symbols.Find(element.Id));
+            }
+        }
     }
 
     /// <summary>Compares two Models. The names in <paramref name="renames"/> go from the Target to the Source.</summary>
@@ -89,10 +85,10 @@ public static class ToyProject
     {
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(target);
-        var newNames = renames.ToDictionary(rename => rename.From, rename => rename.To);
-        var targets = target.Elements.Where(element => element.IsDeployed)
-            .ToDictionary(element => newNames.GetValueOrDefault(element.Id, element.Id));
-        var comparer = new ElementComparer(Kinds);
+        var context = new ComparisonContext(
+            source, target, renames: renames.Select(rename => KeyValuePair.Create(rename.From, rename.To)));
+        var targets = target.Elements.Where(element => element.IsDeployed).ToDictionary(element => context.ToSource(element.Id));
+        var comparer = new ElementComparer(Kinds, context);
         var differences = source.Elements.Where(element => element.IsDeployed)
             .Select(element => comparer.Compare(element, targets.Remove(element.Id, out var match) ? match : null))
             .ToList();
@@ -115,7 +111,7 @@ public static class ToyProject
                 .OrderBy(difference => difference.Kind == DifferenceKind.Drop
                     ? removal.IndexOf(difference.Id) - removal.Count
                     : creation.IndexOf(difference.Id))
-                .SelectMany(context.Plan)
+                .SelectMany(difference => context.Plan(difference))
                 .OrderBy(operation => operation.Phase),
         ];
     }
@@ -127,22 +123,22 @@ public static class ToyProject
         diagnostics.AddRange(NameDiagnostics.CheckScript(script, path));
         foreach (var statement in script.Statements)
         {
-            var binder = Kinds.FindBinder(statement)
-                ?? throw new InvalidOperationException($"No toy kind reads {StatementShape.Of(statement)}.");
             var context = new BindingContext(path, text, options);
-            binder.Bind(statement, context);
+            var binders = Kinds.FindBinders(statement, out var unsupported);
+            foreach (var shape in unsupported)
+            {
+                diagnostics.Add(new(Toy.Unsupported, context.Locate(statement.Span), ToyMessages.PGDT9004(shape.ToString())));
+            }
+
+            foreach (var binder in binders)
+            {
+                binder.Bind(statement, context);
+            }
+
             elements.AddRange(context.Elements);
             diagnostics.AddRange(context.Diagnostics.ToImmutable());
         }
 
         return elements.ToImmutable();
-    }
-
-    private static void Merge(ElementBuilder element, Element addition, DiagnosticBag diagnostics)
-    {
-        foreach (var property in element.Merge(addition))
-        {
-            diagnostics.Add(new(Toy.Conflict, addition.Origin, Toy.ConflictMessage(property, element.Id)));
-        }
     }
 }

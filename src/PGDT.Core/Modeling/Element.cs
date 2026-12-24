@@ -22,8 +22,8 @@ public enum ElementProviderKind
 /// <see cref="ElementBuilder"/> creates one.
 /// </summary>
 /// <remarks>
-/// Two elements are equal when they describe the same thing. Where they were written (<see cref="Origin"/>) does not
-/// count, because the order of statements and files must not change a Model.
+/// Two elements are equal when they describe the same thing. Where they were written (<see cref="Origin"/>) and whether
+/// the script names them (<see cref="IsNameGenerated"/>) do not count.
 /// </remarks>
 public sealed class Element : IEquatable<Element>
 {
@@ -34,6 +34,7 @@ public sealed class Element : IEquatable<Element>
         Children = [.. builder.Children.Select(child => child.Build()).OrderBy(child => child.Id)];
         Comment = builder.Comment;
         Origin = builder.Origin;
+        IsNameGenerated = builder.IsNameGenerated;
         ImpliedBy = builder.ImpliedBy;
         Provider = builder.Provider;
     }
@@ -57,6 +58,11 @@ public sealed class Element : IEquatable<Element>
 
     /// <summary>Where the element is defined, or <see langword="null"/> when it was read from a database.</summary>
     public SourceLocation? Origin { get; }
+
+    /// <summary>
+    /// Whether the script does not name the element, so that PostgreSQL chooses the name. Not part of the JSON form.
+    /// </summary>
+    public bool IsNameGenerated { get; }
 
     /// <summary>
     /// The element whose creation also creates this one, such as a table for its row type. An implicit element is
