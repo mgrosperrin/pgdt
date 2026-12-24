@@ -19,6 +19,9 @@ public sealed class SchemaKind : IElementKind, IStatementBinder, IElementValidat
     public const string KindId = "schema";
 
     private const string ReservedPrefix = "pg_";
+
+    // public has it in every database, so saying it says nothing. schemas.sql leaves it out too.
+    private const string DefaultPublicComment = "standard public schema";
     private const string InformationSchema = "information_schema";
 
     /// <summary>PGDT1017: objects inside <c>CREATE SCHEMA</c>.</summary>
@@ -65,8 +68,9 @@ public sealed class SchemaKind : IElementKind, IStatementBinder, IElementValidat
     {
         if (statement.Statement is CommentStmt comment)
         {
-            context.Supplement(new(KindId, new(comment.Object.String.Sval)), statement.GetNameSpanAfter("SCHEMA"))
-                .Comment = comment.Comment;
+            var schema = comment.Object.String.Sval;
+            context.Supplement(new(KindId, new(schema)), statement.GetNameSpanAfter("SCHEMA"))
+                .Comment = schema == "public" && comment.Comment == DefaultPublicComment ? null : comment.Comment;
             return;
         }
 

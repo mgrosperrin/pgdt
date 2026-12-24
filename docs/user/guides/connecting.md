@@ -23,7 +23,7 @@ It is a list of `keyword=value`, separated by semicolons. A value with a semicol
 | `Timeout` | `PGCONNECT_TIMEOUT` | `15` | Seconds to wait for the connection |
 | `Command Timeout` | | `300` | Seconds that a query can take. `0`: no limit |
 
-The connection string wins over the environment. PGDT uses [Npgsql](https://www.npgsql.org/doc/connection-string-parameters.html), and accepts its other keywords.
+The connection string wins over the environment. Service files (`PGSERVICE`) are not supported ([PGDT0015](../diagnostics/PGDT0015.md)). PGDT uses [Npgsql](https://www.npgsql.org/doc/connection-string-parameters.html), and accepts its other keywords.
 
 ## The password
 

@@ -12,7 +12,7 @@ using PgSqlParser;
 namespace PGDT.Elements.Extensions;
 
 /// <summary>Extensions. Their objects are not elements: they come from a Catalog pack.</summary>
-public sealed class ExtensionKind : ICatalogSource, IStatementBinder, IImplicitElementSource, IReferenceResolver, IElementValidator, ICatalogReader
+public sealed class ExtensionKind : ICatalogSource, IStatementBinder, IImplicitElementSource, IReferenceResolver, IElementValidator, ICatalogReader, IPropertyComparer
 {
     /// <summary>The id of the kind.</summary>
     public const string KindId = "extension";
@@ -27,6 +27,10 @@ public sealed class ExtensionKind : ICatalogSource, IStatementBinder, IImplicitE
     /// <summary><c>CASCADE</c>: only says how to create it.</summary>
     public static readonly ElementProperty<bool> InstallsRequired =
         ElementProperty.Flag("installsRequired", ExtensionMessages.ExtensionPropertyInstallsRequired(), PropertyComparison.NotCompared);
+
+    /// <summary>The comment that PostgreSQL gives it, only known from a database.</summary>
+    public static readonly ElementProperty<string?> DefaultComment =
+        ElementProperty.Text("defaultComment", ExtensionMessages.ExtensionPropertyDefaultComment(), PropertyComparison.NotCompared);
 
     /// <summary>PGDT3001: no pack.</summary>
     public static readonly DiagnosticDescriptor NotReferenced = new("PGDT3001", DiagnosticSeverity.Error);
@@ -47,7 +51,7 @@ public sealed class ExtensionKind : ICatalogSource, IStatementBinder, IImplicitE
     public Message DisplayName => ExtensionMessages.ExtensionDisplayName();
 
     /// <inheritdoc />
-    public ImmutableArray<ElementProperty> Properties => [Schema, Version, InstallsRequired];
+    public ImmutableArray<ElementProperty> Properties => [Schema, Version, InstallsRequired, DefaultComment];
 
     /// <inheritdoc />
     public string DocumentationPage => "objects/schemas-extensions.md";
@@ -63,8 +67,21 @@ public sealed class ExtensionKind : ICatalogSource, IStatementBinder, IImplicitE
             context.Define(IdOf(row.GetString(2)), new(row.GetFieldValue<uint>(0), row.GetFieldValue<uint>(1)))
                 .Set(Schema, SchemaKind.IdOf(row.GetString(3)))
                 .Set(Version, row.GetString(4))
+                .Set(DefaultComment, row.IsDBNull(6) ? null : row.GetString(6))
                 .Comment = row.IsDBNull(5) ? null : row.GetString(5)),
     ];
+
+    /// <inheritdoc />
+    public ComparisonResult? Compare(ElementProperty definition, Element source, Element target, ComparisonContext context)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        ArgumentNullException.ThrowIfNull(target);
+
+        // A script can say the comment that the extension has by default, as pg_dump does.
+        return ReferenceEquals(definition, ElementProperty.Comment) && CommentOf(source) == CommentOf(target) ? ComparisonResult.Equal : null;
+
+        static string? CommentOf(Element element) => element.Comment ?? element.Get(DefaultComment);
+    }
 
     /// <summary>The id of an extension.</summary>
     public static ElementId IdOf(string name) => new(KindId, new(name));

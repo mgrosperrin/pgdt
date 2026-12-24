@@ -124,6 +124,64 @@ public class DatabaseReaderTests(PostgresFixture postgres)
     }
 
     [Theory, PostgresVersionData]
+    public async Task Objects_without_a_schema_are_reported(int version)
+    {
+        await using var database = await postgres.CreateDatabaseAsync(version, cancellationToken: Token);
+        await database.ExecuteAsync("""
+            CREATE EXTENSION postgres_fdw;
+            CREATE PUBLICATION changes; CREATE FOREIGN DATA WRAPPER fdw; CREATE SERVER other FOREIGN DATA WRAPPER fdw; CREATE USER MAPPING FOR public SERVER other;
+            CREATE FUNCTION public.f() RETURNS event_trigger LANGUAGE plpgsql AS 'BEGIN END'; CREATE EVENT TRIGGER watch ON ddl_command_end EXECUTE FUNCTION public.f();
+            CREATE TYPE public.pair AS (a int); CREATE CAST (public.pair AS text) WITH INOUT; ALTER DEFAULT PRIVILEGES GRANT SELECT ON TABLES TO public;
+            """, Token);
+
+        (await ReadAsync(database)).Diagnostics.Select(diagnostic => diagnostic.Message.Arguments[0].Value.ToString()).Should().Equal(
+            "cast", "default acl", "event trigger", "foreign-data wrapper", "function", "publication", "server", "type", "user mapping");
+        (await ReadAsync(database, new(["public"], []))).Diagnostics.Should().HaveCount(2);
+    }
+
+    [Theory, PostgresVersionData]
+    public async Task Objects_that_disappear_during_the_read_are_not_an_error(int version)
+    {
+        await using var database = await postgres.CreateDatabaseAsync(version, cancellationToken: Token);
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(Token);
+        var writer = Task.Run(async () =>
+        {
+            while (!stop.IsCancellationRequested)
+            {
+                await database.ExecuteAsync("CREATE FUNCTION public.f() RETURNS int LANGUAGE sql AS 'SELECT 1'", Token);
+                await database.ExecuteAsync("DROP FUNCTION public.f()", Token);
+            }
+        }, Token);
+
+        for (var attempt = 0; attempt < 60; attempt++)
+        {
+            (await ReadAsync(database)).Snapshot.Should().NotBeNull();
+        }
+
+        await stop.CancelAsync();
+        await writer;
+    }
+
+    [Theory, PostgresVersionData]
+    public async Task The_default_comments_can_be_in_the_scripts(int version)
+    {
+        await using var database = await postgres.CreateDatabaseAsync(version, cancellationToken: Token);
+        await database.ExecuteAsync("CREATE EXTENSION citext; CREATE EXTENSION pg_trgm; COMMENT ON EXTENSION pg_trgm IS 'mine'", Token);
+        var target = (await ReadAsync(database)).Snapshot!.Model;
+
+        Compare("CREATE SCHEMA public; COMMENT ON SCHEMA public IS 'standard public schema'; CREATE EXTENSION citext; COMMENT ON EXTENSION citext IS 'data type for case-insensitive character strings'; CREATE EXTENSION pg_trgm; COMMENT ON EXTENSION pg_trgm IS 'mine'")
+            .Should().BeEmpty();
+        Compare("CREATE EXTENSION citext; COMMENT ON EXTENSION citext IS 'other'; CREATE EXTENSION pg_trgm").Should().Equal("extension:citext", "extension:pg_trgm");
+
+        IEnumerable<string> Compare(string script)
+        {
+            var source = Compile(script, version);
+            var comparer = new ElementComparer(ElementKinds.All, new(source, target));
+            return source.Elements.Select(element => comparer.Compare(element, target.Find(element.Id))).OfType<Difference>().Select(difference => difference.Id.ToString());
+        }
+    }
+
+    [Theory, PostgresVersionData]
     public async Task Schemas_can_be_chosen(int version)
     {
         await using var database = await postgres.CreateDatabaseAsync(version, cancellationToken: Token);
@@ -201,7 +259,7 @@ public class DatabaseReaderTests(PostgresFixture postgres)
         var (many, count) = await MeasureAsync(large);
 
         count.Should().Be(5_002);
-        many.Should().Be(few).And.BeLessThan(20);
+        many.Should().Be(few).And.BeLessThan(30, "a UNION counts for each of its parts");
         watch.Elapsed.Should().BeLessThan(TimeSpan.FromSeconds(5));
 
         async Task<(int Commands, int Elements)> MeasureAsync(PostgresDatabase database)
@@ -244,6 +302,10 @@ public class DatabaseReaderTests(PostgresFixture postgres)
             Text(wrong).Should().StartWith("PGDT0010: PGDT cannot connect to ").And.EndWith($"/{database.Name}: password authentication failed for user \"{role}\".");
             Text(await ReadAsync(database, change: "Database=nowhere")).Should().EndWith("/nowhere: database \"nowhere\" does not exist.");
             Text(await ReadAsync(database, change: "Host=127.0.0.1;Port=1")).Should().StartWith("PGDT0010: PGDT cannot connect to 127.0.0.1:1/");
+
+            // Npgsql only sees some mistakes when it connects.
+            Text(await ReadAsync(database, change: "Port=70000")).Should().StartWith("PGDT0009: ");
+            Text(await ReadAsync(database, change: "Encoding=nope")).Should().StartWith("PGDT0009: ");
 
             // A server repeats a name in its errors. By mistake, it can be the password.
             Text(await ReadAsync(database, change: "Username=S3cret;Password=S3cret")).Should().EndWith("for user \"***\".");

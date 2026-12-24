@@ -23,6 +23,17 @@ public class DatabaseConnectionTests
         connection.StatementTimeout.Should().Be(TimeSpan.FromMinutes(5));
     }
 
+    [Fact]
+    public void A_service_file_is_not_ignored_silently()
+    {
+        var diagnostics = new DiagnosticBag();
+
+        DatabaseConnection.Create("Database=shop", null, name => name == "PGSERVICE" ? "shop" : null, diagnostics).Should().BeNull();
+        diagnostics.ToImmutable().Should().ContainSingle().Which.Code.Should().Be("PGDT0015");
+        DatabaseConnection.Create("Host=db", null, name => name == "PGSERVICE" ? "shop" : null, diagnostics).Should().NotBeNull();
+        DatabaseConnection.Create(null, null, name => name is "PGSERVICE" or "PGHOST" ? "shop" : null, diagnostics).Should().NotBeNull();
+    }
+
     [Theory]
     [InlineData("Host=db;Password=S3cret;x")]
     [InlineData("postgresql://me:S3cret@db/shop")]

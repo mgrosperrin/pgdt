@@ -13,6 +13,9 @@ public sealed class DatabaseConnection : IAsyncDisposable
     /// <summary>PGDT0010: no connection.</summary>
     public static readonly DiagnosticDescriptor CannotConnect = new("PGDT0010", DiagnosticSeverity.Error);
 
+    /// <summary>PGDT0015: a service file, which would say to use another server.</summary>
+    public static readonly DiagnosticDescriptor ServiceFile = new("PGDT0015", DiagnosticSeverity.Error);
+
     private const string Hidden = "***";
     private static readonly TimeSpan DefaultStatementTimeout = TimeSpan.FromMinutes(5);
 
@@ -68,6 +71,13 @@ public sealed class DatabaseConnection : IAsyncDisposable
                     // PostgreSQL writes verify-full, Npgsql VerifyFull.
                     settings[keyword] = keyword == "SSL Mode" ? value.Replace("-", "", StringComparison.Ordinal) : value;
                 }
+            }
+
+            // Without this, another server than the one that psql uses would answer.
+            if (environment("PGSERVICE") is { Length: > 0 } && !settings.ShouldSerialize("Host"))
+            {
+                diagnostics.Add(new(ServiceFile, null, DatabaseMessages.PGDT0015()));
+                return null;
             }
 
             if (password is not null)

@@ -242,9 +242,9 @@ public sealed class CompileCommandTests : IDisposable
     [InlineData("--manifest needs a value.", "compile", "--manifest", "--locale", "fr")]
     [InlineData("--manifest needs a value.", "compile", "--manifest", "")]
     [InlineData("--manifest needs a value.", "compile", "--manifest=")]
-    [InlineData("--Manifest=a is not an option of this command.", "compile", "--Manifest=a")]
-    [InlineData("a.json is not an option of this command.", "compile", "a.json")]
-    [InlineData("--help=no is not an option of this command.", "compile", "--help=no")]
+    [InlineData("--Manifest is not an option of this command.", "compile", "--Manifest=a")]
+    [InlineData("A value does not follow an option. Put quotes around a value that has a space or a semicolon.", "compile", "a.json")]
+    [InlineData("--help takes no value.", "compile", "--help=no")]
     [InlineData("--diagnostics-format cannot be xml.", "compile", "--manifest", "a", "--diagnostics-format=xml")]
     [InlineData("--locale cannot be not a language.", "compile", "--manifest", "a", "--locale", "not a language")]
     public void Wrong_arguments_are_explained(string reason, params string[] arguments) =>

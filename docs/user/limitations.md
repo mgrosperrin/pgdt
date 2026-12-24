@@ -6,6 +6,15 @@ What PGDT does not handle. This page grows with each feature.
 
 Projects can contain [schemas and extensions](objects/schemas-extensions.md). Statements about other objects are errors ([PGDT1016](diagnostics/PGDT1016.md)) until PGDT supports them.
 
+## Reading a database
+
+`pgdt extract` warns about the objects that it does not read ([PGDT0014](diagnostics/PGDT0014.md)). It says nothing about:
+
+- the rights (`GRANT`) and the settings of each object;
+- roles, tablespaces and the settings of the database, which are not part of its structure;
+- large objects, which are data;
+- objects without a schema, such as publications, when you choose schemas with `--schemas`.
+
 ## SQL syntax
 
 PGDT reads SQL with the grammar of PostgreSQL 18, whatever the version of your database.

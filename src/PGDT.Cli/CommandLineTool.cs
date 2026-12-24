@@ -103,7 +103,7 @@ internal sealed class CommandLineTool
 
             var format = values.GetValueOrDefault(DiagnosticsFormat, "text");
             asJson = format == "json";
-            problem = command is null ? CliMessages.UsageCommand(arguments[0])
+            problem = command is null ? arguments[0].Any(character => character is '=' or ':') ? CliMessages.UsageArgument() : CliMessages.UsageCommand(arguments[0])
                 : problem ?? (format is not ("text" or "json") ? CliMessages.UsageValue(DiagnosticsFormat.Name, format) : null);
             if (problem is null && values.ContainsKey(Help))
             {
@@ -157,6 +157,14 @@ internal sealed class CommandLineTool
     private ExitCode Extract(IReadOnlyDictionary<CommandOption, string> values, CancellationToken cancellationToken, out ImmutableArray<Diagnostic> diagnostics)
     {
         var problems = new DiagnosticBag();
+
+        // Reading everything is not what the user asked for.
+        if (new[] { Schemas, ExcludedSchemas }.FirstOrDefault(option => values.ContainsKey(option) && Names(values, option).IsEmpty) is { } empty)
+        {
+            diagnostics = [new(WrongArguments, null, CliMessages.PGDT0004(CliMessages.UsageValue(empty.Name, values[empty])))];
+            return ExitCode.ToolFailure;
+        }
+
         var password = values.ContainsKey(PasswordFromInput) ? _input.ReadLine() ?? "" : null;
         var options = new DatabaseReadOptions(Names(values, Schemas), Names(values, ExcludedSchemas));
         var snapshot = ReadAsync().GetAwaiter().GetResult();

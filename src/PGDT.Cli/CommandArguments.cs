@@ -41,9 +41,19 @@ internal static class CommandArguments
         {
             var parts = arguments[index].Split('=', 2);
             var option = options.FirstOrDefault(option => option.Name == parts[0]);
-            if (option is null || (option.Value is null && parts.Length > 1))
+
+            // What does not have dashes, or comes after =, can be a piece of a connection string, with a password.
+            if (option is null)
             {
-                problem ??= CliMessages.UsageOption(arguments[index]);
+                problem ??= parts[0].StartsWith("--", StringComparison.Ordinal) ? CliMessages.UsageOption(parts[0]) : CliMessages.UsageArgument();
+            }
+            else if (values.ContainsKey(option))
+            {
+                problem ??= CliMessages.UsageTwice(option.Name);
+            }
+            else if (option.Value is null && parts.Length > 1)
+            {
+                problem ??= CliMessages.UsageNoValue(option.Name);
             }
             else if (option.Value is null)
             {

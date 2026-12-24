@@ -75,6 +75,12 @@ public static class DatabaseReader
             var model = await new Reading(connection, version.Major, kinds, diagnostics, cancellationToken).ReadAsync(options, database.StatementTimeout);
             return model is null ? null : new(model, version.Major, version.ToString());
         }
+        catch (Exception exception) when (!isConnected && exception is (ArgumentException or NotSupportedException))
+        {
+            // Npgsql only checks some values, such as the port, when it uses them.
+            diagnostics.Add(new(DatabaseConnection.WrongConnectionString, null, DatabaseMessages.PGDT0009()));
+            return null;
+        }
         catch (Exception exception) when (!cancellationToken.IsCancellationRequested
             && exception is NpgsqlException or SocketException or IOException or TimeoutException)
         {
@@ -90,6 +96,22 @@ public static class DatabaseReader
     {
         // The first oid of objects that a new database does not have.
         private const string FirstUserOid = "16384";
+
+        // Objects that have no schema, and that no extension has. A role without rights can read all of these.
+        private const string ObjectsWithoutSchema = $"""
+            SELECT 'pg_catalog.pg_publication'::pg_catalog.regclass, oid FROM pg_catalog.pg_publication
+            UNION ALL SELECT 'pg_catalog.pg_event_trigger'::pg_catalog.regclass, oid FROM pg_catalog.pg_event_trigger
+            UNION ALL SELECT 'pg_catalog.pg_foreign_data_wrapper'::pg_catalog.regclass, oid FROM pg_catalog.pg_foreign_data_wrapper
+            UNION ALL SELECT 'pg_catalog.pg_foreign_server'::pg_catalog.regclass, oid FROM pg_catalog.pg_foreign_server
+            UNION ALL SELECT 'pg_catalog.pg_user_mapping'::pg_catalog.regclass, umid FROM pg_catalog.pg_user_mappings
+            UNION ALL SELECT 'pg_catalog.pg_default_acl'::pg_catalog.regclass, oid FROM pg_catalog.pg_default_acl
+            UNION ALL SELECT 'pg_catalog.pg_cast'::pg_catalog.regclass, oid FROM pg_catalog.pg_cast WHERE oid >= {FirstUserOid}
+            UNION ALL SELECT 'pg_catalog.pg_transform'::pg_catalog.regclass, oid FROM pg_catalog.pg_transform
+            UNION ALL SELECT 'pg_catalog.pg_language'::pg_catalog.regclass, oid FROM pg_catalog.pg_language WHERE oid >= {FirstUserOid}
+            UNION ALL SELECT 'pg_catalog.pg_am'::pg_catalog.regclass, oid FROM pg_catalog.pg_am WHERE oid >= {FirstUserOid}
+            UNION ALL SELECT 'pg_catalog.pg_subscription'::pg_catalog.regclass, s.oid
+            FROM pg_catalog.pg_subscription s JOIN pg_catalog.pg_database d ON d.oid = s.subdbid AND d.datname = pg_catalog.current_database()
+            """;
 
         // The oid of pg_namespace, the same everywhere.
         private const uint SchemaCatalog = 2615;
@@ -134,6 +156,7 @@ public static class DatabaseReader
                 .ToArray();
             var context = new CatalogReadContext(version, _builder);
             List<(CatalogAddress Dependent, CatalogAddress DependsOn, char Type)> edges = [];
+            List<CatalogAddress> others = [];
             await RunAsync(
             [
                 .. Order(kinds).SelectMany(reader => reader.Queries).Where(query => query.AppliesTo(version))
@@ -165,10 +188,12 @@ public static class DatabaseReader
                             edges.Add((dependent, dependsOn, row.GetChar(6)));
                         }
                     }),
+                (Command(ObjectsWithoutSchema), row => others.Add(Address(row, 0))),
             ]);
             diagnostics.AddRange(context.Diagnostics.ToImmutable());
 
-            var unread = new HashSet<CatalogAddress>();
+            // Someone who asks for a few schemas does not ask for the rest.
+            var unread = others.Where(address => options.Schemas.IsEmpty && Find(address, context) is null && !members.Contains(address)).ToHashSet();
             var read = selected.ToHashSet();
             foreach (var (dependent, dependsOn, type) in edges)
             {
@@ -222,11 +247,12 @@ public static class DatabaseReader
 
             await RunAsync(
             [
+                // This function does not see the snapshot: an object that is gone has no identity.
                 (Command("""
                     SELECT i.type, pg_catalog.count(*), pg_catalog.min(i.identity COLLATE "C")
                     FROM ROWS FROM (pg_catalog.unnest($1), pg_catalog.unnest($2)) AS o (class, object),
                          pg_catalog.pg_identify_object(o.class, o.object, 0) AS i
-                    WHERE i.type IS NOT NULL GROUP BY i.type ORDER BY i.type COLLATE "C"
+                    WHERE i.identity IS NOT NULL GROUP BY i.type ORDER BY i.type COLLATE "C"
                     """,
                     Oids(unread.Select(address => address.ClassId)), Oids(unread.Select(address => address.ObjectId))),
                     row => diagnostics.Add(new(UnreadObjects, null, DatabaseMessages.PGDT0014(row.GetString(0), row.GetInt64(1), row.GetString(2))))),

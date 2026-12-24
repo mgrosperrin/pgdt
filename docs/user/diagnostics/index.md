@@ -29,6 +29,7 @@ Every problem that PGDT reports has a code. The first digit tells what it is abo
 | [PGDT0012](PGDT0012.md) | error | The database cannot be read |
 | [PGDT0013](PGDT0013.md) | error | A schema that does not exist |
 | [PGDT0014](PGDT0014.md) | warning | Objects that the result does not have |
+| [PGDT0015](PGDT0015.md) | error | Service files are not read |
 | [PGDT1001](PGDT1001.md) | error | A syntax error |
 | [PGDT1002](PGDT1002.md) | error | A NUL character in a script |
 | [PGDT1003](PGDT1003.md) | error | A statement is nested too deeply |

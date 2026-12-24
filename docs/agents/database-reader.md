@@ -8,7 +8,7 @@
 2. First round trip: the schemas to read, and what belongs to extensions.
 3. Second round trip: every query of every kind for this version of the server, parents before children and facets last, then `pg_depend`. **The number of queries never depends on the number of objects.**
 4. Turns `pg_depend` into dependencies.
-5. Reports with PGDT0014 the objects of the schemas that no kind has read, by type. The warning goes away by itself when a kind reads them.
+5. Reports with PGDT0014 the objects of the schemas, and those without a schema (`ObjectsWithoutSchema`), that no kind has read, by type. The warning goes away by itself when a kind reads them.
 
 ## Write a reader for a kind
 
@@ -31,7 +31,7 @@ Rules for the SQL:
 - One query for all objects. Never a query for each object, nor a function that runs one for each row of a large table if a join can do it.
 - Do not sort: the Model does.
 - When a version needs another text, write two files and give `minimumVersion` / `maximumVersion`. Do not test the version in SQL: a column that does not exist is an error even in a branch that is not taken.
-- A default that PostgreSQL adds by itself, and that no script says, becomes `NULL` in the query: see the comments of `public` and of extensions.
+- A default that PostgreSQL adds by itself, and that no script says, becomes `NULL` in the query: see the comments of `public` and of extensions. A script that says it must not be different either: the binder drops it (`SchemaKind`), or the reader keeps it apart for the comparison (`ExtensionKind.DefaultComment`).
 
 Rules for `ReadRow`:
 
@@ -53,7 +53,7 @@ The project and the database can disagree without being different: a script with
 
 ## Snapshot
 
-Queries on the catalogs see the snapshot. Functions such as `pg_get_viewdef` and `pg_get_expr` do not: they read the catalogs as they are now, as with `pg_dump`. They return `NULL` or fail when the object disappeared in between. Handle `NULL`.
+Queries on the catalogs see the snapshot. Functions such as `pg_get_viewdef`, `pg_get_expr`, `pg_get_userbyid` and `pg_identify_object` do not: they read the catalogs as they are now, as with `pg_dump`. They return `NULL` or fail when the object disappeared in between. Handle `NULL`.
 
 ## Test
 

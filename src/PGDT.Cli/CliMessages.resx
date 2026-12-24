@@ -93,4 +93,15 @@
     <value>{option} needs a value.</value>
     <comment>option: such as --manifest.</comment>
   </data>
+  <data name="usage.argument" xml:space="preserve">
+    <value>A value does not follow an option. Put quotes around a value that has a space or a semicolon.</value>
+  </data>
+  <data name="usage.noValue" xml:space="preserve">
+    <value>{option} takes no value.</value>
+    <comment>option: such as --password-stdin.</comment>
+  </data>
+  <data name="usage.twice" xml:space="preserve">
+    <value>{option} is there twice.</value>
+    <comment>option: such as --schemas.</comment>
+  </data>
 </root>

@@ -50,4 +50,6 @@ The package does not have:
 
 - The schemas of PostgreSQL itself, and temporary objects.
 - What belongs to an extension: only the extension is there, with its version and its schema. Extensions are always read, whatever the schemas that you choose.
-- The objects that PGDT does not support yet. A warning says how many there are ([PGDT0014](../diagnostics/PGDT0014.md)).
+- The objects that PGDT does not support yet. A warning says how many there are ([PGDT0014](../diagnostics/PGDT0014.md)), except for [a few things](../limitations.md#reading-a-database).
+
+A schema whose name has a comma cannot be chosen with `--schemas` or `--exclude-schemas`.

@@ -49,6 +49,21 @@ public sealed class ExtractCommandTests(PostgresFixture postgres) : IDisposable
         Run("", _ => null, "extract", "--output", "a", "--connection", "x").Error.Should().Contain("error PGDT0009: ");
     }
 
+    [Theory, UnitTest]
+    [InlineData("A value does not follow an option.", "extract", "--output", "x", "--connection", "Host=h;", "Password=S3cret")]
+    [InlineData("--conection is not an option of this command.", "extract", "--output", "x", "--conection=Host=h;Password=S3cret")]
+    [InlineData("--password-stdin takes no value.", "extract", "--output", "x", "--password-stdin=S3cret")]
+    [InlineData("--schemas is there twice.", "extract", "--output", "x", "--schemas", "a", "--schemas", "b")]
+    [InlineData("--schemas cannot be ,.", "extract", "--output", "x", "--schemas", ",")]
+    [InlineData("A value does not follow an option.", "Host=h;Password=S3cret")]
+    public void Wrong_arguments_are_explained_without_a_secret(string message, params string[] arguments)
+    {
+        var (code, _, error) = Run("", _ => null, arguments);
+
+        code.Should().Be(ExitCode.ToolFailure);
+        error.Should().Contain("PGDT0004").And.Contain(message).And.NotContain("S3cret");
+    }
+
     private (ExitCode Code, string Output, string Error) Run(string input, Func<string, string?> environment, params string[] arguments)
     {
         using var output = new StringWriter();
