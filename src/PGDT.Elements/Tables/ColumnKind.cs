@@ -194,6 +194,12 @@ public sealed class ColumnKind : IElementKind, IStatementBinder, IReferenceResol
                     break;
                 case ConstrType.ConstrGenerated:
                     Claim("value", "GENERATED", constraint);
+                    if (constraint.GeneratedKind == "v")
+                    {
+                        // Also what a column without STORED is.
+                        UnsupportedClause.RequireVersion(18, "GENERATED ALWAYS AS ... VIRTUAL", constraint.Location, statement, context);
+                    }
+
                     column.Set(Generated, PostgresSqlParser.Instance.Deparse(constraint.RawExpr.Unwrap()!)).Set(IsVirtual, constraint.GeneratedKind == "v");
                     break;
                 case ConstrType.ConstrIdentity:

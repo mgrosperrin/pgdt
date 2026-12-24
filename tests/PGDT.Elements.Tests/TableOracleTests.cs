@@ -101,7 +101,18 @@ public class TableOracleTests(PostgresFixture postgres)
         ("CREATE TEMP SEQUENCE s", "PGDT1008"),
     ];
 
+    // The first version that accepts them.
+    private static readonly (string Script, int Version)[] Newer =
+    [
+        ("CREATE TABLE t (a int, b int GENERATED ALWAYS AS (a) VIRTUAL)", 18),
+        ("CREATE TABLE t (a int, b int GENERATED ALWAYS AS (a))", 18),
+    ];
+
     [Theory, PostgresVersionData]
-    public Task Pgdt_and_postgresql_agree(int version) =>
-        Oracle.AgreeAsync(postgres, version, Valid, Invalid, Strict);
+    public Task Pgdt_and_postgresql_agree(int version) => Oracle.AgreeAsync(
+        postgres,
+        version,
+        Valid.Concat(Newer.Where(item => item.Version <= version).Select(item => item.Script)),
+        Invalid.Concat(Newer.Where(item => item.Version > version).Select(item => (item.Script, "PGDT1026", PostgresErrorCodes.SyntaxError))),
+        Strict);
 }

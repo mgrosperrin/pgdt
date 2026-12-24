@@ -58,6 +58,7 @@ Every problem that PGDT reports has a code. The first digit tells what it is abo
 | [PGDT1023](PGDT1023.md) | error | An identity column has a wrong type |
 | [PGDT1024](PGDT1024.md) | error | A comment on a column without its table |
 | [PGDT1025](PGDT1025.md) | error | A column is there twice |
+| [PGDT1026](PGDT1026.md) | error | A clause needs a newer PostgreSQL |
 | [PGDT2001](PGDT2001.md) | error | A name is too long |
 | [PGDT2002](PGDT2002.md) | error | An object is defined twice |
 | [PGDT2003](PGDT2003.md) | error | A statement is about an object that is not in the project |
