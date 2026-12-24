@@ -47,6 +47,32 @@ public class IndexTests(PostgresFixture postgres)
     }
 
     [Theory, PostgresVersionData]
+    public async Task A_build_that_fails_leaves_everything_else_in_place(int version)
+    {
+        const string Before = "CREATE TABLE p (a int, b int, d int); CREATE UNIQUE INDEX pi ON p (a); CREATE INDEX pb ON p (b, d); CREATE TABLE c (a int REFERENCES p (a));";
+        const string After = "CREATE TABLE p (a int, b int, e int); CREATE UNIQUE INDEX pi ON p (a) INCLUDE (b); CREATE INDEX pb ON p (b); CREATE UNIQUE INDEX bad ON p (b); CREATE TABLE c (a int REFERENCES p (a));";
+        await using var database = await postgres.CreateDatabaseAsync(version, cancellationToken: Token);
+        await PublishAsync(database, version, Before);
+        await database.ExecuteAsync("INSERT INTO p VALUES (1, 1), (2, 1); INSERT INTO c VALUES (1);", Token);
+
+        // An index that a foreign key uses is in the transaction, and the others are built once it is committed.
+        var (snapshot, _) = await ReadAsync(database);
+        var operations = Plan(version, After, snapshot.Model, isConcurrent: true).Operations;
+        operations.Select(operation => operation.NonTransactional).Should().BeInAscendingOrder();
+        operations.Where(operation => operation.NonTransactional).Select(operation => operation.Element.Name.Name).Should().BeEquivalentTo("pb", "bad");
+
+        var publish = () => PublishAsync(database, version, After, isConcurrent: true);
+        await publish.Should().ThrowAsync<Exception>();
+
+        var orphan = () => database.ExecuteAsync("INSERT INTO c VALUES (999)", Token);
+        (await orphan.Should().ThrowAsync<Npgsql.PostgresException>()).Which.SqlState.Should().Be(Npgsql.PostgresErrorCodes.ForeignKeyViolation);
+        await database.ExecuteAsync("UPDATE p SET b = a", Token);
+        (snapshot, _) = await ReadAsync(database);
+        await RunAsync(database, Plan(version, After, snapshot.Model, isConcurrent: true));
+        await ShouldBeAsync(database, version, After);
+    }
+
+    [Theory, PostgresVersionData]
     public async Task An_index_that_is_not_valid_is_made_again(int version)
     {
         const string Script = "CREATE TABLE t (a int); CREATE UNIQUE INDEX i ON t (a);";

@@ -101,6 +101,7 @@ Every problem that PGDT reports has a code. The first digit tells what it is abo
 | [PGDT2028](PGDT2028.md) | error | An index method does not know how to compare a type |
 | [PGDT2029](PGDT2029.md) | error | An operator class is for another type |
 | [PGDT2030](PGDT2030.md) | error | A comparison cannot name the operator that it needs |
+| [PGDT2031](PGDT2031.md) | error | An aggregate is where there is only one row |
 | [PGDT3001](PGDT3001.md) | error | An extension is not referenced |
 | [PGDT3002](PGDT3002.md) | warning | Another version of an extension |
 | [PGDT3003](PGDT3003.md) | error | An extension needs another |

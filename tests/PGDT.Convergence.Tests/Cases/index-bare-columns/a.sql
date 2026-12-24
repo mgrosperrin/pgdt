@@ -1,0 +1,13 @@
+CREATE EXTENSION btree_gist;
+CREATE TABLE t (a int, b text, c varchar(10), n name, d numeric(5, 2), z timestamptz, big bigint, l int[]);
+CREATE INDEX same_int ON t ((a::int), (public.t.a) DESC, (int4(a)));
+CREATE INDEX same_text ON t ((b::text) text_pattern_ops, ((b::text)::text) COLLATE "C");
+CREATE INDEX same_length ON t ((c::varchar(10)), (c::varchar), (n::name), (d::numeric(5, 2)));
+CREATE INDEX other_type ON t ((a::bigint), (c::text), (c::varchar(5)), (d::numeric(4, 1)), (b::varchar));
+CREATE INDEX always ON t (a) WHERE true;
+CREATE INDEX always_text ON t (a) WHERE 't'::bool;
+CREATE INDEX leading_zero ON t (a) WITH (fillfactor = '070');
+CREATE INDEX whole_row ON t ((t));
+CREATE INDEX quoted ON t (quote_literal(a), quote_nullable(big));
+CREATE INDEX joined ON t ((b || a), (a || b));
+CREATE TABLE u (b text, EXCLUDE ((b::text) WITH =), EXCLUDE USING gist ((b::text) WITH =));

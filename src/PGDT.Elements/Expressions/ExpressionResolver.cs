@@ -55,6 +55,12 @@ internal sealed class ExpressionResolver(ElementBuilder element, ElementId? tabl
     /// <summary>PGDT2025: a function whose result can change, in an index or a generated column.</summary>
     public static readonly DiagnosticDescriptor NotImmutable = new("PGDT2025", DiagnosticSeverity.Error);
 
+    /// <summary>PGDT2031: an aggregate where there is only one row.</summary>
+    public static readonly DiagnosticDescriptor AggregateInside = new("PGDT2031", DiagnosticSeverity.Error);
+
+    // They are STABLE, but PostgreSQL replaces them by the conversion to a text and by the function for a text, which are not.
+    private static readonly ImmutableHashSet<string> InlinedFunctions = ["quote_literal", "quote_nullable"];
+
     // Their argument is the name of a sequence, even without a cast.
     private static readonly ImmutableHashSet<string> SequenceFunctions = ["nextval", "currval", "setval"];
 
@@ -80,6 +86,19 @@ internal sealed class ExpressionResolver(ElementBuilder element, ElementId? tabl
         Visit(root);
         return PostgresSqlParser.Instance.Deparse(root is Node holder ? holder.Unwrap()! : root);
     }
+
+    /// <summary>The column that an expression gives as it is: a conversion to the type that it already has does nothing.</summary>
+    /// <returns><see langword="null"/> for any other expression.</returns>
+    public ElementId? FindBareColumn(string sql) => SqlTree.ParseNode($"ROW({sql})") is RowExpr { Args: [var only] } ? FindBareColumn(only) : null;
+
+    /// <summary>Whether a condition is the constant <c>true</c>.</summary>
+    public static bool IsTrue(string sql) => SqlTree.ParseNode($"ROW({sql})") is RowExpr { Args: [var only] } && only switch
+    {
+        { AConst: { ValCase: A_Const.ValOneofCase.Boolval, Boolval.Boolval: true } } => true,
+        { TypeCast: { Arg.AConst: { ValCase: A_Const.ValOneofCase.Sval, Sval.Sval: var text }, TypeName: { ArrayBounds.Count: 0, Names: [.., { String.Sval: "bool" }] } } } =>
+            text.Trim().ToLowerInvariant() is "1" or "on" or "t" or "tr" or "tru" or "true" or "y" or "ye" or "yes",
+        _ => false,
+    };
 
     /// <summary>The type with a complete name, as PostgreSQL writes it.</summary>
     public string ResolveType(string type)
@@ -186,6 +205,9 @@ internal sealed class ExpressionResolver(ElementBuilder element, ElementId? tabl
             case SubLink:
                 Report(QueryInside, ExpressionMessages.PGDT2024(element.Id));
                 return;
+            case TypeCast conversion when mustBeImmutable && _calls.VolatilityOf(conversion) is not (null or CatalogVolatility.Immutable):
+                Report(NotImmutable, ExpressionMessages.PGDT2025(PostgresSqlParser.Instance.Deparse(conversion)));
+                break;
             case SQLValueFunction value when mustBeImmutable:
                 Report(NotImmutable, ExpressionMessages.PGDT2025(PostgresSqlParser.Instance.Deparse(value)));
                 break;
@@ -245,13 +267,15 @@ internal sealed class ExpressionResolver(ElementBuilder element, ElementId? tabl
 
     private void Resolve(FuncCall function)
     {
+        var name = NameOf(function.Funcname);
+
         // EXTRACT and the like are not names that a script can hide.
         if (function.Funcformat == CoercionForm.CoerceSqlSyntax)
         {
+            CheckImmutable(name, _catalog.ResolveRoutines(name, context.Options.SearchPath, function.Args.Count), function);
             return;
         }
 
-        var name = NameOf(function.Funcname);
         if (SequenceFunctions.Contains(name.Name) && function.Args is [{ AConst: { ValCase: A_Const.ValOneofCase.Sval } sequence }, ..])
         {
             ResolveRelation(sequence);
@@ -261,18 +285,73 @@ internal sealed class ExpressionResolver(ElementBuilder element, ElementId? tabl
         if (answer.IsFound)
         {
             Replace(function.Funcname, Choose(answer.Items, function).Name);
-
-            // When one of them would do, only the types of the arguments can tell.
-            if (mustBeImmutable && answer.IsComplete
-                && (_calls.Choose(answer.Items, function.Args) is { } chosen ? [chosen] : answer.Items).All(routine => routine.Volatility != CatalogVolatility.Immutable))
+            if (answer.Items.All(routine => routine.Kind is CatalogRoutineKind.Aggregate or CatalogRoutineKind.Window))
             {
-                Report(NotImmutable, ExpressionMessages.PGDT2025(name));
+                Report(AggregateInside, ExpressionMessages.PGDT2031(name));
+            }
+            else
+            {
+                CheckImmutable(name, answer, function);
             }
         }
         else if (answer.IsAbsent)
         {
             Report(UnknownFunction, ExpressionMessages.PGDT2011(name, function.Args.Count));
         }
+    }
+
+    private void CheckImmutable(QualifiedName name, CatalogAnswer<CatalogRoutine> answer, FuncCall function)
+    {
+        // When one of them would do, only the types of the arguments can tell. PostgreSQL replaces some functions by what they do.
+        if (mustBeImmutable && answer is { IsFound: true, IsComplete: true } && !InlinedFunctions.Contains(name.Name)
+            && (_calls.Choose(answer.Items, function.Args) is { } chosen ? [chosen] : answer.Items).All(routine => routine.Volatility != CatalogVolatility.Immutable))
+        {
+            Report(NotImmutable, ExpressionMessages.PGDT2025(name));
+        }
+    }
+
+    private void CheckImmutable(A_Expr expression)
+    {
+        if (!mustBeImmutable)
+        {
+            return;
+        }
+
+        var (name, pairs) = Operands.ComparisonsOf(expression);
+        var candidates = _catalog.ResolveOperators(name, context.Options.SearchPath).Items;
+        if (pairs.Any(pair => _calls.VolatilityOf(candidates, pair.Left, Operands.TypeOf(expression, pair.Right, _calls)) is not (null or CatalogVolatility.Immutable)))
+        {
+            Report(NotImmutable, ExpressionMessages.PGDT2025(PostgresSqlParser.Instance.Deparse(expression)));
+        }
+    }
+
+    private ElementId? FindBareColumn(Node node) => node switch
+    {
+        { ColumnRef: { } column } => FindColumn(column)?.Id,
+        // PostgreSQL keeps a conversion that only forgets the length.
+        { TypeCast: { TypeName.Typmods: var length } cast } when FindBareColumn(cast.Arg) is { } id && context.Symbols.Find(id)!.Get(ColumnKind.Type) is { } type
+            && _calls.Resolve(cast.TypeName) is { } target && target.Equals(_calls.TypeOf(cast.Arg)) && HasLength(type) == length.Count > 0
+            && (length.Count == 0 || TypeNameNormalizer.Normalize(SqlTree.NameOf(cast.TypeName)) == TypeNameNormalizer.Normalize(type)) => id,
+
+        // int4(a) is the same conversion.
+        { FuncCall: { Args: [var argument], AggFilter: null, Over: null } call } when FindBareColumn(argument) is { } id && _calls.TypeOf(argument) is { } type && !HasLength(context.Symbols.Find(id)!.Get(ColumnKind.Type)!)
+            && (NameOf(call.Funcname) is var name && (name.Equals(type) || name.Equals(new(type.Name)))) => id,
+        _ => null,
+    };
+
+    private static bool HasLength(string type) => type.Contains('(', StringComparison.Ordinal);
+
+    /// <summary>The column of the table, or <see langword="null"/> for the row and for what does not exist.</summary>
+    private Element? FindColumn(ColumnRef column)
+    {
+        if (table is null || !column.Fields.All(field => field.String is not null))
+        {
+            return null;
+        }
+
+        var name = NameOf(column.Fields);
+        return name.Qualifier is not { } qualifier || qualifier.Equals(table.Name) || (qualifier.Parts.Length == 1 && qualifier.Name == table.Name.Name)
+            ? context.Symbols.Find(ColumnKind.IdOf(table.Name, name.Name)) : null;
     }
 
     /// <summary>An extension can have a version of a function of PostgreSQL for its own type.</summary>
@@ -291,6 +370,8 @@ internal sealed class ExpressionResolver(ElementBuilder element, ElementId? tabl
 
     private void ResolveOperator(A_Expr expression)
     {
+        CheckImmutable(expression);
+
         // PostgreSQL finds its own operators without a schema, and writes OPERATOR(app.+) for others.
         var answer = _catalog.ResolveOperators(NameOf(expression.Name), context.Options.SearchPath);
         if (!answer.IsFound || answer.Items.All(item => !CallTypes.IsOwn(item.Name)))

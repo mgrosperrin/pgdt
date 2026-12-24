@@ -71,12 +71,13 @@ With [`createIndexesConcurrently`](../reference/publish-profile.md), or `--creat
 | Case | What a deployment does | Who waits |
 |---|---|---|
 | New index on a table that exists | `CREATE INDEX CONCURRENTLY` | Nobody |
+| Index that a foreign key uses | `CREATE INDEX`, in the transaction: the foreign key must not be missing in the meantime | Those who write, until the end |
 | Changed index | Builds the new one next to the old one, as `name_pgdt`, then drops the old one and gives its name to the new one. Queries always have an index | Everyone, for the short time of the exchange |
-| Changed index on a column whose type changes too, or index that is not valid | Drops the old one, then `CREATE INDEX CONCURRENTLY`. Queries have no index in the meantime | Everyone, for the short time of the drop |
+| Changed index on a column that goes or whose type changes, or index that is not valid | Drops the old one, then `CREATE INDEX CONCURRENTLY`. Queries have no index in the meantime | Everyone, for the short time of the drop |
 | Index of a new table | `CREATE INDEX`: nobody uses the table yet | |
 | Index of a constraint | `ALTER TABLE`: the option changes nothing | Everyone, until the end |
 
-This takes longer, and PostgreSQL refuses it in a transaction. These steps come as late as possible, and **when one fails, the steps before it stay applied**. An index that could not be finished stays in the database and is not valid. Publish again: PGDT drops it and creates it again.
+This takes longer, and PostgreSQL refuses it in a transaction. These steps come after all the others are committed, so **when one fails, everything else stays applied** and only indexes are missing. An index that could not be finished stays in the database and is not valid. Publish again: PGDT drops it and creates it again.
 
 If a deployment stops during the exchange, an index called `name_pgdt` can stay. The next deployment drops it, since it is not in the source.
 

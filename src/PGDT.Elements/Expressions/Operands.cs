@@ -18,6 +18,14 @@ internal static class Operands
             ? left.Args.Zip(right.Args, (first, second) => ((Node?)first, second))
             : [(expression.Lexpr, expression.Rexpr)];
 
+    /// <summary>The operator that a form uses, and all that it compares: each value of <c>IN</c>, the two ends of <c>BETWEEN</c>.</summary>
+    public static (QualifiedName Operator, IEnumerable<(Node? Left, Node Right)> Pairs) ComparisonsOf(A_Expr expression) => expression switch
+    {
+        { Kind: A_Expr_Kind.AexprBetween or A_Expr_Kind.AexprNotBetween or A_Expr_Kind.AexprBetweenSym or A_Expr_Kind.AexprNotBetweenSym } => (new(">="), expression.Rexpr.List.Items.Select(item => ((Node?)expression.Lexpr, item))),
+        { Kind: A_Expr_Kind.AexprIn, Rexpr.List: { } list } => (new("="), list.Items.Select(item => ((Node?)expression.Lexpr, item))),
+        _ => (new([.. expression.Name.Select(part => part.String.Sval)]), Of(expression)),
+    };
+
     /// <summary>The type of what is on the right. <c>ANY</c> compares with each element of an array.</summary>
     public static QualifiedName? TypeOf(A_Expr expression, Node right, CallTypes calls) =>
         expression.Kind is A_Expr_Kind.AexprOpAny or A_Expr_Kind.AexprOpAll ? calls.ElementOf(calls.TypeOf(right)) : calls.TypeOf(right);

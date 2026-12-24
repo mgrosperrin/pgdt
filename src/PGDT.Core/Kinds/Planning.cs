@@ -35,6 +35,12 @@ public enum OperationPhase
 
     /// <summary>After the structural changes, such as creating a foreign key.</summary>
     Late,
+
+    /// <summary>
+    /// After everything else is committed, such as building an index while the table is in use. When it fails, the database
+    /// has all the rest, and nothing is missing that was dropped for a while.
+    /// </summary>
+    Last,
 }
 
 /// <summary>One step of a Deployment plan.</summary>

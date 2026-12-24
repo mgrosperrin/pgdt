@@ -79,9 +79,11 @@ internal sealed class IndexPlan(Difference difference, PlanningContext context)
     private IEnumerable<Operation> Create(Element wanted, bool isAfterDrop)
     {
         // A new table is empty, and nobody else sees it before the end of the transaction.
-        var isConcurrent = context.Options.Get(IndexKind.CreateConcurrently) && FindTargetTable() is not null;
+        var isConcurrent = context.Options.Get(IndexKind.CreateConcurrently) && FindTargetTable() is not null && !IsNeeded();
+        var phase = isConcurrent ? OperationPhase.Last : OperationPhase.Main;
         yield return new(_id, OperationKind.Create, Definition(wanted, _id.Name.Name, isConcurrent), IndexMessages.PlanCreateIndex(_id))
         {
+            Phase = phase,
             NonTransactional = isConcurrent,
 
             // DROP INDEX locks the table until the end of the transaction.
@@ -89,9 +91,17 @@ internal sealed class IndexPlan(Difference difference, PlanningContext context)
         };
         if (wanted.Comment is not null)
         {
-            yield return Comment(wanted);
+            yield return Comment(wanted) with { Phase = phase };
         }
     }
+
+    /// <summary>
+    /// Whether a foreign key uses the index. It cannot stay without the index, and must not be missing while an index is
+    /// built, so all of it is in one transaction.
+    /// </summary>
+    private bool IsNeeded() => HasDependents(context.Source, _id) || (difference.Target is { } current && HasDependents(context.Target, current.Id));
+
+    private static bool HasDependents(Model model, ElementId id) => model.Dependencies.DependentsOf(id).Any();
 
     private Operation Drop(Element current) =>
         new(_id, OperationKind.Drop, $"DROP INDEX {_schema.Append(current.Id.Name.Name).ToSql()}", IndexMessages.PlanDropIndex(_id));
@@ -99,15 +109,15 @@ internal sealed class IndexPlan(Difference difference, PlanningContext context)
     /// <summary>Whether the new index can be built while the old one is in use.</summary>
     private bool CanSwap(Element current)
     {
-        if (!context.Options.Get(IndexKind.CreateConcurrently) || FindTargetTable() is not { } table)
+        if (!context.Options.Get(IndexKind.CreateConcurrently) || FindTargetTable() is null || IsNeeded() || difference.RenamedFrom is not null)
         {
             return false;
         }
 
-        // An index that PostgreSQL does not use is only in the way.
-        return !current.Get(IndexKind.IsInvalid) && context.Target.Dependencies.DependenciesOf(current.Id)
-            .Select(dependency => table.Children.FirstOrDefault(child => child.Id.Equals(dependency.DependsOn))).OfType<Element>()
-            .All(column => context.Source.Find(context.ToSource(column.Id)) is not { } wanted || ColumnProperties.All(property => Equals(wanted.ValueOf(property), column.ValueOf(property))));
+        // An index that PostgreSQL does not use is only in the way. The old one stays until everything else is done, so what it uses must stay too.
+        return !current.Get(IndexKind.IsInvalid) && context.Target.Dependencies.DependenciesOf(current.Id).All(dependency =>
+            context.Source.Find(context.ToSource(dependency.DependsOn)) is { } wanted && context.Target.Find(dependency.DependsOn) is { } used
+            && (used.Id.Kind != ColumnKind.KindId || ColumnProperties.All(property => Equals(wanted.ValueOf(property), used.ValueOf(property)))));
     }
 
     private IEnumerable<Operation> Swap(Element wanted, Element current)
@@ -115,12 +125,12 @@ internal sealed class IndexPlan(Difference difference, PlanningContext context)
         var name = GeneratedName.Find(_id.Name.Name, null, "pgdt", candidate => IsTaken(context.Source, candidate) || IsTaken(context.Target, candidate));
 
         // It is not the index of the project yet, which only exists after the last step.
-        yield return new(_id, OperationKind.Alter, Definition(wanted, name, isConcurrent: true), IndexMessages.PlanBuildIndex(_id, name)) { NonTransactional = true };
-        yield return Drop(current);
-        yield return new(_id, OperationKind.Create, $"ALTER INDEX {_schema.Append(name).ToSql()} RENAME TO {SqlIdentifier.Quote(_id.Name.Name)}", IndexMessages.PlanSwapIndex(name, _id));
+        yield return new(_id, OperationKind.Alter, Definition(wanted, name, isConcurrent: true), IndexMessages.PlanBuildIndex(_id, name)) { Phase = OperationPhase.Last, NonTransactional = true };
+        yield return Drop(current) with { Phase = OperationPhase.Last };
+        yield return new(_id, OperationKind.Create, $"ALTER INDEX {_schema.Append(name).ToSql()} RENAME TO {SqlIdentifier.Quote(_id.Name.Name)}", IndexMessages.PlanSwapIndex(name, _id)) { Phase = OperationPhase.Last };
         if (wanted.Comment is not null)
         {
-            yield return Comment(wanted);
+            yield return Comment(wanted) with { Phase = OperationPhase.Last };
         }
     }
 

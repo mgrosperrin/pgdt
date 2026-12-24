@@ -58,7 +58,8 @@ internal sealed class IndexResolver(ElementBuilder element, ResolutionContext co
 
         if (element.Get(IndexDefinition.Predicate) is { } predicate)
         {
-            element.Set(IndexDefinition.Predicate, _expressions.Resolve(predicate));
+            // PostgreSQL forgets a condition that is always true.
+            element.Set(IndexDefinition.Predicate, ExpressionResolver.IsTrue(predicate) ? null : _expressions.Resolve(predicate));
         }
     }
 
@@ -77,14 +78,23 @@ internal sealed class IndexResolver(ElementBuilder element, ResolutionContext co
 
     private IndexKey Resolve(IndexKey key, string method)
     {
+        // (a::int) is a when a is an integer, and (t) is the row of the table t when no column has this name.
+        if (key.Expression is not null && _expressions.FindBareColumn(key.Expression) is { } bare)
+        {
+            key = key with { Column = bare, Expression = null };
+        }
+        else if (key.Column is { } written && written.Name.Name == _table.Name.Name && context.Symbols.Find(written) is null)
+        {
+            key = key with { Column = null, Expression = SqlIdentifier.Quote(written.Name.Name) };
+        }
+
         key = key with { Operator = key.Operator is null ? null : ResolveOperator(key.Operator, key.Expression ?? SqlIdentifier.Quote(key.Column!.Name.Name)) };
         if (key.Column is null)
         {
-            return key with
+            return ResolveOperatorClass(key, method, null) with
             {
                 Expression = _expressions.Resolve(key.Expression!),
                 Collation = key.Collation is null ? null : _expressions.FindCollation(key.Collation).ToString(),
-                OperatorClass = ResolveOperatorClass(key, method, null),
             };
         }
 
@@ -101,7 +111,7 @@ internal sealed class IndexResolver(ElementBuilder element, ResolutionContext co
             collation = collation == CollationOf(column) ? null : collation;
         }
 
-        return key with { Column = column.Id, Collation = collation, OperatorClass = ResolveOperatorClass(key, method, type) };
+        return ResolveOperatorClass(key, method, type) with { Column = column.Id, Collation = collation };
     }
 
     /// <summary>The collation that a column has when nothing else is said.</summary>
@@ -109,7 +119,7 @@ internal sealed class IndexResolver(ElementBuilder element, ResolutionContext co
         ? _expressions.FindCollation(written).ToString()
         : column.Get(ColumnKind.Type) == "name" ? BinaryCollation : DefaultCollation;
 
-    private string? ResolveOperatorClass(IndexKey key, string method, string? type)
+    private IndexKey ResolveOperatorClass(IndexKey key, string method, string? type)
     {
         var usual = type is null ? new(null, IsCertain: false) : _operatorClasses.FindUsual(method, type);
         if (key.OperatorClass is null)
@@ -119,7 +129,7 @@ internal sealed class IndexResolver(ElementBuilder element, ResolutionContext co
                 Report(NoOperatorClass, IndexMessages.PGDT2028(type!, method));
             }
 
-            return null;
+            return key;
         }
 
         var name = QualifiedName.Parse(key.OperatorClass);
@@ -131,7 +141,7 @@ internal sealed class IndexResolver(ElementBuilder element, ResolutionContext co
                 Report(UnknownOperatorClass, IndexMessages.PGDT2027(name, method));
             }
 
-            return name.ToString();
+            return key with { OperatorClass = name.ToString() };
         }
 
         var found = answer.Items[0];
@@ -141,7 +151,8 @@ internal sealed class IndexResolver(ElementBuilder element, ResolutionContext co
         }
 
         // With parameters, PostgreSQL always writes it.
-        return key.Parameters.IsEmpty && found.Name.Equals(usual.Class) ? null : found.Name.ToString();
+        return key.Parameters.IsEmpty && found.Name.Equals(usual.Class) ? key with { OperatorClass = null }
+            : key with { OperatorClass = found.Name.ToString(), IsOperatorClassChosen = usual.Class is not null || answer.Items.All(item => !item.IsDefault) };
     }
 
     /// <summary>As in expressions: those of PostgreSQL need no schema.</summary>

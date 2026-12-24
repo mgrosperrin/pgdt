@@ -1,10 +1,8 @@
 using System.Collections.Immutable;
-using PGDT.Catalogs;
 using PGDT.Comparison.Normalization;
 using PGDT.Core.Kinds;
 using PGDT.Core.Modeling;
 using PGDT.Elements.Tables;
-using PGDT.Parsing;
 using PgSqlParser;
 
 namespace PGDT.Elements.Indexes;
@@ -64,8 +62,8 @@ internal static class IndexComparison
         if (source.OperatorClass != target.OperatorClass)
         {
             // The server never writes the usual class. A script can, and for some types nobody knows here that it is the usual one.
-            var (script, server) = context.IsTargetProject ? (target.OperatorClass, source.OperatorClass) : (source.OperatorClass, target.OperatorClass);
-            if (script is null || server is not null || IsNeverUsual(script))
+            var (script, server) = context.IsTargetProject ? (target, source) : (source, target);
+            if (script.OperatorClass is null || server.OperatorClass is not null || script.IsOperatorClassChosen)
             {
                 return ComparisonResult.Different;
             }
@@ -90,10 +88,6 @@ internal static class IndexComparison
         var result = source.Expression is null ? ComparisonResult.Equal : ColumnKind.CompareExpressions(source.Expression, target.Expression!, index, targetIndex, context);
         return result == ComparisonResult.Equal && isUncertain ? ComparisonResult.Unverifiable : result;
     }
-
-    /// <summary>Whether PostgreSQL only uses a class for an index that names it.</summary>
-    private static bool IsNeverUsual(string operatorClass) =>
-        CatalogPacks.PostgreSql(PostgresSqlParser.GrammarVersion).FindOperatorClasses(QualifiedName.Parse(operatorClass)) is { IsFound: true } found && found.Items.All(item => !item.IsDefault);
 
     /// <summary>Whether an expression has a collation without being told, because of its columns.</summary>
     /// <returns><see langword="null"/> when they do not agree.</returns>

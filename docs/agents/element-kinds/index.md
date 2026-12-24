@@ -27,10 +27,10 @@ A function is refused when the one that the types choose is not `IMMUTABLE`, or 
 | Way | When |
 |---|---|
 | `Alter` | Only the comment, the storage parameters or the tablespace changed |
-| `Swap` | `createIndexesConcurrently`, the table exists and no column of the old index changes: build `<name>_pgdt` with `CONCURRENTLY`, drop the old one, rename |
-| Drop and create | Everything else, with `CONCURRENTLY` when the option asks for it and the table exists |
+| `Swap` | `createIndexesConcurrently`, the table exists, no foreign key uses the index, and all that the old index uses stays as it is: build `<name>_pgdt` with `CONCURRENTLY`, drop the old one, rename |
+| Drop and create | Everything else, with `CONCURRENTLY` when the option asks for it, the table exists and no foreign key uses the index |
 
-Only the build is `NonTransactional`. The drop and the rename that follow are in the same transaction. Step 13 can use the same pattern for the indexes of materialized views.
+Only the build is `NonTransactional`. The drop and the rename that follow are in the same transaction. All of it is in the phase `Last` ([ADR 0014](../../adr/0014-concurrent-builds-come-last.md)): a foreign key that is dropped and created again, or a column that changes, is committed before the first build. Step 13 can use the same pattern for the indexes of materialized views.
 
 An index whose dependency is made again goes through the recreation of the planner, which knows nothing of `Swap`.
 

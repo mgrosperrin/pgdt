@@ -25,7 +25,7 @@ A dependent is created again with a `Difference` whose `Recreation` says why. `P
 
 ### Order
 
-The phase comes first, and no rule crosses it: `Early`, `Main`, `Late`. This is what makes foreign keys work: a cycle between two tables has no rule inside `Main`.
+The phase comes first, and no rule crosses it: `Early`, `Main`, `Late`, `Last`. This is what makes foreign keys work: a cycle between two tables has no rule inside `Main`.
 
 | Rule | From |
 |---|---|
@@ -42,7 +42,7 @@ A cycle that remains is an error with its members (PGDT4004).
 
 | Property | Set it when |
 |---|---|
-| `Phase` | `Early` for a foreign key that goes, `Late` for one that comes. Otherwise leave `Main` |
+| `Phase` | `Early` for a foreign key that goes, `Late` for one that comes. `Last` for what takes long and can fail alone, such as a concurrent build ([ADR 0014](../adr/0014-concurrent-builds-come-last.md)): nothing else may need it. Otherwise leave `Main` |
 | `BreaksDependents` | PostgreSQL refuses the change while something uses the element, such as the type of a column that a view shows. Always true for a `Drop` |
 | `DataLoss` | It can destroy stored data. The Message says what |
 | `DataLossCondition` | An SQL condition can tell whether there is data. It uses the names of the **Target**, because it runs before the first operation, and must work with an empty `search_path`. Without it, PGDT supposes that there is |

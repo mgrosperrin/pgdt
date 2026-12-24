@@ -50,10 +50,14 @@
   </data>
   <data name="PGDT2025" xml:space="preserve">
     <value>{name} can give another result for the same values, so an index or a generated column cannot use it. PostgreSQL only accepts what is IMMUTABLE there.</value>
-    <comment>name: the name of a function, or SQL key words such as CURRENT_DATE.</comment>
+    <comment>name: the name of a function, SQL key words such as CURRENT_DATE, or an SQL expression such as created_at::date.</comment>
   </data>
   <data name="PGDT2030" xml:space="preserve">
     <value>This comparison needs the operator {operator}, and there is no place to write its schema, so PostgreSQL would use another one. Write the comparison with the operator itself, or convert the values to a type of PostgreSQL.</value>
     <comment>operator: the name of an operator, such as public.=.</comment>
+  </data>
+  <data name="PGDT2031" xml:space="preserve">
+    <value>{name} works on several rows, and there is only one here.</value>
+    <comment>name: the name of a function, such as sum.</comment>
   </data>
 </root>

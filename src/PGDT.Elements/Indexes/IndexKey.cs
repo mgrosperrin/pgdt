@@ -17,6 +17,12 @@ internal sealed record IndexKey(ElementId? Column, string? Expression)
     /// <summary>The operator class, when it is not the usual one of the type.</summary>
     public string? OperatorClass { get; init; }
 
+    /// <summary>
+    /// Whether a script names a class that is certainly not the usual one. The server never writes the usual one, and for
+    /// some types nobody knows here which one it is.
+    /// </summary>
+    public bool IsOperatorClassChosen { get; init; }
+
     /// <summary>The parameters of the operator class.</summary>
     public ImmutableSortedDictionary<string, string> Parameters { get; init; } = StorageParameters.None;
 
@@ -75,6 +81,7 @@ internal sealed record IndexKey(ElementId? Column, string? Expression)
         Add("expression", Expression is null ? null : new PropertyValue.Sql(Expression));
         Add("collation", TextOf(Collation));
         Add("operatorClass", TextOf(OperatorClass));
+        Add("isOperatorClassChosen", IsOperatorClassChosen ? new PropertyValue.Flag(true) : null);
         Add("parameters", Parameters.IsEmpty ? null : StorageParameters.ToValue(Parameters));
         Add("isDescending", IsDescending ? new PropertyValue.Flag(true) : null);
         Add("isNullsFirst", IsNullsFirst == IsDescending ? null : new PropertyValue.Flag(IsNullsFirst));
@@ -109,6 +116,7 @@ internal sealed record IndexKey(ElementId? Column, string? Expression)
         {
             Collation = Text("collation"),
             OperatorClass = Text("operatorClass"),
+            IsOperatorClassChosen = map.Entries.ContainsKey("isOperatorClassChosen"),
             Parameters = StorageParameters.FromValue(map.Entries.GetValueOrDefault("parameters")),
             IsDescending = isDescending,
             IsNullsFirst = map.Entries.GetValueOrDefault("isNullsFirst") is PropertyValue.Flag flag ? flag.Value : isDescending,

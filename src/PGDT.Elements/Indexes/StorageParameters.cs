@@ -32,7 +32,7 @@ internal static class StorageParameters
     /// <summary>The one way to write each value: <c>on</c>, <c>yes</c> and <c>true</c> are the same.</summary>
     public static ImmutableSortedDictionary<string, string> Normalize(string method, ImmutableSortedDictionary<string, string> parameters) => !Known.TryGetValue(method, out var known)
         ? parameters
-        : None.AddRange(parameters.Select(item => KeyValuePair.Create(item.Key, known.GetValueOrDefault(item.Key) ? FlagOf(item.Value) : item.Value.Trim().ToLowerInvariant())));
+        : None.AddRange(parameters.Select(item => KeyValuePair.Create(item.Key, known.GetValueOrDefault(item.Key) ? FlagOf(item.Value) : NumberOf(item.Value))));
 
     /// <summary>The value to store.</summary>
     public static PropertyValue.Map ToValue(ImmutableSortedDictionary<string, string> parameters) =>
@@ -57,6 +57,9 @@ internal static class StorageParameters
         { TypeName: { } type } => string.Join('.', type.Names.Select(name => name.String.Sval)),
         var other => other.ToString(),
     };
+
+    private static string NumberOf(string value) => long.TryParse(value.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out var number)
+        ? number.ToString(CultureInfo.InvariantCulture) : value.Trim().ToLowerInvariant();
 
     // The start of a word is enough for PostgreSQL (parse_bool).
     private static string FlagOf(string value) => value.Trim().ToLowerInvariant() switch
