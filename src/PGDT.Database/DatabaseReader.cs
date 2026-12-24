@@ -168,6 +168,10 @@ public static class DatabaseReader
                     UNION ALL
                     SELECT 'pg_catalog.pg_attrdef'::pg_catalog.regclass, oid, 'pg_catalog.pg_class'::pg_catalog.regclass, adrelid, 0, adnum, 'i'
                     FROM pg_catalog.pg_attrdef
+                    UNION ALL
+                    -- Since PostgreSQL 18, a column that refuses NULL has a constraint.
+                    SELECT 'pg_catalog.pg_constraint'::pg_catalog.regclass, oid, 'pg_catalog.pg_class'::pg_catalog.regclass, conrelid, 0, conkey[1], 'i'
+                    FROM pg_catalog.pg_constraint WHERE contype = 'n' AND conrelid <> 0
                     """),
                     row =>
                     {
@@ -195,14 +199,17 @@ public static class DatabaseReader
                 {
                     _builder.Add(new(from.Id, to.Id, type == 'a' ? DependencyKind.Automatic : DependencyKind.Normal));
                 }
-                else if (from is null && dependsOn.ClassId == SchemaCatalog && read.Contains(dependsOn.ObjectId))
+                else if (from is null && (dependsOn.ClassId == SchemaCatalog ? read.Contains(dependsOn.ObjectId) : type == 'a' && IsElement(dependsOn)))
                 {
+                    // It is in a schema, or only exists with an element, as an index does with its table.
                     unread.Add(dependent with { SubId = 0 });
                 }
             }
 
             await ReportAsync(unread);
             return _builder.Build();
+
+            bool IsElement(CatalogAddress address) => (context.Find(address) ?? context.Find(address with { SubId = 0 })) is not null;
         }
 
         /// <summary>

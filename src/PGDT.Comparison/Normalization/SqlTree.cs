@@ -2,6 +2,8 @@ using System.Collections;
 using System.Collections.Frozen;
 using System.Collections.Immutable;
 using System.Globalization;
+using System.Text.Json;
+using System.Text.Json.Nodes;
 using Google.Protobuf;
 using PGDT.Catalogs;
 using PGDT.Core.Modeling;
@@ -21,8 +23,10 @@ namespace PGDT.Comparison.Normalization;
 /// <param name="Children">What it contains, in order.</param>
 public sealed record SqlTree(string Label, string? Value, ImmutableArray<SqlTree> Children)
 {
+    internal const string Boolean = "Boolean";
     internal const string Cast = "Cast";
     internal const string Column = "Column";
+    internal const string Decimal = "Decimal";
     internal const string InList = "InList";
     internal const string Integer = "Integer";
     internal const string Literal = "Literal";
@@ -66,6 +70,11 @@ public sealed record SqlTree(string Label, string? Value, ImmutableArray<SqlTree
     public bool EqualsButForAddedCasts(SqlTree other)
     {
         ArgumentNullException.ThrowIfNull(other);
+        if (!DeepRecursion.HasRoom)
+        {
+            return Elsewhere(this, other);
+        }
+
         return (Label == Cast, other.Label == Cast) switch
         {
             (true, true) when Children[1].Value == other.Children[1].Value => Children[0].EqualsButForAddedCasts(other.Children[0]),
@@ -79,9 +88,15 @@ public sealed record SqlTree(string Label, string? Value, ImmutableArray<SqlTree
         };
     }
 
+    // Apart, so that the usual case does not create a delegate.
+    private static bool Elsewhere(SqlTree left, SqlTree right) => DeepRecursion.Run(() => left.EqualsButForAddedCasts(right));
+
     /// <inheritdoc />
-    public bool Equals(SqlTree? other) => other is not null
-        && Label == other.Label && Value == other.Value && Children.AsSpan().SequenceEqual(other.Children.AsSpan());
+    public bool Equals(SqlTree? other) => DeepRecursion.HasRoom
+        ? other is not null && Label == other.Label && Value == other.Value && Children.AsSpan().SequenceEqual(other.Children.AsSpan())
+        : EqualsElsewhere(other);
+
+    private bool EqualsElsewhere(SqlTree? other) => DeepRecursion.Run(() => Equals(other));
 
     /// <inheritdoc />
     public override int GetHashCode() => HashCode.Combine(Label, Value, Children.Length);
@@ -89,7 +104,8 @@ public sealed record SqlTree(string Label, string? Value, ImmutableArray<SqlTree
     /// <summary>For tests and debugging.</summary>
     public override string ToString() => Label + (Value is null ? "" : $":{Value}") + (Children.IsEmpty ? "" : $"({string.Join(", ", Children)})");
 
-    private static IMessage? ParseNode(string sql)
+    /// <summary>The parse tree of an expression or a query, or <see langword="null"/> when the parser cannot read it.</summary>
+    public static IMessage? ParseNode(string sql)
     {
         ArgumentNullException.ThrowIfNull(sql);
         if (One(sql) is SelectStmt query)
@@ -111,6 +127,11 @@ public sealed record SqlTree(string Label, string? Value, ImmutableArray<SqlTree
 
     private static SqlTree Convert(IMessage node)
     {
+        if (!DeepRecursion.HasRoom)
+        {
+            return ConvertElsewhere(node);
+        }
+
         switch (node is Node wrapper ? wrapper.Unwrap() : node)
         {
             case null:
@@ -124,6 +145,12 @@ public sealed record SqlTree(string Label, string? Value, ImmutableArray<SqlTree
 
             case A_Const { Isnull: false, ValCase: A_Const.ValOneofCase.Ival } constant:
                 return new(Integer, constant.Ival.Ival.ToString(CultureInfo.InvariantCulture), []);
+
+            case A_Const { Isnull: false, ValCase: A_Const.ValOneofCase.Boolval } constant:
+                return new(Boolean, constant.Boolval.Boolval ? "true" : "false", []);
+
+            case A_Const { Isnull: false, ValCase: A_Const.ValOneofCase.Fval } constant:
+                return new(Decimal, constant.Fval.Fval, []);
 
             case A_Const { Isnull: false, ValCase: A_Const.ValOneofCase.Sval } constant:
                 return new(Literal, constant.Sval.Sval, []);
@@ -146,8 +173,24 @@ public sealed record SqlTree(string Label, string? Value, ImmutableArray<SqlTree
         }
     }
 
+    private static SqlTree ConvertElsewhere(IMessage node) => DeepRecursion.Run(() => Convert(node));
+
+    /// <summary>Whether a function has the name of a type of PostgreSQL.</summary>
+    internal static bool IsTypeName(string name) =>
+        QualifiedName.TryParse(name, out var parsed) && parsed.Parts.Length == 1 && CatalogPacks.PostgreSql(PostgresSqlParser.GrammarVersion).FindTypes(new(CatalogPack.SystemSchema, parsed.Name)).IsFound;
+
     private static SqlTree ConvertCast(SqlTree argument, string type)
     {
+        argument = (argument, type) switch
+        {
+            ({ Label: Literal, Value: { } json }, "jsonb") => argument with { Value = Canonical(json) },
+
+            // PostgreSQL does not write the schema of its own tables.
+            ({ Label: Literal, Value: { } relation }, "regclass") when relation.StartsWith(CatalogPack.SystemSchema + ".", StringComparison.Ordinal) =>
+                argument with { Value = relation[(CatalogPack.SystemSchema.Length + 1)..] },
+            _ => argument,
+        };
+
         // PostgreSQL writes -1 as '-1'::integer.
         if (type == "integer" && argument is { Label: Literal, Value: { } text }
             && int.TryParse(text, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var number))
@@ -155,8 +198,36 @@ public sealed record SqlTree(string Label, string? Value, ImmutableArray<SqlTree
             return new(Integer, number.ToString(CultureInfo.InvariantCulture), []);
         }
 
+        // The same for a number that is too big for an integer, or that is not whole.
+        if (argument is { Label: Literal, Value: { } digits } && decimal.TryParse(digits, NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out _)
+            && (type == "numeric" ? digits.Contains('.', StringComparison.Ordinal) || !long.TryParse(digits, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out _)
+                : type == "bigint" && !digits.Contains('.', StringComparison.Ordinal) && !int.TryParse(digits, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out _)))
+        {
+            return new(Decimal, digits, []);
+        }
+
         var isSame = argument is { Label: Cast } && argument.Children[1].Value == type;
         return isSame ? argument : new(Cast, null, [argument, new(Type, type, [])]);
+    }
+
+    /// <summary>jsonb does not keep spaces, the order of the keys, nor a key that is there twice.</summary>
+    private static string Canonical(string json)
+    {
+        try
+        {
+            return Sort(JsonNode.Parse(json, documentOptions: new() { AllowDuplicateProperties = false }))?.ToJsonString() ?? "null";
+        }
+        catch (JsonException)
+        {
+            return json;
+        }
+
+        static JsonNode? Sort(JsonNode? node) => node switch
+        {
+            JsonObject item => new JsonObject(item.OrderBy(entry => entry.Key, StringComparer.Ordinal).Select(entry => KeyValuePair.Create(entry.Key, Sort(entry.Value)))),
+            JsonArray items => new JsonArray([.. items.Select(Sort)]),
+            _ => node?.DeepClone(),
+        };
     }
 
     /// <summary>Some forms of operators are other ones once PostgreSQL has read them.</summary>
@@ -244,8 +315,10 @@ public sealed record SqlTree(string Label, string? Value, ImmutableArray<SqlTree
 
     private static string NameOf(IEnumerable<Node> names) => new QualifiedName([.. Parts(names)]).ToString();
 
-    internal static string NameOf(TypeName type)
+    /// <summary>The name of a type as PostgreSQL writes it, with its length and other modifiers.</summary>
+    public static string NameOf(TypeName type)
     {
+        ArgumentNullException.ThrowIfNull(type);
         var name = new QualifiedName([.. type.Names.Select(part => part.String.Sval)]);
         if (name.Parts.Length == 1 && CatalogPacks.PostgreSql(PostgresSqlParser.GrammarVersion).FindTypes(new(CatalogPack.SystemSchema, name.Name)).IsFound)
         {

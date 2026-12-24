@@ -1,0 +1,179 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <data name="PGDT1022" xml:space="preserve">
+    <value>The column {column} cannot have both {first} and {second}.</value>
+    <comment>column: a name. first, second: SQL key words, never translated.</comment>
+  </data>
+  <data name="PGDT1023" xml:space="preserve">
+    <value>The column {column} cannot be an identity: its type must be smallint, integer or bigint.</value>
+    <comment>column: a name.</comment>
+  </data>
+  <data name="PGDT1024" xml:space="preserve">
+    <value>Write the name of the table before the name of the column {column}.</value>
+    <comment>column: a name.</comment>
+  </data>
+  <data name="PGDT0018" xml:space="preserve">
+    <value>The result does not have everything about the table {table}, because PGDT does not support this yet: {clauses}.</value>
+    <comment>table: a name. clauses: SQL keywords, separated by commas.</comment>
+  </data>
+  <data name="PGDT1025" xml:space="preserve">
+    <value>The table {table} has the column {column} twice.</value>
+    <comment>table, column: names.</comment>
+  </data>
+  <data name="column.displayName" xml:space="preserve">
+    <value>column</value>
+    <comment>A kind of database object. Shown in sentences and lists.</comment>
+  </data>
+  <data name="column.property.collation" xml:space="preserve">
+    <value>collation</value>
+    <comment>Shown in sentences and lists.</comment>
+  </data>
+  <data name="column.property.default" xml:space="preserve">
+    <value>default value</value>
+    <comment>Shown in sentences and lists.</comment>
+  </data>
+  <data name="column.property.generated" xml:space="preserve">
+    <value>expression that computes it</value>
+    <comment>Shown in sentences and lists.</comment>
+  </data>
+  <data name="column.property.identity" xml:space="preserve">
+    <value>identity</value>
+    <comment>Shown in sentences and lists. Whether PostgreSQL numbers the rows with this column.</comment>
+  </data>
+  <data name="column.property.identityOptions" xml:space="preserve">
+    <value>options of the identity</value>
+    <comment>Shown in sentences and lists.</comment>
+  </data>
+  <data name="column.property.notNull" xml:space="preserve">
+    <value>refusal of NULL</value>
+    <comment>Shown in sentences and lists.</comment>
+  </data>
+  <data name="column.property.position" xml:space="preserve">
+    <value>position</value>
+    <comment>Shown in sentences and lists.</comment>
+  </data>
+  <data name="column.property.type" xml:space="preserve">
+    <value>type</value>
+    <comment>Shown in sentences and lists.</comment>
+  </data>
+  <data name="column.property.virtual" xml:space="preserve">
+    <value>computed when it is read</value>
+    <comment>Shown in sentences and lists.</comment>
+  </data>
+  <data name="plan.addIdentity" xml:space="preserve">
+    <value>Make {column} an identity column</value>
+    <comment>column: a name.</comment>
+  </data>
+  <data name="plan.alterIdentity" xml:space="preserve">
+    <value>Change the identity of the column {column}</value>
+    <comment>column: a name.</comment>
+  </data>
+  <data name="plan.alterType" xml:space="preserve">
+    <value>Change the type of the column {column} from {previous} to {type}</value>
+    <comment>column: a name. previous, type: SQL types.</comment>
+  </data>
+  <data name="plan.commentColumn" xml:space="preserve">
+    <value>Change the comment of the column {column}</value>
+    <comment>column: a name.</comment>
+  </data>
+  <data name="plan.commentTable" xml:space="preserve">
+    <value>Change the comment of the table {table}</value>
+    <comment>table: a name.</comment>
+  </data>
+  <data name="plan.createColumn" xml:space="preserve">
+    <value>Add the column {column}</value>
+    <comment>column: a name.</comment>
+  </data>
+  <data name="plan.createTable" xml:space="preserve">
+    <value>Create the table {table}</value>
+    <comment>table: a name.</comment>
+  </data>
+  <data name="plan.dropColumn" xml:space="preserve">
+    <value>Drop the column {column}</value>
+    <comment>column: a name.</comment>
+  </data>
+  <data name="plan.dropDefault" xml:space="preserve">
+    <value>Remove the default value of the column {column}</value>
+    <comment>column: a name.</comment>
+  </data>
+  <data name="plan.dropExpression" xml:space="preserve">
+    <value>Stop computing the column {column}, and keep its values</value>
+    <comment>column: a name.</comment>
+  </data>
+  <data name="plan.dropIdentity" xml:space="preserve">
+    <value>Stop numbering the rows with the column {column}</value>
+    <comment>column: a name.</comment>
+  </data>
+  <data name="plan.dropNotNull" xml:space="preserve">
+    <value>Accept NULL in the column {column}</value>
+    <comment>column: a name.</comment>
+  </data>
+  <data name="plan.dropTable" xml:space="preserve">
+    <value>Drop the table {table}</value>
+    <comment>table: a name.</comment>
+  </data>
+  <data name="plan.renameColumn" xml:space="preserve">
+    <value>Rename the column {previous} to {column}</value>
+    <comment>previous, column: names.</comment>
+  </data>
+  <data name="plan.renameTable" xml:space="preserve">
+    <value>Rename the table {previous} to {table}</value>
+    <comment>previous, table: names.</comment>
+  </data>
+  <data name="plan.setDefault" xml:space="preserve">
+    <value>Change the default value of the column {column}</value>
+    <comment>column: a name.</comment>
+  </data>
+  <data name="plan.setExpression" xml:space="preserve">
+    <value>Change the expression that computes the column {column}</value>
+    <comment>column: a name.</comment>
+  </data>
+  <data name="plan.setNotNull" xml:space="preserve">
+    <value>Refuse NULL in the column {column}</value>
+    <comment>column: a name.</comment>
+  </data>
+  <data name="reason.generatedColumn" xml:space="preserve">
+    <value>PostgreSQL cannot change this about a generated column in place</value>
+    <comment>Why an operation is needed.</comment>
+  </data>
+  <data name="reason.unsureDefault" xml:space="preserve">
+    <value>PGDT cannot tell whether the two values are the same</value>
+    <comment>Why an operation is needed.</comment>
+  </data>
+  <data name="risk.conversion" xml:space="preserve">
+    <value>Some values of {column} may not fit when {previous} becomes {type}.</value>
+    <comment>column: a name. previous, type: SQL types.</comment>
+  </data>
+  <data name="risk.noValue" xml:space="preserve">
+    <value>The rows of the table have no value for the new column {column}, which refuses NULL. Give it a default value, or fill it in a pre-deployment script.</value>
+    <comment>column: a name.</comment>
+  </data>
+  <data name="risk.null" xml:space="preserve">
+    <value>The column {column} has rows without a value. Fill them in a pre-deployment script.</value>
+    <comment>column: a name.</comment>
+  </data>
+  <data name="risk.rows" xml:space="preserve">
+    <value>The rows of the table {table} are lost.</value>
+    <comment>table: a name.</comment>
+  </data>
+  <data name="risk.values" xml:space="preserve">
+    <value>The values of the column {column} are lost.</value>
+    <comment>column: a name.</comment>
+  </data>
+  <data name="table.displayName" xml:space="preserve">
+    <value>table</value>
+    <comment>A kind of database object. Shown in sentences and lists.</comment>
+  </data>
+</root>

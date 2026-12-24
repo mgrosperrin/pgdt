@@ -53,7 +53,7 @@ A project does not have to say everything. When it does not say the version of a
 
 ## What PGDT cannot tell
 
-PostgreSQL does not keep the expressions that you write: it keeps what it understood, and shows it in its own words. PGDT knows most of these changes, such as parentheses. When it cannot tell whether two expressions mean the same, it does not guess: the property is in a list of its own, with a warning ([PGDT5001](../diagnostics/PGDT5001.md)), and is not a difference.
+PostgreSQL does not keep the expressions that you write: it keeps what it understood, and shows it in its own words. PGDT knows most of these changes, such as parentheses. When it cannot tell whether two expressions mean the same, it does not guess: the property is in a list of its own, with a warning ([PGDT5001](../diagnostics/PGDT5001.md)), and is not a difference. `pgdt publish` still sets a default value of this list again, because that does no harm.
 
 ## In a script or in CI
 

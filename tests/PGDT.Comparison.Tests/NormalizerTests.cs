@@ -63,10 +63,25 @@ public sealed class NormalizerTests(PostgresFixture postgres)
     [InlineData("lower(a)", "upper(a)")]
     [InlineData("'x'", "'y'")]
     [InlineData("a::text = 'x'::text", "a = 'y'::text")]
+    [InlineData("true", "false")]
+    [InlineData("1.5", "'2.5'::numeric")]
+    [InlineData("3000000000", "'-3000000000'::bigint")]
     [InlineData("t.a", "t.b")]
     [InlineData("SELECT a FROM t", "SELECT b FROM t")]
+    [InlineData("a", "a + 0")]
+    [InlineData("1", "random()")]
+    [InlineData("upper(a)", "a")]
+    [InlineData("a || b", "a || b || b")]
+    [InlineData("nextval('s'::regclass)", "nextval('t'::regclass)")]
+    [InlineData("'{\"a\":1}'::jsonb", "'{\"a\":2}'::jsonb")]
     public void A_name_or_a_constant_that_changed_is_a_difference(string left, string right) =>
         ExpressionNormalizer.Compare(left, right).Should().Be(ComparisonResult.Different);
+
+    [Theory, UnitTest]
+    [InlineData("'{\"b\":1,\"a\":[1, 2]}'::jsonb", "'{\"a\": [1, 2], \"b\": 1}'::jsonb")]
+    [InlineData("'pg_catalog.pg_class'::regclass", "'pg_class'::regclass")]
+    public void Some_types_have_one_way_to_write_a_value(string left, string right) =>
+        ExpressionNormalizer.Compare(left, right).Should().Be(ComparisonResult.Equal);
 
     [Theory, UnitTest]
     [InlineData("a = 'x'", "(a = 'x'::text)")]
@@ -74,7 +89,10 @@ public sealed class NormalizerTests(PostgresFixture postgres)
     [InlineData("t.a", "a")]
     [InlineData("a > '2020-1-1'", "a > '2020-01-01 00:00:00'::timestamp without time zone")]
     [InlineData("SELECT * FROM t", "SELECT a FROM t")]
-    [InlineData("a", "a + 0")]
+    [InlineData("a BETWEEN SYMMETRIC 1 AND b", "(a >= 1 AND a <= b) OR (a >= b AND a <= 1)")]
+    [InlineData("CASE WHEN a THEN 1 END", "CASE WHEN a THEN 1 ELSE NULL::integer END")]
+    [InlineData("int4(a)", "a::integer")]
+    [InlineData("t IS NULL", "t.* IS NULL")]
     [InlineData("a NEW SYNTAX", "a")]
     [InlineData("x IN ('a ', 'b')", "x = ANY (ARRAY['a ', 'b'])")]
     [InlineData("x IN (y, 1)", "x = ANY (ARRAY[y, 1])")]
@@ -135,5 +153,26 @@ public sealed class NormalizerTests(PostgresFixture postgres)
         }
 
         results.Should().BeEmpty();
+    }
+
+    /// <summary>A thread of .NET has little stack on Windows, and code that is not optimised yet needs a lot.</summary>
+    [Fact, UnitTest]
+    public void Deep_expressions_do_not_need_a_large_stack()
+    {
+        var (left, right) = (Deep("a"), Deep("b"));
+        ComparisonResult[] results = [];
+
+        var thread = new Thread(
+            () => results =
+            [
+                ExpressionNormalizer.Compare(left, left), ExpressionNormalizer.Compare(left, right), ExpressionNormalizer.Compare(left, right, castsAreTransparent: true),
+            ],
+            maxStackSize: 256 * 1024);
+        thread.Start();
+        thread.Join();
+
+        results.Should().Equal(ComparisonResult.Equal, ComparisonResult.Different, ComparisonResult.Different);
+
+        static string Deep(string last) => string.Concat(Enumerable.Repeat("1 + (", 200)) + last + new string(')', 200);
     }
 }

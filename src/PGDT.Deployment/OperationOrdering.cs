@@ -140,7 +140,10 @@ internal sealed class OperationOrdering
             .ToLookup(item => _toTarget(item.operation.Element)!, item => item.place);
         foreach (var dependency in target.Dependencies.Dependencies.Where(dependency => dependency.Kind != DependencyKind.Soft))
         {
-            var after = DroppersOf(dependency.DependsOn).Concat(breakers[dependency.DependsOn]).ToList();
+            // The sequence of a serial column belongs to it, and the column uses the sequence: the change of the column comes first.
+            var isMutual = dependency.Kind == DependencyKind.Automatic
+                && target.Dependencies.DependenciesOf(dependency.DependsOn).Any(other => other.DependsOn.Equals(dependency.Dependent));
+            var after = DroppersOf(dependency.DependsOn).Concat(isMutual ? [] : breakers[dependency.DependsOn]).ToList();
             if (after.Count == 0)
             {
                 continue;
@@ -167,7 +170,9 @@ internal sealed class OperationOrdering
                 }
             }
 
-            return [];
+            // It goes with what it belongs to.
+            return _context.Source.Find(_context.ToSource(id)) is not null ? []
+                : target.Dependencies.DependenciesOf(id).Where(dependency => dependency.Kind == DependencyKind.Automatic).SelectMany(dependency => DroppersOf(dependency.DependsOn));
         }
     }
 

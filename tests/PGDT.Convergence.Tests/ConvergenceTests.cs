@@ -20,7 +20,7 @@ public class ConvergenceTests(PostgresFixture postgres, ConvergenceReport report
         var result = await ConvergenceHarness.CompareAsync(project.Model, database);
 
         report.Add(name, version, result);
-        result.Differences.Should().BeEmpty();
+        result.Differences.Should().BeEmpty("{0}", string.Join("\n", result.Differences));
         result.Unmanaged.Should().Equal(convergenceCase.Unmanaged, "unmanaged.txt says what the scripts leave to the database");
         ProductAssemblies.Render(result.Diagnostics).Should().BeEmpty();
     }
@@ -67,8 +67,8 @@ public class ConvergenceTests(PostgresFixture postgres, ConvergenceReport report
         var result = await ConvergenceHarness.CompareAsync(project.Model, database);
 
         result.Differences.Should().Equal(
-            "project to database: The schema app is different.", "project to database: The schema other is only in the target.",
-            "database to project: The schema app is different.", "database to project: The schema other is missing from the target.");
+            "project to database: The schema app is different. comment:  | x", "project to database: The schema other is only in the target.",
+            "database to project: The schema app is different. comment: x |", "database to project: The schema other is missing from the target.");
     }
 
     [Fact, UnitTest]

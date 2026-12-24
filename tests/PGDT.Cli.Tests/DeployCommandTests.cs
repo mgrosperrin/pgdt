@@ -83,8 +83,8 @@ public sealed class DeployCommandTests(PostgresFixture postgres) : IDisposable
     {
         var token = TestContext.Current.CancellationToken;
         await using var database = await postgres.CreateDatabaseAsync(version, cancellationToken: token);
-        await database.ExecuteAsync("CREATE SCHEMA app; CREATE SCHEMA old; CREATE TABLE app.log (text text)", token);
-        WritePackage("Shop.pgpac", ["app", "new"], before: "INSERT INTO app.log VALUES ('before')", after: "INSERT INTO app.log VALUES ('${Secret}'); CREATE TABLE new.t ()");
+        await database.ExecuteAsync("CREATE SCHEMA app; CREATE SCHEMA old; CREATE TABLE app.log (text text) PARTITION BY LIST (text); CREATE TABLE app.log_all PARTITION OF app.log DEFAULT", token);
+        WritePackage("Shop.pgpac", ["app", "new"], before: "INSERT INTO app.log VALUES ('before')", after: "INSERT INTO app.log VALUES ('${Secret}'); CREATE VIEW new.t AS SELECT 1 AS x");
         File.WriteAllText(Path.Combine(_directory, "p.json"), """{ "connection": "SHOP_DB", "variables": { "Secret": "x" }, "dropObjectsNotInSource": true }""");
         _environment["SHOP_DB"] = database.ConnectionString;
         string[] publish = ["publish", "--source=Shop.pgpac", "--profile=p.json", "--var=Secret=hunter2"];
@@ -134,7 +134,7 @@ public sealed class DeployCommandTests(PostgresFixture postgres) : IDisposable
     {
         var token = TestContext.Current.CancellationToken;
         await using var database = await postgres.CreateDatabaseAsync(version, cancellationToken: token);
-        await database.ExecuteAsync("CREATE EXTENSION hstore; CREATE TABLE member (id int); INSERT INTO member VALUES (1); ALTER EXTENSION hstore ADD TABLE member; CREATE TABLE t (h hstore)", token);
+        await database.ExecuteAsync("CREATE EXTENSION hstore; CREATE TABLE member (id int); INSERT INTO member VALUES (1); ALTER EXTENSION hstore ADD TABLE member; CREATE VIEW t AS SELECT 'a=>1'::hstore AS h", token);
         WritePackage("Shop.pgpac", ["public"]);
         string[] publish = ["publish", "--source=Shop.pgpac", "--target", database.ConnectionString, "--drop-objects-not-in-source"];
 
@@ -149,7 +149,7 @@ public sealed class DeployCommandTests(PostgresFixture postgres) : IDisposable
         error.Should().Contain("PGDT4010").And.Contain("Nothing was changed.");
         (await database.ScalarAsync<long>("SELECT count(*) FROM member", token)).Should().Be(1);
 
-        await database.ExecuteAsync("DROP TABLE t", token);
+        await database.ExecuteAsync("DROP VIEW t", token);
         Run("", [.. publish, "--block-on-possible-data-loss=false"]).Code.Should().Be(ExitCode.Success);
         (await database.ScalarAsync<long>("SELECT count(*) FROM pg_extension WHERE extname = 'hstore'", token)).Should().Be(0);
     }

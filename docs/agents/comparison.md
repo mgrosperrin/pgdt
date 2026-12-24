@@ -29,9 +29,11 @@ In this order, until something decides:
 | `PropertyComparison` | Normalizer | Decides |
 |---|---|---|
 | `TypeName` | `TypeNameNormalizer` | `int4` is `integer`, `timestamptz` is `timestamp with time zone`, `integer ARRAY` is `integer[]`. The names of user types are compared as written: resolve them before |
-| `Expression` | `ExpressionNormalizer` | Compares the parse trees (`SqlTree`), so layout, parentheses, and the case of key words do not count. Two trees are different only when the same place has another column, function, operator or constant. Any other change is *Unverifiable* |
+| `Expression` | `ExpressionNormalizer` | Compares the parse trees (`SqlTree`), so layout, parentheses, and the case of key words do not count. Two trees are different when the same place has another column, function, operator or constant, or when an expression does not have the same columns, functions and number of constants: PostgreSQL never changes these. Any other change is *Unverifiable* |
 
-**Unverifiable** is an honest answer, not an error: the property leaves the Difference, goes to `ModelComparison.Unverifiable`, and gives PGDT5001. A kind that knows more should say more. In its `IPropertyComparer`, call `ExpressionNormalizer.Compare(source, target, castsAreTransparent: true)` where PostgreSQL adds casts by itself, such as in a default value of a known type. A cast that only one side has then does not count; two different casts at the same place still do. Only do it when the types cannot be `character(n)`, where a cast to `text` changes what spaces mean.
+**Unverifiable** is an honest answer, not an error: the property leaves the Difference, goes to `ModelComparison.Unverifiable`, and gives PGDT5001. A planner whose operation is harmless when nothing changed says so with `IElementPlanner.CanSetAgain`: a publish then sets the property again, such as a default value, and says why. A kind that knows more should say more. In its `IPropertyComparer`, call `ExpressionNormalizer.Compare(source, target, castsAreTransparent: true)` where PostgreSQL adds casts by itself, such as in a default value of a known type. A cast that only one side has then does not count; two different casts at the same place still do. Only do it when the types cannot be `character(n)`, where a cast to `text` changes what spaces mean.
+
+`SqlTree` has one label for each sort of constant, because PostgreSQL writes them in several ways: `Integer`, `Decimal` (`'-12.50'::numeric` is `-12.50`), `Boolean` and `Literal` for the texts.
 
 To add a rule for every expression, change `SqlTree` and add a case to `NormalizerTests`. To add a sort of property, add a value to `PropertyComparison` and a normalizer to `ModelComparer.Normalizers`.
 

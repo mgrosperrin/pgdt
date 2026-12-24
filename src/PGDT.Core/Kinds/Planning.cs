@@ -100,6 +100,12 @@ public interface IElementPlanner : IElementPart
     IEnumerable<Operation> Plan(Difference difference, PlanningContext context);
 
     /// <summary>
+    /// Whether to set a property that nobody can compare: when the two values are the same after all, the operation of
+    /// <see cref="Plan"/> changes nothing and costs nothing, as for a default value. Otherwise the property stays as it is.
+    /// </summary>
+    bool CanSetAgain(ElementProperty definition) => false;
+
+    /// <summary>
     /// For a kind of children: whether the statement that creates the parent also creates this one, as a column. If
     /// not, <see cref="Plan"/> is called for it after its parent.
     /// </summary>

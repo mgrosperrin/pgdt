@@ -17,7 +17,7 @@ flowchart LR
 
 1. **Choose.** What only the Target has is kept (`DeploymentPlan.Kept`), unless `dropObjectsNotInSource`. This is about top-level elements only: a kind of children decides for its own parts, as the columns of a table will.
 2. **Ask the kinds** for the operations of each Difference (`PlanningContext.Plan`).
-3. **Create dependents again.** When an operation breaks what depends on its element, each dependent is dropped before and created after, and so on until nothing changes. A dependent that has its own change, and does not need the element any more, only has to change first. One that is not in the Source, or that the user left out, is an error (PGDT4003).
+3. **Create dependents again.** When an operation breaks what depends on its element, each dependent is dropped before and created after, and so on until nothing changes. A dependent that has its own change, and does not need the element any more, only has to change first. One that is not in the Source, or that the user left out, is an error (PGDT4003). What belongs to a dropped element (a `DependencyKind.Automatic` dependency, such as the sequence of a `serial` column) goes with it: the plan has no step for it, does not say that it is kept, and changes what uses it first. One that the Source keeps is separated before and attached again after: the planner plans the properties that reference the dropped element as if they had changed (`DeploymentPlanner.Separate`).
 4. **Check names** (PGDT4005) and Unverifiable properties.
 5. **Order** (`OperationOrdering`).
 

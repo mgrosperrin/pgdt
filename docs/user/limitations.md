@@ -4,7 +4,7 @@ What PGDT does not handle. This page grows with each feature.
 
 ## Objects
 
-Projects can contain [schemas and extensions](objects/schemas-extensions.md). Statements about other objects are errors ([PGDT1016](diagnostics/PGDT1016.md)) until PGDT supports them.
+Projects can contain [schemas and extensions](objects/schemas-extensions.md), [sequences](objects/sequences.md) and [tables](objects/tables.md), without constraints. Statements about other objects are errors ([PGDT1016](diagnostics/PGDT1016.md)) until PGDT supports them.
 
 ## Reading a database
 
@@ -23,6 +23,7 @@ Projects can contain [schemas and extensions](objects/schemas-extensions.md). St
 
 ## Deploying
 
+- PostgreSQL cannot move a column: a new one goes at the end of its table.
 - Nothing stops two publishes to the same database at the same moment.
 - A deployment creates a schema with the owner of the source, but does not change the owner of a schema that exists.
 - When the source is a database, the roles that own its new schemas must exist in the target.

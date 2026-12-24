@@ -33,7 +33,8 @@ public static class DeploymentPlanner
         private readonly PlanningContext _context;
         private readonly ComparisonFilter _filter;
         private readonly DiagnosticBag _diagnostics = new();
-        private readonly ImmutableArray<ReportedDifference> _kept;
+        private readonly HashSet<UnverifiableProperty> _setAgain;
+        private ImmutableArray<ReportedDifference> _kept;
 
         // By the id of the Difference: what is planned so far.
         private readonly SortedDictionary<ElementId, Difference> _differences = [];
@@ -58,6 +59,14 @@ public static class DeploymentPlanner
             {
                 _targetIds.TryAdd(_context.ToSource(element.Id), element.Id);
             }
+
+            _setAgain = comparison.Context.Options.Get(DeploymentOptions.OnUnverifiable) == UnverifiableAction.Warn
+                ? [.. comparison.Unverifiable.Where(item => kinds.PartsOf(item.Element.Kind).OfType<IElementPlanner>().Any(part => part.Properties.Contains(item.Property.Property) && part.CanSetAgain(item.Property.Property)))]
+                : [];
+            foreach (var item in _setAgain)
+            {
+                Change(item.Element, known => known with { Properties = known.Properties.Add(item.Property) });
+            }
         }
 
         private Model Source => _context.Source;
@@ -72,6 +81,7 @@ public static class DeploymentPlanner
             }
 
             RecreateDependents();
+            ForgetCarried();
             CheckNames();
             CheckUnverifiable();
             var operations = new OperationOrdering(_kinds, _context, [.. _operations.OrderBy(item => item.Key).SelectMany(item => item.Value)], ToTarget)
@@ -101,6 +111,7 @@ public static class DeploymentPlanner
         private void RecreateDependents()
         {
             var recreated = new HashSet<ElementId>();
+            var separated = new HashSet<ElementId>();
             var reported = new HashSet<ElementId>();
             bool hasChanged;
             do
@@ -110,6 +121,11 @@ public static class DeploymentPlanner
                 var changed = operations.Select(operation => operation.Element).ToHashSet();
                 var dropped = operations.Where(operation => operation.Kind == OperationKind.Drop).Select(operation => ToTarget(operation.Element)).OfType<ElementId>()
                     .SelectMany(id => Target.Find(id)!.SelfAndDescendants()).Select(element => element.Id).ToHashSet();
+                AddCarried(dropped);
+
+                // What belongs to an element goes with it, and does not mind a change.
+                var carried = new HashSet<(ElementId, ElementId)>(Target.Dependencies.Dependencies
+                    .Where(dependency => dependency.Kind == DependencyKind.Automatic).Select(dependency => (dependency.Dependent, dependency.DependsOn)));
                 var broken = operations.Where(operation => operation.BreaksDependents).Select(operation => ToTarget(operation.Element)).OfType<ElementId>()
                     .Concat(dropped).Distinct()
 
@@ -120,7 +136,7 @@ public static class DeploymentPlanner
                     foreach (var dependent in Target.Dependencies.DependentsOf(needed)
                         .Where(dependency => dependency.Kind != DependencyKind.Soft).Select(dependency => dependency.Dependent).Distinct())
                     {
-                        if (dropped.Contains(dependent) || Target.Find(dependent) is not { } current || IsPartOf(dependent, needed) || reported.Contains(dependent))
+                        if (dropped.Contains(dependent) || (carried.Contains((dependent, needed)) && !dropped.Contains(needed)) || Target.Find(dependent) is not { } current || IsPartOf(dependent, needed) || reported.Contains(dependent))
                         {
                             continue;
                         }
@@ -130,6 +146,18 @@ public static class DeploymentPlanner
                         if (wanted is not null && changed.Contains(id) && !Needs(id, needed))
                         {
                             // Its own change is enough, if it comes first.
+                            continue;
+                        }
+
+                        if (wanted is not null && carried.Contains((dependent, needed)))
+                        {
+                            // It stays, but would go with what it belongs to.
+                            if (separated.Add(dependent))
+                            {
+                                Separate(current, wanted, needed);
+                                hasChanged = true;
+                            }
+
                             continue;
                         }
 
@@ -152,6 +180,61 @@ public static class DeploymentPlanner
                 }
             }
             while (hasChanged);
+        }
+
+        /// <summary>
+        /// PostgreSQL drops by itself what belongs to an element that goes, such as the sequence of a <c>serial</c> column.
+        /// Nothing can drop it again, nor keep it.
+        /// </summary>
+        private void ForgetCarried()
+        {
+            var dropped = _operations.Values.SelectMany(operations => operations).Where(operation => operation.Kind == OperationKind.Drop)
+                .Select(operation => ToTarget(operation.Element)).OfType<ElementId>().SelectMany(id => Target.Find(id)!.SelfAndDescendants()).Select(element => element.Id).ToHashSet();
+            var carried = AddCarried(dropped);
+            foreach (var id in _differences.Where(item => item.Value is { Kind: DifferenceKind.Drop, Target: { } target } && carried.Contains(target.Id)).Select(item => item.Key).ToList())
+            {
+                _differences.Remove(id);
+                _operations.Remove(id);
+            }
+
+            _kept = _kept.RemoveAll(item => carried.Contains(item.Difference.Target!.Id));
+        }
+
+        /// <summary>Adds what PostgreSQL drops with something else, and says what was added.</summary>
+        private HashSet<ElementId> AddCarried(HashSet<ElementId> dropped)
+        {
+            var carried = new HashSet<ElementId>();
+            while (Target.Dependencies.Dependencies.Where(dependency => dependency.Kind == DependencyKind.Automatic && dropped.Contains(dependency.DependsOn)
+                && !carried.Contains(dependency.Dependent) && Source.Find(_context.ToSource(dependency.Dependent)) is null).Select(dependency => dependency.Dependent).ToList() is { Count: > 0 } found)
+            {
+                carried.UnionWith(found);
+                dropped.UnionWith(found.SelectMany(id => Target.Find(id)?.SelfAndDescendants() ?? []).Select(element => element.Id));
+            }
+
+            return carried;
+        }
+
+        /// <summary>Sets again the properties that say what an element belongs to, or creates it again when there are none.</summary>
+        private void Separate(Element current, Element wanted, ElementId needed)
+        {
+            var target = Target.Find(needed)!;
+            ImmutableArray<PropertyDifference> properties = [.. _kinds.PartsOf(current.Id.Kind).SelectMany(part => part.Properties)
+                .Where(property => IsAbout(current.ValueOf(property)))
+                .Select(property => new PropertyDifference(property, wanted.ValueOf(property), current.ValueOf(property)))];
+            if (properties.IsEmpty)
+            {
+                Recreate(current, wanted, DeploymentMessages.ReasonDependent(DisplayName(needed), needed));
+                return;
+            }
+
+            Change(wanted.Id, known => known with { Properties = [.. known.Properties, .. properties.Where(item => known.Find(item.Property) is null)] });
+
+            bool IsAbout(PropertyValue? value) => value switch
+            {
+                PropertyValue.Reference reference => target.SelfAndDescendants().Any(element => element.Id.Equals(reference.Value)),
+                PropertyValue.List list => list.Items.Any(IsAbout),
+                _ => false,
+            };
         }
 
         private Message DisplayName(ElementId id) => _kinds.Get(id.Kind).DisplayName;
@@ -206,17 +289,19 @@ public static class DeploymentPlanner
             return false;
         }
 
-        private void Recreate(Element current, Element wanted, Message reason)
+        private void Recreate(Element current, Element wanted, Message reason) => Change(wanted.Id, known => known with { Recreation = reason });
+
+        /// <summary>Plans again the element that contains another one, with something more to change in that one.</summary>
+        private void Change(ElementId changed, Func<Difference, Difference> change)
         {
             // From the element to the one that contains everything.
-            var difference = new Difference(DifferenceKind.Alter, wanted, current, [], []);
             var path = new Stack<ElementId>();
-            for (var parent = Source.ParentOf(wanted.Id); parent is not null; parent = Source.ParentOf(parent.Id))
+            for (var parent = Source.ParentOf(changed); parent is not null; parent = Source.ParentOf(parent.Id))
             {
                 path.Push(parent.Id);
             }
 
-            var top = path.TryPeek(out var first) ? first : wanted.Id;
+            var top = path.TryPeek(out var first) ? first : changed;
             Set(With(_differences.GetValueOrDefault(top), top, path));
 
             Difference With(Difference? known, ElementId id, Stack<ElementId> path)
@@ -224,12 +309,12 @@ public static class DeploymentPlanner
                 known ??= new(DifferenceKind.Alter, Source.Find(id), Target.Find(ToTarget(id)!), [], []);
                 if (!path.TryPop(out _))
                 {
-                    return known with { Recreation = reason };
+                    return change(known);
                 }
 
-                var next = path.TryPeek(out var child) ? child : wanted.Id;
-                var changed = With(known.Children.FirstOrDefault(item => item.Id.Equals(next)), next, path);
-                return known with { Children = [.. known.Children.Where(item => !item.Id.Equals(next)).Append(changed).OrderBy(item => item.Id)] };
+                var next = path.TryPeek(out var child) ? child : changed;
+                var inner = With(known.Children.FirstOrDefault(item => item.Id.Equals(next)), next, path);
+                return known with { Children = [.. known.Children.Where(item => !item.Id.Equals(next)).Append(inner).OrderBy(item => item.Id)] };
             }
         }
 
@@ -255,6 +340,8 @@ public static class DeploymentPlanner
             _diagnostics.AddRange(action switch
             {
                 UnverifiableAction.Ignore => [],
+                // The plan has a step for them.
+                UnverifiableAction.Warn when _setAgain.Count > 0 => [.. (_comparison with { Unverifiable = _comparison.Unverifiable.RemoveAll(_setAgain.Contains) }).Diagnostics],
                 UnverifiableAction.Fail => _comparison.Unverifiable.Select(item => new Diagnostic(
                     DeploymentPlan.UnverifiableNotAllowed, null, DeploymentMessages.PGDT4006(item.Property.Property.DisplayName, item.Element))),
                 _ => _comparison.Diagnostics,

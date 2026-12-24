@@ -1,0 +1,403 @@
+using System.Collections.Immutable;
+using PGDT.Catalogs;
+using PGDT.Comparison.Normalization;
+using PGDT.Core.Diagnostics;
+using PGDT.Core.Kinds;
+using PGDT.Core.Messages;
+using PGDT.Core.Modeling;
+using PGDT.Elements.Expressions;
+using PGDT.Elements.Sequences;
+using PGDT.Parsing;
+using PgSqlParser;
+
+namespace PGDT.Elements.Tables;
+
+/// <summary>A column of a table.</summary>
+public sealed class ColumnKind : IElementKind, IStatementBinder, IReferenceResolver, ICatalogReader, IPropertyComparer, IElementPlanner
+{
+    /// <summary>The id of the kind.</summary>
+    public const string KindId = "column";
+
+    /// <summary>The value of <see cref="Identity"/> for a column that a query cannot fill.</summary>
+    public const string AlwaysIdentity = "always";
+
+    /// <summary>The value of <see cref="Identity"/> for a column that a query can fill.</summary>
+    public const string DefaultIdentity = "by default";
+
+    /// <summary>The place in the table. Information only: PostgreSQL cannot move a column.</summary>
+    public static readonly ElementProperty<long?> Position =
+        ElementProperty.Number("position", TableMessages.ColumnPropertyPosition(), PropertyComparison.NotCompared);
+
+    /// <summary>The type, with its length.</summary>
+    public static readonly ElementProperty<string?> Type = ElementProperty.Text("type", TableMessages.ColumnPropertyType(), PropertyComparison.TypeName);
+
+    /// <summary>The collation, when it is not the one of the type.</summary>
+    public static readonly ElementProperty<string?> Collation = ElementProperty.Text("collation", TableMessages.ColumnPropertyCollation());
+
+    /// <summary>Whether NULL is refused.</summary>
+    public static readonly ElementProperty<bool> IsNotNull = ElementProperty.Flag("isNotNull", TableMessages.ColumnPropertyNotNull());
+
+    /// <summary>The default value.</summary>
+    public static readonly ElementProperty<string?> Default = ElementProperty.Sql("default", TableMessages.ColumnPropertyDefault());
+
+    /// <summary>The expression of a generated column.</summary>
+    public static readonly ElementProperty<string?> Generated = ElementProperty.Sql("generated", TableMessages.ColumnPropertyGenerated());
+
+    /// <summary>Whether a generated column is computed when it is read.</summary>
+    public static readonly ElementProperty<bool> IsVirtual = ElementProperty.Flag("isVirtual", TableMessages.ColumnPropertyVirtual());
+
+    /// <summary><see cref="AlwaysIdentity"/>, <see cref="DefaultIdentity"/> or nothing.</summary>
+    public static readonly ElementProperty<string?> Identity = ElementProperty.Text("identity", TableMessages.ColumnPropertyIdentity());
+
+    /// <summary>The options of the sequence of an identity column that are not the default ones, as they are written.</summary>
+    public static readonly ElementProperty<ImmutableArray<string>> IdentityOptions =
+        ElementProperty.TextList("identityOptions", TableMessages.ColumnPropertyIdentityOptions());
+
+    /// <summary>The type of a <c>serial</c> column, until its sequence has a name.</summary>
+    internal static readonly ElementProperty<string?> SerialType =
+        ElementProperty.Text("serialType", TableMessages.ColumnPropertyType(), PropertyComparison.NotCompared);
+
+    /// <summary>PGDT1022: clauses that exclude each other.</summary>
+    public static readonly DiagnosticDescriptor Conflict = new("PGDT1022", DiagnosticSeverity.Error);
+
+    /// <summary>PGDT1023: an identity column of another type than the three that count.</summary>
+    public static readonly DiagnosticDescriptor WrongIdentityType = new("PGDT1023", DiagnosticSeverity.Error);
+
+    /// <summary>PGDT1024: a comment on a column without its table.</summary>
+    public static readonly DiagnosticDescriptor NoTable = new("PGDT1024", DiagnosticSeverity.Error);
+
+    /// <inheritdoc />
+    public string Id => KindId;
+
+    /// <inheritdoc />
+    public Message DisplayName => TableMessages.ColumnDisplayName();
+
+    /// <inheritdoc />
+    public ImmutableArray<string> ParentKinds => [TableKind.KindId];
+
+    /// <inheritdoc />
+    public ImmutableArray<ElementProperty> Properties =>
+        [Position, Type, Collation, IsNotNull, Default, Generated, IsVirtual, Identity, IdentityOptions, SerialType];
+
+    /// <inheritdoc />
+    public string DocumentationPage => "objects/tables.md";
+
+    /// <inheritdoc />
+    public ImmutableArray<StatementShape> Statements => [StatementShape.Of<CommentStmt>(ObjectType.ObjectColumn)];
+
+    /// <inheritdoc />
+    public ImmutableArray<CatalogQuery> Queries { get; } = [CatalogQuery.FromFile(typeof(ColumnKind), "columns.sql", (row, context) =>
+    {
+        var address = new CatalogAddress(row.GetFieldValue<uint>(0), row.GetFieldValue<uint>(1));
+        if (context.Find(address) is not { } table)
+        {
+            return;
+        }
+
+        var column = context.DefineChild(table, IdOf(table.Id.Name, row.GetString(3)), address with { SubId = row.GetInt32(2) })
+            .Set(Position, row.GetInt32(2))
+            .Set(Type, row.GetString(4))
+            .Set(Collation, row.IsDBNull(5) ? null : new QualifiedName(row.GetString(5), row.GetString(6)).ToString())
+            .Set(IsNotNull, row.GetBoolean(7));
+        var expression = row.IsDBNull(8) ? null : row.GetString(8);
+        var generated = row.GetString(9);
+        if (generated.Length == 0 && expression is not null && IsNull(expression))
+        {
+            // As in a script: it changes nothing.
+            expression = null;
+        }
+
+        column.Set(generated.Length == 0 ? Default : Generated, expression).Set(IsVirtual, generated == "v");
+        if (row.GetString(10) is { Length: > 0 } identity)
+        {
+            var options = new SequenceOptions(row.GetString(12), row.GetInt64(13), row.GetInt64(14), row.GetInt64(15), row.GetInt64(16), row.GetInt64(17), row.GetBoolean(18));
+            column.Set(Identity, identity == "a" ? AlwaysIdentity : DefaultIdentity).Set(IdentityOptions, [.. options.ToSql(hasType: false)]);
+        }
+
+        column.Comment = row.IsDBNull(11) ? null : row.GetString(11);
+    })];
+
+    /// <summary>The id of a column.</summary>
+    public static ElementId IdOf(QualifiedName table, string column)
+    {
+        ArgumentNullException.ThrowIfNull(table);
+        return new(KindId, table.Append(column));
+    }
+
+    /// <inheritdoc />
+    public void Bind(ParsedStatement statement, BindingContext context)
+    {
+        ArgumentNullException.ThrowIfNull(statement);
+        ArgumentNullException.ThrowIfNull(context);
+        var comment = (CommentStmt)statement.Statement;
+        ImmutableArray<string> parts = [.. comment.Object.List.Items.Select(item => item.String.Sval)];
+        if (parts.Length < 2)
+        {
+            // PostgreSQL also wants the table.
+            context.Diagnostics.Add(new(NoTable, context.Locate(statement.GetNameSpanAfter("COLUMN")), TableMessages.PGDT1024(new QualifiedName(parts))));
+            return;
+        }
+
+        context.Supplement(new(KindId, new(parts[^1]), Parent: new(TableKind.RelationScope, new(parts[..^1]))), statement.GetNameSpanAfter("COLUMN"))
+            .Comment = comment.Comment;
+    }
+
+    /// <summary>Reads a column of <c>CREATE TABLE</c>.</summary>
+    internal static void Bind(ElementBuilder table, ColumnDef definition, int position, ParsedStatement statement, BindingContext context)
+    {
+        var span = statement.GetTokenSpan(definition.Location) ?? statement.Span;
+        var column = context.DefineChild(table, IdOf(table.Id.Name, definition.Colname), span).Set(Position, position);
+        var serial = definition.TypeName.Names is [{ String.Sval: var typeName }] && definition.TypeName.ArrayBounds.Count == 0
+            ? SqlTypeNames.SerialBaseType(typeName) : null;
+        var type = serial is null ? PostgresSqlParser.Instance.Deparse(definition.TypeName) : SqlTypeNames.ToDisplay(serial);
+        column.Set(Type, type).Set(SerialType, serial is null ? null : type).Set(IsNotNull, serial is not null);
+        if (definition.CollClause is { } collate)
+        {
+            column.Set(Collation, new QualifiedName([.. collate.Collname.Select(part => part.String.Sval)]).ToString());
+        }
+
+        if (definition.StorageName.Length > 0)
+        {
+            UnsupportedClause.Report("STORAGE", definition.Location, statement, context);
+        }
+
+        if (definition.Compression.Length > 0)
+        {
+            UnsupportedClause.Report("COMPRESSION", definition.Location, statement, context);
+        }
+
+        var seen = new Dictionary<string, string>(StringComparer.Ordinal);
+        if (serial is not null)
+        {
+            seen.Add("value", "serial");
+        }
+
+        foreach (var constraint in definition.Constraints.Select(node => node.Constraint))
+        {
+            switch (constraint.Contype)
+            {
+                case ConstrType.ConstrNull:
+                    Claim("null", "NULL", constraint);
+                    break;
+                case ConstrType.ConstrNotnull:
+                    if (constraint.Conname.Length > 0 || constraint.IsNoInherit)
+                    {
+                        UnsupportedClause.Report(constraint.IsNoInherit ? "NO INHERIT" : "CONSTRAINT", constraint.Location, statement, context);
+                    }
+
+                    Claim("null", "NOT NULL", constraint);
+                    column.Set(IsNotNull, true);
+                    break;
+                case ConstrType.ConstrDefault:
+                    Claim("value", "DEFAULT", constraint);
+                    column.Set(Default, PostgresSqlParser.Instance.Deparse(constraint.RawExpr.Unwrap()!));
+                    break;
+                case ConstrType.ConstrGenerated:
+                    Claim("value", "GENERATED", constraint);
+                    if (constraint.GeneratedKind == "v")
+                    {
+                        // Also what a column without STORED is.
+                        UnsupportedClause.RequireVersion(18, "GENERATED ALWAYS AS ... VIRTUAL", constraint.Location, statement, context);
+                    }
+
+                    column.Set(Generated, PostgresSqlParser.Instance.Deparse(constraint.RawExpr.Unwrap()!)).Set(IsVirtual, constraint.GeneratedKind == "v");
+                    break;
+                case ConstrType.ConstrIdentity:
+                    Claim("value", "GENERATED", constraint);
+                    BindIdentity(column, type, constraint, statement, context);
+                    break;
+                default:
+                    UnsupportedClause.Report(ClauseOf(constraint), constraint.Location, statement, context);
+                    break;
+            }
+        }
+
+        if (column.Get(Identity) is not null)
+        {
+            column.Set(IsNotNull, true);
+        }
+
+        if (seen.GetValueOrDefault("null") == "NULL" && (column.Get(Identity) is not null || serial is not null))
+        {
+            context.Diagnostics.Add(new(Conflict, column.Origin, TableMessages.PGDT1022(column.Id.Name.Name, "NULL", serial is not null ? "serial" : "GENERATED AS IDENTITY")));
+        }
+
+        void Claim(string part, string clause, Constraint constraint)
+        {
+            // PostgreSQL accepts NOT NULL twice.
+            if (!seen.TryAdd(part, clause) && !(part == "null" && seen[part] == clause))
+            {
+                context.Diagnostics.Add(new(
+                    Conflict, context.Locate(statement.GetTokenSpan(constraint.Location) ?? span), TableMessages.PGDT1022(definition.Colname, seen[part], clause)));
+            }
+        }
+    }
+
+    /// <summary>The SQL key words of a constraint.</summary>
+    internal static string ClauseOf(Constraint constraint) => constraint.Contype switch
+    {
+        ConstrType.ConstrPrimary => "PRIMARY KEY",
+        ConstrType.ConstrUnique => "UNIQUE",
+        ConstrType.ConstrCheck => "CHECK",
+        ConstrType.ConstrForeign => "FOREIGN KEY",
+        ConstrType.ConstrExclusion => "EXCLUDE",
+        ConstrType.ConstrNotnull => "NOT NULL",
+        _ => "CONSTRAINT",
+    };
+
+    /// <inheritdoc />
+    public void Resolve(ElementBuilder element, ResolutionContext context)
+    {
+        ArgumentNullException.ThrowIfNull(element);
+        ArgumentNullException.ThrowIfNull(context);
+        var table = context.Parent!.Id;
+        var values = new ExpressionResolver(element, table: null, context);
+        element.Set(Type, values.ResolveType(element.Get(Type)!));
+        if (element.Get(Collation) is { } collation)
+        {
+            element.Set(Collation, values.ResolveCollation(collation));
+            values.CheckCollation(element.Get(Type)!);
+        }
+
+        if (element.Get(SerialType) is not null)
+        {
+            // The name that the sequence got, which can have a number.
+            var schema = table.Name.Qualifier!;
+            var name = GeneratedName.Find(table.Name.Name, element.Id.Name.Name, "seq", candidate =>
+                context.Symbols.Find(TableKind.RelationScope, schema.Append(candidate)).Select(context.Symbols.Find).FirstOrDefault() is { } found && !element.Id.Equals(found.ImpliedBy));
+            element.Set(Default, $"nextval({SqlLiteral.Quote(schema.Append(name).ToString())}::regclass)").Set(SerialType, null);
+        }
+
+        if (element.Get(Default) is { } value)
+        {
+            element.Set(Default, IsNull(value) ? null : values.Resolve(value));
+        }
+
+        if (element.Get(Generated) is { } expression)
+        {
+            element.Set(Generated, new ExpressionResolver(element, table, context).Resolve(expression));
+        }
+    }
+
+    /// <summary>PostgreSQL adds casts to a default value, up to the type of the column.</summary>
+    public ComparisonResult? Compare(ElementProperty definition, Element source, Element target, ComparisonContext context)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        ArgumentNullException.ThrowIfNull(target);
+        if (!ReferenceEquals(definition, Default) && !ReferenceEquals(definition, Generated))
+        {
+            return null;
+        }
+
+        var property = (ElementProperty<string?>)definition;
+        if (source.Get(property) is not { } wanted || target.Get(property) is not { } current)
+        {
+            return null;
+        }
+
+        var type = TypeNameNormalizer.Normalize(source.Get(Type)!);
+        var currentType = TypeNameNormalizer.Normalize(target.Get(Type)!);
+
+        // A cast from character(n) to text removes spaces.
+        var result = ExpressionNormalizer.Compare(WithType(wanted, type), WithType(current, currentType), castsAreTransparent: !type.StartsWith("character(", StringComparison.Ordinal));
+
+        // With another type, the plan sets the default value again anyway.
+        return result == ComparisonResult.Unverifiable && ReferenceEquals(definition, Default) && type != currentType
+            ? ComparisonResult.Different
+            : result;
+    }
+
+    /// <summary>PostgreSQL reads a text as a value of the type of the column, without its length.</summary>
+    private static string WithType(string value, string type)
+    {
+        if (SqlTree.ParseNode(value) is not A_Const { ValCase: A_Const.ValOneofCase.Sval } || SqlTree.ParseNode($"NULL::{type}") is not TypeCast { TypeName: { } name })
+        {
+            return value;
+        }
+
+        name.Typmods.Clear();
+        var withoutLength = SqlTree.NameOf(name);
+
+        // The key word would mean bit(1).
+        return $"{value}::{(withoutLength == "bit" ? "\"bit\"" : withoutLength)}";
+    }
+
+    /// <summary>The next row gets the same default value.</summary>
+    public bool CanSetAgain(ElementProperty definition) => ReferenceEquals(definition, Default);
+
+    /// <inheritdoc />
+    public bool IsCreatedWithParent(Element child) => true;
+
+    /// <inheritdoc />
+    public IEnumerable<Operation> PlanCreatedWithParent(Element child, PlanningContext context)
+    {
+        ArgumentNullException.ThrowIfNull(child);
+        return child.Comment is null ? [] : [PlanComment(child)];
+    }
+
+    /// <inheritdoc />
+    public IEnumerable<Operation> Plan(Difference difference, PlanningContext context)
+    {
+        ArgumentNullException.ThrowIfNull(difference);
+        ArgumentNullException.ThrowIfNull(context);
+        return new ColumnPlan(difference, context).Operations();
+    }
+
+    /// <summary>The column as <c>CREATE TABLE</c> and <c>ADD COLUMN</c> say it.</summary>
+    internal static string Definition(Element column) => string.Concat(
+        $"{SqlIdentifier.Quote(column.Id.Name.Name)} {TypeOf(column)}",
+        column.Get(Default) is { } value ? $" DEFAULT {DefaultOf(value)}" : "",
+        column.Get(Generated) is { } expression ? $" GENERATED ALWAYS AS ({expression}) {(column.Get(IsVirtual) ? "VIRTUAL" : "STORED")}" : "",
+        column.Get(Identity) is null ? "" : $" {IdentityOf(column)}",
+        column.Get(IsNotNull) && column.Get(Identity) is null ? " NOT NULL" : "");
+
+    /// <summary>A default value as <c>DEFAULT</c> accepts it: only simple expressions can be without parentheses.</summary>
+    internal static string DefaultOf(string value) =>
+        SqlTree.ParseNode(value) is A_Const or FuncCall { Funcformat: not CoercionForm.CoerceSqlSyntax } or SQLValueFunction or TypeCast { Arg.AConst: not null } ? value : $"({value})";
+
+    /// <summary>The type and the collation.</summary>
+    internal static string TypeOf(Element column) =>
+        column.Get(Type) + (column.Get(Collation) is { } collation ? $" COLLATE {QualifiedName.Parse(collation).ToSql()}" : "");
+
+    /// <summary>The clause that makes an identity column.</summary>
+    internal static string IdentityOf(Element column)
+    {
+        var options = column.Get(IdentityOptions);
+        return $"GENERATED {column.Get(Identity)!.ToUpperInvariant()} AS IDENTITY{(options.IsEmpty ? "" : $" ({string.Join(' ', options)})")}";
+    }
+
+    /// <summary>The statement for the comment of a column.</summary>
+    internal static Operation PlanComment(Element column) => new(
+        column.Id, OperationKind.Alter, $"COMMENT ON COLUMN {column.Id.Name.ToSql()} IS {SqlLiteral.Quote(column.Comment)}", TableMessages.PlanCommentColumn(column.Id));
+
+    private static void BindIdentity(ElementBuilder column, string type, Constraint constraint, ParsedStatement statement, BindingContext context)
+    {
+        // The sequence has the type of the column; another type gets an error of its own.
+        var name = TypeNameNormalizer.Normalize(type);
+        if (name is not ("smallint" or "integer" or "bigint"))
+        {
+            context.Diagnostics.Add(new(WrongIdentityType, column.Origin, TableMessages.PGDT1023(column.Id.Name.Name)));
+            name = SequenceOptions.DefaultType;
+        }
+
+        var options = SequenceOptions.Read(StatementOptions.Read(constraint.Options, statement, context), name, statement, context);
+        column.Set(Identity, constraint.GeneratedWhen == "a" ? AlwaysIdentity : DefaultIdentity).Set(IdentityOptions, [.. options.ToSql(hasType: false)]);
+    }
+
+    /// <summary>A default value that is NULL is no default value. PostgreSQL stores it only when it has another type.</summary>
+    private static bool IsNull(string expression)
+    {
+        if (!expression.Contains("NULL", StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        var node = SqlTree.ParseNode(expression);
+        while (node is TypeCast cast)
+        {
+            node = cast.Arg.Unwrap();
+        }
+
+        return node is A_Const { Isnull: true };
+    }
+}

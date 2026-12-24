@@ -113,7 +113,8 @@ public static class ConvergenceHarness
             .Select(property => $"{project.Id} {property.Name}");
 
         static IEnumerable<string> Describe(string direction, ModelComparison comparison) =>
-            comparison.Differences.SelectMany(Flatten).Select(difference => $"{direction}: {ProductAssemblies.Render(difference.Description)}");
+            comparison.Differences.SelectMany(Flatten).Select(difference =>
+                $"{direction}: {ProductAssemblies.Render(difference.Description)} {string.Join("; ", difference.Difference.Properties.Select(item => $"{item.Property}: {item.Source} | {item.Target}"))}".TrimEnd());
 
         static IEnumerable<ReportedDifference> Flatten(ReportedDifference difference) => difference.Children.SelectMany(Flatten).Prepend(difference);
     }

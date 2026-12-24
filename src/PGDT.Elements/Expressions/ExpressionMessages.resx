@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <data name="PGDT2010" xml:space="preserve">
+    <value>The type {type} does not exist.</value>
+    <comment>type: a name.</comment>
+  </data>
+  <data name="PGDT2011" xml:space="preserve">
+    <value>No function {function} accepts this number of arguments: {count}.</value>
+    <comment>function: a name. count: a number.</comment>
+  </data>
+  <data name="PGDT2012" xml:space="preserve">
+    <value>The column {column} does not exist in {table}.</value>
+    <comment>column, table: names.</comment>
+  </data>
+  <data name="PGDT2013" xml:space="preserve">
+    <value>The collation {collation} does not exist.</value>
+    <comment>collation: a name.</comment>
+  </data>
+  <data name="PGDT2014" xml:space="preserve">
+    <value>The table or sequence {relation} does not exist.</value>
+    <comment>relation: a name.</comment>
+  </data>
+  <data name="PGDT2015" xml:space="preserve">
+    <value>A default value cannot use a column, such as {column}. If it is a text, put it between single quotes.</value>
+    <comment>column: a name.</comment>
+  </data>
+  <data name="PGDT2016" xml:space="preserve">
+    <value>The expression of {column} cannot use {other}, which is a generated column.</value>
+    <comment>column, other: names.</comment>
+  </data>
+  <data name="PGDT2017" xml:space="preserve">
+    <value>The type {type} has no collation. Only texts have one.</value>
+    <comment>type: an SQL type.</comment>
+  </data>
+</root>

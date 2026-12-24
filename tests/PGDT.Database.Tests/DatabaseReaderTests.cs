@@ -88,18 +88,17 @@ public class DatabaseReaderTests(PostgresFixture postgres)
             CREATE TABLE app.b (a app.a, list app.a[], n text DEFAULT app.citext('x'));
             """, Token);
 
-        var kinds = new ElementKindRegistry([.. ElementKinds.All.Kinds, .. ElementKinds.All.Facets, new ToyTableKind(), new ToyColumnKind()]);
-        var (snapshot, diagnostics) = await ReadAsync(database, kinds: kinds);
+        var (snapshot, diagnostics) = await ReadAsync(database);
 
         diagnostics.Should().BeEmpty();
         snapshot!.Model.Dependencies.Dependencies.Select(dependency => dependency.ToString()).Should().BeEquivalentTo(
             "extension:citext -> schema:app",
-            "toy-table:app.a -> schema:app",
-            "toy-table:app.b -> schema:app",
-            "toy-column:app.a.name -> extension:citext",
-            "toy-column:app.b.a -> toy-table:app.a",
-            "toy-column:app.b.list -> toy-table:app.a",
-            "toy-column:app.b.n -> extension:citext");
+            "table:app.a -> schema:app",
+            "table:app.b -> schema:app",
+            "column:app.a.name -> extension:citext",
+            "column:app.b.a -> table:app.a",
+            "column:app.b.list -> table:app.a",
+            "column:app.b.n -> extension:citext");
     }
 
     [Theory, PostgresVersionData]
@@ -108,12 +107,15 @@ public class DatabaseReaderTests(PostgresFixture postgres)
         await using var database = await postgres.CreateDatabaseAsync(version, cancellationToken: Token);
         await database.ExecuteAsync("""
             CREATE SCHEMA app; CREATE SCHEMA other; CREATE EXTENSION hstore SCHEMA app;
-            CREATE TABLE app.b (id serial PRIMARY KEY); CREATE TABLE app.a (id int);
+            CREATE TABLE app.hstore_member (id int); ALTER EXTENSION hstore ADD TABLE app.hstore_member;
+            CREATE TABLE app.b (id serial PRIMARY KEY); CREATE TABLE app.a (id int NOT NULL); CREATE INDEX i ON app.a (id);
+            CREATE UNLOGGED TABLE app.c () WITH (fillfactor = 50); CREATE INDEX ON app.hstore_member (id);
             CREATE VIEW app.v AS SELECT 1 AS one; CREATE FUNCTION other.f() RETURNS int LANGUAGE sql AS 'SELECT 1';
             """, Token);
 
         (await ReadAsync(database)).Diagnostics.Select(diagnostic => $"{diagnostic.Severity} {ProductAssemblies.Render(diagnostic.Message)}").Should().Equal(
-            Unread("function", 1, "other.f()"), Unread("sequence", 1, "app.b_id_seq"), Unread("table", 2, "app.a"), Unread("view", 1, "app.v"));
+            Unread("function", 1, "other.f()"), Unread("index", 1, "app.i"), Unread("table constraint", 1, "b_pkey on app.b"), Unread("view", 1, "app.v"),
+            "Warning The result does not have everything about the table app.c, because PGDT does not support this yet: UNLOGGED, WITH.");
 
         // Only about the schemas to read.
         (await ReadAsync(database, new(["other"], []))).Diagnostics.Should().ContainSingle();
@@ -267,7 +269,7 @@ public class DatabaseReaderTests(PostgresFixture postgres)
         var (many, count) = await MeasureAsync(large);
 
         count.Should().Be(5_002);
-        many.Should().Be(few).And.BeLessThan(30, "a UNION counts for each of its parts");
+        many.Should().Be(few).And.BeLessThan(35, "a UNION counts for each of its parts");
         watch.Elapsed.Should().BeLessThan(TimeSpan.FromSeconds(5));
 
         async Task<(int Commands, int Elements)> MeasureAsync(PostgresDatabase database)

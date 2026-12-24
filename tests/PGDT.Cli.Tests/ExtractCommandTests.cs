@@ -13,7 +13,7 @@ public sealed class ExtractCommandTests(PostgresFixture postgres) : IDisposable
     {
         var token = TestContext.Current.CancellationToken;
         await using var database = await postgres.CreateDatabaseAsync(version, cancellationToken: token);
-        await database.ExecuteAsync("CREATE SCHEMA app; COMMENT ON SCHEMA app IS 'é'; CREATE SCHEMA old; CREATE EXTENSION hstore SCHEMA app; CREATE TABLE app.t (id int)", token);
+        await database.ExecuteAsync("CREATE SCHEMA app; COMMENT ON SCHEMA app IS 'é'; CREATE SCHEMA old; CREATE EXTENSION hstore SCHEMA app; CREATE VIEW app.t AS SELECT 1 AS id", token);
 
         var (code, output, error) = Run("", _ => null, "extract", "--connection", database.ConnectionString, "--output", "out/Shop.pgpac", "--exclude-schemas", "old, public");
 

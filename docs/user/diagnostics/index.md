@@ -32,6 +32,7 @@ Every problem that PGDT reports has a code. The first digit tells what it is abo
 | [PGDT0015](PGDT0015.md) | error | Service files are not read |
 | [PGDT0016](PGDT0016.md) | error | A side of the comparison cannot be used |
 | [PGDT0017](PGDT0017.md) | error | A publish profile that cannot be used |
+| [PGDT0018](PGDT0018.md) | warning | A table that the result does not describe completely |
 | [PGDT1001](PGDT1001.md) | error | A syntax error |
 | [PGDT1002](PGDT1002.md) | error | A NUL character in a script |
 | [PGDT1003](PGDT1003.md) | error | A statement is nested too deeply |
@@ -51,6 +52,13 @@ Every problem that PGDT reports has a code. The first digit tells what it is abo
 | [PGDT1017](PGDT1017.md) | error | Objects inside CREATE SCHEMA |
 | [PGDT1018](PGDT1018.md) | error | A role that depends on the session |
 | [PGDT1019](PGDT1019.md) | error | An option is written twice |
+| [PGDT1020](PGDT1020.md) | error | A value of a sequence is wrong |
+| [PGDT1021](PGDT1021.md) | error | A clause is not supported yet |
+| [PGDT1022](PGDT1022.md) | error | Two clauses of a column exclude each other |
+| [PGDT1023](PGDT1023.md) | error | An identity column has a wrong type |
+| [PGDT1024](PGDT1024.md) | error | A comment on a column without its table |
+| [PGDT1025](PGDT1025.md) | error | A column is there twice |
+| [PGDT1026](PGDT1026.md) | error | A clause needs a newer PostgreSQL |
 | [PGDT2001](PGDT2001.md) | error | A name is too long |
 | [PGDT2002](PGDT2002.md) | error | An object is defined twice |
 | [PGDT2003](PGDT2003.md) | error | A statement is about an object that is not in the project |
@@ -59,6 +67,15 @@ Every problem that PGDT reports has a code. The first digit tells what it is abo
 | [PGDT2006](PGDT2006.md) | error | Objects need each other |
 | [PGDT2007](PGDT2007.md) | error | A reserved schema name |
 | [PGDT2008](PGDT2008.md) | error | An object cannot contain another |
+| [PGDT2009](PGDT2009.md) | error | A sequence cannot belong to a column |
+| [PGDT2010](PGDT2010.md) | error | A type does not exist |
+| [PGDT2011](PGDT2011.md) | error | No function accepts a call |
+| [PGDT2012](PGDT2012.md) | error | A column does not exist |
+| [PGDT2013](PGDT2013.md) | error | A collation does not exist |
+| [PGDT2014](PGDT2014.md) | error | A table or a sequence in an expression does not exist |
+| [PGDT2015](PGDT2015.md) | error | A default value uses a column |
+| [PGDT2016](PGDT2016.md) | error | A generated column uses another one |
+| [PGDT2017](PGDT2017.md) | error | A type has no collation |
 | [PGDT3001](PGDT3001.md) | error | An extension is not referenced |
 | [PGDT3002](PGDT3002.md) | warning | Another version of an extension |
 | [PGDT3003](PGDT3003.md) | error | An extension needs another |

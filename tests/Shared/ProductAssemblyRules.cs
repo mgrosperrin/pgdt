@@ -47,7 +47,11 @@ public class ProductAssemblyRules
     public void Kinds_and_options_are_consistent_and_kinds_have_a_page()
     {
         _ = new OptionRegistry(ProductAssemblies.All);
-        foreach (var kind in new ElementKindRegistry(ProductAssemblies.All).Kinds)
+
+        // The toy kinds read the same statements as the real ones.
+        var toys = typeof(ProductAssemblies).Assembly;
+        var kinds = new[] { ProductAssemblies.All.Remove(toys), [toys] }.SelectMany(assemblies => new ElementKindRegistry(assemblies).Kinds);
+        foreach (var kind in kinds)
         {
             File.Exists(Path.Combine(RepositoryRoot(), "docs", "user", kind.DocumentationPage)).Should().BeTrue(
                 $"{kind.Id} needs the page {kind.DocumentationPage}");
