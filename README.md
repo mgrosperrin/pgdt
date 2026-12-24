@@ -1,0 +1,40 @@
+# PostgreSQL Data Tools (PGDT)
+
+[![CI](https://github.com/mgrosperrin/pgdt/actions/workflows/ci.yml/badge.svg)](https://github.com/mgrosperrin/pgdt/actions/workflows/ci.yml)
+
+Describe a PostgreSQL database as a project of SQL scripts, validate it when you build, and deploy only the differences.
+
+> **Status: early development.** Nothing is released and nothing below works yet. The table shows what is planned.
+
+## Why
+
+Migration scripts say how a database changed, not what it should be. With PGDT the repository holds the desired structure of the database, written as plain `CREATE` statements. Building the project checks every reference without needing a database. PGDT then compares the result with a live database, generates the script that closes the gap, and applies it with safeguards against data loss.
+
+## Features
+
+| Feature | Status |
+|---|---|
+| Database project (`.pgproj`) checked at build time, producing a `.pgpac` package | planned |
+| Comparison of a package with a live database | planned |
+| Deployment script generation and publish | planned |
+| Packages shared through NuGet, for an application shell and its plugins | planned |
+| Import of an existing database into a project | planned |
+| Visual Studio 2026 extension | planned |
+| VS Code extension | planned |
+| Azure Pipelines tasks and GitHub Actions | planned |
+
+PostgreSQL 15 to 19 will be supported.
+
+## Learn more
+
+- [User documentation](docs/user/index.md)
+- [Implementation plan](docs/plan/00-overview.md) and [design decisions](docs/adr/)
+- [Contributing](CONTRIBUTING.md) and [security policy](SECURITY.md)
+
+## Acknowledgements and trademarks
+
+PGDT is inspired by SQL Server Data Tools; it shares no code with it.
+
+PostgreSQL is a trademark of the PostgreSQL Community Association of Canada. PGDT is an independent project, not affiliated with or endorsed by the PostgreSQL Community Association or the PostgreSQL Global Development Group.
+
+Licensed under the [MIT license](LICENSE).

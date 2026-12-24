@@ -1,0 +1,30 @@
+<Project>
+
+  <!--
+    Culture rules C9 and C13 (docs/agents/conventions.md): ambient cultures are banned everywhere except in test
+    projects, which must be free to switch the ambient culture to prove that product code ignores it.
+  -->
+  <ItemGroup Condition="'$(IsPgdtTestProject)' != 'true'">
+    <PackageReference Include="Microsoft.CodeAnalysis.BannedApiAnalyzers" PrivateAssets="all" />
+    <AdditionalFiles Include="$(MSBuildThisFileDirectory)eng/BannedSymbols.txt" Link="BannedSymbols.txt" />
+  </ItemGroup>
+
+  <PropertyGroup Condition="'$(IsPgdtTestProject)' == 'true'">
+    <!-- Snapshots live next to the test source file, so test assemblies keep real source paths. -->
+    <DeterministicSourcePaths>false</DeterministicSourcePaths>
+  </PropertyGroup>
+
+  <ItemGroup Condition="'$(IsPgdtTestProject)' == 'true'">
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="xunit.v3.mtp-off" />
+    <PackageReference Include="xunit.runner.visualstudio" PrivateAssets="all" />
+    <PackageReference Include="AwesomeAssertions" />
+    <ProjectReference Include="$(MSBuildThisFileDirectory)tests/PGDT.TestKit/PGDT.TestKit.csproj" />
+    <!-- Assembly-wide PostgreSQL fixture and the check that every test has a category. -->
+    <Compile Include="$(MSBuildThisFileDirectory)tests/Shared/*.cs" LinkBase="Shared" />
+    <Using Include="Xunit" />
+    <Using Include="PGDT.TestKit" />
+    <Using Include="AwesomeAssertions" />
+  </ItemGroup>
+
+</Project>

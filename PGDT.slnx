@@ -1,0 +1,6 @@
+<Solution>
+  <Folder Name="/tests/">
+    <Project Path="tests/PGDT.TestKit/PGDT.TestKit.csproj" />
+    <Project Path="tests/PGDT.TestKit.Tests/PGDT.TestKit.Tests.csproj" />
+  </Folder>
+</Solution>

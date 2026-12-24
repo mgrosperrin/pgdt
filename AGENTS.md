@@ -19,3 +19,11 @@ Everything people write is English: code, comments, docs, commits, issues. Befor
 ### Implementation plan
 
 Read `docs/plan/00-overview.md` before starting any numbered step `docs/plan/NN-*.md`; it holds the decisions, architecture and rules every step follows.
+
+### Working on the code
+
+- `docs/agents/conventions.md`: rules C1 to C13 for every change, and what the build does not catch. Read it before writing code or opening a pull request.
+- `docs/agents/build-and-run.md`: toolchain, commands, CI workflows and their gotchas. Read it before building, or when a build or CI run fails.
+- `docs/agents/testing.md`: test layers, the PostgreSQL fixture and snapshots. Read it before writing or changing a test.
+- `docs/agents/architecture.md`: the map of projects. Read it to find where code belongs.
+- `docs/agents/extension-points.md`: how to add an element kind, a Diagnostic, an option or a Message.

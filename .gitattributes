@@ -1,0 +1,10 @@
+* text=auto eol=lf
+
+*.png  binary
+*.ico  binary
+*.zip  binary
+*.pgpac binary
+*.nupkg binary
+
+# Snapshots are compared byte for byte, so Git must not touch them.
+*.verified.* -text diff
