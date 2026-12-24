@@ -1,0 +1,16 @@
+{
+"formatVersion":1,
+"content":{
+"info":{"postgresVersion":18,"serverVersion":"18.7","extension":"pg_prewarm","extensionVersion":"1.2","availableVersions":["1.1","1.2"],"isRelocatable":true,"requires":[]},
+"types":[],
+"routines":[
+{"name":"@.autoprewarm_dump_now","arguments":[],"returns":"int8","volatility":"volatile","isStrict":true,"parallel":"unsafe"},
+{"name":"@.autoprewarm_start_worker","arguments":[],"returns":"void","volatility":"volatile","isStrict":true,"parallel":"unsafe"},
+{"name":"@.pg_prewarm","arguments":[{"type":"regclass"},{"type":"text","name":"mode"},{"type":"text","name":"fork"},{"type":"int8","name":"first_block"},{"type":"int8","name":"last_block"}],"defaultCount":4,"returns":"int8","volatility":"volatile"}],
+"operators":[],
+"casts":[],
+"relations":[],
+"operatorClasses":[],
+"names":{}
+}
+}

@@ -1,0 +1,14 @@
+{
+"formatVersion":1,
+"content":{
+"info":{"postgresVersion":17,"serverVersion":"17.12","extension":"autoinc","extensionVersion":"1.0","availableVersions":["1.0"],"isRelocatable":true,"requires":[]},
+"types":[],
+"routines":[
+{"name":"@.autoinc","arguments":[],"returns":"trigger","volatility":"volatile","parallel":"unsafe"}],
+"operators":[],
+"casts":[],
+"relations":[],
+"operatorClasses":[],
+"names":{}
+}
+}

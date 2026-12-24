@@ -1,0 +1,14 @@
+{
+"formatVersion":1,
+"content":{
+"info":{"postgresVersion":19,"serverVersion":"19.0","extension":"insert_username","extensionVersion":"1.0","availableVersions":["1.0"],"isRelocatable":true,"requires":[]},
+"types":[],
+"routines":[
+{"name":"@.insert_username","arguments":[],"returns":"trigger","volatility":"volatile","parallel":"unsafe"}],
+"operators":[],
+"casts":[],
+"relations":[],
+"operatorClasses":[],
+"names":{}
+}
+}

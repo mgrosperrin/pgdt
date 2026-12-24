@@ -5,6 +5,7 @@ PGDT is in early development: no version is released yet. The pages below are ad
 - **Getting started**: create a project, build it, publish it to a database
 - **[Concepts](concepts.md)**: model, elements, diagnostics
 - **Guides**: tasks such as importing a database, publishing from CI, or sharing a package
+  - [Extensions and catalogs](guides/extensions-and-catalogs.md)
 - **Reference**: project file, command line, publish profile, package and output formats
 - **Database objects**: supported syntax for each object, how changes are applied, what can lose data
 - **[Diagnostics](diagnostics/index.md)**: one page per `PGDT####` code

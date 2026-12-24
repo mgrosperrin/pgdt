@@ -1,0 +1,15 @@
+{
+"formatVersion":1,
+"content":{
+"info":{"postgresVersion":18,"serverVersion":"18.7","extension":"file_fdw","extensionVersion":"1.0","availableVersions":["1.0"],"isRelocatable":true,"requires":[]},
+"types":[],
+"routines":[
+{"name":"@.file_fdw_handler","arguments":[],"returns":"fdw_handler","volatility":"volatile","isStrict":true,"parallel":"unsafe"},
+{"name":"@.file_fdw_validator","arguments":[{"type":"_text"},{"type":"oid"}],"returns":"void","volatility":"volatile","isStrict":true,"parallel":"unsafe"}],
+"operators":[],
+"casts":[],
+"relations":[],
+"operatorClasses":[],
+"names":{"foreignDataWrapper":["file_fdw"]}
+}
+}

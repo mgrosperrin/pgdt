@@ -1,0 +1,16 @@
+{
+"formatVersion":1,
+"content":{
+"info":{"postgresVersion":15,"serverVersion":"15.20","extension":"bloom","extensionVersion":"1.0","availableVersions":["1.0"],"isRelocatable":true,"requires":[]},
+"types":[],
+"routines":[
+{"name":"@.blhandler","arguments":[{"type":"internal"}],"returns":"index_am_handler","volatility":"volatile","parallel":"unsafe"}],
+"operators":[],
+"casts":[],
+"relations":[],
+"operatorClasses":[
+{"name":"@.int4_ops","accessMethod":"bloom","type":"int4","isDefault":true},
+{"name":"@.text_ops","accessMethod":"bloom","type":"text","isDefault":true}],
+"names":{"operatorFamily":["@.int4_ops","@.text_ops"],"indexAccessMethod":["bloom"]}
+}
+}

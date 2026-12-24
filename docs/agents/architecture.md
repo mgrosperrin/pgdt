@@ -7,10 +7,12 @@ What exists today. The target layout and the reasons behind it are in `docs/plan
 | `src/PGDT.Text` | Source text, spans, lines, UTF-8 offsets; no dependency |
 | `src/PGDT.Parsing` | `ISqlParser` over libpg_query: statements, tokens, splitter, PL/pgSQL, deparse ([parsing.md](parsing.md)) |
 | `src/PGDT.Core` | Model, names, dependency graph, Diagnostics, messages, options, element-kind contract (below) |
+| `src/PGDT.Catalogs` | What exists in PostgreSQL and its extensions: Catalog packs and `ICatalog` ([catalog-packs.md](catalog-packs.md)) |
 | `src/PGDT.Messages.Generator` | Source generator: one method per entry of the `*Messages.resx` catalogs ([localization.md](localization.md)) |
 | `tests/PGDT.TestKit` | PostgreSQL fixture, version selection, snapshots, test categories, toy element kinds ([testing.md](testing.md)) |
 | `tests/Shared` | Source files compiled into every test project |
 | `tests/PGDT.Benchmarks` | Benchmarks, run by hand |
+| `tools/PGDT.CatalogGen` | Writes the Catalog packs, run by hand |
 | `eng/` | Build scripts and the banned-API lists |
 
 ## PGDT.Core

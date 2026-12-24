@@ -1,0 +1,17 @@
+{
+"formatVersion":1,
+"content":{
+"info":{"postgresVersion":15,"serverVersion":"15.20","extension":"unaccent","extensionVersion":"1.1","availableVersions":["1.1"],"isRelocatable":true,"requires":[]},
+"types":[],
+"routines":[
+{"name":"@.unaccent","arguments":[{"type":"regdictionary"},{"type":"text"}],"returns":"text","volatility":"stable","isStrict":true},
+{"name":"@.unaccent","arguments":[{"type":"text"}],"returns":"text","volatility":"stable","isStrict":true},
+{"name":"@.unaccent_init","arguments":[{"type":"internal"}],"returns":"internal","volatility":"volatile"},
+{"name":"@.unaccent_lexize","arguments":[{"type":"internal"},{"type":"internal"},{"type":"internal"},{"type":"internal"}],"returns":"internal","volatility":"volatile"}],
+"operators":[],
+"casts":[],
+"relations":[],
+"operatorClasses":[],
+"names":{"textSearchDictionary":["@.unaccent"],"textSearchTemplate":["@.unaccent"]}
+}
+}

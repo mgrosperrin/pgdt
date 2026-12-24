@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <Description>What exists in PostgreSQL and in its extensions, without a database: catalog packs and the API to look names up.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Written by tools/PGDT.CatalogGen (docs/agents/catalog-packs.md). -->
+    <EmbeddedResource Include="packs/**/*.json" LogicalName="packs/%(RecursiveDir)%(Filename)" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../PGDT.Core/PGDT.Core.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="PGDT.Catalogs.Tests" />
+  </ItemGroup>
+
+</Project>
