@@ -5,6 +5,7 @@ using PGDT.Core.Diagnostics;
 using PGDT.Core.Modeling;
 using PGDT.Core.Options;
 using PGDT.Elements;
+using PGDT.Elements.Indexes;
 using PGDT.Elements.Schemas;
 using PGDT.Elements.Sequences;
 using PGDT.Elements.Tables;
@@ -120,9 +121,36 @@ public sealed class ElementKindScriptTests
             """));
     }
 
-    private static string Script(string source, string target, params (ElementId From, ElementId To)[] renames)
+    [Fact]
+    public void Indexes()
     {
-        var options = OptionSet.Default.With(DeploymentOptions.DropObjectsNotInSource, true);
+        const string Source = """
+            CREATE SCHEMA app;
+            CREATE TABLE app.t (a int, b text, c text COLLATE "C", r int4range, j jsonb, CONSTRAINT booked EXCLUDE USING gist (r WITH &&) WHERE (a > 0), CONSTRAINT key UNIQUE (a) INCLUDE (b) WITH (fillfactor = 70));
+            CREATE UNIQUE INDEX "Added" ON app.t (a DESC, lower(b) COLLATE "C" text_pattern_ops NULLS FIRST) INCLUDE (c) NULLS NOT DISTINCT WITH (fillfactor = 80) TABLESPACE fast WHERE b IS NOT NULL;
+            CREATE INDEX changed ON app.t (a, b); COMMENT ON INDEX app.changed IS 'x';
+            CREATE INDEX stored ON app.t USING gin (j jsonb_path_ops) WITH (fastupdate = off);
+            CREATE INDEX new_name ON app.t (c);
+            CREATE TABLE app.new_table (a int); CREATE INDEX of_new_table ON app.new_table (a);
+            """;
+        const string Target = """
+            CREATE SCHEMA app;
+            CREATE TABLE app.t (a int, b text, c text COLLATE "C", r int4range, j jsonb, CONSTRAINT key UNIQUE (a) INCLUDE (b));
+            CREATE INDEX changed ON app.t (a);
+            CREATE INDEX stored ON app.t USING gin (j jsonb_path_ops) WITH (gin_pending_list_limit = 128);
+            CREATE INDEX old_name ON app.t (c); CREATE INDEX dropped ON app.t (c);
+            """;
+        var rename = (IndexKind.IdOf(new("app", "t"), "old_name"), IndexKind.IdOf(new("app", "t"), "new_name"));
+
+        Snapshot.Sql(Script(Source, Target, rename));
+        Snapshot.Sql(Script(Source, Target, options => options.With(IndexKind.CreateConcurrently, true), rename), "concurrent");
+    }
+
+    private static string Script(string source, string target, params (ElementId From, ElementId To)[] renames) => Script(source, target, options => options, renames);
+
+    private static string Script(string source, string target, Func<OptionSet, OptionSet> configure, params (ElementId From, ElementId To)[] renames)
+    {
+        var options = configure(OptionSet.Default.With(DeploymentOptions.DropObjectsNotInSource, true));
         var plan = DeploymentPlanner.Plan(
             ElementKinds.All, ModelComparer.Compare(ElementKinds.All, Compile(source), Compile(target), options, renames.Select(rename => KeyValuePair.Create(rename.From, rename.To))), 18);
         var diagnostics = new DiagnosticBag();

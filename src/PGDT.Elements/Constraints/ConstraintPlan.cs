@@ -1,6 +1,7 @@
 using PGDT.Core.Kinds;
 using PGDT.Core.Messages;
 using PGDT.Core.Modeling;
+using PGDT.Elements.Indexes;
 using PGDT.Elements.Tables;
 
 namespace PGDT.Elements.Constraints;
@@ -33,6 +34,8 @@ internal sealed class ConstraintPlan(Difference difference, PlanningContext cont
     private bool CanAlter(Element wanted) => difference.Properties.All(item =>
         ReferenceEquals(item.Property, ElementProperty.Comment)
         || ReferenceEquals(item.Property, ConstraintKind.IsNotValidated)
+        || ReferenceEquals(item.Property, IndexDefinition.Storage)
+        || ReferenceEquals(item.Property, IndexDefinition.Tablespace)
         || (wanted.Get(ConstraintKind.Type) == ConstraintKind.ForeignKey
             && (ReferenceEquals(item.Property, ConstraintKind.IsDeferrable) || ReferenceEquals(item.Property, ConstraintKind.IsInitiallyDeferred))));
 
@@ -70,6 +73,11 @@ internal sealed class ConstraintPlan(Difference difference, PlanningContext cont
         if (difference.RenamedFrom is { } previous && !previous.Name.Name.Equals(_id.Name.Name, StringComparison.Ordinal))
         {
             yield return new(_id, OperationKind.Rename, $"{_table} RENAME CONSTRAINT {SqlIdentifier.Quote(current.Id.Name.Name)} TO {_name}", ConstraintMessages.PlanRenameConstraint(previous, _id));
+        }
+
+        foreach (var operation in IndexPlan.AlterOptions(difference, IndexKind.NameInSchema(_id)))
+        {
+            yield return operation;
         }
 
         if (difference.Find(ConstraintKind.IsDeferrable) is not null || difference.Find(ConstraintKind.IsInitiallyDeferred) is not null)

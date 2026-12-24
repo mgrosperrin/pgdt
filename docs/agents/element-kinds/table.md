@@ -38,7 +38,7 @@ Code: `src/PGDT.Elements/Sequences`, `Tables` and `Expressions`. For users: [seq
 - The copy of a `serial` column has the default value and not the sequence: `ColumnKind.SerialColumn` says which column to look for.
 - An expression loses the name of the template: `t.a > 0` becomes `a > 0`.
 - Comments are copied last, because another file can have them.
-- Indexes and exclusion constraints must follow `INCLUDING INDEXES` when step 11 adds them.
+- Indexes and exclusion constraints follow `INCLUDING INDEXES`, with a new name, and the comments of indexes follow `INCLUDING COMMENTS`.
 
 ## Generated names
 

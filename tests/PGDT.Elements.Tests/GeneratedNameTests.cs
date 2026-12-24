@@ -84,6 +84,50 @@ public class GeneratedNameTests(PostgresFixture postgres)
         found.Should().BeEquivalentTo(expected!.Split('\n'));
     }
 
+    [Theory, PostgresVersionData]
+    public async Task Indexes_have_the_names_of_postgresql(int version)
+    {
+        string[] letters = ["a", "é", "€"];
+        int[] lengths = [1, 20, 28, 29, 30, 57, 58, 59, 63];
+        List<string> statements = ["CREATE SCHEMA names;"];
+        foreach (var (letter, length) in from letter in letters from length in lengths where length > 1 || letter == "a" select (letter, length))
+        {
+            var (table, column, second) = (Fill(letter, length), Fill("c", 64 - length), Fill("d", length));
+            statements.Add($"""
+                CREATE TABLE names."{table}" ("{column}" int, "{second}" text, r int4range, EXCLUDE ("{column}" WITH =, "{second}" WITH =), EXCLUDE USING gist (r WITH &&));
+                CREATE INDEX ON names."{table}" ("{column}"); CREATE INDEX ON names."{table}" ("{second}"); CREATE INDEX ON names."{table}" ("{column}", "{second}");
+                CREATE INDEX ON names."{table}" (lower("{second}"), "{column}"); CREATE INDEX ON names."{table}" ("{column}") INCLUDE ("{second}");
+                """);
+        }
+
+        // What an expression is called, the same column twice, and names that others have.
+        statements.Add("""
+            CREATE TABLE names.t (a int, b text, c timestamp, j jsonb, n int[], "Up per" text);
+            CREATE INDEX ON names.t ((a + 1)); CREATE INDEX ON names.t ((a + 1), (a + 2), a); CREATE INDEX ON names.t (lower(b), upper(b), lower(b)); CREATE INDEX ON names.t (a, a);
+            CREATE INDEX ON names.t ((a::text)); CREATE INDEX ON names.t ((b::varchar(3))); CREATE INDEX ON names.t (CAST(a AS bigint)); CREATE INDEX ON names.t (((a + 1)::int8));
+            CREATE INDEX ON names.t ((n[1])); CREATE INDEX ON names.t ((CASE WHEN a > 0 THEN b END)); CREATE INDEX ON names.t ((CASE WHEN a > 0 THEN 1 ELSE a END)); CREATE INDEX ON names.t (coalesce(b, ''));
+            CREATE INDEX ON names.t (greatest(a, 1)); CREATE INDEX ON names.t (least(a, 1)); CREATE INDEX ON names.t (nullif(a, 1)); CREATE INDEX ON names.t ((a IS NULL)); CREATE INDEX ON names.t ((ARRAY[a]));
+            CREATE INDEX ON names.t ((j ->> 'x')); CREATE INDEX ON names.t (date_trunc('day', c)); CREATE INDEX ON names.t (extract(year FROM c)); CREATE INDEX ON names.t ((b COLLATE "C"));
+            CREATE INDEX ON names.t (trim(b)); CREATE INDEX ON names.t (substring(b, 1, 2)); CREATE INDEX ON names.t (position('a' IN b)); CREATE INDEX ON names.t ((c AT TIME ZONE 'UTC')); CREATE INDEX ON names.t ("Up per");
+            CREATE INDEX ON names.t ((a > 0 AND a < 5)); CREATE INDEX ON names.t ((a IN (1, 2))); CREATE INDEX ON names.t ((b LIKE 'a%')); CREATE INDEX ON names.t (pg_catalog.md5(b)); CREATE INDEX ON names.t ((true));
+            CREATE TABLE names.u (a int); CREATE TABLE names.u_a_idx (); CREATE SEQUENCE names.u_a_idx1; CREATE INDEX ON names.u (a); CREATE INDEX ON names.u (a);
+            """);
+        var script = string.Join('\n', statements);
+        await using var database = await postgres.CreateDatabaseAsync(version, cancellationToken: TestContext.Current.CancellationToken);
+        await database.ExecuteAsync(script, TestContext.Current.CancellationToken);
+        var expected = await database.ScalarAsync<string>("""
+            SELECT string_agg(format('%s.%s', t.relname, c.relname), E'\n')
+            FROM pg_index i JOIN pg_class c ON c.oid = i.indexrelid JOIN pg_class t ON t.oid = i.indrelid WHERE t.relnamespace = 'names'::regnamespace
+            """, TestContext.Current.CancellationToken);
+
+        var result = SchemaAndExtensionTests.Compile(new ProjectOptions { PostgresVersion = version }, script);
+
+        result.Diagnostics.Where(diagnostic => diagnostic.Severity != DiagnosticSeverity.Info).Select(diagnostic => diagnostic.Code).Should().BeEmpty();
+        var found = result.Model.Elements.SelectMany(table => table.Children.Where(child => child.Id.Kind is "index" or "constraint").Select(child => $"{table.Id.Name.Name}.{child.Id.Name.Name}")).ToArray();
+        found.Length.Should().BeGreaterThan(200);
+        found.Should().BeEquivalentTo(expected!.Split('\n'));
+    }
+
     private static string Fill(string letter, int bytes)
     {
         var size = System.Text.Encoding.UTF8.GetByteCount(letter);

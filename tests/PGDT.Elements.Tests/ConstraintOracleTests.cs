@@ -88,10 +88,7 @@ public class ConstraintOracleTests(PostgresFixture postgres)
     [
         ("CREATE TABLE t (a int, UNIQUE (a), UNIQUE (a))", "PGDT1031"),
         ("CREATE TABLE t (a int UNIQUE, PRIMARY KEY (a))", "PGDT1031"),
-        ("CREATE TABLE t (a int, b int, UNIQUE (a) INCLUDE (b))", "PGDT1021"),
-        ("CREATE TABLE t (a int, UNIQUE (a) WITH (fillfactor = 50))", "PGDT1021"),
-        ("CREATE TABLE t (a int, UNIQUE (a) USING INDEX TABLESPACE pg_default)", "PGDT1021"),
-        ("CREATE TABLE t (a int, EXCLUDE (a WITH =))", "PGDT1021"),
+        ("CREATE TABLE t (a int, b int, UNIQUE (a) INCLUDE (b), UNIQUE (a) INCLUDE (b))", "PGDT1031"),
         ("CREATE TABLE t (a int); ALTER TABLE t ADD PRIMARY KEY (a)", "PGDT1015"),
         ("CREATE TABLE t (a int); ALTER TABLE t ADD CONSTRAINT x CHECK (a > 0)", "PGDT1015"),
     ];

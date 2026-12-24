@@ -18,13 +18,18 @@ SELECT 'pg_catalog.pg_constraint'::pg_catalog.regclass::pg_catalog.oid, c.oid,
            JOIN pg_catalog.pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = k.number ORDER BY k.place),
        pg_catalog.obj_description(c.oid, 'pg_constraint'),
        pg_catalog.array_remove(ARRAY[
-           CASE WHEN i.indnatts > i.indnkeyatts THEN 'INCLUDE' END,
-           CASE WHEN x.reloptions IS NOT NULL THEN 'WITH' END,
-           CASE WHEN x.reltablespace <> 0 THEN 'USING INDEX TABLESPACE' END,
+           CASE WHEN pg_catalog.obj_description(c.conindid, 'pg_class') IS NOT NULL AND c.contype <> 'f' THEN 'COMMENT ON INDEX' END], NULL),
 
-           -- These two came with PostgreSQL 18.
-           CASE WHEN pg_catalog.to_jsonb(c) ->> 'conperiod' = 'true' THEN 'WITHOUT OVERLAPS' END], NULL),
+       -- These two came with PostgreSQL 18.
        COALESCE(pg_catalog.to_jsonb(c) ->> 'conenforced', 'true') = 'true',
+       COALESCE(pg_catalog.to_jsonb(c) ->> 'conperiod', 'false') = 'true',
+       ARRAY(
+           SELECT a.attname::pg_catalog.text
+           FROM pg_catalog.unnest(i.indkey) WITH ORDINALITY AS k (number, place)
+           JOIN pg_catalog.pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = k.number WHERE k.place > i.indnkeyatts ORDER BY k.place),
+       CASE WHEN c.contype = 'x' THEN pg_catalog.pg_get_constraintdef(c.oid) ELSE '' END,
+       CASE WHEN x.reltablespace <> 0 THEN s.spcname WHEN ds.spcname <> 'pg_default' THEN ds.spcname END,
+       COALESCE(x.reloptions, '{}'),
 
        -- What PGDT does not read, or not as something of this database.
        c.contype = 'f' AND (r.relkind <> 'r' OR r.relispartition OR EXISTS (
@@ -34,7 +39,10 @@ FROM pg_catalog.pg_constraint c
 JOIN pg_catalog.pg_class t ON t.oid = c.conrelid
 LEFT JOIN pg_catalog.pg_class r ON r.oid = c.confrelid
 LEFT JOIN pg_catalog.pg_namespace rn ON rn.oid = r.relnamespace
-LEFT JOIN pg_catalog.pg_index i ON i.indexrelid = c.conindid AND c.contype IN ('p', 'u')
+LEFT JOIN pg_catalog.pg_index i ON i.indexrelid = c.conindid AND c.contype IN ('p', 'u', 'x')
 LEFT JOIN pg_catalog.pg_class x ON x.oid = i.indexrelid
-WHERE c.contype IN ('p', 'u', 'c', 'f') AND t.relkind = 'r' AND NOT t.relispartition AND t.relnamespace = ANY ($1)
+LEFT JOIN pg_catalog.pg_tablespace s ON s.oid = x.reltablespace
+JOIN pg_catalog.pg_database d ON d.datname = pg_catalog.current_database()
+JOIN pg_catalog.pg_tablespace ds ON ds.oid = d.dattablespace
+WHERE c.contype IN ('p', 'u', 'x', 'c', 'f') AND t.relkind = 'r' AND NOT t.relispartition AND t.relnamespace = ANY ($1)
     AND c.conparentid = 0

@@ -1,4 +1,7 @@
 using Npgsql;
+using PGDT.Catalogs;
+using PGDT.Compilation;
+using PGDT.Text;
 
 namespace PGDT.Elements.Tests;
 
@@ -44,12 +47,19 @@ internal static class Oracle
             }
 
             // A setting without effect is only a warning, and the advice to name constraints is not even one.
-            string[] codes = [.. SchemaAndExtensionTests.Compile(new Core.Options.ProjectOptions { PostgresVersion = version }, script).Diagnostics.Select(diagnostic => diagnostic.Code).Where(item => item is not ("PGDT1012" or "PGDT1033"))];
+            string[] codes = [.. Compile(version, script).Diagnostics.Select(diagnostic => diagnostic.Code).Where(item => item is not ("PGDT1012" or "PGDT1033" or "PGDT1036"))];
             if (code is null ? codes.Length > 0 : !codes.Contains(code))
             {
                 result.Add($"{script}: PGDT says {string.Join(", ", codes)}, not {code}");
             }
         }
+
+        // With all the extensions that PGDT describes.
+        static CompilationResult Compile(int version, string script) => ProjectCompilation
+            .Create(
+                ElementKinds.All, new Core.Options.ProjectOptions { PostgresVersion = version },
+                CatalogPacks.Extensions(version).Where(name => name != CatalogPacks.DefaultExtension).Select(name => ReferencedExtension.BuiltIn(version, name)!))
+            .WithAddedFiles([KeyValuePair.Create("1.sql", SourceText.From(script))]).GetResult(TestContext.Current.CancellationToken);
 
         // Every script starts from an empty database.
         async Task<PostgresException?> RunAsync(string script)

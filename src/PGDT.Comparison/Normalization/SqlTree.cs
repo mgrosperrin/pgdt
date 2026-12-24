@@ -170,6 +170,10 @@ public sealed record SqlTree(string Label, string? Value, ImmutableArray<SqlTree
             case A_Expr expression:
                 return ConvertOperator(expression);
 
+            // PostgreSQL writes the ELSE NULL that a script leaves out.
+            case CaseExpr { Defresult: null } choice:
+                return new(nameof(CaseExpr), null, [.. Fields(choice), new("defresult", null, [Convert(new A_Const { Isnull = true })])]);
+
             case var other:
                 return new(other.Descriptor.Name, null, [.. Fields(other)]);
         }

@@ -112,6 +112,10 @@
     <value>action of UPDATE</value>
     <comment>Shown in sentences and lists.</comment>
   </data>
+  <data name="constraint.property.period" xml:space="preserve">
+    <value>last column is a period that the other table covers</value>
+    <comment>Shown in sentences and lists.</comment>
+  </data>
   <data name="constraint.property.referencedColumns" xml:space="preserve">
     <value>referenced columns</value>
     <comment>Shown in sentences and lists.</comment>
@@ -122,6 +126,10 @@
   </data>
   <data name="constraint.property.type" xml:space="preserve">
     <value>type</value>
+    <comment>Shown in sentences and lists.</comment>
+  </data>
+  <data name="constraint.property.withoutOverlaps" xml:space="preserve">
+    <value>last column without overlaps</value>
     <comment>Shown in sentences and lists.</comment>
   </data>
   <data name="plan.alterConstraint" xml:space="preserve">

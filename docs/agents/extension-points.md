@@ -9,7 +9,7 @@ Working examples: `SchemaKind` and `ExtensionKind` in `src/PGDT.Elements`, and f
 1. **Create a class** that implements `IElementKind`, without state, with a constructor without parameters.
    - `Id` is stable: Packages store it.
    - `NameScope` is the set of names it shares with other kinds. Tables, views, indexes and sequences share one, because PostgreSQL refuses a view with the name of a table.
-   - `GetOtherNames` gives the names that an element takes besides its own, such as the one of the index of a primary key. Give `IsExclusive: false` for a name that only the generated names avoid.
+   - `GetOtherNames` gives the names that an element takes besides its own, such as the one of the index of a primary key. Give `IsExclusive: false` for a name that only the generated names avoid, and `IsOwnName` when statements use this name for the element itself, as `COMMENT ON INDEX app.i` does for the index `app.t.i`.
    - `ParentKinds` lists what can contain it: a table for a column, a table or a view for a trigger.
 2. **Declare the properties** as `public static readonly` fields, and return them in `Properties`:
 

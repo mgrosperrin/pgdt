@@ -3,13 +3,15 @@ using PGDT.Comparison.Normalization;
 using PGDT.Core.Kinds;
 using PGDT.Core.Messages;
 using PGDT.Core.Modeling;
+using PGDT.Elements.Indexes;
 using PGDT.Elements.Tables;
 using PGDT.Parsing;
+using PGDT.Text;
 using PgSqlParser;
 
 namespace PGDT.Elements.Constraints;
 
-/// <summary>A constraint of a table: a primary key, a unique constraint, a check or a foreign key.</summary>
+/// <summary>A constraint of a table: a primary key, a unique constraint, an exclusion constraint, a check or a foreign key.</summary>
 /// <remarks><c>NOT NULL</c> is a property of the column, although PostgreSQL 18 makes it a constraint.</remarks>
 public sealed class ConstraintKind : IStatementBinder, INameGenerator, IReferenceResolver, ICatalogReader, IPropertyComparer, IElementPlanner
 {
@@ -17,7 +19,7 @@ public sealed class ConstraintKind : IStatementBinder, INameGenerator, IReferenc
     public const string KindId = "constraint";
 
     /// <summary>The values of <see cref="Type"/>.</summary>
-    public const string PrimaryKey = "primary key", Unique = "unique", Check = "check", ForeignKey = "foreign key";
+    public const string PrimaryKey = "primary key", Unique = "unique", Check = "check", ForeignKey = "foreign key", Exclusion = "exclusion";
 
     /// <summary>The names of the constraints of a schema. Two tables can use the same one, but PostgreSQL never generates a name that is there.</summary>
     internal const string SchemaScope = "constraint-in-schema";
@@ -25,7 +27,7 @@ public sealed class ConstraintKind : IStatementBinder, INameGenerator, IReferenc
     /// <summary>What it is.</summary>
     public static readonly ElementProperty<string?> Type = ElementProperty.Text("type", ConstraintMessages.ConstraintPropertyType());
 
-    /// <summary>The columns of a key, in order. Empty for a check.</summary>
+    /// <summary>The columns of a key, in order. Empty for a check, and for an exclusion constraint, which has <see cref="IndexDefinition.Keys"/>.</summary>
     public static readonly ElementProperty<ImmutableArray<ElementId>> Columns = ElementProperty.ReferenceList("columns", ConstraintMessages.ConstraintPropertyColumns());
 
     /// <summary>The condition of a check.</summary>
@@ -69,6 +71,12 @@ public sealed class ConstraintKind : IStatementBinder, INameGenerator, IReferenc
     /// <summary>Whether the rows that were there before it can break it. Only a database says it.</summary>
     public static readonly ElementProperty<bool> IsNotValidated = ElementProperty.Flag("isNotValidated", ConstraintMessages.ConstraintPropertyNotValidated());
 
+    /// <summary>Whether the last column of a key is a range, or several, that must not overlap.</summary>
+    public static readonly ElementProperty<bool> IsWithoutOverlaps = ElementProperty.Flag("isWithoutOverlaps", ConstraintMessages.ConstraintPropertyWithoutOverlaps());
+
+    /// <summary>Whether the last column of a foreign key is a range that the ranges of the other table must cover.</summary>
+    public static readonly ElementProperty<bool> IsPeriod = ElementProperty.Flag("isPeriod", ConstraintMessages.ConstraintPropertyPeriod());
+
     /// <summary>The table of a foreign key as it is written, then the columns, until they are resolved.</summary>
     internal static readonly ElementProperty<ImmutableArray<string>> WrittenReference =
         ElementProperty.TextList("writtenReference", ConstraintMessages.ConstraintPropertyReferences(), PropertyComparison.NotCompared);
@@ -86,7 +94,8 @@ public sealed class ConstraintKind : IStatementBinder, INameGenerator, IReferenc
     public ImmutableArray<ElementProperty> Properties =>
     [
         Type, Columns, Expression, IsNoInherit, IsNullsNotDistinct, IsDeferrable, IsInitiallyDeferred, References, ReferencedColumns, IsMatchFull,
-        OnUpdate, OnDelete, OnDeleteColumns, IsNotEnforced, IsNotValidated, WrittenReference,
+        OnUpdate, OnDelete, OnDeleteColumns, IsNotEnforced, IsNotValidated, IsWithoutOverlaps, IsPeriod, WrittenReference,
+        IndexDefinition.Method, IndexDefinition.Keys, IndexDefinition.Included, IndexDefinition.Predicate, IndexDefinition.Storage, IndexDefinition.Tablespace,
     ];
 
     /// <inheritdoc />
@@ -103,7 +112,7 @@ public sealed class ConstraintKind : IStatementBinder, INameGenerator, IReferenc
             return;
         }
 
-        if (row.GetBoolean(23))
+        if (row.GetBoolean(28))
         {
             // No script can say it yet, so nothing may drop it.
             var reference = $"CONSTRAINT {SqlIdentifier.Quote(row.GetString(4))} FOREIGN KEY ... REFERENCES {new QualifiedName(row.GetString(13), row.GetString(14)).ToSql()}";
@@ -112,10 +121,10 @@ public sealed class ConstraintKind : IStatementBinder, INameGenerator, IReferenc
         }
 
         var constraint = context.DefineChild(table, IdOf(table.Id.Name, row.GetString(4)), new(row.GetFieldValue<uint>(0), row.GetFieldValue<uint>(1)));
-        var type = row.GetString(5) switch { "p" => PrimaryKey, "u" => Unique, "c" => Check, _ => ForeignKey };
+        var type = row.GetString(5) switch { "p" => PrimaryKey, "u" => Unique, "c" => Check, "x" => Exclusion, _ => ForeignKey };
         var isEnforced = row.GetBoolean(22);
         constraint.Set(Type, type)
-            .Set(Columns, type == Check ? [] : ColumnsOf(table.Id.Name, row.GetFieldValue<string[]>(6)))
+            .Set(Columns, type is Check or Exclusion ? [] : ColumnsOf(table.Id.Name, row.GetFieldValue<string[]>(6)))
             .Set(Expression, row.IsDBNull(7) ? null : row.GetString(7))
 
             // PostgreSQL says it of every key.
@@ -124,7 +133,16 @@ public sealed class ConstraintKind : IStatementBinder, INameGenerator, IReferenc
             .Set(IsInitiallyDeferred, row.GetBoolean(10))
             .Set(IsNotValidated, isEnforced && !row.GetBoolean(11))
             .Set(IsNotEnforced, !isEnforced)
-            .Set(IsNullsNotDistinct, row.GetBoolean(12));
+            .Set(IsNullsNotDistinct, row.GetBoolean(12))
+            .Set(IsWithoutOverlaps, type != ForeignKey && row.GetBoolean(23))
+            .Set(IsPeriod, type == ForeignKey && row.GetBoolean(23));
+        if (HasIndex(constraint.Get(Type)))
+        {
+            constraint.Set(IndexDefinition.Included, ColumnsOf(table.Id.Name, row.GetFieldValue<string[]>(24)))
+                .Set(IndexDefinition.Tablespace, row.IsDBNull(26) ? null : row.GetString(26));
+            ReadIndex(constraint, table.Id.Name, row.GetString(25), row.GetFieldValue<string[]>(27));
+        }
+
         if (type == ForeignKey)
         {
             var other = new QualifiedName(row.GetString(13), row.GetString(14));
@@ -150,13 +168,13 @@ public sealed class ConstraintKind : IStatementBinder, INameGenerator, IReferenc
         return new(KindId, table.Append(name));
     }
 
-    /// <summary>The index of a primary key or of a unique constraint has its name, among the tables of the schema.</summary>
+    /// <summary>The index of a constraint has its name, among the tables of the schema.</summary>
     public IEnumerable<TakenName> GetOtherNames(Element element)
     {
         ArgumentNullException.ThrowIfNull(element);
         var name = element.Id.Name.Qualifier!.Qualifier!.Append(element.Id.Name.Name);
         yield return new(SchemaScope, name, IsExclusive: false);
-        if (element.Get(Type) is PrimaryKey or Unique)
+        if (HasIndex(element.Get(Type)))
         {
             yield return new(TableKind.RelationScope, name);
         }
@@ -173,7 +191,7 @@ public sealed class ConstraintKind : IStatementBinder, INameGenerator, IReferenc
             .Comment = comment.Comment;
     }
 
-    /// <summary>The names of PostgreSQL: <c>t_pkey</c>, <c>t_a_b_key</c>, <c>t_a_check</c>, <c>t_a_fkey</c>.</summary>
+    /// <summary>The names of PostgreSQL: <c>t_pkey</c>, <c>t_a_b_key</c>, <c>t_a_excl</c>, <c>t_a_check</c>, <c>t_a_fkey</c>.</summary>
     public QualifiedName GenerateName(Element element, Element? parent, NamingContext context)
     {
         ArgumentNullException.ThrowIfNull(element);
@@ -184,12 +202,13 @@ public sealed class ConstraintKind : IStatementBinder, INameGenerator, IReferenc
         var (columns, label) = type switch
         {
             PrimaryKey => (null, "pkey"),
-            Unique => (GeneratedName.Join(element.Get(Columns).Select(column => column.Name.Name)), "key"),
+            Unique => (IndexColumnNames.Join(element.Get(Columns).Concat(element.Get(IndexDefinition.Included)).Select(column => column.Name.Name)), "key"),
+            Exclusion => (IndexColumnNames.Join(element), "excl"),
             ForeignKey => (GeneratedName.Join(element.Get(Columns).Select(column => column.Name.Name)), "fkey"),
             _ => (OnlyColumn(element.Get(Expression)!, parent), "check"),
         };
         return table.Append(GeneratedName.Find(table.Name, columns, label, candidate =>
-            context.IsUsed(SchemaScope, schema.Append(candidate)) || (type is PrimaryKey or Unique && context.IsUsed(TableKind.RelationScope, schema.Append(candidate)))));
+            context.IsUsed(SchemaScope, schema.Append(candidate)) || (HasIndex(type) && context.IsUsed(TableKind.RelationScope, schema.Append(candidate)))));
     }
 
     /// <inheritdoc />
@@ -207,34 +226,10 @@ public sealed class ConstraintKind : IStatementBinder, INameGenerator, IReferenc
         ArgumentNullException.ThrowIfNull(target);
         if (!ReferenceEquals(definition, Expression) || source.Get(Expression) is not { } wanted || target.Get(Expression) is not { } current)
         {
-            return null;
+            return IndexComparison.Compare(definition, source, target, context);
         }
 
-        var result = ExpressionNormalizer.Compare(wanted, current, ColumnKind.TypesFor(source, target, context));
-
-        // PostgreSQL reads the condition again when the type of a column changes: it can refuse it, or keep casts for the
-        // type that the column had. It reads all the rows anyway.
-        return result != ComparisonResult.Different && UsesChangedType(wanted, source, target, context) ? ComparisonResult.Different : result;
-    }
-
-    private static bool UsesChangedType(string expression, Element source, Element target, ComparisonContext context)
-    {
-        if (context.Source.ParentOf(source.Id) is not { } table || context.Target.ParentOf(target.Id) is not { } previous)
-        {
-            return false;
-        }
-
-        // The length counts for nothing in the casts.
-        var types = previous.Children.Where(child => child.Id.Kind == ColumnKind.KindId).ToDictionary(column => context.ToSource(column.Id), TypeOf);
-        return SqlTree.Parse(expression)?.Columns().Select(column => table.Children.FirstOrDefault(child => child.Id.Equals(ColumnKind.IdOf(table.Id.Name, column.Name)))).OfType<Element>()
-            .Any(column => types.TryGetValue(column.Id, out var type) && type != TypeOf(column)) == true;
-
-        static string TypeOf(Element column)
-        {
-            var type = TypeNameNormalizer.Normalize(column.Get(ColumnKind.Type)!);
-            var (start, end) = (type.IndexOf('(', StringComparison.Ordinal), type.IndexOf(')', StringComparison.Ordinal));
-            return start < 0 ? type : type.Remove(start, end - start + 1);
-        }
+        return ColumnKind.CompareExpressions(wanted, current, source, target, context);
     }
 
     /// <summary>A foreign key is created after all the tables.</summary>
@@ -266,18 +261,25 @@ public sealed class ConstraintKind : IStatementBinder, INameGenerator, IReferenc
         return new ConstraintPlan(difference, context).Operations();
     }
 
+    /// <summary>Whether PostgreSQL makes an index for a type of constraint.</summary>
+    internal static bool HasIndex(string? type) => type is PrimaryKey or Unique or Exclusion;
+
     /// <summary>The constraint as <c>CREATE TABLE</c> and <c>ADD</c> say it.</summary>
     internal static string Definition(Element constraint)
     {
+        const string Tablespace = "USING INDEX TABLESPACE";
         var type = constraint.Get(Type);
         return string.Concat(
             $"CONSTRAINT {SqlIdentifier.Quote(constraint.Id.Name.Name)} ",
             type switch
             {
-                PrimaryKey => $"PRIMARY KEY {List(constraint.Get(Columns))}",
-                Unique => $"UNIQUE {(constraint.Get(IsNullsNotDistinct) ? "NULLS NOT DISTINCT " : "")}{List(constraint.Get(Columns))}",
+                PrimaryKey => $"PRIMARY KEY {Key(constraint.Get(Columns))}{IndexDefinition.IncludedToSql(constraint)}{IndexDefinition.OptionsToSql(constraint, Tablespace)}",
+                Unique => $"UNIQUE {(constraint.Get(IsNullsNotDistinct) ? "NULLS NOT DISTINCT " : "")}{Key(constraint.Get(Columns))}{IndexDefinition.IncludedToSql(constraint)}{IndexDefinition.OptionsToSql(constraint, Tablespace)}",
+                Exclusion => $"EXCLUDE USING {SqlIdentifier.Quote(constraint.Get(IndexDefinition.Method)!)} ({string.Join(", ", IndexDefinition.KeysOf(constraint).Select(key => key.ToSql()))})"
+                    + IndexDefinition.IncludedToSql(constraint) + IndexDefinition.OptionsToSql(constraint, Tablespace)
+                    + (constraint.Get(IndexDefinition.Predicate) is { } predicate ? $" WHERE ({predicate})" : ""),
                 Check => $"CHECK ({constraint.Get(Expression)}){(constraint.Get(IsNoInherit) ? " NO INHERIT" : "")}",
-                _ => $"FOREIGN KEY {List(constraint.Get(Columns))} REFERENCES {constraint.Get(References)!.Name.ToSql()} {List(constraint.Get(ReferencedColumns))}"
+                _ => $"FOREIGN KEY {Key(constraint.Get(Columns))} REFERENCES {constraint.Get(References)!.Name.ToSql()} {Key(constraint.Get(ReferencedColumns))}"
                     + (constraint.Get(IsMatchFull) ? " MATCH FULL" : "")
                     + (constraint.Get(OnUpdate) is { } update ? $" ON UPDATE {update.ToUpperInvariant()}" : "")
                     + (constraint.Get(OnDelete) is { } delete ? $" ON DELETE {delete.ToUpperInvariant()}" : "")
@@ -286,10 +288,32 @@ public sealed class ConstraintKind : IStatementBinder, INameGenerator, IReferenc
             constraint.Get(IsDeferrable) ? $" DEFERRABLE{(constraint.Get(IsInitiallyDeferred) ? " INITIALLY DEFERRED" : "")}" : "",
             constraint.Get(IsNotEnforced) ? " NOT ENFORCED" : "");
 
+        string Key(ImmutableArray<ElementId> columns) => constraint.Get(IsWithoutOverlaps) ? $"{List(columns)[..^1]} WITHOUT OVERLAPS)"
+            : constraint.Get(IsPeriod) ? $"({string.Join("", columns[..^1].Select(column => $"{SqlIdentifier.Quote(column.Name.Name)}, "))}PERIOD {SqlIdentifier.Quote(columns[^1].Name.Name)})"
+            : List(columns);
+
         static string List(ImmutableArray<ElementId> columns) => $"({string.Join(", ", columns.Select(column => SqlIdentifier.Quote(column.Name.Name)))})";
     }
 
     internal static ImmutableArray<ElementId> ColumnsOf(QualifiedName table, IEnumerable<string> names) => [.. names.Select(name => ColumnKind.IdOf(table, name))];
+
+    /// <summary>Reads the index of a constraint from its definition in the database.</summary>
+    private static void ReadIndex(ElementBuilder constraint, QualifiedName table, string definition, string[] storage)
+    {
+        var method = IndexMethod.Default;
+        if (constraint.Get(Type) == Exclusion && PostgresSqlParser.Instance.ParseScript(SourceText.From($"CREATE TABLE t (CONSTRAINT c {definition})")).Statements is
+            [{ Statement: CreateStmt { TableElts: [{ Constraint: { } exclusion }] } }])
+        {
+            method = exclusion.AccessMethod;
+            constraint.Set(IndexDefinition.Method, method)
+                .Set(IndexDefinition.Keys, [.. ConstraintBinder.ExclusionKeys(table, exclusion).Select(key => IndexResolver.WithSchemas(key).ToValue())])
+                .Set(IndexDefinition.Predicate, exclusion.WhereClause?.Unwrap() is { } where ? PostgresSqlParser.Instance.Deparse(where) : null);
+        }
+
+        // name=value
+        var parameters = StorageParameters.None.AddRange(storage.Select(item => item.Split('=', 2)).Select(item => KeyValuePair.Create(item[0], item[^1])));
+        constraint.Set(IndexDefinition.Storage, StorageParameters.ToValue(StorageParameters.Normalize(method, parameters)).Entries);
+    }
 
     /// <summary>What a letter of the parser and of <c>pg_constraint</c> means.</summary>
     internal static string? ActionOf(string letter) => letter switch

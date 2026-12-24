@@ -6,7 +6,6 @@ using PGDT.Comparison.Normalization;
 using PGDT.Core.Diagnostics;
 using PGDT.Core.Kinds;
 using PGDT.Core.Modeling;
-using PGDT.Elements.Constraints;
 using PGDT.Elements.Tables;
 using PGDT.Parsing;
 using PgSqlParser;
@@ -20,7 +19,8 @@ namespace PGDT.Elements.Expressions;
 /// <param name="element">What has the expression.</param>
 /// <param name="table">The table whose columns it can use, or <see langword="null"/> when it cannot use any.</param>
 /// <param name="context">Looks names up.</param>
-internal sealed class ExpressionResolver(ElementBuilder element, ElementId? table, ResolutionContext context)
+/// <param name="mustBeImmutable">Whether PostgreSQL stores the results, and so refuses a function that can give another one tomorrow.</param>
+internal sealed class ExpressionResolver(ElementBuilder element, ElementId? table, ResolutionContext context, bool mustBeImmutable = false)
 {
     /// <summary>PGDT2010: a type that does not exist.</summary>
     public static readonly DiagnosticDescriptor UnknownType = new("PGDT2010", DiagnosticSeverity.Error);
@@ -51,6 +51,9 @@ internal sealed class ExpressionResolver(ElementBuilder element, ElementId? tabl
 
     /// <summary>PGDT2024: a query inside an expression that PostgreSQL computes for one row.</summary>
     public static readonly DiagnosticDescriptor QueryInside = new("PGDT2024", DiagnosticSeverity.Error);
+
+    /// <summary>PGDT2025: a function whose result can change, in an index or a generated column.</summary>
+    public static readonly DiagnosticDescriptor NotImmutable = new("PGDT2025", DiagnosticSeverity.Error);
 
     // Their argument is the name of a sequence, even without a cast.
     private static readonly ImmutableHashSet<string> SequenceFunctions = ["nextval", "currval", "setval"];
@@ -114,6 +117,13 @@ internal sealed class ExpressionResolver(ElementBuilder element, ElementId? tabl
     /// <summary>The complete name of a collation, or <see langword="null"/> for the one that every type has.</summary>
     public string? ResolveCollation(string collation)
     {
+        var found = FindCollation(collation);
+        return found is { Parts: [CatalogPack.SystemSchema, "default"] } ? null : found.ToString();
+    }
+
+    /// <summary>The complete name of a collation.</summary>
+    public QualifiedName FindCollation(string collation)
+    {
         var name = QualifiedName.Parse(collation);
         var answer = _catalog.ResolveName(CatalogNameKind.Collation, name, context.Options.SearchPath);
         if (answer.IsAbsent)
@@ -121,8 +131,7 @@ internal sealed class ExpressionResolver(ElementBuilder element, ElementId? tabl
             Report(UnknownCollation, ExpressionMessages.PGDT2013(name));
         }
 
-        var found = answer.IsFound ? answer.Items[0] : name;
-        return found is { Parts: [CatalogPack.SystemSchema, "default"] } ? null : found.ToString();
+        return answer.IsFound ? answer.Items[0] : name;
     }
 
     private void Visit(IMessage node)
@@ -177,6 +186,9 @@ internal sealed class ExpressionResolver(ElementBuilder element, ElementId? tabl
             case SubLink:
                 Report(QueryInside, ExpressionMessages.PGDT2024(element.Id));
                 return;
+            case SQLValueFunction value when mustBeImmutable:
+                Report(NotImmutable, ExpressionMessages.PGDT2025(PostgresSqlParser.Instance.Deparse(value)));
+                break;
             case TypeCast { Arg.AConst: { ValCase: A_Const.ValOneofCase.Sval } constant } cast when cast.TypeName.Names[^1].String.Sval == "regclass" && cast.TypeName.ArrayBounds.Count == 0:
                 ResolveRelation(constant);
                 break;
@@ -249,6 +261,13 @@ internal sealed class ExpressionResolver(ElementBuilder element, ElementId? tabl
         if (answer.IsFound)
         {
             Replace(function.Funcname, Choose(answer.Items, function).Name);
+
+            // When one of them would do, only the types of the arguments can tell.
+            if (mustBeImmutable && answer.IsComplete
+                && (_calls.Choose(answer.Items, function.Args) is { } chosen ? [chosen] : answer.Items).All(routine => routine.Volatility != CatalogVolatility.Immutable))
+            {
+                Report(NotImmutable, ExpressionMessages.PGDT2025(name));
+            }
         }
         else if (answer.IsAbsent)
         {
@@ -306,6 +325,16 @@ internal sealed class ExpressionResolver(ElementBuilder element, ElementId? tabl
         return (chosen ?? candidates.FirstOrDefault(item => !CallTypes.IsOwn(item.Name)) ?? candidates[0]).Name;
     }
 
+    /// <summary>The operator that an exclusion constraint uses, with its schema when it is not one of PostgreSQL.</summary>
+    /// <param name="name">What the script says.</param>
+    /// <param name="key">The expression that it compares.</param>
+    public QualifiedName FindOperator(QualifiedName name, string key)
+    {
+        var answer = _catalog.ResolveOperators(name, context.Options.SearchPath);
+        var type = SqlTree.ParseNode($"ROW({key})") is RowExpr { Args: [var only] } ? _calls.TypeOf(only) : null;
+        return answer.IsFound ? Choose(answer.Items, type, type, isUnary: false) : name;
+    }
+
     /// <summary>The type of a column of the table, as the script writes it.</summary>
     private static string? FindType(ColumnRef column, ElementId? table, ResolutionContext context) => table is not null && column.Fields.All(field => field.String is not null)
         ? context.Symbols.Find(ColumnKind.IdOf(table.Name, column.Fields[^1].String.Sval))?.Get(ColumnKind.Type) : null;
@@ -338,8 +367,8 @@ internal sealed class ExpressionResolver(ElementBuilder element, ElementId? tabl
             }
             else if (!found.Id.Equals(element.Id))
             {
-                // PostgreSQL drops a check with its columns, but not a generated column.
-                context.AddDependency(element.Id, found.Id, element.Id.Kind == ConstraintKind.KindId ? DependencyKind.Automatic : DependencyKind.Normal, location: element.Origin);
+                // PostgreSQL drops a check or an index with its columns, but not a generated column.
+                context.AddDependency(element.Id, found.Id, element.Id.Kind != ColumnKind.KindId ? DependencyKind.Automatic : DependencyKind.Normal, location: element.Origin);
             }
 
             Replace(column.Fields, new(name.Name));

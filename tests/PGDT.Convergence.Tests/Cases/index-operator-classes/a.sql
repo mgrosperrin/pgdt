@@ -1,0 +1,12 @@
+CREATE TABLE t (j jsonb, i inet, a int, b text, c bytea, q tsvector, f float8, n text[], d date);
+CREATE INDEX t_path ON t USING gin (j jsonb_path_ops);
+CREATE INDEX t_usual ON t USING gin (j jsonb_ops, n array_ops);
+CREATE INDEX t_inet ON t USING gist (i inet_ops);
+CREATE INDEX t_multi ON t USING brin (a int4_minmax_multi_ops (values_per_range = 16), d date_minmax_multi_ops);
+CREATE INDEX t_bloom ON t USING brin (a int4_bloom_ops (false_positive_rate = 0.05, n_distinct_per_range = 100), b text_bloom_ops, c bytea_bloom_ops);
+CREATE INDEX t_signature ON t USING gist (q tsvector_ops (siglen = 100));
+CREATE INDEX t_hash ON t USING hash (b text_ops);
+CREATE INDEX t_hash_pattern ON t USING hash (b text_pattern_ops);
+CREATE INDEX t_spgist ON t USING spgist (b text_ops);
+CREATE INDEX t_inet_spgist ON t USING spgist (i);
+CREATE INDEX t_arrays ON t (n, n array_ops);

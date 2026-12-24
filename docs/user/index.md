@@ -21,6 +21,8 @@ PGDT is in early development: no version is released yet. The pages below are ad
   - [Schemas and extensions](objects/schemas-extensions.md)
   - [Sequences](objects/sequences.md)
   - [Tables](objects/tables.md)
+  - [Constraints](objects/constraints.md)
+  - [Indexes](objects/indexes.md)
 - **[Diagnostics](diagnostics/index.md)**: one page per `PGDT####` code
 - **IDEs**: Visual Studio and VS Code
 - **[Limitations](limitations.md)**: what PGDT does not handle

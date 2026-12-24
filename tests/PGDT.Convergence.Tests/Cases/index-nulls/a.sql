@@ -1,0 +1,4 @@
+CREATE TABLE t (a int, b text);
+CREATE UNIQUE INDEX t_distinct ON t (a) NULLS DISTINCT;
+CREATE UNIQUE INDEX t_not_distinct ON t (a, b) NULLS NOT DISTINCT;
+CREATE UNIQUE INDEX t_everything ON t (b DESC NULLS LAST) INCLUDE (a) NULLS NOT DISTINCT WITH (fillfactor = 50) WHERE b <> '';

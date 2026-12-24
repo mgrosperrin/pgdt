@@ -4,6 +4,7 @@ using PGDT.Core.Diagnostics;
 using PGDT.Core.Kinds;
 using PGDT.Core.Modeling;
 using PGDT.Elements.Expressions;
+using PGDT.Elements.Indexes;
 using PGDT.Elements.Tables;
 
 namespace PGDT.Elements.Constraints;
@@ -44,6 +45,11 @@ internal sealed class ConstraintResolver(ElementBuilder constraint, ResolutionCo
             constraint.Set(ConstraintKind.Expression, new ExpressionResolver(constraint, _table.Id, context).Resolve(expression));
         }
 
+        if (ConstraintKind.HasIndex(constraint.Get(ConstraintKind.Type)))
+        {
+            new IndexResolver(constraint, context).Resolve();
+        }
+
         if (constraint.Get(ConstraintKind.WrittenReference) is [var written, .. var columns])
         {
             constraint.Set(ConstraintKind.WrittenReference, []);
@@ -69,6 +75,8 @@ internal sealed class ConstraintResolver(ElementBuilder constraint, ResolutionCo
             Report(ConstraintBinder.SecondPrimaryKey, ConstraintMessages.PGDT1028(_table.Id));
         }
         else if (!isCopy && before.Exists(key => !(_table.Origin is not null && _table.Origin.Equals(key.Origin)) && key.Get(ConstraintKind.Columns).SequenceEqual(constraint.Get(ConstraintKind.Columns))
+            && Names(key.Get(IndexDefinition.Included)).SequenceEqual(Names(constraint.Get(IndexDefinition.Included)), StringComparer.Ordinal)
+            && key.Get(ConstraintKind.IsWithoutOverlaps) == constraint.Get(ConstraintKind.IsWithoutOverlaps)
             && key.Get(ConstraintKind.IsDeferrable) == constraint.Get(ConstraintKind.IsDeferrable)
             && key.Get(ConstraintKind.IsInitiallyDeferred) == constraint.Get(ConstraintKind.IsInitiallyDeferred)
             && key.Get(ConstraintKind.IsNullsNotDistinct) == constraint.Get(ConstraintKind.IsNullsNotDistinct)))
@@ -93,8 +101,9 @@ internal sealed class ConstraintResolver(ElementBuilder constraint, ResolutionCo
 
         constraint.Set(ConstraintKind.References, other);
         context.AddDependency(constraint.Id, other, isBreakable: true, location: constraint.Origin);
-        var keys = context.Symbols.Find(other)!.Children.Where(child => child.Get(ConstraintKind.Type) is ConstraintKind.PrimaryKey or ConstraintKind.Unique && child.Id.Kind == ConstraintKind.KindId)
-            .OrderBy(child => child.Get(ConstraintKind.Type) == ConstraintKind.PrimaryKey ? 0 : 1).ToList();
+        var isPeriod = constraint.Get(ConstraintKind.IsPeriod);
+        var keys = context.Symbols.Find(other)!.Children.Where(IsKey)
+            .OrderBy(child => child.Get(ConstraintKind.Type) switch { ConstraintKind.PrimaryKey => 0, ConstraintKind.Unique => 1, _ => 2 }).ToList();
         var columns = ConstraintKind.ColumnsOf(other.Name, written);
         Element? key;
         if (columns.IsEmpty)
@@ -104,9 +113,9 @@ internal sealed class ConstraintResolver(ElementBuilder constraint, ResolutionCo
         }
         else if (CheckColumns(columns, other, DependencyKind.Normal))
         {
-            // In any order, and never one that a transaction can break for a while.
-            key = keys.Find(item => !item.Get(ConstraintKind.IsDeferrable) && item.Get(ConstraintKind.Columns) is var found
-                && found.Length == columns.Length && found.ToHashSet().SetEquals(columns));
+            // In any order, and never one that a transaction can break for a while. A period is always the last one.
+            key = keys.Find(item => !item.Get(ConstraintKind.IsDeferrable) && item.Get(ConstraintKind.IsWithoutOverlaps) == isPeriod && ColumnsOf(item, other) is var found
+                && found.Length == columns.Length && found.ToHashSet().SetEquals(columns) && (!isPeriod || found[^1].Equals(columns[^1])));
         }
         else
         {
@@ -118,7 +127,7 @@ internal sealed class ConstraintResolver(ElementBuilder constraint, ResolutionCo
         {
             Report(WrongCount, ConstraintMessages.PGDT2020(count, columns.Length, other));
         }
-        else if (key is null || key.Get(ConstraintKind.IsDeferrable))
+        else if (key is null || key.Get(ConstraintKind.IsDeferrable) || key.Get(ConstraintKind.IsWithoutOverlaps) != isPeriod)
         {
             Report(NoKey, ConstraintMessages.PGDT2019(other, written.IsEmpty ? "PRIMARY KEY" : string.Join(", ", written)));
         }
@@ -174,6 +183,20 @@ internal sealed class ConstraintResolver(ElementBuilder constraint, ResolutionCo
             Report(ActionOnGenerated, ConstraintMessages.PGDT2023(action.ToUpperInvariant(), generated.Id));
         }
     }
+
+    /// <summary>Whether a foreign key can use something. An index is enough for PostgreSQL, if it has all the rows and only columns.</summary>
+    private static bool IsKey(Element child) => child.Id.Kind switch
+    {
+        ConstraintKind.KindId => child.Get(ConstraintKind.Type) is ConstraintKind.PrimaryKey or ConstraintKind.Unique,
+        IndexKind.KindId => child.Get(IndexKind.IsUnique) && child.Get(IndexDefinition.Predicate) is null && IndexDefinition.KeysOf(child).All(key => key.Column is not null),
+        _ => false,
+    };
+
+    private static ImmutableArray<ElementId> ColumnsOf(Element key, ElementId table) => key.Id.Kind == IndexKind.KindId
+        ? ConstraintKind.ColumnsOf(table.Name, IndexDefinition.KeysOf(key).Select(item => item.Column!.Name.Name))
+        : key.Get(ConstraintKind.Columns);
+
+    private static IEnumerable<string> Names(ImmutableArray<ElementId> columns) => columns.Select(column => column.Name.Name);
 
     /// <summary>Records the columns, and reports those that do not exist.</summary>
     /// <returns>Whether all of them exist.</returns>

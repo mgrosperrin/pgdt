@@ -33,6 +33,7 @@ Every problem that PGDT reports has a code. The first digit tells what it is abo
 | [PGDT0016](PGDT0016.md) | error | A side of the comparison cannot be used |
 | [PGDT0017](PGDT0017.md) | error | A publish profile that cannot be used |
 | [PGDT0018](PGDT0018.md) | warning | A table that the result does not describe completely |
+| [PGDT0019](PGDT0019.md) | warning | An index of the database is not valid |
 | [PGDT1001](PGDT1001.md) | error | A syntax error |
 | [PGDT1002](PGDT1002.md) | error | A NUL character in a script |
 | [PGDT1003](PGDT1003.md) | error | A statement is nested too deeply |
@@ -66,6 +67,10 @@ Every problem that PGDT reports has a code. The first digit tells what it is abo
 | [PGDT1031](PGDT1031.md) | error | Two keys have the same columns |
 | [PGDT1032](PGDT1032.md) | error | `ON DELETE` changes a column that is not in the foreign key |
 | [PGDT1033](PGDT1033.md) | information | PostgreSQL names some constraints |
+| [PGDT1034](PGDT1034.md) | error | An index method cannot do something |
+| [PGDT1035](PGDT1035.md) | error | An index method does not have a storage parameter |
+| [PGDT1036](PGDT1036.md) | information | PostgreSQL names an index |
+| [PGDT1037](PGDT1037.md) | error | `INCLUDE` has more than the name of a column |
 | [PGDT2001](PGDT2001.md) | error | A name is too long |
 | [PGDT2002](PGDT2002.md) | error | An object is defined twice |
 | [PGDT2003](PGDT2003.md) | error | A statement is about an object that is not in the project |
@@ -90,6 +95,11 @@ Every problem that PGDT reports has a code. The first digit tells what it is abo
 | [PGDT2022](PGDT2022.md) | error | A foreign key links two types that PostgreSQL cannot compare |
 | [PGDT2023](PGDT2023.md) | error | A foreign key would change a generated column |
 | [PGDT2024](PGDT2024.md) | error | An expression contains a query |
+| [PGDT2025](PGDT2025.md) | error | An index or a generated column uses something that can change |
+| [PGDT2026](PGDT2026.md) | error | An index method does not exist |
+| [PGDT2027](PGDT2027.md) | error | An operator class does not exist |
+| [PGDT2028](PGDT2028.md) | error | An index method does not know how to compare a type |
+| [PGDT2029](PGDT2029.md) | error | An operator class is for another type |
 | [PGDT2030](PGDT2030.md) | error | A comparison cannot name the operator that it needs |
 | [PGDT3001](PGDT3001.md) | error | An extension is not referenced |
 | [PGDT3002](PGDT3002.md) | warning | Another version of an extension |

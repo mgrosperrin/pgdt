@@ -57,6 +57,7 @@ public class TableTests(PostgresFixture postgres)
         const string Script = """
             CREATE TABLE t (id serial PRIMARY KEY, code text UNIQUE, a int CONSTRAINT positive CHECK (t.a > 0), CHECK (a < 9), twice int GENERATED ALWAYS AS (t.a * 2) STORED);
             COMMENT ON TABLE t IS 'not copied'; COMMENT ON COLUMN t.code IS 'code'; COMMENT ON CONSTRAINT positive ON t IS 'positive'; COMMENT ON CONSTRAINT t_pkey ON t IS 'not copied';
+            CREATE INDEX t_twice ON t (twice DESC) WHERE a > 1; CREATE UNIQUE INDEX ON t (lower(code), a) WITH (fillfactor = 70); COMMENT ON INDEX t_twice IS 'twice';
             CREATE TABLE every (LIKE t INCLUDING ALL); CREATE TABLE comments (LIKE t INCLUDING COMMENTS); CREATE TABLE nothing (LIKE t);
             CREATE TABLE again (x int, LIKE every INCLUDING ALL EXCLUDING CONSTRAINTS, y int);
             COMMENT ON COLUMN again.code IS 'another';

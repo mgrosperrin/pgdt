@@ -1,0 +1,15 @@
+CREATE TABLE person (id int, first_name text, last_name varchar(50), born date, created_at timestamptz, data jsonb, score numeric(5, 2), tags text[]);
+CREATE INDEX person_lower ON person (lower(first_name), lower(last_name));
+CREATE INDEX person_sum ON person ((id + 1), (id * 2) DESC);
+CREATE INDEX person_mixed ON person (id, upper(first_name) COLLATE "C" text_pattern_ops NULLS FIRST);
+CREATE INDEX person_day ON person (((created_at AT TIME ZONE 'UTC')::date));
+CREATE INDEX person_month ON person (date_trunc('month', created_at AT TIME ZONE 'UTC'));
+CREATE INDEX person_name ON person ((data ->> 'name'));
+CREATE INDEX person_age ON person (((data ->> 'age')::int));
+CREATE INDEX person_path ON person USING gin ((data -> 'tags') jsonb_path_ops);
+CREATE INDEX person_search ON person USING gin (to_tsvector('english', first_name || ' ' || last_name));
+CREATE INDEX person_coalesce ON person (coalesce(first_name, ''), coalesce(last_name, 'none'));
+CREATE UNIQUE INDEX person_case ON person ((CASE WHEN score > 10 THEN id END));
+CREATE INDEX person_first_tag ON person ((tags[1]));
+CREATE INDEX person_empty ON person ((first_name IS NULL), (score > 0 AND id > 0));
+CREATE INDEX person_collated ON person ((first_name || 'x') COLLATE "default");
