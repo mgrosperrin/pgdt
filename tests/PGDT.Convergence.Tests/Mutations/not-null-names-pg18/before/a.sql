@@ -1,0 +1,1 @@
+CREATE TABLE t (a int NOT NULL, b int CONSTRAINT old NOT NULL, c int, d int CONSTRAINT kept NOT NULL);

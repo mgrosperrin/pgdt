@@ -43,8 +43,8 @@ internal static class Oracle
                 result.Add($"{script}: PostgreSQL says {found?.SqlState} {found?.MessageText}, not {state}");
             }
 
-            // A setting without effect is only a warning.
-            string[] codes = [.. SchemaAndExtensionTests.Compile(new Core.Options.ProjectOptions { PostgresVersion = version }, script).Diagnostics.Select(diagnostic => diagnostic.Code).Where(item => item != "PGDT1012")];
+            // A setting without effect is only a warning, and the advice to name constraints is not even one.
+            string[] codes = [.. SchemaAndExtensionTests.Compile(new Core.Options.ProjectOptions { PostgresVersion = version }, script).Diagnostics.Select(diagnostic => diagnostic.Code).Where(item => item is not ("PGDT1012" or "PGDT1033"))];
             if (code is null ? codes.Length > 0 : !codes.Contains(code))
             {
                 result.Add($"{script}: PGDT says {string.Join(", ", codes)}, not {code}");

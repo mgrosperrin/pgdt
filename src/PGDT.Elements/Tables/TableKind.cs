@@ -3,6 +3,7 @@ using PGDT.Core.Diagnostics;
 using PGDT.Core.Kinds;
 using PGDT.Core.Messages;
 using PGDT.Core.Modeling;
+using PGDT.Elements.Constraints;
 using PGDT.Elements.Sequences;
 using PGDT.Parsing;
 using PgSqlParser;
@@ -10,7 +11,7 @@ using PgSqlParser;
 namespace PGDT.Elements.Tables;
 
 /// <summary>A table. Its columns are children, with everything that is about one column.</summary>
-public sealed class TableKind : IStatementBinder, IImplicitElementSource, ICatalogReader, IElementPlanner
+public sealed class TableKind : IStatementBinder, ITemplateExpander, IImplicitElementSource, ICatalogReader, IElementPlanner
 {
     /// <summary>The id of the kind.</summary>
     public const string KindId = "table";
@@ -24,6 +25,10 @@ public sealed class TableKind : IStatementBinder, IImplicitElementSource, ICatal
     /// <summary>PGDT1025: two columns with the same name.</summary>
     public static readonly DiagnosticDescriptor RepeatedColumn = new("PGDT1025", DiagnosticSeverity.Error);
 
+    /// <summary>The clauses <c>LIKE</c>, until the tables that they copy are known.</summary>
+    internal static readonly ElementProperty<ImmutableArray<string>> Templates =
+        ElementProperty.TextList("templates", TableMessages.TableDisplayName(), PropertyComparison.NotCompared);
+
     /// <inheritdoc />
     public string Id => KindId;
 
@@ -34,7 +39,7 @@ public sealed class TableKind : IStatementBinder, IImplicitElementSource, ICatal
     public string NameScope => RelationScope;
 
     /// <inheritdoc />
-    public ImmutableArray<ElementProperty> Properties => [];
+    public ImmutableArray<ElementProperty> Properties => [Templates];
 
     /// <inheritdoc />
     public string DocumentationPage => "objects/tables.md";
@@ -75,6 +80,9 @@ public sealed class TableKind : IStatementBinder, IImplicitElementSource, ICatal
         CheckClauses(create, statement, context);
         var table = context.Define(
             IdOf(context.QualifyNew(create.Relation.Schemaname, create.Relation.Relname)), statement.GetNameSpan(create.Relation.Location) ?? statement.Span);
+        var constraints = new ConstraintBinder(table, statement, context);
+        var notNull = new List<Constraint>();
+        var templates = new List<TableTemplate>();
         var position = 0;
         foreach (var node in create.TableElts)
         {
@@ -87,16 +95,71 @@ public sealed class TableKind : IStatementBinder, IImplicitElementSource, ICatal
                 }
 
                 ColumnKind.Bind(table, column, ++position, statement, context);
+                constraints.BindColumn(column.Colname, column.Constraints.Select(item => item.Constraint));
             }
             else if (node.TableLikeClause is { } like)
             {
-                UnsupportedClause.Report("LIKE", like.Relation.Location, statement, context);
+                var name = like.Relation.Schemaname.Length == 0 ? new QualifiedName(like.Relation.Relname) : new(like.Relation.Schemaname, like.Relation.Relname);
+                templates.Add(new(++position, (TableTemplate.Part)like.Options, name));
             }
             else if (node.Constraint is { } constraint)
             {
-                UnsupportedClause.Report(ColumnKind.ClauseOf(constraint), constraint.Location, statement, context);
+                switch (constraint.Contype)
+                {
+                    case ConstrType.ConstrExclusion:
+                        UnsupportedClause.Report("EXCLUDE", constraint.Location, statement, context);
+                        break;
+                    case ConstrType.ConstrNotnull:
+                        notNull.Add(constraint);
+                        break;
+                    default:
+                        constraints.Bind(constraint);
+                        break;
+                }
             }
         }
+
+        table.Set(Templates, [.. templates.Select(template => template.ToString())]);
+        foreach (var constraint in notNull)
+        {
+            ColumnKind.BindNotNull(table, constraint, statement, context);
+        }
+
+        foreach (var item in table.Children.Where(child => child.Get(ColumnKind.NotNullName) is not null).OrderBy(child => child.Get(ColumnKind.Position)))
+        {
+            var name = item.Get(ColumnKind.NotNullName)!;
+            if (table.HasChild(ConstraintKind.IdOf(table.Id.Name, name)) || table.Children.Any(other => other.Get(ColumnKind.NotNullName) == name && other.Get(ColumnKind.Position) < item.Get(ColumnKind.Position)))
+            {
+                context.Diagnostics.Add(new(ConstraintBinder.RepeatedName, item.Origin, ConstraintMessages.PGDT1027(table.Id, name)));
+            }
+        }
+
+        if (constraints.UnnamedCount > 0)
+        {
+            context.Diagnostics.Add(new(ConstraintBinder.Unnamed, table.Origin, ConstraintMessages.PGDT1033(table.Id, constraints.UnnamedCount)));
+        }
+    }
+
+    /// <summary>The tables that <c>LIKE</c> copies.</summary>
+    public ImmutableArray<ElementTarget> GetTemplates(Element element)
+    {
+        ArgumentNullException.ThrowIfNull(element);
+        return [.. element.Get(Templates).Select(text => TableTemplate.Parse(text).Target)];
+    }
+
+    /// <summary>Copies them.</summary>
+    public void Expand(ElementBuilder element, ExpansionContext context)
+    {
+        ArgumentNullException.ThrowIfNull(element);
+        ArgumentNullException.ThrowIfNull(context);
+
+        // From the last one, so that the positions of the others stay right.
+        foreach (var template in element.Get(Templates).Select(TableTemplate.Parse).Reverse())
+        {
+            template.Expand(element, context);
+        }
+
+        element.Set(Templates, []);
     }
 
     /// <summary>The sequences of the <c>serial</c> columns.</summary>
@@ -133,8 +196,10 @@ public sealed class TableKind : IStatementBinder, IImplicitElementSource, ICatal
                 yield break;
             case DifferenceKind.Create:
                 var columns = difference.Source!.Children.Where(child => child.Id.Kind == ColumnKind.KindId)
-                    .OrderBy(column => column.Get(ColumnKind.Position)).Select(column => $"\n    {ColumnKind.Definition(column)}");
-                yield return new(id, OperationKind.Create, $"CREATE TABLE {id.Name.ToSql()} ({string.Join(',', columns)}\n)", TableMessages.PlanCreateTable(id));
+                    .OrderBy(column => column.Get(ColumnKind.Position)).Select(ColumnKind.Definition);
+                var constraints = difference.Source.Children.Where(child => child.Id.Kind == ConstraintKind.KindId && child.Get(ConstraintKind.Type) != ConstraintKind.ForeignKey)
+                    .OrderBy(constraint => constraint.Get(ConstraintKind.Type) switch { ConstraintKind.PrimaryKey => 0, ConstraintKind.Unique => 1, _ => 2 }).Select(ConstraintKind.Definition);
+                yield return new(id, OperationKind.Create, $"CREATE TABLE {id.Name.ToSql()} ({string.Join(',', columns.Concat(constraints).Select(line => $"\n    {line}"))}\n)", TableMessages.PlanCreateTable(id));
                 break;
         }
 

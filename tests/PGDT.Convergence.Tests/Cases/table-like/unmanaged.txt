@@ -1,0 +1,12 @@
+18+ column:public.b_all.created_at notNullName
+18+ column:public.b_all.created_by notNullName
+18+ column:public.b_all.id notNullName
+18+ column:public.b_all.n notNullName
+18+ column:public.b_plain.id notNullName
+18+ column:public.b_plain.n notNullName
+18+ column:public.b_some.id notNullName
+18+ column:public.b_some.n notNullName
+18+ column:public.c_again.created_at notNullName
+18+ column:public.c_again.created_by notNullName
+18+ column:public.c_again.id notNullName
+18+ column:public.c_again.n notNullName

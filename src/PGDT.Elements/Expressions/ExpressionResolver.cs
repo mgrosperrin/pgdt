@@ -6,6 +6,7 @@ using PGDT.Comparison.Normalization;
 using PGDT.Core.Diagnostics;
 using PGDT.Core.Kinds;
 using PGDT.Core.Modeling;
+using PGDT.Elements.Constraints;
 using PGDT.Elements.Tables;
 using PGDT.Parsing;
 using PgSqlParser;
@@ -45,10 +46,17 @@ internal sealed class ExpressionResolver(ElementBuilder element, ElementId? tabl
     /// <summary>PGDT2016: a generated column that uses another one, or itself.</summary>
     public static readonly DiagnosticDescriptor GeneratedFromGenerated = new("PGDT2016", DiagnosticSeverity.Error);
 
+    /// <summary>PGDT2030: a comparison that cannot name the operator of an extension that it uses.</summary>
+    public static readonly DiagnosticDescriptor HiddenOperator = new("PGDT2030", DiagnosticSeverity.Error);
+
+    /// <summary>PGDT2024: a query inside an expression that PostgreSQL computes for one row.</summary>
+    public static readonly DiagnosticDescriptor QueryInside = new("PGDT2024", DiagnosticSeverity.Error);
+
     // Their argument is the name of a sequence, even without a cast.
     private static readonly ImmutableHashSet<string> SequenceFunctions = ["nextval", "currval", "setval"];
 
     private readonly ICatalog _catalog = context.Services.Get<ICatalog>();
+    private readonly CallTypes _calls = new(context.Services.Get<ICatalog>(), context.Options.SearchPath, column => FindType(column, table, context));
 
     /// <summary>The expression with complete names.</summary>
     public string Resolve(string sql)
@@ -58,9 +66,16 @@ internal sealed class ExpressionResolver(ElementBuilder element, ElementId? tabl
             return sql;
         }
 
-        // The root can be a type or a constant, which has no parent to hold it.
-        Visit(node);
-        return PostgresSqlParser.Instance.Deparse(node);
+        if (node is SelectStmt)
+        {
+            Report(QueryInside, ExpressionMessages.PGDT2024(element.Id));
+            return sql;
+        }
+
+        // The root can be a type or a constant, which has no parent to hold it. An expression can become another one.
+        var root = node is A_Expr expression ? new Node { AExpr = expression } : node;
+        Visit(root);
+        return PostgresSqlParser.Instance.Deparse(root is Node holder ? holder.Unwrap()! : root);
     }
 
     /// <summary>The type with a complete name, as PostgreSQL writes it.</summary>
@@ -74,6 +89,11 @@ internal sealed class ExpressionResolver(ElementBuilder element, ElementId? tabl
         Resolve(name);
         return SqlTree.NameOf(name);
     }
+
+    /// <summary>The name in a type, without its length.</summary>
+    public static QualifiedName TypeNameOf(string type) => SqlTree.ParseNode($"NULL::{type}") is TypeCast { TypeName: { } name }
+        ? name.ArrayBounds.Count == 0 ? NameOf(name.Names) : new([.. NameOf(name.Names).Parts[..^1], "_" + name.Names[^1].String.Sval])
+        : new(type);
 
     /// <summary>Reports a collation on a type that is not a text.</summary>
     public void CheckCollation(string type)
@@ -115,6 +135,18 @@ internal sealed class ExpressionResolver(ElementBuilder element, ElementId? tabl
 
         switch (node)
         {
+            case Node { AExpr: { } comparison } wrapper when Operands.Split(comparison, _calls) is { } split:
+                if (split.BoolExpr is { } several)
+                {
+                    wrapper.BoolExpr = several;
+                }
+                else
+                {
+                    wrapper.AExpr = split.AExpr;
+                }
+
+                Visit(wrapper);
+                return;
             case Node { NodeCase: not Node.NodeOneofCase.None } wrapper:
                 Visit(wrapper.Unwrap()!);
                 return;
@@ -133,6 +165,18 @@ internal sealed class ExpressionResolver(ElementBuilder element, ElementId? tabl
             case CollateClause collate:
                 ResolveCollation(collate);
                 break;
+            case CaseExpr { Arg: { } compared } choice:
+                foreach (var when in choice.Args)
+                {
+                    var comparison = new A_Expr { Kind = A_Expr_Kind.AexprNullif, Lexpr = compared, Rexpr = when.CaseWhen.Expr };
+                    comparison.Name.Add(new Node { String = new() { Sval = "=" } });
+                    ResolveOperator(comparison);
+                }
+
+                break;
+            case SubLink:
+                Report(QueryInside, ExpressionMessages.PGDT2024(element.Id));
+                return;
             case TypeCast { Arg.AConst: { ValCase: A_Const.ValOneofCase.Sval } constant } cast when cast.TypeName.Names[^1].String.Sval == "regclass" && cast.TypeName.ArrayBounds.Count == 0:
                 ResolveRelation(constant);
                 break;
@@ -204,7 +248,7 @@ internal sealed class ExpressionResolver(ElementBuilder element, ElementId? tabl
         var answer = _catalog.ResolveRoutines(name, context.Options.SearchPath, function.Args.Count);
         if (answer.IsFound)
         {
-            Replace(function.Funcname, answer.Items[0].Name);
+            Replace(function.Funcname, Choose(answer.Items, function).Name);
         }
         else if (answer.IsAbsent)
         {
@@ -212,24 +256,78 @@ internal sealed class ExpressionResolver(ElementBuilder element, ElementId? tabl
         }
     }
 
+    /// <summary>An extension can have a version of a function of PostgreSQL for its own type.</summary>
+    private CatalogRoutine Choose(ImmutableArray<CatalogRoutine> candidates, FuncCall function)
+    {
+        if (candidates.All(item => item.Name.Qualifier!.Equals(candidates[0].Name.Qualifier)))
+        {
+            return candidates[0];
+        }
+
+        ImmutableArray<QualifiedName?> types = [.. function.Args.Select(_calls.TypeOf)];
+        return _calls.Choose(candidates, function.Args)
+            ?? (types.Contains(null) ? candidates.FirstOrDefault(item => item.CallArguments.Zip(types).Any(pair => CallTypes.IsOwn(pair.Second) && pair.First.Type.Equals(pair.Second))) : null)
+            ?? candidates[0];
+    }
+
     private void ResolveOperator(A_Expr expression)
     {
         // PostgreSQL finds its own operators without a schema, and writes OPERATOR(app.+) for others.
         var answer = _catalog.ResolveOperators(NameOf(expression.Name), context.Options.SearchPath);
-        if (answer.IsFound && answer.Items.All(item => item.Name.Parts[0] != CatalogPack.SystemSchema))
-        {
-            Replace(expression.Name, answer.Items[0].Name);
-        }
-    }
-
-    private void Resolve(ColumnRef column)
-    {
-        if (column.Fields.Any(field => field.NodeCase != Node.NodeOneofCase.String))
+        if (!answer.IsFound || answer.Items.All(item => !CallTypes.IsOwn(item.Name)))
         {
             return;
         }
 
-        var name = NameOf(column.Fields);
+        // An extension can have = for its own type. Nothing else in the statement says so once the names have a schema,
+        // and PostgreSQL would then compare two texts.
+        ImmutableArray<QualifiedName> names = [.. Operands.Of(expression).Select(pair => Choose(answer.Items, _calls.TypeOf(pair.Left), Operands.TypeOf(expression, pair.Right, _calls), pair.Left is null)).Distinct()];
+        if (names.All(name => !CallTypes.IsOwn(name)))
+        {
+            return;
+        }
+
+        if (names is [var name] && Operands.Use(expression, name))
+        {
+            return;
+        }
+
+        Report(HiddenOperator, ExpressionMessages.PGDT2030(names.First(CallTypes.IsOwn)));
+    }
+
+    private QualifiedName Choose(ImmutableArray<CatalogOperator> candidates, QualifiedName? left, QualifiedName? right, bool isUnary)
+    {
+        var chosen = right is null || (left is null && !isUnary)
+
+            // Nobody knows one of the types. PostgreSQL refuses this one if it is wrong, where another one could compare
+            // in another way without a word.
+            ? candidates.FirstOrDefault(item => CallTypes.IsOwn(item.Name) && ((CallTypes.IsOwn(left) && left!.Equals(item.Left)) || (CallTypes.IsOwn(right) && right!.Equals(item.Right))))
+            : _calls.Choose(candidates, left, right);
+        return (chosen ?? candidates.FirstOrDefault(item => !CallTypes.IsOwn(item.Name)) ?? candidates[0]).Name;
+    }
+
+    /// <summary>The type of a column of the table, as the script writes it.</summary>
+    private static string? FindType(ColumnRef column, ElementId? table, ResolutionContext context) => table is not null && column.Fields.All(field => field.String is not null)
+        ? context.Symbols.Find(ColumnKind.IdOf(table.Name, column.Fields[^1].String.Sval))?.Get(ColumnKind.Type) : null;
+
+    private void Resolve(ColumnRef column)
+    {
+        var isRow = column.Fields is [.., { NodeCase: Node.NodeOneofCase.AStar }];
+        if (isRow && column.Fields.Count == 1)
+        {
+            return;
+        }
+
+        var name = NameOf(column.Fields.Where(field => field.String is not null));
+        if (table is not null && (name.Equals(table.Name) || name.Equals(new(table.Name.Name)))
+            && (isRow || context.Symbols.Find(ColumnKind.IdOf(table.Name, name.Name)) is null))
+        {
+            // The whole row, which PostgreSQL writes t.*.
+            Replace(column.Fields, new(name.Name));
+            column.Fields.Add(new Node { AStar = new() });
+            return;
+        }
+
         var isOwn = table is not null && (name.Qualifier is not { } qualifier
             || qualifier.Equals(table.Name) || (qualifier.Parts.Length == 1 && qualifier.Name == table.Name.Name));
         if (isOwn && context.Symbols.Find(ColumnKind.IdOf(table!.Name, name.Name)) is { } found)
@@ -240,7 +338,8 @@ internal sealed class ExpressionResolver(ElementBuilder element, ElementId? tabl
             }
             else if (!found.Id.Equals(element.Id))
             {
-                context.AddDependency(element.Id, found.Id, location: element.Origin);
+                // PostgreSQL drops a check with its columns, but not a generated column.
+                context.AddDependency(element.Id, found.Id, element.Id.Kind == ConstraintKind.KindId ? DependencyKind.Automatic : DependencyKind.Normal, location: element.Origin);
             }
 
             Replace(column.Fields, new(name.Name));

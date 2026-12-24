@@ -32,7 +32,7 @@ The phase comes first, and no rule crosses it: `Early`, `Main`, `Late`. This is 
 | What an element needs is made before it | dependencies of the Source |
 | What needs an element is dropped, or changed, before it goes | dependencies of the Target |
 | A parent is made before its children, and dropped after them | the ids |
-| A name is free before something else takes it | `NameScope` |
+| A name is free before something else takes it | `NameScope`, and `GetOtherNames` |
 
 A soft dependency is a preference: it is forgotten if no order respects it. Among the operations that wait for nothing, drops come first, then the order of the dependency graph. Those that cannot run in a transaction come as late as they can, so that there are fewer transactions. The result depends only on the two Models.
 

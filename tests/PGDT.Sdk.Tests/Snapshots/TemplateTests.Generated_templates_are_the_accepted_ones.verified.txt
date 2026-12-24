@@ -275,7 +275,7 @@ CREATE SEQUENCE {{schema:identifier}}.{{name:identifier}};
   ],
   "identity": "PGDT.Templates.table",
   "name": "PostgreSQL Table",
-  "description": "A script that defines a table with an identity column.",
+  "description": "A script that defines a table with an identity column and a primary key.",
   "shortName": "pgdt-table",
   "tags": {
     "type": "item"
@@ -327,5 +327,6 @@ CREATE SEQUENCE {{schema:identifier}}.{{name:identifier}};
 }
 === table/{{name}}.sql
 CREATE TABLE {{schema:identifier}}.{{name:identifier}} (
-    id bigint GENERATED ALWAYS AS IDENTITY
+    id bigint GENERATED ALWAYS AS IDENTITY,
+    CONSTRAINT "{{name}}_pkey" PRIMARY KEY (id)
 );

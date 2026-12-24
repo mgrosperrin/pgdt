@@ -44,4 +44,12 @@
     <value>The type {type} has no collation. Only texts have one.</value>
     <comment>type: an SQL type.</comment>
   </data>
+  <data name="PGDT2024" xml:space="preserve">
+    <value>The expression of {element} cannot contain a query: it can only use the values of the row.</value>
+    <comment>element: a name.</comment>
+  </data>
+  <data name="PGDT2030" xml:space="preserve">
+    <value>This comparison needs the operator {operator}, and there is no place to write its schema, so PostgreSQL would use another one. Write the comparison with the operator itself, or convert the values to a type of PostgreSQL.</value>
+    <comment>operator: the name of an operator, such as public.=.</comment>
+  </data>
 </root>

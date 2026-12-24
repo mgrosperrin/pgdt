@@ -65,6 +65,9 @@ public static class CompilationDiagnostics
     /// <summary>PGDT2003: a statement completes something that nothing defines.</summary>
     public static readonly DiagnosticDescriptor UnknownTarget = new("PGDT2003", DiagnosticSeverity.Error);
 
+    /// <summary>PGDT2021: an element copies another one, which copies it.</summary>
+    public static readonly DiagnosticDescriptor CopyOfItself = new("PGDT2021", DiagnosticSeverity.Error);
+
     /// <summary>PGDT2004: two statements disagree.</summary>
     public static readonly DiagnosticDescriptor Conflict = new("PGDT2004", DiagnosticSeverity.Error);
 

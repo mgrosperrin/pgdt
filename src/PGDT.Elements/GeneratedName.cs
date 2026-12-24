@@ -24,6 +24,22 @@ internal static class GeneratedName
         }
     }
 
+    /// <summary>Puts the names of columns together (<c>ChooseIndexNameAddition</c>). What comes after 63 bytes does not count.</summary>
+    public static string Join(IEnumerable<string> columns)
+    {
+        var result = "";
+        foreach (var column in columns)
+        {
+            result += (result.Length == 0 ? "" : "_") + column;
+            if (Encoding.UTF8.GetByteCount(result) > SqlIdentifier.MaximumBytes)
+            {
+                break;
+            }
+        }
+
+        return result;
+    }
+
     /// <summary>Joins the parts, and shortens the longest one until the name fits (<c>makeObjectName</c>).</summary>
     public static string Make(string first, string? second, string label)
     {

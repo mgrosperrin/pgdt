@@ -13,8 +13,15 @@ public sealed record ConvergenceCase(string Name, IReadOnlyList<KeyValuePair<str
             ? version
             : 0;
 
-    /// <summary>The properties that the scripts leave to the database, from <c>unmanaged.txt</c>.</summary>
-    public IReadOnlyList<string> Unmanaged { get; init; } = [];
+    /// <summary>The lines of <c>unmanaged.txt</c>.</summary>
+    private IReadOnlyList<string> Unmanaged { get; init; } = [];
+
+    /// <summary>The properties that the scripts leave to the database. A line that starts with <c>18+ </c> is for PostgreSQL 18 and later.</summary>
+    public IEnumerable<string> UnmanagedIn(int version) => Unmanaged
+        .Select(line => line.IndexOf("+ ", StringComparison.Ordinal) is > 0 and var index && int.TryParse(line.AsSpan(0, index), NumberStyles.None, CultureInfo.InvariantCulture, out var minimum)
+            ? version >= minimum ? line[(index + 2)..] : null
+            : line)
+        .OfType<string>().Order(StringComparer.Ordinal);
 
     /// <summary>Every case with every selected version, for a theory.</summary>
     public static IEnumerable<TheoryDataRow<string, int>> All() => AllIn("Cases");
@@ -48,7 +55,7 @@ public sealed record ConvergenceCase(string Name, IReadOnlyList<KeyValuePair<str
                 .OrderBy(file => file.Key, StringComparer.Ordinal),
         ])
         {
-            Unmanaged = Path.Combine(directory, "unmanaged.txt") is var list && File.Exists(list) ? [.. File.ReadAllLines(list).Order(StringComparer.Ordinal)] : [],
+            Unmanaged = Path.Combine(directory, "unmanaged.txt") is var list && File.Exists(list) ? File.ReadAllLines(list) : [],
         };
     }
 

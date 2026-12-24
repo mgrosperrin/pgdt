@@ -36,7 +36,7 @@ public static class ConvergenceHarness
         var extensions = CatalogPacks.Extensions(version).Where(name => name != CatalogPacks.DefaultExtension).Select(name => ReferencedExtension.BuiltIn(version, name)!);
         var result = ProjectCompilation.Create(ElementKinds.All, new ProjectOptions { PostgresVersion = version }, extensions)
             .WithAddedFiles(convergenceCase.Files).GetResult(TestContext.Current.CancellationToken);
-        ProductAssemblies.Render(result.Diagnostics).Should().BeEmpty();
+        ProductAssemblies.Render(result.Diagnostics.Where(diagnostic => diagnostic.Severity != DiagnosticSeverity.Info)).Should().BeEmpty();
         return result;
     }
 
@@ -52,7 +52,11 @@ public static class ConvergenceHarness
         var elements = project.Model.Elements.Where(element => element.Origin is not null && element.IsDeployed).ToLookup(element => element.Origin!.Path);
         return convergenceCase.Files
             .SelectMany(file => PostgresSqlParser.Instance.ParseScript(file.Value).Statements.Select(statement =>
-                (statement.Text, Element: elements[file.Key].FirstOrDefault(element => statement.Span.Contains(element.Origin!.Span)))))
+                (
+                statement.Text,
+
+                // The sequence of a serial column comes from the statement of its table.
+                Element: elements[file.Key].Where(element => statement.Span.Contains(element.Origin!.Span)).MaxBy(element => ranks[element.Id]))))
 
             // The database already has public.
             .Where(statement => statement.Element is not { Id: var id } || !ElementKinds.All.Get(id.Kind).IsInNewDatabase(id))

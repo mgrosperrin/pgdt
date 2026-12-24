@@ -115,6 +115,13 @@ public abstract class ElementProperty
             value => value.IsDefaultOrEmpty ? null : new PropertyValue.List([.. value.Select(text => new PropertyValue.Text(text))]),
             value => value is PropertyValue.List list ? [.. list.Items.Select(item => ((PropertyValue.Text)item).Value)] : []);
 
+    /// <summary>A list of references to other elements, in an order that counts unless <paramref name="comparison"/> says otherwise.</summary>
+    public static ElementProperty<ImmutableArray<ElementId>> ReferenceList(
+        string name, Message displayName, PropertyComparison comparison = PropertyComparison.Exact, PropertyAbsence absence = PropertyAbsence.Managed) =>
+        new(name, displayName, comparison, absence,
+            value => value.IsDefaultOrEmpty ? null : new PropertyValue.List([.. value.Select(id => new PropertyValue.Reference(id))]),
+            value => value is PropertyValue.List list ? [.. list.Items.Select(item => ((PropertyValue.Reference)item).Value)] : []);
+
     /// <summary>Named values; an empty map is the default and is not stored.</summary>
     public static ElementProperty<ImmutableSortedDictionary<string, PropertyValue>> Map(
         string name, Message displayName, PropertyComparison comparison = PropertyComparison.Exact, PropertyAbsence absence = PropertyAbsence.Managed) =>

@@ -2,7 +2,7 @@
 SELECT 'pg_catalog.pg_class'::pg_catalog.regclass::pg_catalog.oid, c.oid, a.attnum::pg_catalog.int4, a.attname,
        pg_catalog.format_type(a.atttypid, a.atttypmod), cn.nspname, co.collname, a.attnotnull,
        pg_catalog.pg_get_expr(d.adbin, d.adrelid), a.attgenerated::pg_catalog.text, a.attidentity::pg_catalog.text,
-       pg_catalog.col_description(c.oid, a.attnum), pg_catalog.format_type(s.seqtypid, NULL), s.seqincrement, s.seqmin,
+       pg_catalog.col_description(c.oid, a.attnum), s.seqincrement, s.seqmin,
        s.seqmax, s.seqstart, s.seqcache, s.seqcycle
 FROM pg_catalog.pg_class c
 JOIN pg_catalog.pg_attribute a ON a.attrelid = c.oid

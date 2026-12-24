@@ -25,6 +25,7 @@ public sealed record SqlTree(string Label, string? Value, ImmutableArray<SqlTree
 {
     internal const string Boolean = "Boolean";
     internal const string Cast = "Cast";
+    internal const string Collation = "Collation";
     internal const string Column = "Column";
     internal const string Decimal = "Decimal";
     internal const string InList = "InList";
@@ -60,36 +61,26 @@ public sealed record SqlTree(string Label, string? Value, ImmutableArray<SqlTree
     /// <returns><see langword="null"/> when the parser cannot read it: a syntax of a later version, for example.</returns>
     public static SqlTree? Parse(string sql) => ParseNode(sql) is { } node ? Convert(node) : null;
 
-    /// <summary>The text in the usual layout, or as it is when the parser cannot read it.</summary>
-    public static string Format(string sql) => ParseNode(sql) is { } node ? PostgresSqlParser.Instance.Deparse(node) : sql;
-
-    /// <summary>
-    /// Whether two trees are the same but for casts that only one of them has, which PostgreSQL can have added. Two casts
-    /// to other types at the same place are not.
-    /// </summary>
-    public bool EqualsButForAddedCasts(SqlTree other)
+    /// <summary>The names of the columns that the tree uses, each as many times as it is there.</summary>
+    public IEnumerable<QualifiedName> Columns()
     {
-        ArgumentNullException.ThrowIfNull(other);
-        if (!DeepRecursion.HasRoom)
+        var next = new Stack<SqlTree>([this]);
+        while (next.TryPop(out var node))
         {
-            return Elsewhere(this, other);
-        }
+            if (node.Label == Column)
+            {
+                yield return QualifiedName.Parse(node.Value!);
+            }
 
-        return (Label == Cast, other.Label == Cast) switch
-        {
-            (true, true) when Children[1].Value == other.Children[1].Value => Children[0].EqualsButForAddedCasts(other.Children[0]),
-            (true, true) => (Children[0].Label == Cast && Children[0].EqualsButForAddedCasts(other))
-                || (other.Children[0].Label == Cast && EqualsButForAddedCasts(other.Children[0])),
-            (true, false) => Children[0].EqualsButForAddedCasts(other),
-            (false, true) => EqualsButForAddedCasts(other.Children[0]),
-            _ => (Label == other.Label || (Label is InList or nameof(A_ArrayExpr) && other.Label is InList or nameof(A_ArrayExpr)))
-                && Value == other.Value && Children.Length == other.Children.Length
-                && Children.Zip(other.Children).All(pair => pair.First.EqualsButForAddedCasts(pair.Second)),
-        };
+            foreach (var child in node.Children)
+            {
+                next.Push(child);
+            }
+        }
     }
 
-    // Apart, so that the usual case does not create a delegate.
-    private static bool Elsewhere(SqlTree left, SqlTree right) => DeepRecursion.Run(() => left.EqualsButForAddedCasts(right));
+    /// <summary>The text in the usual layout, or as it is when the parser cannot read it.</summary>
+    public static string Format(string sql) => ParseNode(sql) is { } node ? PostgresSqlParser.Instance.Deparse(node) : sql;
 
     /// <inheritdoc />
     public bool Equals(SqlTree? other) => DeepRecursion.HasRoom
@@ -150,10 +141,21 @@ public sealed record SqlTree(string Label, string? Value, ImmutableArray<SqlTree
                 return new(Boolean, constant.Boolval.Boolval ? "true" : "false", []);
 
             case A_Const { Isnull: false, ValCase: A_Const.ValOneofCase.Fval } constant:
-                return new(Decimal, constant.Fval.Fval, []);
+                // PostgreSQL writes 1e10 with all its digits.
+                return constant.Fval.Fval.Contains('e', StringComparison.OrdinalIgnoreCase) && decimal.TryParse(constant.Fval.Fval, NumberStyles.Float, CultureInfo.InvariantCulture, out var power)
+                    ? ConvertCast(new(Literal, power.ToString(CultureInfo.InvariantCulture), []), "numeric")
+                    : new(Decimal, constant.Fval.Fval, []);
 
             case A_Const { Isnull: false, ValCase: A_Const.ValOneofCase.Sval } constant:
                 return new(Literal, constant.Sval.Sval, []);
+
+            // b and the bits, or x and hexadecimal digits.
+            case A_Const { Isnull: false, ValCase: A_Const.ValOneofCase.Bsval } constant:
+                var digits = constant.Bsval.Bsval;
+                return ConvertCast(new(Literal, digits[0] == 'x' ? string.Concat(digits[1..].Select(digit => System.Convert.ToInt32(digit.ToString(), 16).ToString("b4", CultureInfo.InvariantCulture))) : digits[1..], []), "bit");
+
+            case CollateClause collate:
+                return new(nameof(CollateClause), null, [new("arg", null, [Convert(collate.Arg)]), new(Collation, NameOf(collate.Collname), [])]);
 
             // The last name, then what qualifies it: PostgreSQL adds the table.
             case ColumnRef column when column.Fields.All(field => field.NodeCase == Node.NodeOneofCase.String):
@@ -179,7 +181,7 @@ public sealed record SqlTree(string Label, string? Value, ImmutableArray<SqlTree
     internal static bool IsTypeName(string name) =>
         QualifiedName.TryParse(name, out var parsed) && parsed.Parts.Length == 1 && CatalogPacks.PostgreSql(PostgresSqlParser.GrammarVersion).FindTypes(new(CatalogPack.SystemSchema, parsed.Name)).IsFound;
 
-    private static SqlTree ConvertCast(SqlTree argument, string type)
+    internal static SqlTree ConvertCast(SqlTree argument, string type)
     {
         argument = (argument, type) switch
         {
@@ -190,6 +192,12 @@ public sealed record SqlTree(string Label, string? Value, ImmutableArray<SqlTree
                 argument with { Value = relation[(CatalogPack.SystemSchema.Length + 1)..] },
             _ => argument,
         };
+
+        // PostgreSQL writes 't'::boolean as true.
+        if (type == "boolean" && argument is { Label: Literal, Value: { } word } && ConstantComparer.Truth(word) is { } truth)
+        {
+            return new(Boolean, truth ? "true" : "false", []);
+        }
 
         // PostgreSQL writes -1 as '-1'::integer.
         if (type == "integer" && argument is { Label: Literal, Value: { } text }
@@ -211,7 +219,7 @@ public sealed record SqlTree(string Label, string? Value, ImmutableArray<SqlTree
     }
 
     /// <summary>jsonb does not keep spaces, the order of the keys, nor a key that is there twice.</summary>
-    private static string Canonical(string json)
+    internal static string Canonical(string json)
     {
         try
         {
@@ -226,6 +234,9 @@ public sealed record SqlTree(string Label, string? Value, ImmutableArray<SqlTree
         {
             JsonObject item => new JsonObject(item.OrderBy(entry => entry.Key, StringComparer.Ordinal).Select(entry => KeyValuePair.Create(entry.Key, Sort(entry.Value)))),
             JsonArray items => new JsonArray([.. items.Select(Sort)]),
+            // It writes 1.0e1 with its digits.
+            JsonValue number when number.GetValueKind() == JsonValueKind.Number && number.ToJsonString() is var digits && digits.Contains('e', StringComparison.OrdinalIgnoreCase)
+                && decimal.TryParse(digits, NumberStyles.Float, CultureInfo.InvariantCulture, out var power) => JsonValue.Create(power),
             _ => node?.DeepClone(),
         };
     }
@@ -244,11 +255,7 @@ public sealed record SqlTree(string Label, string? Value, ImmutableArray<SqlTree
                 return Combine(nameof(BoolExprType.OrExpr), Bounds("<", ">"));
 
             case A_Expr_Kind.AexprIn when expression.Rexpr.List is { } list:
-                // The type of IN comes from both sides, and the one of an array only from its elements: x IN ('a ') can
-                // ignore the space where x = ANY (ARRAY['a ']) does not.
-                ImmutableArray<SqlTree> items = [.. list.Items.Select(Convert)];
-                var array = new SqlTree(items.All(item => item.Label == Integer) ? nameof(A_ArrayExpr) : InList, null, [new("elements", null, items)]);
-                return Apply(name == "=" ? nameof(A_Expr_Kind.AexprOpAny) : nameof(A_Expr_Kind.AexprOpAll), name, left, array);
+                return ConvertIn(name, left!, [.. list.Items.Select(Convert)]);
 
             // LIKE is the operator ~~.
             case A_Expr_Kind.AexprLike or A_Expr_Kind.AexprIlike:
@@ -261,9 +268,39 @@ public sealed record SqlTree(string Label, string? Value, ImmutableArray<SqlTree
         IEnumerable<SqlTree> Bounds(string lower, string upper) => expression.Rexpr.List.Items.Zip([lower, upper])
             .Select(bound => Apply(nameof(A_Expr_Kind.AexprOp), bound.Second, left, Convert(bound.First)));
 
-        static SqlTree Apply(string kind, string name, SqlTree? left, SqlTree? right) =>
-            new(kind, null, [new(Operator, name, []), .. left is null ? [] : new[] { left }, .. right is null ? [] : new[] { right }]);
     }
+
+    /// <summary>PostgreSQL makes an array of the values, if there are several, and compares each expression that uses a column on its own.</summary>
+    private static SqlTree ConvertIn(string name, SqlTree left, ImmutableArray<SqlTree> items)
+    {
+        ImmutableArray<SqlTree> values = left.Label == nameof(RowExpr) ? [] : [.. items.Where(item => !item.UsesColumn())];
+        var comparisons = (values.Length > 1 ? items.Where(item => item.UsesColumn()) : items).Select(item => Apply(nameof(A_Expr_Kind.AexprOp), name, left, item));
+        if (values.Length > 1)
+        {
+            // The type of IN comes from both sides, and the one of an array only from its elements: x IN ('a ') can
+            // ignore the space where x = ANY (ARRAY['a ']) does not.
+            var array = new SqlTree(values.All(item => item.Label == Integer) ? nameof(A_ArrayExpr) : InList, null, [new("elements", null, values)]);
+            comparisons = comparisons.Prepend(Apply(name == "=" ? nameof(A_Expr_Kind.AexprOpAny) : nameof(A_Expr_Kind.AexprOpAll), name, left, array));
+        }
+
+        ImmutableArray<SqlTree> all = [.. comparisons];
+        return all is [var only] ? only : Combine(name == "=" ? nameof(BoolExprType.OrExpr) : nameof(BoolExprType.AndExpr), all);
+    }
+
+    private static SqlTree Apply(string kind, string name, SqlTree? left, SqlTree? right)
+    {
+        // (a, b) = (1, 2) is a = 1 AND b = 2.
+        if (kind == nameof(A_Expr_Kind.AexprOp) && name is "=" or "<>" && left is { Label: nameof(RowExpr), Children: [{ Label: "args", Children: var first }, ..] }
+            && right is { Label: nameof(RowExpr), Children: [{ Label: "args", Children: var second }, ..] } && first.Length == second.Length)
+        {
+            return first.Length == 1 ? Apply(kind, name, first[0], second[0])
+                : Combine(name == "=" ? nameof(BoolExprType.AndExpr) : nameof(BoolExprType.OrExpr), first.Zip(second, (one, other) => Apply(kind, name, one, other)));
+        }
+
+        return new(kind, null, [new(Operator, name, []), .. left is null ? [] : new[] { left }, .. right is null ? [] : new[] { right }]);
+    }
+
+    private bool UsesColumn() => DeepRecursion.HasRoom ? Label == Column || (Label != nameof(SubLink) && Children.Any(child => child.UsesColumn())) : DeepRecursion.Run(UsesColumn);
 
     /// <summary><c>(a AND b) AND c</c> is <c>a AND b AND c</c>.</summary>
     private static SqlTree Combine(string label, IEnumerable<SqlTree> operands) =>

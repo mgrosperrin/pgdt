@@ -1,0 +1,151 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <data name="PGDT1027" xml:space="preserve">
+    <value>{table} has two constraints with the name {constraint}.</value>
+    <comment>table, constraint: names.</comment>
+  </data>
+  <data name="PGDT1028" xml:space="preserve">
+    <value>{table} has two primary keys. A table can have only one: make the other one UNIQUE.</value>
+    <comment>table: a name.</comment>
+  </data>
+  <data name="PGDT1029" xml:space="preserve">
+    <value>The column {column} is twice in the key.</value>
+    <comment>column: a name.</comment>
+  </data>
+  <data name="PGDT1030" xml:space="preserve">
+    <value>{clause} cannot be used here.</value>
+    <comment>clause: SQL key words, never translated.</comment>
+  </data>
+  <data name="PGDT1031" xml:space="preserve">
+    <value>Another key of the table has the same columns: {columns}. Remove one of them.</value>
+    <comment>columns: names.</comment>
+  </data>
+  <data name="PGDT1032" xml:space="preserve">
+    <value>ON DELETE cannot change {column}, which is not a column of the foreign key.</value>
+    <comment>column: a name. ON DELETE is SQL.</comment>
+  </data>
+  <data name="PGDT1033" xml:space="preserve">
+    <value>{table} has constraints without a name: {count}. PostgreSQL gives them one, which changes with the names of the table and of the columns. Name them to avoid that.</value>
+    <comment>table: a name. count: a number.</comment>
+  </data>
+  <data name="PGDT2018" xml:space="preserve">
+    <value>{relation} is not a table. Only a table can be here.</value>
+    <comment>relation: a name.</comment>
+  </data>
+  <data name="PGDT2019" xml:space="preserve">
+    <value>{table} has no key for this foreign key: {columns}. It needs a primary key or a unique constraint on exactly these columns, without DEFERRABLE.</value>
+    <comment>table: a name. columns: names, or PRIMARY KEY.</comment>
+  </data>
+  <data name="PGDT2020" xml:space="preserve">
+    <value>The foreign key has {count} columns, and references {other} columns of {table}. It needs as many.</value>
+    <comment>count, other: numbers. table: a name.</comment>
+  </data>
+  <data name="PGDT2022" xml:space="preserve">
+    <value>The foreign key cannot link {column}, of type {type}, to {other}, of type {otherType}: PostgreSQL cannot compare them.</value>
+    <comment>column, other: names. type, otherType: SQL types.</comment>
+  </data>
+  <data name="PGDT2023" xml:space="preserve">
+    <value>The foreign key cannot have {action}: PostgreSQL computes {column}, so nothing else can change it.</value>
+    <comment>column: a name. action: SQL key words, never translated.</comment>
+  </data>
+  <data name="constraint.displayName" xml:space="preserve">
+    <value>constraint</value>
+    <comment>A kind of database object. Shown in sentences and lists.</comment>
+  </data>
+  <data name="constraint.property.columns" xml:space="preserve">
+    <value>columns</value>
+    <comment>Shown in sentences and lists.</comment>
+  </data>
+  <data name="constraint.property.deferrable" xml:space="preserve">
+    <value>can wait for the end of the transaction</value>
+    <comment>Shown in sentences and lists.</comment>
+  </data>
+  <data name="constraint.property.expression" xml:space="preserve">
+    <value>condition</value>
+    <comment>Shown in sentences and lists.</comment>
+  </data>
+  <data name="constraint.property.initiallyDeferred" xml:space="preserve">
+    <value>waits for the end of the transaction</value>
+    <comment>Shown in sentences and lists.</comment>
+  </data>
+  <data name="constraint.property.matchFull" xml:space="preserve">
+    <value>refuses that only some of the columns are NULL</value>
+    <comment>Shown in sentences and lists.</comment>
+  </data>
+  <data name="constraint.property.noInherit" xml:space="preserve">
+    <value>not for the tables that inherit from this one</value>
+    <comment>Shown in sentences and lists.</comment>
+  </data>
+  <data name="constraint.property.notEnforced" xml:space="preserve">
+    <value>not checked</value>
+    <comment>Shown in sentences and lists.</comment>
+  </data>
+  <data name="constraint.property.notValidated" xml:space="preserve">
+    <value>not checked for the old rows</value>
+    <comment>Shown in sentences and lists.</comment>
+  </data>
+  <data name="constraint.property.nullsNotDistinct" xml:space="preserve">
+    <value>accepts NULL only once</value>
+    <comment>Shown in sentences and lists.</comment>
+  </data>
+  <data name="constraint.property.onDelete" xml:space="preserve">
+    <value>action of DELETE</value>
+    <comment>Shown in sentences and lists.</comment>
+  </data>
+  <data name="constraint.property.onDeleteColumns" xml:space="preserve">
+    <value>columns that DELETE changes</value>
+    <comment>Shown in sentences and lists.</comment>
+  </data>
+  <data name="constraint.property.onUpdate" xml:space="preserve">
+    <value>action of UPDATE</value>
+    <comment>Shown in sentences and lists.</comment>
+  </data>
+  <data name="constraint.property.referencedColumns" xml:space="preserve">
+    <value>referenced columns</value>
+    <comment>Shown in sentences and lists.</comment>
+  </data>
+  <data name="constraint.property.references" xml:space="preserve">
+    <value>referenced table</value>
+    <comment>Shown in sentences and lists.</comment>
+  </data>
+  <data name="constraint.property.type" xml:space="preserve">
+    <value>type</value>
+    <comment>Shown in sentences and lists.</comment>
+  </data>
+  <data name="plan.alterConstraint" xml:space="preserve">
+    <value>Change when the constraint {constraint} is checked</value>
+    <comment>constraint: a name.</comment>
+  </data>
+  <data name="plan.commentConstraint" xml:space="preserve">
+    <value>Change the comment of the constraint {constraint}</value>
+    <comment>constraint: a name.</comment>
+  </data>
+  <data name="plan.createConstraint" xml:space="preserve">
+    <value>Create the constraint {constraint}</value>
+    <comment>constraint: a name.</comment>
+  </data>
+  <data name="plan.dropConstraint" xml:space="preserve">
+    <value>Drop the constraint {constraint}</value>
+    <comment>constraint: a name.</comment>
+  </data>
+  <data name="plan.renameConstraint" xml:space="preserve">
+    <value>Rename the constraint {previous} to {constraint}</value>
+    <comment>previous, constraint: names.</comment>
+  </data>
+  <data name="plan.validateConstraint" xml:space="preserve">
+    <value>Check the constraint {constraint} for the old rows</value>
+    <comment>constraint: a name.</comment>
+  </data>
+</root>

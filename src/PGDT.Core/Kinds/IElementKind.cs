@@ -19,6 +19,14 @@ public interface IElementPart
     ImmutableArray<ElementProperty> Properties { get; }
 }
 
+/// <summary>A name that an element takes besides its own.</summary>
+/// <param name="Scope">The set of names (<see cref="IElementKind.NameScope"/>), or one that only counts for generated names.</param>
+/// <param name="Name">The name.</param>
+/// <param name="IsExclusive">
+/// Whether nothing else in the set can have it. If not, only the names that PostgreSQL generates avoid it.
+/// </param>
+public sealed record TakenName(string Scope, QualifiedName Name, bool IsExclusive = true);
+
 /// <summary>A family of database objects: what its elements look like.</summary>
 public interface IElementKind : IElementPart
 {
@@ -40,6 +48,12 @@ public interface IElementKind : IElementPart
     /// belong to a schema or to the database.
     /// </summary>
     ImmutableArray<string> ParentKinds => [];
+
+    /// <summary>
+    /// The names that an element takes besides its own, such as the one of the index of a primary key, which no table of
+    /// the schema can have.
+    /// </summary>
+    IEnumerable<TakenName> GetOtherNames(Element element) => [];
 
     /// <summary>
     /// The schema that an element is in, for filters: for a schema, itself. <see langword="null"/> when it belongs to the

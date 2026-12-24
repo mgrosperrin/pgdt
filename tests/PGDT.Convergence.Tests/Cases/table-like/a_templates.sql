@@ -1,0 +1,2 @@
+CREATE TABLE a_audited (created_at timestamptz NOT NULL DEFAULT now(), created_by text NOT NULL DEFAULT CURRENT_USER, CHECK (a_audited.created_by <> ''));
+CREATE TABLE a_full (id int GENERATED ALWAYS AS IDENTITY (START 5) PRIMARY KEY, n serial, code varchar(10) COLLATE "C" UNIQUE, amount int, twice int GENERATED ALWAYS AS (amount * 2) STORED, CONSTRAINT positive CHECK (amount > 0), UNIQUE (code, amount) DEFERRABLE);

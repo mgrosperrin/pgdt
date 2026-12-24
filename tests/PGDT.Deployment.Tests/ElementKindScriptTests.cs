@@ -94,6 +94,32 @@ public sealed class ElementKindScriptTests
             (ColumnKind.IdOf(new("app", "previous"), "old_name"), ColumnKind.IdOf(new("app", "renamed"), "new_name"))));
     }
 
+    /// <summary>Two tables that reference each other: the foreign keys that go come first, and the new ones come last.</summary>
+    [Fact]
+    public void Constraints()
+    {
+        Snapshot.Sql(Script(
+            """
+            CREATE SCHEMA app;
+            CREATE TABLE app.employee (
+                id int PRIMARY KEY, code varchar(9) CONSTRAINT employee_code UNIQUE, team int CONSTRAINT employee_team REFERENCES app.team,
+                CONSTRAINT positive CHECK (id > 0));
+            CREATE TABLE app.team (id int PRIMARY KEY, leader int, CONSTRAINT team_leader FOREIGN KEY (leader) REFERENCES app.employee (id) ON DELETE SET NULL DEFERRABLE);
+            COMMENT ON CONSTRAINT team_leader ON app.team IS 'x'; COMMENT ON CONSTRAINT positive ON app.employee IS 'y';
+            CREATE TABLE app.t (
+                a int NOT NULL, b int, c int, CONSTRAINT t_key PRIMARY KEY (a), CONSTRAINT changed CHECK (b > 1), CONSTRAINT timing UNIQUE (b) DEFERRABLE INITIALLY DEFERRED,
+                CONSTRAINT reference FOREIGN KEY (c) REFERENCES app.t ON DELETE CASCADE);
+            """,
+            """
+            CREATE SCHEMA app;
+            CREATE TABLE app.t (
+                a int NOT NULL, b int, c int, CONSTRAINT t_key PRIMARY KEY (a, b), CONSTRAINT changed CHECK (b > 0), CONSTRAINT timing UNIQUE (b),
+                CONSTRAINT dropped UNIQUE (c), CONSTRAINT reference FOREIGN KEY (c) REFERENCES app.t (c));
+            CREATE TABLE app.left_side (id int PRIMARY KEY, other int);
+            CREATE TABLE app.right_side (id int PRIMARY KEY, other int REFERENCES app.left_side);
+            """));
+    }
+
     private static string Script(string source, string target, params (ElementId From, ElementId To)[] renames)
     {
         var options = OptionSet.Default.With(DeploymentOptions.DropObjectsNotInSource, true);

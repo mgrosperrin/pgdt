@@ -105,6 +105,10 @@
     <value>{child} ({childKind}) cannot be defined in {parent} ({parentKind}).</value>
     <comment>child, parent: names. childKind, parentKind: display names of element kinds, such as trigger and sequence.</comment>
   </data>
+  <data name="PGDT2021" xml:space="preserve">
+    <value>{element} copies {template}, which copies it. Write the columns of one of them.</value>
+    <comment>element, template: names of tables.</comment>
+  </data>
   <data name="PGDT3005" xml:space="preserve">
     <value>The file is not a catalog pack of an extension that this version of PGDT can read. Make it again from a database that has the extension.</value>
   </data>
