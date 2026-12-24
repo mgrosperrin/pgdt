@@ -239,6 +239,59 @@ public sealed class NormalizerTests(PostgresFixture postgres)
         results.Should().BeEmpty();
     }
 
+    /// <summary>The server reads a constant as a value of its type, and writes it again in its own way.</summary>
+    [Theory, PostgresVersionData, IntegrationTest]
+    public async Task The_way_the_server_writes_a_constant_is_not_a_difference(int version)
+    {
+        var token = TestContext.Current.CancellationToken;
+        (string Type, string[] Constants)[] types =
+        [
+            ("jsonb", ["'{\"b\":1,\"a\":2}'", "'{\"a\":1.0e1, \"b\": [1.50, 1e-3]}'", "'{\"a\":1,\"a\":2}'", "'\"\\u0041\"'"]),
+            ("json", ["'{\"b\": 1}'"]), ("jsonb[]", ["'{\"{\\\"b\\\":1,\\\"a\\\":2}\"}'", "ARRAY['{\"b\":1,\"a\":2}'::jsonb]"]),
+            ("name", [$"'{new string('é', 40)}'", "'a'"]), ("name[]", [$"'{{{new string('a', 70)}}}'"]), ("\"char\"", ["'abc'", "'é'", "''", "'\\101'"]),
+            ("bit(3)", ["'101'", "b'101'", "x'5'::bit(3)", "'10111'::bit(3)"]), ("bit varying(4)", ["'101'", "b'101'", "'x5'", "'101111'::varbit(4)"]),
+            ("varchar(3)", ["'abc'", "'abcdef'::varchar(3)", "'ééééé'::varchar(3)"]), ("varchar(3)[]", ["'{abc}'"]), ("character(4)", ["'ab'", "'abcdef'::char(4)"]),
+            ("regclass", ["'t'", "'public.t'", "'pg_catalog.pg_class'", "'1259'"]), ("regtype", ["'int4'", "'varchar'"]),
+            ("interval", ["interval '1' hour", "'1 day 02:00'", "'90 minutes'", "interval '1-2'"]), ("interval[]", ["'{1 hour}'"]),
+            ("time", ["'1:00'"]), ("timetz", ["'1:00+02'"]), ("date", ["'2020-1-1'", "'Jan 1, 2020'"]), ("timestamp", ["'2020-1-1'", "'2020-01-01T10:00'"]), ("timestamptz", ["'2020-1-1 00:00+02'"]),
+            ("boolean", ["'t'", "'no'", "true"]), ("bytea", ["'abc'", "'\\xAB'"]), ("uuid", ["'{A0EEBC99-9C0B-4EF8-BB6D-6BB9BD380A11}'"]), ("money", ["'5'", "'1,000.5'"]),
+            ("numeric(5,2)", ["'1.505'", "1.5", "'1e2'"]), ("integer", ["'5'", "' 5 '", "-5"]), ("bigint", ["'5'", "5000000000"]), ("real", ["'0.1'", "0.10"]), ("double precision", ["'1e3'", "'NaN'"]),
+            ("inet", ["'10.0.0.1/32'"]), ("cidr", ["'10.0.0.0'"]), ("macaddr", ["'08-00-2b-01-02-03'"]), ("int4range", ["'[1,3]'"]), ("point", ["'1,2'"]), ("integer[]", ["'{1, 2}'", "'{01}'", "ARRAY[1, 2]"]), ("text[]", ["'{a, \"b\"}'"]),
+            ("tsvector", ["'b a'"]), ("xml", ["'<a/>'"]), ("oid", ["'5'"]), ("pg_lsn", ["'0/00FF'"]), ("text", ["'abc'", "E'a\\tb'"]),
+        ];
+        await using var database = await postgres.CreateDatabaseAsync(version, cancellationToken: token);
+        await database.ExecuteAsync("CREATE TABLE t (a int)", token);
+
+        var wrong = new List<string>();
+        foreach (var (type, constants) in types)
+        {
+            var name = TypeNameNormalizer.Normalize(type);
+            foreach (var constant in constants)
+            {
+                await CheckAsync(constant, name, $"ALTER TABLE t ADD v {type} DEFAULT {constant}", "SELECT pg_get_expr(adbin, adrelid) FROM pg_attrdef");
+                if (type is not ("json" or "xml" or "point" or "regclass" or "regtype"))
+                {
+                    await CheckAsync($"v <> {constant}", name, $"ALTER TABLE t ADD v {type}, ADD CONSTRAINT c CHECK (v <> {constant})", "SELECT pg_get_expr(conbin, conrelid) FROM pg_constraint WHERE conname = 'c'");
+                    await CheckAsync($"v IN ({constant}, {constant})", name, $"ALTER TABLE t ADD v {type}, ADD CONSTRAINT c CHECK (v IN ({constant}, {constant}))", "SELECT pg_get_expr(conbin, conrelid) FROM pg_constraint WHERE conname = 'c'");
+                }
+            }
+        }
+
+        wrong.Should().BeEmpty();
+
+        async Task CheckAsync(string written, string type, string statement, string query)
+        {
+            await database.ExecuteAsync(statement, token);
+            var stored = await database.ScalarAsync<string>(query, token);
+            await database.ExecuteAsync("ALTER TABLE t DROP v", token);
+            var types = new ExpressionTypes(new Dictionary<string, string> { ["v"] = type }, statement.Contains("DEFAULT", StringComparison.Ordinal) ? type : null);
+            if (ExpressionNormalizer.Compare(written, stored!) == ComparisonResult.Different || ExpressionNormalizer.Compare(written, stored!, types) == ComparisonResult.Different)
+            {
+                wrong.Add($"{written} / {stored}");
+            }
+        }
+    }
+
     /// <summary>A cast that PGDT ignores is one that the server adds: with and without it, the server stores the same.</summary>
     [Theory, PostgresVersionData, IntegrationTest]
     public async Task Only_the_casts_that_the_server_adds_are_ignored(int version)

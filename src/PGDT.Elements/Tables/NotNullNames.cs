@@ -55,7 +55,20 @@ internal static class NotNullNames
         var wanted = WantedNames(context.ToSource(column.Id).Name.Qualifier!, except: null, context);
         var table = context.Target.ParentOf(column.Id)!;
         var used = table.Children.Select(child => child.Id.Kind == ColumnKind.KindId ? Of(child) : child.Id.Name.Name).ToHashSet(StringComparer.Ordinal);
-        return GeneratedName.Find(table.Id.Name.Name, column.Id.Name.Name, "not_null", name => wanted.Contains(name) || used.Contains(name));
+
+        // Names that are too long can become the same one once they are shorter, so each column leaves its name to those before.
+        foreach (var other in table.Children.Where(child => child.Id.Kind == ColumnKind.KindId && Of(child) is not null))
+        {
+            var name = GeneratedName.Find(table.Id.Name.Name, other.Id.Name.Name, "not_null", candidate => wanted.Contains(candidate) || used.Contains(candidate));
+            if (other.Id.Equals(column.Id))
+            {
+                return name;
+            }
+
+            used.Add(name);
+        }
+
+        throw new ArgumentException($"{column.Id} has no constraint that refuses NULL.", nameof(column));
     }
 
     private static ImmutableHashSet<string> WantedNames(QualifiedName table, ElementId? except, PlanningContext context) =>

@@ -26,6 +26,9 @@ internal sealed class ConstraintResolver(ElementBuilder constraint, ResolutionCo
     /// <summary>PGDT2023: an action that would have to change a generated column.</summary>
     public static readonly DiagnosticDescriptor ActionOnGenerated = new("PGDT2023", DiagnosticSeverity.Error);
 
+    // cidr is compared as inet, character varying as text, and regclass as oid.
+    private static readonly List<QualifiedName> IndexTypes = [new(CatalogPack.SystemSchema, "text"), new(CatalogPack.SystemSchema, "inet"), new(CatalogPack.SystemSchema, "oid")];
+
     private readonly ICatalog _catalog = context.Services.Get<ICatalog>();
     private readonly Element _table = context.Parent!;
 
@@ -152,8 +155,13 @@ internal sealed class ConstraintResolver(ElementBuilder constraint, ResolutionCo
     private bool CanCompare(QualifiedName key, QualifiedName column) =>
         key.Equals(column)
         || key.Parts[0] != CatalogPack.SystemSchema || column.Parts[0] != CatalogPack.SystemSchema
+        || (KeyTypeOf(key) is var type && !type.Equals(key) && CanCompare(type, column))
         || _catalog.FindOperators(new(CatalogPack.SystemSchema, "=")).Items.Any(item => key.Equals(item.Left) && column.Equals(item.Right))
         || _catalog.FindCasts(column, key).Items.Any(cast => cast.Context == CatalogCastContext.Implicit);
+
+    /// <summary>The type that an index compares: some types have no operators of their own.</summary>
+    private QualifiedName KeyTypeOf(QualifiedName type) => _catalog.FindDefaultOperatorClass("btree", type).IsFound ? type
+        : IndexTypes.Find(item => _catalog.FindCasts(type, item).Items.Any(cast => cast.Context == CatalogCastContext.Implicit)) ?? type;
 
     private void CheckActions()
     {

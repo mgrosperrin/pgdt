@@ -1,6 +1,8 @@
 using System.Collections.Immutable;
 using System.Globalization;
+using System.Text.Json;
 using System.Text.RegularExpressions;
+using PGDT.Core.Modeling;
 
 namespace PGDT.Comparison.Normalization;
 
@@ -37,9 +39,22 @@ internal static partial class ConstantComparer
         var name = start < 0 ? type : type.Remove(start, type.IndexOf(')', start) - start + 1);
         switch (name)
         {
-            // Nothing changes a text, and the caller has already sorted the keys of jsonb.
-            case "text" or "character varying" or "\"char\"" or "name" or "json" or "jsonb" or "regclass" or "bit" or "bit varying":
+            case "text" or "json":
                 return false;
+            case "character varying":
+                return Cut(left) == Cut(right);
+            case "bit" or "bit varying":
+                return Bits().IsMatch(left) && Bits().IsMatch(right) ? Cut(left) == Cut(right) : null;
+            case "jsonb":
+                return AreSameJson(left, right);
+
+            // These two only keep the first bytes.
+            case "name":
+                return NameOf(left) == NameOf(right);
+            case "\"char\"":
+                return left.Concat(right).All(char.IsAscii) && !left.StartsWith('\\') && !right.StartsWith('\\') ? left.AsSpan(0, Math.Min(left.Length, 1)).SequenceEqual(right.AsSpan(0, Math.Min(right.Length, 1))) : null;
+            case "regclass":
+                return AreSameRelation(left, right);
             case "character" or "bpchar":
                 return left.TrimEnd(' ') == right.TrimEnd(' ');
             case "timestamp with time zone":
@@ -65,7 +80,38 @@ internal static partial class ConstantComparer
             // An enumeration, or a type of an extension that keeps words as they are.
             _ => !SqlTree.IsTypeName(name) && Word().IsMatch(left) && Word().IsMatch(right) ? false : null,
         };
+
+        // A cast to a length cuts the rest.
+        string Cut(string text) => start >= 0 && int.TryParse(type.AsSpan(start + 1, type.IndexOf(')', start) - start - 1), CultureInfo.InvariantCulture, out var length)
+            ? string.Concat(text.EnumerateRunes().Take(length)) : text;
     }
+
+    /// <summary>PostgreSQL cuts a name that is too long, but not in the middle of a character.</summary>
+    private static string NameOf(string text)
+    {
+        var bytes = 0;
+        return string.Concat(text.EnumerateRunes().TakeWhile(rune => (bytes += rune.Utf8SequenceLength) <= SqlIdentifier.MaximumBytes));
+    }
+
+    /// <summary>The caller has already sorted the keys. PostgreSQL keeps the zeros of 1.0, where 1.0 and 1 are the same number.</summary>
+    private static bool? AreSameJson(string left, string right)
+    {
+        try
+        {
+            using var first = JsonDocument.Parse(left, new() { AllowDuplicateProperties = false });
+            using var second = JsonDocument.Parse(right, new() { AllowDuplicateProperties = false });
+            return JsonElement.DeepEquals(first.RootElement, second.RootElement) ? null : false;
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>Without a schema, the name depends on the search path.</summary>
+    private static bool? AreSameRelation(string left, string right) =>
+        QualifiedName.TryParse(left, out var first) && QualifiedName.TryParse(right, out var second) && !char.IsAsciiDigit(left[0]) && !char.IsAsciiDigit(right[0])
+            && (first.Name != second.Name || first.Parts.Length == second.Parts.Length) ? first.Equals(second) : null;
 
     private static bool? AreEqual(string type, ImmutableArray<string> left, ImmutableArray<string> right)
     {
@@ -193,6 +239,9 @@ internal static partial class ConstantComparer
 
     [GeneratedRegex(@"^-?\$?[0-9][0-9,]*(?:\.[0-9]{1,2})?$", RegexOptions.CultureInvariant, 1000)]
     private static partial Regex MoneyPattern();
+
+    [GeneratedRegex("^[01]*$", RegexOptions.CultureInvariant, 1000)]
+    private static partial Regex Bits();
 
     [GeneratedRegex("^[A-Za-z][A-Za-z0-9_ -]*$", RegexOptions.CultureInvariant, 1000)]
     private static partial Regex Word();

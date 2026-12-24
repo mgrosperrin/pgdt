@@ -42,7 +42,7 @@ public sealed class ExpressionNormalizer : IPropertyNormalizer
         }
 
         return result == false ? ComparisonResult.Equal
-            : result == true || (ContentOf(left) is { } content && ContentOf(right) is { } other && !content.SetEquals(other)) ? ComparisonResult.Different
+            : result == true || (ContentOf(left) is { } content && ContentOf(right) is { } other && !AreSame(content, other)) ? ComparisonResult.Different
             : ComparisonResult.Unverifiable;
     }
 
@@ -51,7 +51,7 @@ public sealed class ExpressionNormalizer : IPropertyNormalizer
     /// shape PostgreSQL gives to an expression, it keeps them. NULL does not count: a CASE without ELSE gets one.
     /// </summary>
     /// <returns><see langword="null"/> for a query, where PostgreSQL replaces <c>*</c> and <c>ORDER BY 1</c>.</returns>
-    private static HashSet<(string Label, string? Name, int Count)>? ContentOf(SqlTree tree)
+    private static Dictionary<(string Label, string? Name), int>? ContentOf(SqlTree tree)
     {
         var found = new List<(string Label, string? Name)>();
         var next = new Stack<SqlTree>([tree]);
@@ -66,6 +66,9 @@ public sealed class ExpressionNormalizer : IPropertyNormalizer
                 // int4('1') is only another way to write a cast.
                 case SqlTree.Name when !SqlTree.IsTypeName(node.Value!):
                     found.Add((node.Label, LastPart(node.Value!)));
+                    break;
+                case SqlTree.InList:
+                    found.Add((node.Label, null));
                     break;
                 case SqlTree.Boolean or SqlTree.Decimal or SqlTree.Integer or SqlTree.Literal:
                     found.Add((SqlTree.Literal, null));
@@ -82,7 +85,14 @@ public sealed class ExpressionNormalizer : IPropertyNormalizer
             }
         }
 
-        return [.. found.CountBy(item => item).Select(item => (item.Key.Label, item.Key.Name, item.Value))];
+        return found.CountBy(item => item).ToDictionary();
+    }
+
+    /// <summary>For IN with arrays, PostgreSQL writes what is on the left once for each value.</summary>
+    private static bool AreSame(Dictionary<(string Label, string? Name), int> left, Dictionary<(string Label, string? Name), int> right)
+    {
+        var isList = left.Remove((SqlTree.InList, null)) | right.Remove((SqlTree.InList, null));
+        return left.Count == right.Count && left.All(item => right.TryGetValue(item.Key, out var count) && (count == item.Value || (isList && item.Key.Label != SqlTree.Literal)));
     }
 
     private static string LastPart(string name) => QualifiedName.TryParse(name, out var parsed) ? parsed.Name : name;
@@ -108,7 +118,11 @@ public sealed class ExpressionNormalizer : IPropertyNormalizer
         if (left.Label == SqlTree.Cast != (right.Label == SqlTree.Cast))
         {
             var (cast, other) = left.Label == SqlTree.Cast ? (left, right) : (right, left);
-            return IsDifferent(cast.Children[0], other, cast.Children[1].Value) == true ? true : null;
+            var target = cast.Children[1].Value!;
+
+            // The constant gets the same changes as the one that has the cast.
+            other = other.Label != SqlTree.Literal ? other : SqlTree.ConvertCast(other, target) is { Label: SqlTree.Cast } converted ? converted.Children[0] : SqlTree.ConvertCast(other, target);
+            return IsDifferent(cast.Children[0], other, target) == true ? true : null;
         }
 
         if (IsConstant(left) && IsConstant(right))
@@ -119,6 +133,12 @@ public sealed class ExpressionNormalizer : IPropertyNormalizer
         if (left.Label != right.Label || left.Children.Length != right.Children.Length)
         {
             return null;
+        }
+
+        // Two types can read the same value in two texts: interval '1' hour is '01:00:00'::interval.
+        if (left.Label == SqlTree.Cast && left.Children[1].Value != right.Children[1].Value && left.Children[0] is { Label: SqlTree.Literal } one && right.Children[0] is { Label: SqlTree.Literal } two)
+        {
+            return ConstantComparer.AreEqual(left.Children[1].Value!, one.Value!, two.Value!) == false && ConstantComparer.AreEqual(right.Children[1].Value!, one.Value!, two.Value!) == false ? true : null;
         }
 
         bool? result = left.Value == right.Value ? false : left.Label switch

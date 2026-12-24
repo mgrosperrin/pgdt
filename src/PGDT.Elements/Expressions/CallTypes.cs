@@ -1,0 +1,217 @@
+using System.Collections.Immutable;
+using System.Globalization;
+using PGDT.Catalogs;
+using PGDT.Core.Modeling;
+using PGDT.Parsing;
+using PgSqlParser;
+
+namespace PGDT.Elements.Expressions;
+
+/// <summary>
+/// Chooses between the operators and the functions with the same name, as PostgreSQL does (<c>func_select_candidate</c>).
+/// An extension can have some for its own types, which PGDT must write with their schema.
+/// </summary>
+/// <param name="catalog">What is known.</param>
+/// <param name="searchPath">The search path of the scripts.</param>
+/// <param name="typeOfColumn">The type of a column, as the script writes it.</param>
+internal sealed class CallTypes(ICatalog catalog, ImmutableArray<string> searchPath, Func<ColumnRef, string?> typeOfColumn)
+{
+    /// <summary>A text between quotes, or NULL: its type comes from where it is.</summary>
+    public static readonly QualifiedName Untyped = InSystemSchema("unknown");
+
+    private static readonly QualifiedName Boolean = InSystemSchema("bool"), Text = InSystemSchema("text");
+
+    private readonly Dictionary<Node, QualifiedName?> _types = new(ReferenceEqualityComparer.Instance);
+
+    /// <summary>Whether a type is not one of PostgreSQL.</summary>
+    public static bool IsOwn(QualifiedName? type) => type is not null && type.Parts[0] != CatalogPack.SystemSchema;
+
+    /// <summary>The type of an expression, or <see langword="null"/> when it is not certain.</summary>
+    public QualifiedName? TypeOf(Node? node)
+    {
+        if (node is null)
+        {
+            return null;
+        }
+
+        if (!DeepRecursion.HasRoom)
+        {
+            return TypeOfElsewhere(node);
+        }
+
+        if (!_types.TryGetValue(node, out var type))
+        {
+            _types[node] = type = FindType(node);
+        }
+
+        return type;
+    }
+
+    /// <summary>The operator that PostgreSQL chooses, or <see langword="null"/> when it is not certain.</summary>
+    /// <param name="candidates">Those that have the name, in the order of the search path.</param>
+    /// <param name="left">The type on the left, or <see langword="null"/> for an operator with nothing there.</param>
+    /// <param name="right">The type on the right.</param>
+    public CatalogOperator? Choose(IEnumerable<CatalogOperator> candidates, QualifiedName? left, QualifiedName right)
+    {
+        if (left is null)
+        {
+            return Choose(candidates.Where(item => item.Left is null), item => [item.Right], [right]);
+        }
+
+        // When it exists, the operator for two values of the same type is the one.
+        var known = left.Equals(Untyped) ? right : right.Equals(Untyped) ? left : null;
+        return (known is null ? null : candidates.FirstOrDefault(item => known.Equals(item.Left) && known.Equals(item.Right)))
+            ?? Choose(candidates.Where(item => item.Left is not null), item => [item.Left!, item.Right], [left, right]);
+    }
+
+    /// <summary>The function that PostgreSQL chooses, or <see langword="null"/> when it is not certain.</summary>
+    public CatalogRoutine? Choose(IEnumerable<CatalogRoutine> candidates, IReadOnlyCollection<Node> arguments)
+    {
+        ImmutableArray<QualifiedName?> types = [.. arguments.Select(TypeOf)];
+        return types.Contains(null) ? null : Choose(
+            candidates.Where(item => item.CallArguments.Count() >= types.Length && item.CallArguments.All(argument => argument.Mode != CatalogArgumentMode.Variadic)),
+            item => [.. item.CallArguments.Take(types.Length).Select(argument => argument.Type)], [.. types.OfType<QualifiedName>()]);
+    }
+
+    /// <summary>The type that values get when they must have the same one (<c>select_common_type</c>).</summary>
+    public QualifiedName? CommonType(IEnumerable<Node> nodes)
+    {
+        QualifiedName? result = null;
+        foreach (var type in nodes.Select(TypeOf))
+        {
+            if (type is null)
+            {
+                return null;
+            }
+
+            // The first one stays, unless another one can hold its values.
+            result = type.Equals(Untyped) || type.Equals(result) ? result
+                : result is null || (Find(result) is { IsPreferred: false } && IsImplicit(result, type) && !IsImplicit(type, result)) ? type
+                : result;
+        }
+
+        return result ?? Text;
+    }
+
+    /// <summary>The type of the elements of an array.</summary>
+    public QualifiedName? ElementOf(QualifiedName? array) => array is null ? null
+        : array.Equals(Untyped) ? Untyped
+        : Find(array) is { Category: 'A', Element: { } element } ? element
+        : array.Name.StartsWith('_') ? array.Qualifier!.Append(array.Name[1..])
+        : null;
+
+    /// <summary>The complete name of a type, or <see langword="null"/> when nobody knows it here.</summary>
+    public QualifiedName? Resolve(TypeName type)
+    {
+        var name = new QualifiedName([.. type.Names.Select(part => part.String.Sval)]);
+        return catalog.ResolveType(name, searchPath) is not { IsFound: true } answer ? null
+            : type.ArrayBounds.Count == 0 ? answer.Items[0].Name
+            : ArrayOf(answer.Items[0].Name);
+    }
+
+    private QualifiedName? TypeOfElsewhere(Node node) => DeepRecursion.Run(() => TypeOf(node));
+
+    private QualifiedName? FindType(Node node)
+    {
+        switch (node.NodeCase)
+        {
+            case Node.NodeOneofCase.ColumnRef:
+                return typeOfColumn(node.ColumnRef) is { } written && Comparison.Normalization.SqlTree.ParseNode($"NULL::{written}") is TypeCast { TypeName: { } type } ? Resolve(type) : null;
+            case Node.NodeOneofCase.TypeCast:
+                return Resolve(node.TypeCast.TypeName);
+            case Node.NodeOneofCase.CollateClause:
+                return TypeOf(node.CollateClause.Arg);
+            case Node.NodeOneofCase.BoolExpr or Node.NodeOneofCase.NullTest or Node.NodeOneofCase.BooleanTest:
+                return Boolean;
+            case Node.NodeOneofCase.AConst:
+                return node.AConst switch
+                {
+                    { Isnull: true } or { ValCase: A_Const.ValOneofCase.Sval } => Untyped,
+                    { ValCase: A_Const.ValOneofCase.Boolval } => Boolean,
+                    { ValCase: A_Const.ValOneofCase.Bsval } => InSystemSchema("bit"),
+                    { ValCase: A_Const.ValOneofCase.Fval, Fval.Fval: var number } => InSystemSchema(long.TryParse(number, CultureInfo.InvariantCulture, out _) ? "int8" : "numeric"),
+                    _ => InSystemSchema("int4"),
+                };
+            case Node.NodeOneofCase.CoalesceExpr:
+                return CommonType(node.CoalesceExpr.Args);
+            case Node.NodeOneofCase.MinMaxExpr:
+                return CommonType(node.MinMaxExpr.Args);
+            case Node.NodeOneofCase.CaseExpr:
+                var results = node.CaseExpr.Args.Select(when => when.CaseWhen.Result);
+                return CommonType(node.CaseExpr.Defresult is { } other ? results.Prepend(other) : results);
+            case Node.NodeOneofCase.AArrayExpr:
+                return CommonType(node.AArrayExpr.Elements) is { } element ? ArrayOf(element) : null;
+            case Node.NodeOneofCase.AIndirection when node.AIndirection.Indirection is [{ AIndices: { IsSlice: false } }]:
+                return ElementOf(TypeOf(node.AIndirection.Arg));
+            case Node.NodeOneofCase.FuncCall:
+                var function = new QualifiedName([.. node.FuncCall.Funcname.Select(part => part.String.Sval)]);
+                return Actual(Choose(catalog.ResolveRoutines(function, searchPath, node.FuncCall.Args.Count).Items, node.FuncCall.Args)?.Returns);
+            case Node.NodeOneofCase.AExpr when node.AExpr.Kind == A_Expr_Kind.AexprNullif:
+                return TypeOf(node.AExpr.Lexpr);
+            case Node.NodeOneofCase.AExpr when node.AExpr.Kind != A_Expr_Kind.AexprOp:
+                return Boolean;
+            case Node.NodeOneofCase.AExpr:
+                var symbol = new QualifiedName([.. node.AExpr.Name.Select(part => part.String.Sval)]);
+                return TypeOf(node.AExpr.Rexpr) is { } right && (node.AExpr.Lexpr is null || TypeOf(node.AExpr.Lexpr) is not null)
+                    ? Actual(Choose(catalog.ResolveOperators(symbol, searchPath).Items, TypeOf(node.AExpr.Lexpr), right)?.Result) : null;
+            default:
+                return null;
+        }
+
+        // A result such as anyelement depends on the arguments.
+        static QualifiedName? Actual(QualifiedName? type) => type is null || IsAny(type) ? null : type;
+    }
+
+    private T? Choose<T>(IEnumerable<T> candidates, Func<T, ImmutableArray<QualifiedName>> signatureOf, ImmutableArray<QualifiedName> types)
+        where T : class
+    {
+        // The first schema of the search path hides the same signature in others.
+        var possible = candidates.Select(item => (Item: item, Signature: signatureOf(item))).DistinctBy(item => string.Join(',', item.Signature)).ToList();
+        if (possible.Find(item => item.Signature.SequenceEqual(types)) is { Item: { } exact })
+        {
+            return exact;
+        }
+
+        possible = possible.FindAll(item => item.Signature.Zip(types).All(pair => Accepts(pair.First, pair.Second)));
+        possible = Best(item => item.Signature.Zip(types).Count(pair => pair.First.Equals(pair.Second)));
+        possible = Best(item => item.Signature.Zip(types).Count(pair => !pair.Second.Equals(Untyped) && (pair.First.Equals(pair.Second)
+            || (Find(pair.First) is { IsPreferred: true } preferred && preferred.Category == Find(pair.Second)?.Category))));
+
+        // A text between quotes is a text when it can be.
+        possible = Best(item => item.Signature.Zip(types).Count(pair => pair.Second.Equals(Untyped) && Find(pair.First)?.Category == 'S'));
+        possible = Best(item => item.Signature.Zip(types).Count(pair => pair.Second.Equals(Untyped) && Find(pair.First) is { IsPreferred: true }));
+        return possible is [var only] ? only.Item : null;
+
+        List<(T Item, ImmutableArray<QualifiedName> Signature)> Best(Func<(T Item, ImmutableArray<QualifiedName> Signature), int> count) =>
+            possible.Count < 2 ? possible : [.. possible.GroupBy(count).MaxBy(group => group.Key)!];
+    }
+
+    private bool Accepts(QualifiedName parameter, QualifiedName type) =>
+        type.Equals(Untyped) || type.Equals(parameter)
+        || (IsAny(parameter) ? CanStandFor(parameter.Name, Find(type)) : IsImplicit(type, parameter));
+
+    private static bool CanStandFor(string any, CatalogType? type) => any switch
+    {
+        _ when type is null => true,
+        "anyarray" or "anycompatiblearray" => type.Category == 'A',
+        "anynonarray" or "anycompatiblenonarray" => type.Category != 'A',
+        "anyrange" or "anycompatiblerange" => type.Kind == CatalogTypeKind.Range,
+        "anymultirange" or "anycompatiblemultirange" => type.Kind == CatalogTypeKind.Multirange,
+        "anyenum" => type.Kind == CatalogTypeKind.Enum,
+        _ => true,
+    };
+
+    private bool IsImplicit(QualifiedName from, QualifiedName to) =>
+        catalog.FindCasts(from, to).Items.Any(cast => cast.Context == CatalogCastContext.Implicit)
+
+        // An array becomes another one when its elements can.
+        || (from.Name.StartsWith('_') && to.Name.StartsWith('_') && ElementOf(from) is { } source && ElementOf(to) is { } target && IsImplicit(source, target));
+
+    private QualifiedName ArrayOf(QualifiedName element) => Find(element)?.Array ?? element.Qualifier!.Append("_" + element.Name);
+
+    private CatalogType? Find(QualifiedName type) => catalog.FindTypes(type).Items.FirstOrDefault();
+
+    private static bool IsAny(QualifiedName type) => !IsOwn(type) && type.Name.StartsWith("any", StringComparison.Ordinal);
+
+    private static QualifiedName InSystemSchema(string name) => new(CatalogPack.SystemSchema, name);
+}

@@ -90,6 +90,7 @@ Every problem that PGDT reports has a code. The first digit tells what it is abo
 | [PGDT2022](PGDT2022.md) | error | A foreign key links two types that PostgreSQL cannot compare |
 | [PGDT2023](PGDT2023.md) | error | A foreign key would change a generated column |
 | [PGDT2024](PGDT2024.md) | error | An expression contains a query |
+| [PGDT2030](PGDT2030.md) | error | A comparison cannot name the operator that it needs |
 | [PGDT3001](PGDT3001.md) | error | An extension is not referenced |
 | [PGDT3002](PGDT3002.md) | warning | Another version of an extension |
 | [PGDT3003](PGDT3003.md) | error | An extension needs another |

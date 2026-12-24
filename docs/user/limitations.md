@@ -32,7 +32,7 @@ Projects can contain [schemas and extensions](objects/schemas-extensions.md), [s
 - Renames are not detected: an object with a new name is a new object, and the old one is only in the target.
 - `pgdt publish --dry-run` cannot try a step that PostgreSQL refuses in a transaction, or a script with `COMMIT`.
 
-- With a type of an extension that has its own operators, such as `citext`, `IS DISTINCT FROM`, `NULLIF`, `CASE a WHEN b` and `IN` with other columns cannot say which operator to use: PostgreSQL has no syntax for it. If the schema of the extension is not in the `search_path` of the deployment, PostgreSQL compares texts, so upper and lower case count. Write `=` instead.
+- With a type of an extension that has its own operators, such as `citext`, `IS DISTINCT FROM`, `NULLIF` and `CASE a WHEN b` have no place for the schema of an operator. PGDT refuses them with [PGDT2030](diagnostics/PGDT2030.md), which says how to write them.
 
 ## SQL syntax
 

@@ -8,6 +8,9 @@ public class ConstraintOracleTests(PostgresFixture postgres)
 {
     private static readonly string[] Valid =
     [
+        "CREATE TABLE p (k regtype PRIMARY KEY); CREATE TABLE c (c regclass REFERENCES p, o oid REFERENCES p)",
+        "CREATE TABLE p (k cidr PRIMARY KEY); CREATE TABLE c (c inet REFERENCES p)",
+        "CREATE TABLE p (k varchar(9) PRIMARY KEY, n name UNIQUE); CREATE TABLE c (c text REFERENCES p, n name REFERENCES p, m name REFERENCES p (n), t text REFERENCES p (n))",
         "CREATE TABLE t (a int UNIQUE); CREATE TABLE u (LIKE t INCLUDING INDEXES, UNIQUE (a))",
         "CREATE TABLE t (a int PRIMARY KEY); CREATE TABLE u (LIKE t INCLUDING INDEXES, UNIQUE (a))",
         "CREATE TABLE t (a int PRIMARY KEY, b numeric UNIQUE, c varchar(3) UNIQUE, d date UNIQUE, e int[] UNIQUE); CREATE TABLE u (a bigint REFERENCES t, b int REFERENCES t (b), c char(2) REFERENCES t (c), d timestamptz REFERENCES t (d), e int[] REFERENCES t (e), f text REFERENCES t (c))",

@@ -234,6 +234,9 @@ public sealed record SqlTree(string Label, string? Value, ImmutableArray<SqlTree
         {
             JsonObject item => new JsonObject(item.OrderBy(entry => entry.Key, StringComparer.Ordinal).Select(entry => KeyValuePair.Create(entry.Key, Sort(entry.Value)))),
             JsonArray items => new JsonArray([.. items.Select(Sort)]),
+            // It writes 1.0e1 with its digits.
+            JsonValue number when number.GetValueKind() == JsonValueKind.Number && number.ToJsonString() is var digits && digits.Contains('e', StringComparison.OrdinalIgnoreCase)
+                && decimal.TryParse(digits, NumberStyles.Float, CultureInfo.InvariantCulture, out var power) => JsonValue.Create(power),
             _ => node?.DeepClone(),
         };
     }
