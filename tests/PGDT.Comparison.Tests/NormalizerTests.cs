@@ -161,6 +161,10 @@ public sealed class NormalizerTests(PostgresFixture postgres)
     [InlineData("z - interval '1 day' > '2020-01-01 10:00'", "(z - '1 day'::interval) > '2020-01-01 10:00:00+00'::timestamp with time zone")]
     [InlineData("t IN ('a')", "t = 'a'::text")]
     [InlineData("v IN (t, 'a')", "((v)::text = t) OR ((v)::text = 'a'::text)")]
+    [InlineData("j #>> '{user,id}' = 'a'", "(j #>> '{user,id}'::text[]) = 'a'::text")]
+    [InlineData("j #>> '{user,id}'", "j #>> '{user,id}'::text[]")]
+    [InlineData("j ->> 'type'", "j ->> 'type'::text")]
+    [InlineData("j -> 'type'", "j -> 'type'::text")]
     [InlineData("ci = 'a'", "ci OPERATOR(ext.=) 'a'::ext.citext")]
     public void Casts_that_postgresql_adds_do_not_count(string written, string stored)
     {
@@ -200,6 +204,7 @@ public sealed class NormalizerTests(PostgresFixture postgres)
         ["z"] = "timestamp with time zone",
         ["a"] = "integer[]",
         ["e"] = "app.status",
+        ["j"] = "jsonb",
         ["ci"] = "ext.citext",
     });
 

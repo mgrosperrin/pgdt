@@ -1,0 +1,11 @@
+CREATE TABLE t (a int, b text, c date, j jsonb, r int4range);
+CREATE INDEX t_fill ON t (a) WITH (fillfactor = 70);
+CREATE INDEX t_two ON t (a, b) WITH (fillfactor = '80', deduplicate_items = off);
+CREATE INDEX t_words ON t (b) WITH (deduplicate_items = yes);
+CREATE INDEX t_gin ON t USING gin (j) WITH (fastupdate = off, gin_pending_list_limit = 128);
+CREATE INDEX t_gin_flag ON t USING gin (j) WITH (fastupdate);
+CREATE INDEX t_gist ON t USING gist (r) WITH (buffering = on, fillfactor = 50);
+CREATE INDEX t_spgist ON t USING spgist (r) WITH (fillfactor = 60);
+CREATE INDEX t_hash ON t USING hash (a) WITH (fillfactor = 60);
+CREATE INDEX t_brin ON t USING brin (c) WITH (pages_per_range = 32, autosummarize = on);
+CREATE INDEX t_tablespace ON t (c) TABLESPACE pg_default;

@@ -111,6 +111,58 @@ internal sealed class CallTypes(ICatalog catalog, ImmutableArray<string> searchP
             : ArrayOf(answer.Items[0].Name);
     }
 
+    /// <summary>Whether a conversion always gives the same result, or <see langword="null"/> when nobody knows.</summary>
+    public CatalogVolatility? VolatilityOf(TypeCast cast) => TypeOf(cast.Arg) is { } from && Resolve(cast.TypeName) is { } to ? VolatilityOf(from, to) : null;
+
+    /// <summary>Whether an operator always gives the same result, or <see langword="null"/> when nobody knows.</summary>
+    /// <param name="candidates">Those that have the name, in the order of the search path.</param>
+    /// <param name="left">What is on the left, or <see langword="null"/> for an operator with nothing there.</param>
+    /// <param name="rightType">The type on the right.</param>
+    public CatalogVolatility? VolatilityOf(IEnumerable<CatalogOperator> candidates, Node? left, QualifiedName? rightType)
+    {
+        var leftType = TypeOf(left);
+        if (rightType is null || (left is not null && leftType is null) || Choose(candidates, leftType, rightType) is not { } chosen)
+        {
+            return null;
+        }
+
+        // PostgreSQL replaces text || anything by the conversion of the other side to a text.
+        return chosen.Name.Name != "||" ? chosen.Volatility
+            : chosen.Right.Name == "anynonarray" ? VolatilityOf(rightType, Text)
+            : chosen.Left?.Name == "anynonarray" ? VolatilityOf(leftType!, Text)
+            : chosen.Volatility;
+    }
+
+    private CatalogVolatility? VolatilityOf(QualifiedName from, QualifiedName to)
+    {
+        // PostgreSQL converts a text between quotes once, when it reads the statement.
+        (from, to) = (BaseOf(from), BaseOf(to));
+        if (from.Equals(Untyped) || from.Equals(to))
+        {
+            return CatalogVolatility.Immutable;
+        }
+
+        if (catalog.FindCasts(from, to).Items.FirstOrDefault() is { } cast)
+        {
+            return cast.Volatility;
+        }
+
+        if (Find(from) is not { } source || Find(to) is not { } target)
+        {
+            return null;
+        }
+
+        if (source.Kind == CatalogTypeKind.Array && target.Kind == CatalogTypeKind.Array)
+        {
+            return source.Element is { } item && target.Element is { } other ? VolatilityOf(item, other) : null;
+        }
+
+        // Anything else goes through a text. The functions for that of all enumerations, arrays, rows and ranges are STABLE.
+        var output = source.Kind == CatalogTypeKind.Base ? source.OutputVolatility : CatalogVolatility.Stable;
+        var input = target.Kind == CatalogTypeKind.Base ? target.InputVolatility : CatalogVolatility.Stable;
+        return output > input ? output : input;
+    }
+
     private QualifiedName? TypeOfElsewhere(Node node) => DeepRecursion.Run(() => TypeOf(node));
 
     private QualifiedName? FindType(Node node)

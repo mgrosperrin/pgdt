@@ -25,7 +25,14 @@ public interface IElementPart
 /// <param name="IsExclusive">
 /// Whether nothing else in the set can have it. If not, only the names that PostgreSQL generates avoid it.
 /// </param>
-public sealed record TakenName(string Scope, QualifiedName Name, bool IsExclusive = true);
+public sealed record TakenName(string Scope, QualifiedName Name, bool IsExclusive = true)
+{
+    /// <summary>
+    /// Whether statements use this name for the element itself, as <c>COMMENT ON INDEX</c>: the index is a part of its
+    /// table, but its name is one of the schema.
+    /// </summary>
+    public bool IsOwnName { get; init; }
+}
 
 /// <summary>A family of database objects: what its elements look like.</summary>
 public interface IElementKind : IElementPart

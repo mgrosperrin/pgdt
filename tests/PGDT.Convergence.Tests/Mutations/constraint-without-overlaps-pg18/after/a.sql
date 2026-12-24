@@ -1,0 +1,3 @@
+CREATE EXTENSION btree_gist;
+CREATE TABLE t (a int, r int4range, CONSTRAINT t_key UNIQUE (a, r WITHOUT OVERLAPS));
+CREATE TABLE u (a int, r int4range, CONSTRAINT u_t FOREIGN KEY (a, PERIOD r) REFERENCES t (a, PERIOD r));

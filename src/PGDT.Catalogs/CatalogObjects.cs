@@ -55,6 +55,12 @@ public sealed record CatalogType
 
     /// <summary>The array of this type, when there is one.</summary>
     public QualifiedName? Array { get; init; }
+
+    /// <summary>For a <see cref="CatalogTypeKind.Base"/> type, whether a text always gives the same value.</summary>
+    public CatalogVolatility InputVolatility { get; init; }
+
+    /// <summary>For a <see cref="CatalogTypeKind.Base"/> type, whether a value always gives the same text.</summary>
+    public CatalogVolatility OutputVolatility { get; init; }
 }
 
 /// <summary>A sort of routine.</summary>
@@ -200,6 +206,9 @@ public sealed record CatalogOperator
 
     /// <summary>The type of the result.</summary>
     public required QualifiedName Result { get; init; }
+
+    /// <summary>Whether it always gives the same result.</summary>
+    public CatalogVolatility Volatility { get; init; }
 }
 
 /// <summary>When PostgreSQL uses a cast.</summary>
@@ -226,6 +235,9 @@ public sealed record CatalogCast
 
     /// <summary>When it is used.</summary>
     public CatalogCastContext Context { get; init; }
+
+    /// <summary>Whether it always gives the same result.</summary>
+    public CatalogVolatility Volatility { get; init; }
 }
 
 /// <summary>A column.</summary>

@@ -90,7 +90,7 @@ internal sealed class AddedCasts(ExpressionTypes types)
                 return Operator(tree, name, symbol, operands);
 
             case [{ Label: SqlTree.Name, Value: { } function } name, { Label: "args" } arguments, .. var others] when tree.Label == nameof(FuncCall):
-                var signature = FindFunction(function, [.. arguments.Children.Select(TypeOf)])?.CallArguments.Select(argument => SqlTypeNames.ToDisplay(argument.Type)).ToImmutableArray();
+                var signature = FindFunction(function, [.. arguments.Children.Select(TypeOf)])?.CallArguments.Select(argument => Display(argument.Type)).ToImmutableArray();
                 var targets = TargetsOf(signature, arguments.Children);
                 return tree with
                 {
@@ -244,7 +244,7 @@ internal sealed class AddedCasts(ExpressionTypes types)
             case SqlTree.InList or nameof(A_ArrayExpr):
                 return tree.Children is [{ Children: var items }] && (CommonType(items) ?? (items.All(IsUntyped) ? Text : null)) is { } element ? element + "[]" : null;
             case nameof(FuncCall) when tree.Children is [{ Value: { } name }, ..]:
-                return FindFunction(name, [.. Under(tree, "args").Select(TypeOf)]) is { Returns: { } returned } ? Certain(SqlTypeNames.ToDisplay(returned)) : null;
+                return FindFunction(name, [.. Under(tree, "args").Select(TypeOf)]) is { Returns: { } returned } ? Certain(Display(returned)) : null;
         }
 
         if (Results(tree) is { } results)
@@ -255,7 +255,7 @@ internal sealed class AddedCasts(ExpressionTypes types)
         return tree.Children is not [{ Label: SqlTree.Operator, Value: { } symbol }, .. var operands] ? null
             : tree.Label == nameof(A_Expr_Kind.AexprNullif) ? TypeOf(operands[0])
             : tree.Label != nameof(A_Expr_Kind.AexprOp) ? Boolean
-            : FindOperator(symbol, [.. operands.Select(TypeOf)]) is { } signature ? OperatorsOf(symbol, signature.Length).Where(item => SignatureOf(item).SequenceEqual(signature)).Select(item => Certain(SqlTypeNames.ToDisplay(item.Result))).FirstOrDefault()
+            : FindOperator(symbol, [.. operands.Select(TypeOf)]) is { } signature ? OperatorsOf(symbol, signature.Length).Where(item => SignatureOf(item).SequenceEqual(signature)).Select(item => Certain(Display(item.Result))).FirstOrDefault()
             : null;
     }
 
@@ -318,7 +318,7 @@ internal sealed class AddedCasts(ExpressionTypes types)
 
         var candidates = Catalog.FindRoutines(new(CatalogPack.SystemSchema, parsed.Name)).Items
             .Where(routine => routine.CallArguments.Count() == arguments.Length && routine.CallArguments.All(argument => argument.Mode != CatalogArgumentMode.Variadic))
-            .Select(routine => (Routine: routine, Signature: routine.CallArguments.Select(argument => SqlTypeNames.ToDisplay(argument.Type)).ToImmutableArray())).ToList();
+            .Select(routine => (Routine: routine, Signature: routine.CallArguments.Select(argument => Display(argument.Type)).ToImmutableArray())).ToList();
         return Choose([.. candidates.Select(candidate => candidate.Signature)], arguments) is { } chosen ? candidates.Find(candidate => candidate.Signature.SequenceEqual(chosen)).Routine : null;
     }
 
@@ -353,7 +353,11 @@ internal sealed class AddedCasts(ExpressionTypes types)
         Catalog.FindOperators(new(CatalogPack.SystemSchema, symbol)).Items.Where(item => (item.Left is null) == (count == 1));
 
     private static ImmutableArray<string> SignatureOf(CatalogOperator item) =>
-        item.Left is null ? [SqlTypeNames.ToDisplay(item.Right)] : [SqlTypeNames.ToDisplay(item.Left), SqlTypeNames.ToDisplay(item.Right)];
+        item.Left is null ? [Display(item.Right)] : [Display(item.Left), Display(item.Right)];
+
+    /// <summary>The name of a type in a cast. An array has a name in the catalog that nobody writes: _text.</summary>
+    private static string Display(QualifiedName type) =>
+        type.Name.StartsWith('_') && Catalog.FindTypes(type).Items is [{ Category: 'A', Element: { } element }] ? SqlTypeNames.ToDisplay(element) + "[]" : SqlTypeNames.ToDisplay(type);
 
     /// <summary>The type, unless it stands for others.</summary>
     private static string? Certain(string type) => type.StartsWith("any", StringComparison.Ordinal) || type.StartsWith("\"any", StringComparison.Ordinal) ? null : type;

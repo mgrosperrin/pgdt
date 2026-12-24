@@ -5,6 +5,7 @@ using PGDT.Core.Kinds;
 using PGDT.Core.Modeling;
 using PGDT.Elements.Constraints;
 using PGDT.Elements.Expressions;
+using PGDT.Elements.Indexes;
 using PGDT.Parsing;
 using PgSqlParser;
 
@@ -65,9 +66,10 @@ internal sealed record TableTemplate(int Position, TableTemplate.Part Parts, Qua
         }
 
         // PostgreSQL chooses the names of the new indexes, and so of the constraints that they are for.
-        foreach (var (number, key) in constraints.Where(child => Parts.HasFlag(Part.Indexes) && (child.Get(ConstraintKind.Type) is ConstraintKind.PrimaryKey or ConstraintKind.Unique)).Index())
+        var indexes = template.Children.Where(child => child.Id.Kind == IndexKind.KindId);
+        foreach (var (number, index) in constraints.Where(child => ConstraintKind.HasIndex(child.Get(ConstraintKind.Type))).Concat(indexes).Where(_ => Parts.HasFlag(Part.Indexes)).Index())
         {
-            CopyKey(table, key, string.Create(CultureInfo.InvariantCulture, $"\u0001like {Position:D4} {number:D4}"));
+            CopyIndex(table, template, index, string.Create(CultureInfo.InvariantCulture, $"\u0001like {Position:D4} {number:D4}"), context);
         }
     }
 
@@ -141,13 +143,28 @@ internal sealed record TableTemplate(int Position, TableTemplate.Part Parts, Qua
         }
     }
 
-    private static void CopyKey(ElementBuilder table, Element key, string name) =>
-        table.AddChild(new ElementBuilder(ConstraintKind.IdOf(table.Id.Name, name)) { Origin = table.Origin, IsNameGenerated = true }
-            .Set(ConstraintKind.Type, key.Get(ConstraintKind.Type))
-            .Set(ConstraintKind.Columns, ConstraintKind.ColumnsOf(table.Id.Name, key.Get(ConstraintKind.Columns).Select(column => column.Name.Name)))
-            .Set(ConstraintKind.IsNullsNotDistinct, key.Get(ConstraintKind.IsNullsNotDistinct))
-            .Set(ConstraintKind.IsDeferrable, key.Get(ConstraintKind.IsDeferrable))
-            .Set(ConstraintKind.IsInitiallyDeferred, key.Get(ConstraintKind.IsInitiallyDeferred)));
+    private void CopyIndex(ElementBuilder table, Element template, Element index, string name, ExpansionContext context)
+    {
+        var id = new ElementId(index.Id.Kind, table.Id.Name.Append(name));
+        var copy = index.ToBuilder().WithId(id);
+        copy.Origin = table.Origin;
+        copy.IsNameGenerated = true;
+        copy.Comment = null;
+        copy.Set(ConstraintKind.Columns, ConstraintKind.ColumnsOf(table.Id.Name, index.Get(ConstraintKind.Columns).Select(column => column.Name.Name)))
+            .Set(IndexDefinition.Keys, [.. IndexDefinition.KeysOf(index).Select(key => (key with
+            {
+                Expression = key.Expression is null ? null : WithoutTable(key.Expression, template),
+
+                // PostgreSQL forgets it.
+                Collation = key.Collation is "\"default\"" or "pg_catalog.\"default\"" ? null : key.Collation,
+            }).ToValue())])
+            .Set(IndexDefinition.Predicate, index.Get(IndexDefinition.Predicate) is { } predicate ? WithoutTable(predicate, template) : null);
+        table.AddChild(copy);
+        if (Parts.HasFlag(Part.Comments) && index.Id.Kind == IndexKind.KindId)
+        {
+            context.CopyComment(template, index.Id, id);
+        }
+    }
 
     /// <summary>An expression can say <c>b.x</c>, which means nothing in the copy.</summary>
     private static string WithoutTable(string sql, Element template)

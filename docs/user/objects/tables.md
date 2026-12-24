@@ -17,7 +17,7 @@ COMMENT ON TABLE name IS 'text';
 COMMENT ON COLUMN table.column IS 'text';
 ```
 
-The constraints, such as `PRIMARY KEY`, have [their own page](constraints.md). `VIRTUAL` needs PostgreSQL 18. A table is written in one statement: `ALTER TABLE ... ADD COLUMN` is an error ([PGDT1015](../diagnostics/PGDT1015.md)).
+The constraints, such as `PRIMARY KEY`, have [their own page](constraints.md), and [indexes](indexes.md) too. `VIRTUAL` needs PostgreSQL 18. A table is written in one statement: `ALTER TABLE ... ADD COLUMN` is an error ([PGDT1015](../diagnostics/PGDT1015.md)).
 
 PGDT checks the types, the columns, the collations and the functions of the expressions: a name that does not exist is an error.
 
@@ -37,7 +37,7 @@ For a new table, prefer `GENERATED ALWAYS AS IDENTITY`: it is the SQL standard, 
 
 `LIKE` copies the columns of another table when the project is built, and the link is then forgotten, as in PostgreSQL. The package has the copy, and a change of the first table changes the copies too at the next deployment.
 
-The names, the types, the collations and `NOT NULL` are always copied. The parts are `COMMENTS`, `CONSTRAINTS` (the checks), `DEFAULTS`, `GENERATED`, `IDENTITY`, `INDEXES` (the primary key and the unique constraints), and `ALL`. Foreign keys are never copied. With `DEFAULTS`, the copy of a `serial` column uses the sequence of the first table: prefer an identity column.
+The names, the types, the collations and `NOT NULL` are always copied. The parts are `COMMENTS`, `CONSTRAINTS` (the checks), `DEFAULTS`, `GENERATED`, `IDENTITY`, `INDEXES` (the primary key, the unique constraints, `EXCLUDE` and the [indexes](indexes.md)), and `ALL`. Foreign keys are never copied. With `DEFAULTS`, the copy of a `serial` column uses the sequence of the first table: prefer an identity column.
 
 ## Changes
 

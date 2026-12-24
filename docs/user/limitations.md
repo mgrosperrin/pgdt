@@ -4,7 +4,7 @@ What PGDT does not handle. This page grows with each feature.
 
 ## Objects
 
-Projects can contain [schemas and extensions](objects/schemas-extensions.md), [sequences](objects/sequences.md) and [tables](objects/tables.md) with their [constraints](objects/constraints.md). Statements about other objects are errors ([PGDT1016](diagnostics/PGDT1016.md)) until PGDT supports them.
+Projects can contain [schemas and extensions](objects/schemas-extensions.md), [sequences](objects/sequences.md) and [tables](objects/tables.md) with their [constraints](objects/constraints.md) and [indexes](objects/indexes.md). Statements about other objects are errors ([PGDT1016](diagnostics/PGDT1016.md)) until PGDT supports them.
 
 ## Reading a database
 
@@ -20,7 +20,6 @@ Projects can contain [schemas and extensions](objects/schemas-extensions.md), [s
 - The owner of a schema is read, but not compared yet.
 - When someone removed the comment that PostgreSQL gives to `public` or to an extension, a comparison with a project that has the object but does not mention this comment does not show it.
 - PGDT cannot always tell whether two expressions mean the same: see [what PGDT cannot tell](guides/comparing.md#what-pgdt-cannot-tell).
-
 - A constant of the type `timestamp with time zone` without a time zone is read in the one of the session. When the target has another time zone than the one in use when the constraint was made, PGDT makes the constraint again.
 
 ## Deploying
@@ -31,7 +30,7 @@ Projects can contain [schemas and extensions](objects/schemas-extensions.md), [s
 - When the source is a database, the roles that own its new schemas must exist in the target.
 - Renames are not detected: an object with a new name is a new object, and the old one is only in the target.
 - `pgdt publish --dry-run` cannot try a step that PostgreSQL refuses in a transaction, or a script with `COMMIT`.
-
+- Creating an index again loses what [PGDT does not read](objects/indexes.md#not-supported-yet), such as `CLUSTER`.
 - With a type of an extension that has its own operators, such as `citext`, `IS DISTINCT FROM`, `NULLIF` and `CASE a WHEN b` have no place for the schema of an operator. PGDT refuses them with [PGDT2030](diagnostics/PGDT2030.md), which says how to write them.
 - Some functions of extensions look for others with the search path, and a deployment has an empty one: in an expression, `earth_distance` and `earth_box` of `earthdistance` can fail with PostgreSQL 15, and `unaccent('unaccent', text)` needs the schema in the name of its dictionary, such as `'public.unaccent'`.
 

@@ -117,12 +117,15 @@ public static class CatalogPackExtractor
             "pg_type", "typnamespace",
             """
             t.typtype::text, t.typcategory::text, t.typispreferred, t.typelem::bigint, t.typbasetype::bigint, t.typarray::bigint,
-            r.rngsubtype::bigint, mr.rngtypid::bigint, EXISTS (SELECT FROM pg_catalog.pg_type e WHERE e.typarray = t.oid)
+            r.rngsubtype::bigint, mr.rngtypid::bigint, EXISTS (SELECT FROM pg_catalog.pg_type e WHERE e.typarray = t.oid),
+            i.provolatile::text, o.provolatile::text
             """,
             """
             LEFT JOIN pg_catalog.pg_range r ON r.rngtypid = t.oid
             LEFT JOIN pg_catalog.pg_range mr ON mr.rngmultitypid = t.oid
             LEFT JOIN pg_catalog.pg_type e ON e.typarray = t.oid
+            LEFT JOIN pg_catalog.pg_proc i ON i.oid = t.typinput AND t.typtype = 'b' AND e.oid IS NULL
+            LEFT JOIN pg_catalog.pg_proc o ON o.oid = t.typoutput AND t.typtype = 'b' AND e.oid IS NULL
             LEFT JOIN pg_catalog.pg_class c ON c.oid = coalesce(nullif(t.typrelid, 0), e.typrelid)
             """,
             "t.typisdefined AND (c.oid IS NULL OR c.relnamespace <> t.typnamespace OR t.typname <> CASE WHEN t.typrelid = 0 THEN '_' ELSE '' END || c.relname)",
@@ -144,6 +147,8 @@ public static class CatalogPackExtractor
                 Element = Type(row, 6) ?? Type(row, 9) ?? Type(row, 10),
                 Base = Type(row, 7),
                 Array = Type(row, 8),
+                InputVolatility = Volatility(row, 12),
+                OutputVolatility = Volatility(row, 13),
             });
 
         private Task<ImmutableArray<CatalogRoutine>> ReadRoutinesAsync() => SelectAsync(
@@ -186,12 +191,7 @@ public static class CatalogPackExtractor
                     DefaultCount = row.GetInt32(7),
                     Returns = kind == CatalogRoutineKind.Procedure && returns.Name == "void" ? null : returns,
                     ReturnsSet = row.GetBoolean(9),
-                    Volatility = row.GetString(10) switch
-                    {
-                        "i" => CatalogVolatility.Immutable,
-                        "s" => CatalogVolatility.Stable,
-                        _ => CatalogVolatility.Volatile,
-                    },
+                    Volatility = Volatility(row, 10),
                     IsStrict = row.GetBoolean(11),
                     Parallel = row.GetString(12) switch
                     {
@@ -204,17 +204,31 @@ public static class CatalogPackExtractor
             });
 
         private Task<ImmutableArray<CatalogOperator>> ReadOperatorsAsync() => SelectAsync(
-            "pg_operator", "oprnamespace", "t.oprleft::bigint, t.oprright::bigint, t.oprresult::bigint", "", "t.oprresult <> 0",
+            "pg_operator", "oprnamespace", "t.oprleft::bigint, t.oprright::bigint, t.oprresult::bigint, p.provolatile::text",
+            "LEFT JOIN pg_catalog.pg_proc p ON p.oid = t.oprcode", "t.oprresult <> 0",
             row => new CatalogOperator
             {
                 Name = Name(row, 0),
                 Left = Type(row, 3),
                 Right = _types[row.GetInt64(4)],
                 Result = _types[row.GetInt64(5)],
+                Volatility = Volatility(row, 6),
             });
 
         private Task<ImmutableArray<CatalogCast>> ReadCastsAsync() => SelectAsync(
-            "pg_cast", null, "t.castsource::bigint, t.casttarget::bigint, t.castcontext::text", "", "true",
+            "pg_cast", null,
+            """
+            t.castsource::bigint, t.casttarget::bigint, t.castcontext::text,
+            CASE t.castmethod WHEN 'f' THEN f.provolatile::text WHEN 'i' THEN greatest(o.provolatile::text, i.provolatile::text) END
+            """,
+            """
+            LEFT JOIN pg_catalog.pg_proc f ON f.oid = t.castfunc
+            JOIN pg_catalog.pg_type cs ON cs.oid = t.castsource
+            JOIN pg_catalog.pg_proc o ON o.oid = cs.typoutput
+            JOIN pg_catalog.pg_type ct ON ct.oid = t.casttarget
+            JOIN pg_catalog.pg_proc i ON i.oid = ct.typinput
+            """,
+            "true",
             row => new CatalogCast
             {
                 Source = _types[row.GetInt64(3)],
@@ -225,6 +239,7 @@ public static class CatalogPackExtractor
                     "a" => CatalogCastContext.Assignment,
                     _ => CatalogCastContext.Explicit,
                 },
+                Volatility = Volatility(row, 6),
             });
 
         private async Task<ImmutableArray<CatalogRelation>> ReadRelationsAsync()
@@ -358,6 +373,13 @@ public static class CatalogPackExtractor
 
             return new(schema, row.GetString(column + 1));
         }
+
+        private static CatalogVolatility Volatility(DbDataReader row, int column) => Text(row, column) switch
+        {
+            null or "i" => CatalogVolatility.Immutable,
+            "s" => CatalogVolatility.Stable,
+            _ => CatalogVolatility.Volatile,
+        };
 
         private QualifiedName? Type(DbDataReader row, int column) =>
             row.IsDBNull(column) || row.GetInt64(column) == 0 ? null : _types[row.GetInt64(column)];

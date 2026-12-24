@@ -1,0 +1,20 @@
+CREATE TABLE t (a int, b text, c varchar(9), r int4range, j jsonb);
+
+CREATE INDEX i_method ON t USING hash (a);
+CREATE INDEX i_keys ON t (a, c);
+CREATE INDEX i_order ON t (a DESC, b);
+CREATE INDEX i_collation ON t (b COLLATE "C");
+CREATE INDEX i_class ON t (b text_pattern_ops);
+CREATE INDEX i_expression ON t (upper(b));
+CREATE INDEX i_included ON t (a) INCLUDE (c);
+CREATE INDEX i_predicate ON t (a) WHERE a > 1;
+CREATE INDEX i_no_predicate ON t (a);
+CREATE UNIQUE INDEX i_unique ON t (a);
+CREATE UNIQUE INDEX i_nulls ON t (a) NULLS NOT DISTINCT;
+CREATE INDEX i_parameters ON t USING brin (a int4_bloom_ops (n_distinct_per_range = 20));
+CREATE INDEX i_storage ON t (a) WITH (fillfactor = 60);
+CREATE INDEX i_storage_all ON t (a);
+CREATE INDEX i_comment ON t (a);
+COMMENT ON INDEX i_comment IS 'new';
+CREATE INDEX i_same ON t (a);
+COMMENT ON INDEX i_unique IS 'kept';

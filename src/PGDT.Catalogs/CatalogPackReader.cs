@@ -175,6 +175,7 @@ internal sealed class CatalogPackReader(Func<string, string> mapSchema)
     {
         QualifiedName? name = null, element = null, @base = null, array = null;
         var (kind, category, isPreferred) = (CatalogTypeKind.Base, '\0', false);
+        var (input, output) = (CatalogVolatility.Immutable, CatalogVolatility.Immutable);
         ReadObject(ref json, (ref Utf8JsonReader json, string member) =>
         {
             switch (member)
@@ -200,11 +201,28 @@ internal sealed class CatalogPackReader(Func<string, string> mapSchema)
                 case "array":
                     array = ReadName(ref json);
                     break;
+                case "inputVolatility":
+                    input = ReadEnum<CatalogVolatility>(ref json);
+                    break;
+                case "outputVolatility":
+                    output = ReadEnum<CatalogVolatility>(ref json);
+                    break;
                 default:
                     throw Unknown(member);
             }
         });
-        return new() { Name = Required(name), Kind = kind, Category = category != '\0' ? category : throw new JsonException("A member is missing."), IsPreferred = isPreferred, Element = element, Base = @base, Array = array };
+        return new()
+        {
+            Name = Required(name),
+            Kind = kind,
+            Category = category != '\0' ? category : throw new JsonException("A member is missing."),
+            IsPreferred = isPreferred,
+            Element = element,
+            Base = @base,
+            Array = array,
+            InputVolatility = input,
+            OutputVolatility = output,
+        };
     }
 
     private CatalogRoutine ReadRoutine(ref Utf8JsonReader json)
@@ -295,21 +313,37 @@ internal sealed class CatalogPackReader(Func<string, string> mapSchema)
     private CatalogOperator ReadOperator(ref Utf8JsonReader json)
     {
         QualifiedName? name = null, left = null, right = null, result = null;
-        ReadObject(ref json, (ref Utf8JsonReader json, string member) => _ = member switch
+        var volatility = CatalogVolatility.Immutable;
+        ReadObject(ref json, (ref Utf8JsonReader json, string member) =>
         {
-            "name" => name = ReadName(ref json),
-            "left" => left = ReadName(ref json),
-            "right" => right = ReadName(ref json),
-            "result" => result = ReadName(ref json),
-            _ => throw Unknown(member),
+            switch (member)
+            {
+                case "name":
+                    name = ReadName(ref json);
+                    break;
+                case "left":
+                    left = ReadName(ref json);
+                    break;
+                case "right":
+                    right = ReadName(ref json);
+                    break;
+                case "result":
+                    result = ReadName(ref json);
+                    break;
+                case "volatility":
+                    volatility = ReadEnum<CatalogVolatility>(ref json);
+                    break;
+                default:
+                    throw Unknown(member);
+            }
         });
-        return new() { Name = Required(name), Left = left, Right = Required(right), Result = Required(result) };
+        return new() { Name = Required(name), Left = left, Right = Required(right), Result = Required(result), Volatility = volatility };
     }
 
     private CatalogCast ReadCast(ref Utf8JsonReader json)
     {
         QualifiedName? source = null, target = null;
-        var context = CatalogCastContext.Implicit;
+        var (context, volatility) = (CatalogCastContext.Implicit, CatalogVolatility.Immutable);
         ReadObject(ref json, (ref Utf8JsonReader json, string member) =>
         {
             switch (member)
@@ -323,11 +357,14 @@ internal sealed class CatalogPackReader(Func<string, string> mapSchema)
                 case "context":
                     context = ReadEnum<CatalogCastContext>(ref json);
                     break;
+                case "volatility":
+                    volatility = ReadEnum<CatalogVolatility>(ref json);
+                    break;
                 default:
                     throw Unknown(member);
             }
         });
-        return new() { Source = Required(source), Target = Required(target), Context = context };
+        return new() { Source = Required(source), Target = Required(target), Context = context, Volatility = volatility };
     }
 
     private CatalogRelation ReadRelation(ref Utf8JsonReader json)

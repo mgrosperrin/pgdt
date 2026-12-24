@@ -343,7 +343,7 @@ public sealed class ColumnKind : IElementKind, IStatementBinder, IReferenceResol
 
         if (element.Get(Generated) is { } expression)
         {
-            element.Set(Generated, new ExpressionResolver(element, table, context).Resolve(expression));
+            element.Set(Generated, new ExpressionResolver(element, table, context, mustBeImmutable: true).Resolve(expression));
         }
     }
 
@@ -387,6 +387,36 @@ public sealed class ColumnKind : IElementKind, IStatementBinder, IReferenceResol
         var table = context.IsTargetProject ? context.Source.ParentOf(source.Id) : context.Target.ParentOf(target.Id);
         return new((table?.Children ?? []).Where(child => child.Id.Kind == KindId)
             .ToDictionary(column => column.Id.Name.Name, column => TypeNameNormalizer.Normalize(column.Get(Type)!), StringComparer.Ordinal));
+    }
+
+    /// <summary>Compares the expressions of two constraints or indexes.</summary>
+    internal static ComparisonResult CompareExpressions(string wanted, string current, Element source, Element target, ComparisonContext context)
+    {
+        var result = ExpressionNormalizer.Compare(wanted, current, TypesFor(source, target, context));
+
+        // PostgreSQL reads the expression again when the type of a column changes: it can refuse it, or keep casts for the
+        // type that the column had. It reads all the rows anyway.
+        return result != ComparisonResult.Different && UsesChangedType(wanted, source, target, context) ? ComparisonResult.Different : result;
+    }
+
+    private static bool UsesChangedType(string expression, Element source, Element target, ComparisonContext context)
+    {
+        if (context.Source.ParentOf(source.Id) is not { } table || context.Target.ParentOf(target.Id) is not { } previous)
+        {
+            return false;
+        }
+
+        // The length counts for nothing in the casts.
+        var types = previous.Children.Where(child => child.Id.Kind == KindId).ToDictionary(column => context.ToSource(column.Id), TypeOf);
+        return SqlTree.Parse(expression)?.Columns().Select(column => table.Children.FirstOrDefault(child => child.Id.Equals(IdOf(table.Id.Name, column.Name)))).OfType<Element>()
+            .Any(column => types.TryGetValue(column.Id, out var type) && type != TypeOf(column)) == true;
+
+        static string TypeOf(Element column)
+        {
+            var type = TypeNameNormalizer.Normalize(column.Get(Type)!);
+            var (start, end) = (type.IndexOf('(', StringComparison.Ordinal), type.IndexOf(')', StringComparison.Ordinal));
+            return start < 0 ? type : type.Remove(start, end - start + 1);
+        }
     }
 
     /// <summary>PostgreSQL reads a text as a value of the type of the column, without its length.</summary>

@@ -4,7 +4,7 @@ Code: `src/PGDT.Elements/Constraints`. For users: [constraints.md](../../user/ob
 
 ## Decisions
 
-- **One kind for the four types**, a child of a table. `Type` says which. `NOT NULL` is not one of them: it is a property of the column.
+- **One kind for the five types**, a child of a table. `Type` says which. `NOT NULL` is not one of them: it is a property of the column.
 - **Every way to write a constraint gives the same element**: `ConstraintBinder` makes a table constraint of what is after a column. PostgreSQL does not remember which one it was.
 - **A foreign key goes in `Early` and comes in `Late`**, even for a new table. `IsCreatedWithParent` and `IsDroppedWithParent` are false for it. This is why two tables that reference each other need nothing special. The other constraints are created with their table.
 - **A foreign key to nothing but a table** (`REFERENCES t`) gets the columns of the primary key when it is resolved, as PostgreSQL does. It depends on the key that it uses, so it is created again when this key changes.
@@ -15,6 +15,7 @@ Code: `src/PGDT.Elements/Constraints`. For users: [constraints.md](../../user/ob
 - **A check that uses a column whose type changes is made again**, even when its text did not change: the server would read the stored condition with the new type, which it can refuse, or which keeps the casts of the old one.
 - **A foreign key to something that is not read is not read either**, with PGDT0018: a project could not say it, so a deployment would drop it.
 - **Keys that `LIKE` copies are not compared with the written ones** (PGDT1031): PostgreSQL makes them on their own. They have the origin of the table.
+- **An exclusion constraint is an index with operators**: its keys, its options and their comparison are those of `IndexDefinition` ([index.md](index.md)). The storage parameters of the index of any constraint change in place.
 - **Only the timing of a foreign key changes in place** (`ALTER CONSTRAINT`). Everything else is a new constraint: the server checks the rows, in the transaction.
 
 ## Names
@@ -38,7 +39,7 @@ PostgreSQL before 18 accepts `a int NULL PRIMARY KEY`, and PostgreSQL 18 does no
 
 | Since | What |
 |---|---|
-| 18 | `NOT ENFORCED`, `NOT NULL` with a name or as a table constraint |
+| 18 | `NOT ENFORCED`, `WITHOUT OVERLAPS`, `PERIOD`, `NOT NULL` with a name or as a table constraint |
 
 ## Tests
 

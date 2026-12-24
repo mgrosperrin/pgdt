@@ -1,0 +1,13 @@
+CREATE SCHEMA shop;
+CREATE TABLE shop.customer (id bigint GENERATED ALWAYS AS IDENTITY CONSTRAINT customer_pkey PRIMARY KEY, email text NOT NULL, name text NOT NULL, deleted_at timestamptz);
+CREATE TABLE shop.product (id bigint CONSTRAINT product_pkey PRIMARY KEY, name text NOT NULL, tags text[] NOT NULL DEFAULT '{}', details jsonb, price numeric(12, 2));
+CREATE TABLE shop.orders (id bigint CONSTRAINT orders_pkey PRIMARY KEY, customer_id bigint NOT NULL CONSTRAINT orders_customer REFERENCES shop.customer, status text NOT NULL, created_at timestamptz NOT NULL DEFAULT now());
+CREATE UNIQUE INDEX customer_email ON shop.customer (lower(email)) WHERE deleted_at IS NULL;
+CREATE INDEX customer_name ON shop.customer (name text_pattern_ops);
+CREATE INDEX product_tags ON shop.product USING gin (tags);
+CREATE INDEX product_details ON shop.product USING gin (details jsonb_path_ops) WITH (fastupdate = off);
+CREATE INDEX product_search ON shop.product USING gin (to_tsvector('french', name));
+CREATE INDEX orders_customer_idx ON shop.orders (customer_id, created_at DESC) INCLUDE (status);
+CREATE INDEX orders_pending ON shop.orders (created_at) WHERE status IN ('new', 'paid');
+CREATE INDEX orders_created ON shop.orders USING brin (created_at) WITH (pages_per_range = 64);
+COMMENT ON INDEX shop.orders_pending IS 'for the preparation';

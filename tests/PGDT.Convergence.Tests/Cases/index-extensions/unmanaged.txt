@@ -1,0 +1,9 @@
+extension:bloom version
+extension:btree_gin version
+extension:btree_gist version
+extension:citext version
+extension:hstore version
+extension:intarray version
+extension:ltree version
+extension:pg_trgm version
+schema:tools owner

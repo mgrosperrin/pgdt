@@ -51,6 +51,11 @@
       "default": 0,
       "description": "How many seconds PGDT waits for the answer to a statement. 0: no limit."
     },
+    "createIndexesConcurrently": {
+      "type": "boolean",
+      "default": false,
+      "description": "Create the indexes of existing tables without stopping those who write in them."
+    },
     "onUnverifiable": {
       "enum": ["warn", "ignore", "fail"],
       "default": "warn",

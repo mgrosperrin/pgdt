@@ -1,5 +1,6 @@
 using System.Collections.Immutable;
 using System.Diagnostics.CodeAnalysis;
+using System.Globalization;
 using PGDT.Core.Diagnostics;
 using PGDT.Core.Kinds;
 using PGDT.Core.Modeling;
@@ -17,6 +18,10 @@ internal sealed class Assembler(CompilationSettings settings, DiagnosticBag diag
     private readonly Dictionary<(string Scope, QualifiedName Name), List<Slot>> _names = [];
     private readonly ILookup<string, IElementKind> _kindsByScope = settings.Kinds.Kinds.ToLookup(kind => kind.NameScope, StringComparer.Ordinal);
     private readonly List<(ElementId Template, ElementId From, ElementId Copy, ElementId To)> _comments = [];
+
+    // From the provisional ids of the copies.
+    private readonly Dictionary<ElementId, ElementId> _generated = [];
+    private Dictionary<(string Scope, QualifiedName Name), (Slot Slot, ElementId Child)>? _children;
     private SymbolTable? _symbols;
 
     /// <summary>Puts bound elements together.</summary>
@@ -63,6 +68,11 @@ internal sealed class Assembler(CompilationSettings settings, DiagnosticBag diag
         AddImplicitElements(names, context);
         CheckOtherNames();
         cancellationToken.ThrowIfCancellationRequested();
+        if (bound.Any(item => item is { IsSupplement: true, Target.Parent: null }))
+        {
+            IndexChildren();
+        }
+
         foreach (var supplement in bound.Where(item => item.IsSupplement))
         {
             Complete(supplement.Element, supplement.Target!);
@@ -121,6 +131,12 @@ internal sealed class Assembler(CompilationSettings settings, DiagnosticBag diag
         }
 
         var id = new ElementId(child.Id.Kind, parent.Id.Name.Append(child.Id.Name.Name), child.Id.Signature);
+        for (var number = 1; child.IsNameGenerated && parent.HasChild(id); number++)
+        {
+            // Several statements can leave a name out, and the order of the numbers is theirs.
+            id = new(id.Kind, parent.Id.Name.Append(string.Create(CultureInfo.InvariantCulture, $"{child.Id.Name.Name}{number:D4}")), id.Signature);
+        }
+
         if (parent.HasChild(id))
         {
             ReportDuplicate(child, parent.Child(id).Origin, parent.Child(id).Provider);
@@ -233,7 +249,7 @@ internal sealed class Assembler(CompilationSettings settings, DiagnosticBag diag
         foreach (var (template, from, copy, to) in _comments)
         {
             // What a script says about the copy wins.
-            var child = _slots[copy].Builder.Child(to);
+            var child = _slots[copy].Builder.Child(_generated.GetValueOrDefault(to, to));
             child.Comment ??= _slots[template].Build().Children.First(item => item.Id.Equals(from)).Comment;
         }
     }
@@ -269,6 +285,7 @@ internal sealed class Assembler(CompilationSettings settings, DiagnosticBag diag
                 var named = child.WithId(id);
                 parent.AddChild(named);
                 AddOtherNames(named.Build(), names);
+                _generated[child.Id] = id;
             }
 
             foreach (var child in parent.Children)
@@ -394,6 +411,11 @@ internal sealed class Assembler(CompilationSettings settings, DiagnosticBag diag
         {
             slot = FindTopLevel(target);
             element = slot?.Builder;
+            if (slot is null && _children is not null && settings.Options.GetCandidates(target.Name).Select(name => (target.NameScope, name)).FirstOrDefault(_children.ContainsKey) is { name: not null } key)
+            {
+                (slot, var child) = _children[key];
+                element = Descendant(slot.Builder, child);
+            }
         }
         else if (TryFind(target.Parent, out slot, out var parent))
         {
@@ -404,6 +426,25 @@ internal sealed class Assembler(CompilationSettings settings, DiagnosticBag diag
 
         return slot is not null && element is not null;
     }
+
+    /// <summary>Finds what statements name as if it was not a part of something, such as an index. Once all the names are known.</summary>
+    private void IndexChildren()
+    {
+        _children = [];
+        foreach (var slot in _slots.Values.OrderBy(slot => slot.Id))
+        {
+            foreach (var child in slot.Build().SelfAndDescendants().Skip(1))
+            {
+                foreach (var name in _kinds.Get(child.Id.Kind).GetOtherNames(child).Where(name => name.IsOwnName))
+                {
+                    _children.TryAdd((name.Scope, name.Name), (slot, child.Id));
+                }
+            }
+        }
+    }
+
+    private static ElementBuilder? Descendant(ElementBuilder element, ElementId id) =>
+        element.HasChild(id) ? element.Child(id) : element.Children.Select(child => Descendant(child, id)).FirstOrDefault(found => found is not null);
 
     private Slot? FindTopLevel(ElementTarget target)
     {

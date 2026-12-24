@@ -106,9 +106,6 @@ public sealed class TableKind : IStatementBinder, ITemplateExpander, IImplicitEl
             {
                 switch (constraint.Contype)
                 {
-                    case ConstrType.ConstrExclusion:
-                        UnsupportedClause.Report("EXCLUDE", constraint.Location, statement, context);
-                        break;
                     case ConstrType.ConstrNotnull:
                         notNull.Add(constraint);
                         break;
@@ -198,7 +195,7 @@ public sealed class TableKind : IStatementBinder, ITemplateExpander, IImplicitEl
                 var columns = difference.Source!.Children.Where(child => child.Id.Kind == ColumnKind.KindId)
                     .OrderBy(column => column.Get(ColumnKind.Position)).Select(ColumnKind.Definition);
                 var constraints = difference.Source.Children.Where(child => child.Id.Kind == ConstraintKind.KindId && child.Get(ConstraintKind.Type) != ConstraintKind.ForeignKey)
-                    .OrderBy(constraint => constraint.Get(ConstraintKind.Type) switch { ConstraintKind.PrimaryKey => 0, ConstraintKind.Unique => 1, _ => 2 }).Select(ConstraintKind.Definition);
+                    .OrderBy(constraint => constraint.Get(ConstraintKind.Type) switch { ConstraintKind.PrimaryKey => 0, ConstraintKind.Unique => 1, ConstraintKind.Exclusion => 2, _ => 3 }).Select(ConstraintKind.Definition);
                 yield return new(id, OperationKind.Create, $"CREATE TABLE {id.Name.ToSql()} ({string.Join(',', columns.Concat(constraints).Select(line => $"\n    {line}"))}\n)", TableMessages.PlanCreateTable(id));
                 break;
         }

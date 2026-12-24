@@ -1,0 +1,11 @@
+CREATE TABLE orders (id int, status text, code varchar(5), total numeric(9, 2), sent_at timestamptz, day date, is_open boolean, kind char(1));
+CREATE INDEX orders_open ON orders (id) WHERE is_open;
+CREATE INDEX orders_closed ON orders (id) WHERE NOT is_open AND sent_at IS NOT NULL;
+CREATE UNIQUE INDEX orders_code ON orders (code) WHERE status = 'new';
+CREATE INDEX orders_status ON orders (status) WHERE status IN ('new', 'paid') AND code <> 'x';
+CREATE INDEX orders_code_in ON orders (id) WHERE code IN ('a', 'b');
+CREATE INDEX orders_total ON orders (total) WHERE total BETWEEN 10 AND 100;
+CREATE INDEX orders_day ON orders (day) WHERE day >= '2024-01-01' AND day < DATE '2025-01-01';
+CREATE INDEX orders_like ON orders (code text_pattern_ops) WHERE code LIKE 'a%';
+CREATE INDEX orders_kind ON orders (kind) WHERE kind = 'a' OR kind IS NULL;
+CREATE INDEX orders_lower ON orders (lower(status)) WHERE lower(status) = ANY (ARRAY['a', 'b']);

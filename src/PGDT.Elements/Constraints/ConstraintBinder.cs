@@ -3,6 +3,7 @@ using System.Globalization;
 using PGDT.Core.Diagnostics;
 using PGDT.Core.Kinds;
 using PGDT.Core.Modeling;
+using PGDT.Elements.Indexes;
 using PGDT.Parsing;
 using PgSqlParser;
 
@@ -36,7 +37,7 @@ internal sealed class ConstraintBinder(ElementBuilder table, ParsedStatement sta
     public int UnnamedCount { get; private set; }
 
     /// <summary>Whether a constraint of a column is one of this kind, or says more about the one before.</summary>
-    public static bool Handles(ConstrType type) => type is ConstrType.ConstrPrimary or ConstrType.ConstrUnique or ConstrType.ConstrCheck or ConstrType.ConstrForeign
+    public static bool Handles(ConstrType type) => type is ConstrType.ConstrPrimary or ConstrType.ConstrUnique or ConstrType.ConstrCheck or ConstrType.ConstrForeign or ConstrType.ConstrExclusion
         or ConstrType.ConstrAttrDeferrable or ConstrType.ConstrAttrNotDeferrable or ConstrType.ConstrAttrDeferred or ConstrType.ConstrAttrImmediate
         or ConstrType.ConstrAttrEnforced or ConstrType.ConstrAttrNotEnforced;
 
@@ -90,13 +91,20 @@ internal sealed class ConstraintBinder(ElementBuilder table, ParsedStatement sta
             .Set(ConstraintKind.IsDeferrable, constraint.Deferrable)
             .Set(ConstraintKind.IsInitiallyDeferred, constraint.Initdeferred);
         element.IsNameGenerated = isUnnamed;
+        if (constraint.Contype is ConstrType.ConstrPrimary or ConstrType.ConstrUnique or ConstrType.ConstrExclusion)
+        {
+            element.Set(IndexDefinition.Included, IndexDefinition.IncludedOf(table.Id.Name, constraint.Including))
+                .Set(IndexDefinition.Tablespace, constraint.Indexspace.Length == 0 ? null : constraint.Indexspace);
+            IndexDefinition.SetStorage(element, constraint.AccessMethod.Length == 0 ? IndexMethod.OfKey(constraint.WithoutOverlaps) : constraint.AccessMethod, constraint.Options);
+        }
+
         switch (constraint.Contype)
         {
             case ConstrType.ConstrPrimary:
-                BindKey(element, ConstraintKind.PrimaryKey, column is null ? Names(constraint.Keys) : [column]);
+                BindKey(element, constraint, ConstraintKind.PrimaryKey, column is null ? Names(constraint.Keys) : [column]);
                 break;
             case ConstrType.ConstrUnique:
-                BindKey(element.Set(ConstraintKind.IsNullsNotDistinct, constraint.NullsNotDistinct), ConstraintKind.Unique, column is null ? Names(constraint.Keys) : [column]);
+                BindKey(element.Set(ConstraintKind.IsNullsNotDistinct, constraint.NullsNotDistinct), constraint, ConstraintKind.Unique, column is null ? Names(constraint.Keys) : [column]);
                 break;
             case ConstrType.ConstrCheck:
                 element.Set(ConstraintKind.Type, ConstraintKind.Check)
@@ -107,12 +115,33 @@ internal sealed class ConstraintBinder(ElementBuilder table, ParsedStatement sta
             case ConstrType.ConstrForeign:
                 BindForeignKey(element, constraint, column is null ? Names(constraint.FkAttrs) : [column]);
                 break;
+            case ConstrType.ConstrExclusion:
+                element.Set(ConstraintKind.Type, ConstraintKind.Exclusion)
+                    .Set(IndexDefinition.Method, constraint.AccessMethod)
+                    .Set(IndexDefinition.Keys, [.. ExclusionKeys(table.Id.Name, constraint).Select(key => key.ToValue())])
+                    .Set(IndexDefinition.Predicate, constraint.WhereClause?.Unwrap() is { } where ? PostgresSqlParser.Instance.Deparse(where) : null);
+                IndexDefinition.Check(
+                    constraint.AccessMethod, [.. constraint.Exclusions.Select(node => node.List.Items[0].IndexElem)], constraint.Including, constraint.Options, isUnique: false, isExclusion: true,
+                    element, statement, context);
+                break;
         }
     }
 
-    private void BindKey(ElementBuilder element, string type, ImmutableArray<string> columns)
+    /// <summary>The keys of an exclusion constraint, each with its operator.</summary>
+    public static ImmutableArray<IndexKey> ExclusionKeys(QualifiedName table, Constraint constraint) => [.. constraint.Exclusions.Select(node => node.List.Items).Select(items =>
+        IndexKey.Bind(table, items[0].IndexElem, items[1].List.Items is [var schema, var name] ? $"{SqlIdentifier.ToDisplay(schema.String.Sval)}.{name.String.Sval}" : items[1].List.Items[^1].String.Sval))];
+
+    private void BindKey(ElementBuilder element, Constraint constraint, string type, ImmutableArray<string> columns)
     {
-        element.Set(ConstraintKind.Type, type).Set(ConstraintKind.Columns, ConstraintKind.ColumnsOf(table.Id.Name, columns));
+        element.Set(ConstraintKind.Type, type)
+            .Set(ConstraintKind.Columns, ConstraintKind.ColumnsOf(table.Id.Name, columns))
+            .Set(ConstraintKind.IsWithoutOverlaps, constraint.WithoutOverlaps);
+        IndexDefinition.Check(IndexMethod.OfKey(constraint.WithoutOverlaps), [], constraint.Including, constraint.Options, isUnique: false, isExclusion: false, element, statement, context);
+        if (constraint.WithoutOverlaps && columns.Length < 2)
+        {
+            context.Diagnostics.Add(new(MisplacedClause, element.Origin, ConstraintMessages.PGDT1030("WITHOUT OVERLAPS")));
+        }
+
         if (columns.GroupBy(name => name, StringComparer.Ordinal).FirstOrDefault(group => group.Count() > 1) is { Key: var twice })
         {
             context.Diagnostics.Add(new(RepeatedKeyColumn, element.Origin, ConstraintMessages.PGDT1029(twice)));
@@ -125,6 +154,7 @@ internal sealed class ConstraintBinder(ElementBuilder table, ParsedStatement sta
         element.Set(ConstraintKind.Type, ConstraintKind.ForeignKey)
             .Set(ConstraintKind.Columns, ConstraintKind.ColumnsOf(table.Id.Name, columns))
             .Set(ConstraintKind.WrittenReference, [NameOf(constraint.Pktable).ToString(), .. Names(constraint.PkAttrs)])
+            .Set(ConstraintKind.IsPeriod, constraint.FkWithPeriod)
             .Set(ConstraintKind.IsMatchFull, constraint.FkMatchtype == "f")
             .Set(ConstraintKind.OnUpdate, ConstraintKind.ActionOf(constraint.FkUpdAction))
             .Set(ConstraintKind.OnDelete, ConstraintKind.ActionOf(constraint.FkDelAction))
@@ -140,12 +170,7 @@ internal sealed class ConstraintBinder(ElementBuilder table, ParsedStatement sta
     {
         foreach (var (isUsed, clause) in new[]
         {
-            (constraint.Including.Count > 0, "INCLUDE"),
-            (constraint.Options.Count > 0, "WITH"),
             (constraint.Indexname.Length > 0, "USING INDEX"),
-            (constraint.Indexspace.Length > 0, "USING INDEX TABLESPACE"),
-            (constraint.WithoutOverlaps, "WITHOUT OVERLAPS"),
-            (constraint.FkWithPeriod || constraint.PkWithPeriod, "PERIOD"),
             (constraint.SkipValidation && constraint.IsEnforced, "NOT VALID"),
         })
         {
@@ -153,6 +178,11 @@ internal sealed class ConstraintBinder(ElementBuilder table, ParsedStatement sta
             {
                 UnsupportedClause.Report(clause, constraint.Location, statement, context);
             }
+        }
+
+        if (constraint.WithoutOverlaps || constraint.FkWithPeriod)
+        {
+            UnsupportedClause.RequireVersion(18, constraint.WithoutOverlaps ? "WITHOUT OVERLAPS" : "PERIOD", constraint.Location, statement, context);
         }
 
         if (constraint.Contype is ConstrType.ConstrCheck or ConstrType.ConstrForeign && !constraint.IsEnforced)
@@ -200,7 +230,7 @@ internal sealed class ConstraintBinder(ElementBuilder table, ParsedStatement sta
         }
     }
 
-    private static bool IsAttribute(ConstrType type) => Handles(type) && type is not (ConstrType.ConstrPrimary or ConstrType.ConstrUnique or ConstrType.ConstrCheck or ConstrType.ConstrForeign);
+    private static bool IsAttribute(ConstrType type) => Handles(type) && type is not (ConstrType.ConstrPrimary or ConstrType.ConstrUnique or ConstrType.ConstrCheck or ConstrType.ConstrForeign or ConstrType.ConstrExclusion);
 
     private static QualifiedName NameOf(RangeVar table) => table.Schemaname.Length == 0 ? new(table.Relname) : new(table.Schemaname, table.Relname);
 

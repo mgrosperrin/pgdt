@@ -1,0 +1,15 @@
+CREATE SCHEMA app;
+CREATE TABLE app.t (a int, b text, "C c" date, d int UNIQUE);
+CREATE INDEX ON app.t (a);
+CREATE INDEX ON app.t (a);
+CREATE INDEX ON app.t (a, b);
+CREATE INDEX ON app.t (lower(b));
+CREATE INDEX ON app.t ((a + 1), lower(b), (a + 2));
+CREATE INDEX ON app.t ("C c") INCLUDE (a);
+CREATE INDEX t_d_idx ON app.t (b);
+CREATE INDEX ON app.t (d);
+CREATE INDEX ON app.t (a DESC) WHERE a > 0;
+CREATE INDEX "An index" ON app.t (b);
+COMMENT ON INDEX app.t_a_idx IS 'first';
+COMMENT ON INDEX app.t_a_idx1 IS 'second';
+COMMENT ON INDEX app."An index" IS 'it''s';

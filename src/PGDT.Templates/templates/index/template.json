@@ -1,0 +1,24 @@
+{
+  "$schema": "../../../../docs/schemas/template.schema.json",
+  "name": "PostgreSQL Index",
+  "description": "A script that defines an index on a column of a table.",
+  "kind": "index",
+  "defaultName": "customer_id_idx",
+  "parameters": [
+    {
+      "name": "schema",
+      "description": "The schema of the table.",
+      "default": "public"
+    },
+    {
+      "name": "table",
+      "description": "The table that has the index.",
+      "default": "customer"
+    },
+    {
+      "name": "column",
+      "description": "The column that queries look for.",
+      "default": "id"
+    }
+  ]
+}

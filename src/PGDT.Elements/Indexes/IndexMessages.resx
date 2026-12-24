@@ -1,0 +1,127 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <data name="PGDT0019" xml:space="preserve">
+    <value>The index {index} is not valid: something stopped its creation, so queries do not use it. The next deployment creates it again.</value>
+    <comment>index: a name.</comment>
+  </data>
+  <data name="PGDT1034" xml:space="preserve">
+    <value>An index with the method {method} cannot have {clause}.</value>
+    <comment>method: the name of an index method, such as btree. clause: SQL key words, never translated.</comment>
+  </data>
+  <data name="PGDT1035" xml:space="preserve">
+    <value>The method {method} has no storage parameter {parameter}.</value>
+    <comment>method: the name of an index method, such as btree. parameter: a name.</comment>
+  </data>
+  <data name="PGDT1036" xml:space="preserve">
+    <value>PostgreSQL chooses the name of an index of the table {table}. Name it, so that a change of its columns does not create it again under another name.</value>
+    <comment>table: a name.</comment>
+  </data>
+  <data name="PGDT1037" xml:space="preserve">
+    <value>INCLUDE only accepts names of columns, without {clause}.</value>
+    <comment>clause: SQL key words, never translated.</comment>
+  </data>
+  <data name="PGDT2026" xml:space="preserve">
+    <value>The index method {method} does not exist.</value>
+    <comment>method: a name.</comment>
+  </data>
+  <data name="PGDT2027" xml:space="preserve">
+    <value>The operator class {operatorClass} does not exist for the method {method}.</value>
+    <comment>operatorClass: a name. method: the name of an index method.</comment>
+  </data>
+  <data name="PGDT2028" xml:space="preserve">
+    <value>The type {type} has no usual operator class for the method {method}. Use another method, or write an operator class after the column.</value>
+    <comment>type: an SQL type. method: the name of an index method.</comment>
+  </data>
+  <data name="PGDT2029" xml:space="preserve">
+    <value>The operator class {operatorClass} is not for the type {type}.</value>
+    <comment>operatorClass: a name. type: an SQL type.</comment>
+  </data>
+  <data name="index.displayName" xml:space="preserve">
+    <value>index</value>
+    <comment>A kind of database object. Shown in sentences and lists.</comment>
+  </data>
+  <data name="index.property.included" xml:space="preserve">
+    <value>other columns that it contains</value>
+    <comment>Shown in sentences and lists.</comment>
+  </data>
+  <data name="index.property.invalid" xml:space="preserve">
+    <value>not valid</value>
+    <comment>Shown in sentences and lists.</comment>
+  </data>
+  <data name="index.property.keys" xml:space="preserve">
+    <value>columns and expressions</value>
+    <comment>Shown in sentences and lists.</comment>
+  </data>
+  <data name="index.property.method" xml:space="preserve">
+    <value>method</value>
+    <comment>Shown in sentences and lists.</comment>
+  </data>
+  <data name="index.property.nullsNotDistinct" xml:space="preserve">
+    <value>NULL equal to NULL</value>
+    <comment>Shown in sentences and lists.</comment>
+  </data>
+  <data name="index.property.predicate" xml:space="preserve">
+    <value>condition</value>
+    <comment>Shown in sentences and lists.</comment>
+  </data>
+  <data name="index.property.storage" xml:space="preserve">
+    <value>storage parameters</value>
+    <comment>Shown in sentences and lists.</comment>
+  </data>
+  <data name="index.property.tablespace" xml:space="preserve">
+    <value>tablespace</value>
+    <comment>Shown in sentences and lists.</comment>
+  </data>
+  <data name="index.property.unique" xml:space="preserve">
+    <value>unique</value>
+    <comment>Shown in sentences and lists.</comment>
+  </data>
+  <data name="option.createIndexesConcurrently" xml:space="preserve">
+    <value>Create the indexes of existing tables without stopping those who write in them. It takes longer, and these steps are not in a transaction.</value>
+    <comment>The description of an option of a deployment.</comment>
+  </data>
+  <data name="plan.alterIndexStorage" xml:space="preserve">
+    <value>Change the storage parameters of {index}</value>
+    <comment>index: a name.</comment>
+  </data>
+  <data name="plan.buildIndex" xml:space="preserve">
+    <value>Build the new version of the index {index}, with the name {name} for now</value>
+    <comment>index, name: names.</comment>
+  </data>
+  <data name="plan.commentIndex" xml:space="preserve">
+    <value>Change the comment of the index {index}</value>
+    <comment>index: a name.</comment>
+  </data>
+  <data name="plan.createIndex" xml:space="preserve">
+    <value>Create the index {index}</value>
+    <comment>index: a name.</comment>
+  </data>
+  <data name="plan.dropIndex" xml:space="preserve">
+    <value>Drop the index {index}</value>
+    <comment>index: a name.</comment>
+  </data>
+  <data name="plan.moveIndex" xml:space="preserve">
+    <value>Move {index} to the tablespace {tablespace}</value>
+    <comment>index, tablespace: names.</comment>
+  </data>
+  <data name="plan.renameIndex" xml:space="preserve">
+    <value>Rename the index {previous} to {index}</value>
+    <comment>previous, index: names.</comment>
+  </data>
+  <data name="plan.swapIndex" xml:space="preserve">
+    <value>Give the name of the index {index} to its new version, {name}</value>
+    <comment>index, name: names.</comment>
+  </data>
+</root>

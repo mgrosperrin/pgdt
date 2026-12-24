@@ -49,14 +49,17 @@ public static class ConvergenceHarness
         ArgumentNullException.ThrowIfNull(convergenceCase);
         ArgumentNullException.ThrowIfNull(project);
         var ranks = project.CreationOrder.Order.Select((id, rank) => (id, rank)).ToDictionary(item => item.id, item => item.rank);
-        var elements = project.Model.Elements.Where(element => element.Origin is not null && element.IsDeployed).ToLookup(element => element.Origin!.Path);
+
+        // An index has its own statement, and goes with its table.
+        var elements = project.Model.Elements.Where(element => element.IsDeployed)
+            .SelectMany(element => element.SelfAndDescendants().Select(part => (part.Origin, Element: element))).Where(item => item.Origin is not null).ToLookup(item => item.Origin!.Path);
         return convergenceCase.Files
             .SelectMany(file => PostgresSqlParser.Instance.ParseScript(file.Value).Statements.Select(statement =>
                 (
                 statement.Text,
 
                 // The sequence of a serial column comes from the statement of its table.
-                Element: elements[file.Key].Where(element => statement.Span.Contains(element.Origin!.Span)).MaxBy(element => ranks[element.Id]))))
+                Element: elements[file.Key].Where(item => statement.Span.Contains(item.Origin!.Span)).Select(item => item.Element).MaxBy(element => ranks[element.Id]))))
 
             // The database already has public.
             .Where(statement => statement.Element is not { Id: var id } || !ElementKinds.All.Get(id.Kind).IsInNewDatabase(id))
@@ -66,11 +69,12 @@ public static class ConvergenceHarness
 
     /// <summary>Publishes a project, as <c>pgdt publish</c> does, and gives the script that ran.</summary>
     /// <remarks>Everything that only the database has is dropped. The version of each extension is the default one.</remarks>
-    public static async Task<string> PublishAsync(Model project, PostgresDatabase database)
+    public static async Task<string> PublishAsync(Model project, PostgresDatabase database, Func<OptionSet, OptionSet>? configure = null)
     {
         ArgumentNullException.ThrowIfNull(database);
         var token = TestContext.Current.CancellationToken;
         var options = OptionSet.Default.With(DeploymentOptions.DropObjectsNotInSource, true).With(DeploymentOptions.BlockOnPossibleDataLoss, false);
+        options = configure?.Invoke(options) ?? options;
         var problems = new DiagnosticBag();
         await using var target = DatabaseConnection.Create(database.ConnectionString, null, _ => null, problems);
         var snapshot = await DatabaseReader.ReadAsync(target!, ElementKinds.All, DatabaseReadOptions.All, problems, token);
