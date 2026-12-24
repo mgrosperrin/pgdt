@@ -9,4 +9,4 @@ PGDT is in early development: no version is released yet. The pages below are ad
 - **Database objects**: supported syntax for each object, how changes are applied, what can lose data
 - **Diagnostics**: one page per `PGDT####` code
 - **IDEs**: Visual Studio and VS Code
-- **Limitations**: what PGDT does not handle
+- **[Limitations](limitations.md)**: what PGDT does not handle

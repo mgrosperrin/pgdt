@@ -1,0 +1,17 @@
+CREATE VIEW app.v AS SELECT 1 AS one;
+CREATE OR REPLACE VIEW app.active_orders (id, customer) WITH (security_barrier, security_invoker = true) AS SELECT o.id, c.name FROM app.orders o JOIN app.customers c ON c.id = o.customer_id WHERE o.total > 0 WITH LOCAL CHECK OPTION;
+CREATE RECURSIVE VIEW app.numbers (n) AS VALUES (1) UNION ALL SELECT n + 1 FROM app.numbers WHERE n < 100;
+CREATE VIEW app.v_cte AS WITH RECURSIVE tree AS (SELECT id, NULL::bigint AS parent FROM app.customers UNION ALL SELECT o.id, t.id FROM app.orders o JOIN tree t ON o.customer_id = t.id) SEARCH DEPTH FIRST BY id SET ordering CYCLE id SET is_cycle USING path SELECT * FROM tree;
+CREATE VIEW app.v_window AS SELECT id, sum(total) OVER w AS running, rank() OVER (PARTITION BY customer_id ORDER BY total DESC) FROM app.orders WINDOW w AS (ORDER BY id ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW EXCLUDE TIES);
+CREATE VIEW app.v_group AS SELECT customer_id, count(*) FILTER (WHERE total > 10), string_agg(note, ',' ORDER BY id), percentile_cont(0.5) WITHIN GROUP (ORDER BY total) FROM app.orders GROUP BY GROUPING SETS ((customer_id), ROLLUP (customer_id, note), ()) HAVING count(*) > 1;
+CREATE VIEW app.v_lateral AS SELECT c.id, last.total FROM app.customers c LEFT JOIN LATERAL (SELECT total FROM app.orders o WHERE o.customer_id = c.id ORDER BY id DESC LIMIT 1) last ON true;
+CREATE VIEW app.v_case AS SELECT CASE WHEN total > 10 THEN 'big' ELSE 'small' END, coalesce(note, ''), nullif(total, 0), greatest(1, 2), total::text, CAST(id AS text), id = ANY (ARRAY[1, 2]), id IN (1, 2), note LIKE 'a%' ESCAPE '\', note IS DISTINCT FROM 'x' FROM app.orders;
+CREATE VIEW app.v_set AS (SELECT 1 UNION SELECT 2) INTERSECT SELECT 2 EXCEPT ALL SELECT 3 ORDER BY 1 OFFSET 1 ROWS FETCH FIRST 2 ROWS WITH TIES;
+CREATE VIEW app.v_misc AS SELECT row(1, 'a'), (o).id, tags[1:2], extract(year FROM now()), now() AT TIME ZONE 'UTC', EXISTS (SELECT 1), ARRAY(SELECT 1), substring('abc' FROM 1 FOR 2), position('a' IN 'b'), overlay('abc' PLACING 'x' FROM 1), trim(both 'x' FROM 'xax'), ('a', 1) = ('b', 2) FROM app.orders o;
+CREATE VIEW app.v_function AS SELECT * FROM generate_series(1, 3) WITH ORDINALITY AS g (n, i), ROWS FROM (unnest(ARRAY[1]), unnest(ARRAY[2])) AS u (a, b), json_to_record('{}') AS j (x int, y text), app.orders TABLESAMPLE bernoulli (10) REPEATABLE (1);
+CREATE MATERIALIZED VIEW app.mv USING heap WITH (fillfactor = 70) TABLESPACE fast AS SELECT customer_id, sum(total) AS total FROM app.orders GROUP BY 1 WITH NO DATA;
+CREATE MATERIALIZED VIEW IF NOT EXISTS app.mv2 (a) AS TABLE app.customers WITH DATA;
+COMMENT ON VIEW app.v IS 'one';
+COMMENT ON MATERIALIZED VIEW app.mv IS 'totals';
+ALTER VIEW app.v OWNER TO app_owner;
+ALTER MATERIALIZED VIEW app.mv OWNER TO app_owner;

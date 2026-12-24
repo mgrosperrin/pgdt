@@ -1,6 +1,13 @@
 <Solution>
+  <Folder Name="/src/">
+    <Project Path="src/PGDT.Parsing/PGDT.Parsing.csproj" />
+    <Project Path="src/PGDT.Text/PGDT.Text.csproj" />
+  </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/PGDT.Benchmarks/PGDT.Benchmarks.csproj" />
+    <Project Path="tests/PGDT.Parsing.Tests/PGDT.Parsing.Tests.csproj" />
     <Project Path="tests/PGDT.TestKit/PGDT.TestKit.csproj" />
     <Project Path="tests/PGDT.TestKit.Tests/PGDT.TestKit.Tests.csproj" />
+    <Project Path="tests/PGDT.Text.Tests/PGDT.Text.Tests.csproj" />
   </Folder>
 </Solution>

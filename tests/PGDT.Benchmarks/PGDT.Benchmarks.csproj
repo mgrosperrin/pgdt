@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <Description>Benchmarks of PostgreSQL Data Tools; run by hand, not by CI (docs/agents/build-and-run.md).</Description>
+    <OutputType>Exe</OutputType>
+    <NoWarn>$(NoWarn);CS1591</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="BenchmarkDotNet" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../../src/PGDT.Parsing/PGDT.Parsing.csproj" />
+  </ItemGroup>
+
+</Project>

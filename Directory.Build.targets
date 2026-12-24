@@ -7,6 +7,7 @@
   <ItemGroup Condition="'$(IsPgdtTestProject)' != 'true'">
     <PackageReference Include="Microsoft.CodeAnalysis.BannedApiAnalyzers" PrivateAssets="all" />
     <AdditionalFiles Include="$(MSBuildThisFileDirectory)eng/BannedSymbols.txt" Link="BannedSymbols.txt" />
+    <AdditionalFiles Include="$(MSBuildThisFileDirectory)eng/BannedSymbols.Parser.txt" Link="BannedSymbols.Parser.txt" Condition="'$(MSBuildProjectName)' != 'PGDT.Parsing'" />
   </ItemGroup>
 
   <PropertyGroup Condition="'$(IsPgdtTestProject)' == 'true'">
