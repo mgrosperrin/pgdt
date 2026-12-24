@@ -64,6 +64,12 @@ public sealed class SchemaKind : IElementKind, IStatementBinder, IElementValidat
     internal static bool IsReserved(string name) => name.StartsWith(ReservedPrefix, StringComparison.Ordinal) || name == InformationSchema;
 
     /// <inheritdoc />
+    public string? SchemaOf(ElementId id) => id.Name.Name;
+
+    /// <inheritdoc />
+    public bool IsInNewDatabase(ElementId id) => id.Name.Name == "public";
+
+    /// <inheritdoc />
     public void Bind(ParsedStatement statement, BindingContext context)
     {
         if (statement.Statement is CommentStmt comment)

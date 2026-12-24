@@ -30,6 +30,7 @@ Every problem that PGDT reports has a code. The first digit tells what it is abo
 | [PGDT0013](PGDT0013.md) | error | A schema that does not exist |
 | [PGDT0014](PGDT0014.md) | warning | Objects that the result does not have |
 | [PGDT0015](PGDT0015.md) | error | Service files are not read |
+| [PGDT0016](PGDT0016.md) | error | A side of the comparison cannot be used |
 | [PGDT1001](PGDT1001.md) | error | A syntax error |
 | [PGDT1002](PGDT1002.md) | error | A NUL character in a script |
 | [PGDT1003](PGDT1003.md) | error | A statement is nested too deeply |
@@ -73,3 +74,4 @@ Every problem that PGDT reports has a code. The first digit tells what it is abo
 | [PGDT3014](PGDT3014.md) | error | A referenced package is for a newer PostgreSQL |
 | [PGDT3015](PGDT3015.md) | warning | A referenced package needs an unknown extension |
 | [PGDT3016](PGDT3016.md) | warning | A catalog pack is for another version of an extension |
+| [PGDT5001](PGDT5001.md) | warning | A property may be the same on both sides, or not |

@@ -41,6 +41,22 @@ public interface IElementKind : IElementPart
     /// </summary>
     ImmutableArray<string> ParentKinds => [];
 
+    /// <summary>
+    /// The schema that an element is in, for filters: for a schema, itself. <see langword="null"/> when it belongs to the
+    /// database.
+    /// </summary>
+    string? SchemaOf(ElementId id)
+    {
+        ArgumentNullException.ThrowIfNull(id);
+        return id.Name.Parts.Length > 1 ? id.Name.Parts[0] : null;
+    }
+
+    /// <summary>
+    /// Whether a new database already has an element, such as the schema <c>public</c>. A project does not have to say
+    /// it: that only the Target has it means nothing.
+    /// </summary>
+    bool IsInNewDatabase(ElementId id) => false;
+
     /// <summary>The page of <c>docs/user</c> that describes what is supported, such as <c>objects/table.md</c>.</summary>
     string DocumentationPage { get; }
 }

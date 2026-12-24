@@ -13,9 +13,12 @@ namespace PGDT.Elements.Schemas;
 /// </summary>
 public sealed class OwnerFacet : IElementFacet, ICatalogReader
 {
-    /// <summary>The name of the role. A project that does not say it leaves the owner alone.</summary>
+    /// <summary>
+    /// The name of the role. A project that does not say it leaves the owner alone. Not compared before step 15, which
+    /// knows how to change it.
+    /// </summary>
     public static readonly ElementProperty<string?> Owner =
-        ElementProperty.Text("owner", SchemaMessages.PropertyOwner(), absence: PropertyAbsence.Unmanaged);
+        ElementProperty.Text("owner", SchemaMessages.PropertyOwner(), PropertyComparison.NotCompared, PropertyAbsence.Unmanaged);
 
     /// <summary>PGDT1018: a role that depends on who runs the statement.</summary>
     public static readonly DiagnosticDescriptor VariableRole = new("PGDT1018", DiagnosticSeverity.Error);

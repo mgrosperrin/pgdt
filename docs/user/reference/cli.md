@@ -20,6 +20,7 @@ pgdt <command> [options]
 |---|---|
 | 0 | The command did its work. There can be warnings |
 | 1 | The project has errors |
+| 2 | `compare --fail-on-diff` found differences |
 | 4 | The command could not work: wrong arguments, no connection, a file that cannot be written |
 
 ## compile
@@ -53,3 +54,25 @@ The package does not have:
 - The objects that PGDT does not support yet. A warning says how many there are ([PGDT0014](../diagnostics/PGDT0014.md)), except for [a few things](../limitations.md#reading-a-database).
 
 A schema whose name has a comma cannot be chosen with `--schemas` or `--exclude-schemas`.
+
+## compare
+
+```
+pgdt compare --source <side> --target <side> [--format text|json|markdown] [--output <path>] [--fail-on-diff] [--password-stdin] [options]
+```
+
+Says what is different between two structures. A side is a package, a project or a connection string: see [Compare two structures](../guides/comparing.md).
+
+| Option | Meaning |
+|---|---|
+| `--source <side>` | The wanted structure |
+| `--target <side>` | The current structure |
+| `--format` | The format of the report: see [output formats](output-formats.md). Without it: `text` |
+| `--output <path>` | Writes the report to this file and not to the screen |
+| `--fail-on-diff` | The exit code is 2 when there are differences |
+| `--password-stdin` | Reads the password of each database from the standard input, one line for each, the source first |
+| `--schemas <a,b>` | Only compares the objects of these schemas |
+| `--exclude-schemas <a,b>` | Does not compare the objects of these schemas |
+| `--exclude-kinds <a,b>` | Does not compare these types of objects, such as `extension` |
+| `--exclude-objects <a,b>` | Does not compare these objects. `*` replaces any text, as in `app.tmp_*` |
+| `--ignore-comments` | Does not compare comments |

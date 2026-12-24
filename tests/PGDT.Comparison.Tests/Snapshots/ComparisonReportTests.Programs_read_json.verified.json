@@ -1,0 +1,287 @@
+{
+  "schemaVersion": 1,
+  "source": {
+    "type": "package",
+    "name": "Shop",
+    "postgresVersion": 18,
+    "version": "1.2.0"
+  },
+  "target": {
+    "type": "database",
+    "name": "localhost:5432/shop",
+    "postgresVersion": 18,
+    "serverVersion": "18.1"
+  },
+  "summary": {
+    "create": 1,
+    "alter": 1,
+    "rename": 1,
+    "drop": 1,
+    "unverifiable": 1
+  },
+  "differences": [
+    {
+      "id": "18370497ededa598",
+      "kind": "drop",
+      "element": "toy-table:app.\"Old table\"",
+      "messageId": "difference.drop",
+      "arguments": {
+        "kind": {
+          "messageId": "toy.table.displayName",
+          "arguments": {}
+        },
+        "element": "app.\"Old table\""
+      },
+      "message": "The table app.\"Old table\" is only in the target.",
+      "properties": [],
+      "risks": [],
+      "children": []
+    },
+    {
+      "id": "1034026e8c74d8e4",
+      "kind": "alter",
+      "element": "toy-table:app.changed",
+      "messageId": "difference.alter",
+      "arguments": {
+        "kind": {
+          "messageId": "toy.table.displayName",
+          "arguments": {}
+        },
+        "element": "app.changed"
+      },
+      "message": "The table app.changed is different.",
+      "properties": [
+        {
+          "property": "comment",
+          "before": null,
+          "after": {
+            "value": "with a *star*\nand | two lines",
+            "text": "with a *star*\nand | two lines"
+          },
+          "messageId": "property.added",
+          "arguments": {
+            "property": {
+              "messageId": "property.comment",
+              "arguments": {}
+            },
+            "after": "with a *star*\nand | two lines"
+          },
+          "message": "comment: with a *star*\nand | two lines. The target has none."
+        },
+        {
+          "property": "isUnlogged",
+          "before": null,
+          "after": {
+            "value": true,
+            "text": "true"
+          },
+          "messageId": "property.changed",
+          "arguments": {
+            "property": {
+              "messageId": "toy.property.unlogged",
+              "arguments": {}
+            },
+            "before": "false",
+            "after": "true"
+          },
+          "message": "unlogged: false → true"
+        }
+      ],
+      "risks": [],
+      "children": [
+        {
+          "id": "c676f3cde190f62b",
+          "kind": "alter",
+          "element": "toy-column:app.changed.id",
+          "messageId": "difference.alter",
+          "arguments": {
+            "kind": {
+              "messageId": "toy.column.displayName",
+              "arguments": {}
+            },
+            "element": "app.changed.id"
+          },
+          "message": "The column app.changed.id is different.",
+          "properties": [
+            {
+              "property": "isNotNull",
+              "before": null,
+              "after": {
+                "value": true,
+                "text": "true"
+              },
+              "messageId": "property.changed",
+              "arguments": {
+                "property": {
+                  "messageId": "toy.property.notNull",
+                  "arguments": {}
+                },
+                "before": "false",
+                "after": "true"
+              },
+              "message": "not null: false → true"
+            },
+            {
+              "property": "type",
+              "before": {
+                "value": "integer",
+                "text": "integer"
+              },
+              "after": {
+                "value": "bigint",
+                "text": "bigint"
+              },
+              "messageId": "property.changed",
+              "arguments": {
+                "property": {
+                  "messageId": "toy.property.type",
+                  "arguments": {}
+                },
+                "before": "integer",
+                "after": "bigint"
+              },
+              "message": "type: integer → bigint"
+            }
+          ],
+          "risks": [],
+          "children": []
+        },
+        {
+          "id": "55be679fc42f7b49",
+          "kind": "drop",
+          "element": "toy-column:app.changed.less",
+          "messageId": "difference.drop",
+          "arguments": {
+            "kind": {
+              "messageId": "toy.column.displayName",
+              "arguments": {}
+            },
+            "element": "app.changed.less"
+          },
+          "message": "The column app.changed.less is only in the target.",
+          "properties": [],
+          "risks": [],
+          "children": []
+        },
+        {
+          "id": "2ab62eeff5cf4868",
+          "kind": "create",
+          "element": "toy-column:app.changed.more",
+          "messageId": "difference.create",
+          "arguments": {
+            "kind": {
+              "messageId": "toy.column.displayName",
+              "arguments": {}
+            },
+            "element": "app.changed.more"
+          },
+          "message": "The column app.changed.more is missing from the target.",
+          "properties": [],
+          "risks": [],
+          "children": []
+        }
+      ]
+    },
+    {
+      "id": "887733e88b7c33b7",
+      "kind": "create",
+      "element": "toy-table:app.new",
+      "messageId": "difference.create",
+      "arguments": {
+        "kind": {
+          "messageId": "toy.table.displayName",
+          "arguments": {}
+        },
+        "element": "app.new"
+      },
+      "message": "The table app.new is missing from the target.",
+      "properties": [],
+      "risks": [],
+      "children": []
+    },
+    {
+      "id": "6da015f77aabf987",
+      "kind": "rename",
+      "element": "toy-table:app.renamed",
+      "renamedFrom": "toy-table:app.previous",
+      "messageId": "difference.rename",
+      "arguments": {
+        "kind": {
+          "messageId": "toy.table.displayName",
+          "arguments": {}
+        },
+        "previous": "app.previous",
+        "element": "app.renamed"
+      },
+      "message": "The table app.previous has the new name app.renamed.",
+      "properties": [],
+      "risks": [],
+      "children": []
+    }
+  ],
+  "providedByReference": [
+    {
+      "element": "toy-table:shell.a",
+      "package": "Shell",
+      "state": "present",
+      "messageId": "provided.present",
+      "arguments": {
+        "kind": {
+          "messageId": "toy.table.displayName",
+          "arguments": {}
+        },
+        "element": "shell.a",
+        "package": "Shell"
+      },
+      "message": "The table shell.a comes from the package Shell."
+    },
+    {
+      "element": "toy-table:shell.b",
+      "package": "Shell",
+      "state": "different",
+      "messageId": "provided.different",
+      "arguments": {
+        "kind": {
+          "messageId": "toy.table.displayName",
+          "arguments": {}
+        },
+        "element": "shell.b",
+        "package": "Shell"
+      },
+      "message": "The table shell.b is not the one of the package Shell."
+    },
+    {
+      "element": "toy-table:shell.c",
+      "package": "Shell",
+      "state": "missing",
+      "messageId": "provided.missing",
+      "arguments": {
+        "kind": {
+          "messageId": "toy.table.displayName",
+          "arguments": {}
+        },
+        "element": "shell.c",
+        "package": "Shell"
+      },
+      "message": "The table shell.c must come from the package Shell, and the target does not have it."
+    }
+  ],
+  "unverifiable": [
+    {
+      "element": "toy-column:app.changed.code",
+      "property": "default",
+      "before": {
+        "value": {
+          "$sql": "'new'::text"
+        },
+        "text": "'new'::text"
+      },
+      "after": {
+        "value": {
+          "$sql": "'new'"
+        },
+        "text": "'new'"
+      }
+    }
+  ]
+}

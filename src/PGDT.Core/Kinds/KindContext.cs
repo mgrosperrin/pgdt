@@ -19,10 +19,14 @@ public sealed class KindServices
     public KindServices With<T>(T service)
         where T : class => new(_services.SetItem(typeof(T), service));
 
+    /// <summary>The service of a type, or <see langword="null"/> when the phase does not give it.</summary>
+    public T? Find<T>()
+        where T : class => (T?)_services.GetValueOrDefault(typeof(T));
+
     /// <summary>The service of a type.</summary>
     /// <exception cref="InvalidOperationException">The phase does not give it.</exception>
     public T Get<T>()
-        where T : class => (T?)_services.GetValueOrDefault(typeof(T))
+        where T : class => Find<T>()
         ?? throw new InvalidOperationException($"This phase has no {typeof(T).Name}.");
 }
 

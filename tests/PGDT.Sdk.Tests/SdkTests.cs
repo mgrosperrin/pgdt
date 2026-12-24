@@ -218,6 +218,27 @@ public partial class SdkTests(SdkFixture sdk)
     }
 
     [Fact]
+    public async Task A_project_is_built_before_it_is_compared()
+    {
+        var workspace = new Workspace(sdk)
+            .Project("Shop/Shop.pgproj").File("Shop/a.sql", "CREATE SCHEMA app; CREATE SCHEMA more;")
+            .Project("Old/Old.pgproj").File("Old/a.sql", "CREATE SCHEMA app;")
+            .Project("Wrong/Wrong.pgproj").File("Wrong/a.sql", "CREATE;");
+
+        // The first build extracts the SDK, with the compiler in it.
+        await workspace.BuildAsync("Old/Old.pgproj");
+        var tool = Path.Combine(sdk.PackagesFolder, "pgdt.sdk", sdk.Version, "tools", "compiler", "PGDT.Cli.dll");
+
+        var (exitCode, output) = await sdk.RunAsync(workspace.Directory, [tool, "compare", "--source", "Shop/Shop.pgproj", "--target", "Old/bin/Debug/Old.pgpac", "--fail-on-diff"]);
+        exitCode.Should().Be(2, output);
+        output.Should().Contain("+ The schema more is missing from the target.").And.NotContain("schema app");
+
+        (exitCode, output) = await sdk.RunAsync(workspace.Directory, [tool, "compare", "--source", "Wrong/Wrong.pgproj", "--target", "Old/Old.pgproj"]);
+        exitCode.Should().Be(1, output);
+        output.Should().Contain("error PGDT1001").And.Contain("error PGDT0016: ").And.Contain("The project does not build.");
+    }
+
+    [Fact]
     public async Task A_machine_without_the_runtime_gets_one_clear_error()
     {
         // The same program, in a folder where no runtime is installed.

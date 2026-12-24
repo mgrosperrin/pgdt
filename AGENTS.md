@@ -32,5 +32,6 @@ Read `docs/plan/00-overview.md` before starting any numbered step `docs/plan/NN-
 - `docs/agents/element-kinds/`: decisions of each family of element kinds. Read the page of a family before changing it.
 - `docs/agents/catalog-packs.md`: what PGDT knows of PostgreSQL and of extensions, how to look a name up, how to generate the packs. Read it before using `ICatalog`.
 - `docs/agents/database-reader.md`: how a live database becomes a Model, and how to write the queries of a kind. Read it before changing `PGDT.Database` or writing an `ICatalogReader`.
+- `docs/agents/comparison.md`: how two Models are compared, normalizers, Unverifiable, and how to add convergence cases. Read it before changing `PGDT.Comparison`, or adding a property or an element kind.
 - `docs/agents/extension-points.md`: how to add an element kind, a Diagnostic, an option or a Message.
 - `docs/agents/localization.md`: how to write text that users see, and the pseudo-locale. Read it before adding a Message.

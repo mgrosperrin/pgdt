@@ -12,7 +12,7 @@ using PgSqlParser;
 namespace PGDT.Elements.Extensions;
 
 /// <summary>Extensions. Their objects are not elements: they come from a Catalog pack.</summary>
-public sealed class ExtensionKind : ICatalogSource, IStatementBinder, IImplicitElementSource, IReferenceResolver, IElementValidator, ICatalogReader, IPropertyComparer
+public sealed class ExtensionKind : ICatalogSource, IStatementBinder, IImplicitElementSource, IReferenceResolver, IElementValidator, ICatalogReader, IPropertyComparer, IRiskAssessor
 {
     /// <summary>The id of the kind.</summary>
     public const string KindId = "extension";
@@ -85,6 +85,13 @@ public sealed class ExtensionKind : ICatalogSource, IStatementBinder, IImplicitE
 
     /// <summary>The id of an extension.</summary>
     public static ElementId IdOf(string name) => new(KindId, new(name));
+
+    /// <inheritdoc />
+    public bool IsInNewDatabase(ElementId id) => id.Name.Name == CatalogPacks.DefaultExtension;
+
+    /// <inheritdoc />
+    public IEnumerable<DifferenceRisk> AssessRisks(Difference difference, ComparisonContext context) =>
+        difference.Kind == DifferenceKind.Drop ? [new(RiskKind.DataLoss, ExtensionMessages.RiskDropExtension(difference.Id))] : [];
 
     /// <inheritdoc />
     public void Bind(ParsedStatement statement, BindingContext context)

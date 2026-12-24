@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using PGDT.Core.Messages;
 using PGDT.Core.Modeling;
 using PGDT.Core.Options;
 
@@ -81,10 +82,63 @@ public interface IPropertyComparer : IElementPart
     ComparisonResult? Compare(ElementProperty definition, Element source, Element target, ComparisonContext context);
 }
 
+/// <summary>What can go wrong when a Difference is deployed.</summary>
+public enum RiskKind
+{
+    /// <summary>Stored data can disappear.</summary>
+    DataLoss,
+}
+
+/// <summary>A risk of a Difference.</summary>
+/// <param name="Kind">Its family.</param>
+/// <param name="Description">What can happen, for people.</param>
+public sealed record DifferenceRisk(RiskKind Kind, Message Description);
+
+/// <summary>Knows what is dangerous about the Differences of some elements.</summary>
+public interface IRiskAssessor : IElementPart
+{
+    /// <summary>The risks of a Difference, without those of its children, which are asked for separately.</summary>
+    IEnumerable<DifferenceRisk> AssessRisks(Difference difference, ComparisonContext context);
+}
+
+/// <summary>Compares the values of all properties that have the same <see cref="PropertyComparison"/>.</summary>
+public interface IPropertyNormalizer
+{
+    /// <summary>The properties that it is for.</summary>
+    PropertyComparison Comparison { get; }
+
+    /// <summary>Compares two values that are not written in the same way.</summary>
+    ComparisonResult Compare(PropertyValue source, PropertyValue target);
+
+    /// <summary>The usual way to write a value, for people and for the ids of Differences.</summary>
+    string Normalize(PropertyValue value);
+}
+
+/// <summary>The normalizers of a comparison. A service of <see cref="ComparisonContext"/>.</summary>
+public sealed class PropertyNormalizers(params IEnumerable<IPropertyNormalizer> normalizers)
+{
+    private readonly Dictionary<PropertyComparison, IPropertyNormalizer> _normalizers = normalizers.ToDictionary(normalizer => normalizer.Comparison);
+
+    /// <summary>The normalizer of a property, or <see langword="null"/>.</summary>
+    public IPropertyNormalizer? Find(ElementProperty property)
+    {
+        ArgumentNullException.ThrowIfNull(property);
+        return _normalizers.GetValueOrDefault(property.Comparison);
+    }
+
+    /// <summary>The usual way to write a value.</summary>
+    public string Normalize(ElementProperty property, PropertyValue value)
+    {
+        ArgumentNullException.ThrowIfNull(value);
+        return Find(property)?.Normalize(value) ?? value.ToString()!;
+    }
+}
+
 /// <summary>What a comparison can see. Immutable.</summary>
 public sealed class ComparisonContext : KindContext
 {
     private readonly Dictionary<ElementId, ElementId> _newIds = [];
+    private readonly HashSet<ElementProperty> _ignored;
 
     /// <summary>Creates a context.</summary>
     /// <param name="source">The wanted structure.</param>
@@ -104,6 +158,7 @@ public sealed class ComparisonContext : KindContext
         Source = source;
         Target = target;
         Options = options ?? OptionSet.Default;
+        _ignored = [.. Options.IgnoredProperties];
         var given = new Dictionary<ElementId, ElementId>(renames ?? []);
         if (given.Count > 0)
         {
@@ -143,9 +198,18 @@ public sealed class ComparisonContext : KindContext
     public OptionSet Options { get; }
 
     /// <summary>
+    /// The Source is a database and the Target a project. A database has a value for everything, and a project only says
+    /// what matters to it: what it does not say is not different (ADR 0004).
+    /// </summary>
+    public bool IsTargetProject { get; init; }
+
+    /// <summary>
     /// The id that an element of the Target has in the Source: the same unless it, or what contains it, is renamed.
     /// </summary>
     public ElementId ToSource(ElementId targetId) => _newIds.GetValueOrDefault(targetId, targetId);
+
+    /// <summary>Whether the options say not to compare a property.</summary>
+    internal bool IsIgnored(ElementProperty property) => _ignored.Contains(property);
 
     /// <summary>A value of the Target, where references follow renames.</summary>
     internal PropertyValue? ToSource(PropertyValue? value) => _newIds.Count == 0 ? value : value switch
@@ -158,7 +222,7 @@ public sealed class ComparisonContext : KindContext
 }
 
 /// <summary>Compares one element of the Source with its counterpart, children included.</summary>
-/// <remarks>Matching the elements of two Models, reading the Refactorlog and the options are the work of step 08.</remarks>
+/// <remarks><c>ModelComparer</c> of PGDT.Comparison matches the elements of two Models and calls it.</remarks>
 public sealed class ElementComparer(ElementKindRegistry kinds, ComparisonContext context)
 {
     /// <summary>Compares two top-level elements of the same kind; one can be missing.</summary>
@@ -213,7 +277,7 @@ public sealed class ElementComparer(ElementKindRegistry kinds, ComparisonContext
 
     private PropertyDifference? CompareProperty(IElementPart part, ElementProperty property, Element source, Element target)
     {
-        if (property.Comparison == PropertyComparison.NotCompared)
+        if (property.Comparison == PropertyComparison.NotCompared || context.IsIgnored(property))
         {
             return null;
         }
@@ -227,10 +291,10 @@ public sealed class ElementComparer(ElementKindRegistry kinds, ComparisonContext
             : new(property, sourceValue, targetValue, result == ComparisonResult.Unverifiable);
     }
 
-    private static ComparisonResult Compare(ElementProperty property, PropertyValue? source, PropertyValue? target)
+    private ComparisonResult Compare(ElementProperty property, PropertyValue? source, PropertyValue? target)
     {
         var areEqual = Equals(source, target)
-            || (source is null && property.Absence == PropertyAbsence.Unmanaged)
+            || (property.Absence == PropertyAbsence.Unmanaged && (source is null || (target is null && context.IsTargetProject)))
             || (property.Comparison, source, target) switch
             {
                 (PropertyComparison.IgnoreCase, PropertyValue.Text left, PropertyValue.Text right) =>
@@ -240,10 +304,10 @@ public sealed class ElementComparer(ElementKindRegistry kinds, ComparisonContext
                 _ => false,
             };
 
-        // A present and a missing expression are different. Two texts need the normalization of step 08.
+        // A present and a missing expression are different.
         return areEqual ? ComparisonResult.Equal
-            : property.Comparison == PropertyComparison.Expression && source is not null && target is not null
-                ? ComparisonResult.Unverifiable
-                : ComparisonResult.Different;
+            : source is null || target is null ? ComparisonResult.Different
+            : context.Services.Find<PropertyNormalizers>()?.Find(property)?.Compare(source, target)
+                ?? (property.Comparison == PropertyComparison.Expression ? ComparisonResult.Unverifiable : ComparisonResult.Different);
     }
 }

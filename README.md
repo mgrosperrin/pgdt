@@ -16,7 +16,7 @@ Migration scripts say how a database changed, not what it should be. With PGDT t
 |---|---|
 | Database project (`.pgproj`) checked at build time, producing a `.pgpac` package | schemas and extensions; other objects are planned |
 | Reading a live database into a package (`pgdt extract`) | schemas and extensions |
-| Comparison of a package with a live database | planned |
+| Comparison of a package with a live database (`pgdt compare`) | schemas and extensions |
 | Deployment script generation and publish | planned |
 | Packages shared through NuGet, for an application shell and its plugins | planned |
 | Import of an existing database into a project | planned |

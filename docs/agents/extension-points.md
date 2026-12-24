@@ -17,7 +17,7 @@ Working examples: `SchemaKind` and `ExtensionKind` in `src/PGDT.Elements`, and f
        ElementProperty.Flag("isNotNull", TableMessages.TablePropertyNotNull());
    ```
 
-   Choose the comparison (`Exact`, `IgnoreCase`, `UnorderedSet`, `Expression`, `NotCompared`), and `PropertyAbsence.Unmanaged` when a project that says nothing accepts whatever the Target has, as for an owner.
+   Choose the comparison (`Exact`, `IgnoreCase`, `UnorderedSet`, `TypeName`, `Expression`, `NotCompared`; see [comparison.md](comparison.md#compare-a-property)), and `PropertyAbsence.Unmanaged` when a project that says nothing accepts whatever the Target has, as for an owner.
 3. **Implement the capabilities it needs**, in the order in which they run:
 
    | Interface | Does |
@@ -30,11 +30,13 @@ Working examples: `SchemaKind` and `ExtensionKind` in `src/PGDT.Elements`, and f
    | `IElementValidator` | Checks the other rules |
    | `ICatalogReader` | Reads the same elements from a live database ([database-reader.md](database-reader.md)) |
    | `IPropertyComparer` | Compares some properties in its own way; return `null` for the others |
+   | `IRiskAssessor` | Says what can go wrong with a `Difference`, for reports |
    | `IElementPlanner` | Turns a `Difference` into `Operation`s: SQL, description, phase, Data loss, locks |
 
 4. **Write its messages** in a `<Family>Messages.resx` next to the class: display name, one entry per property, descriptions of operations ([localization.md](localization.md)).
 5. **Write its page** in `docs/user/objects` and return it in `DocumentationPage`. A test fails when it is missing. Decisions that the next agent needs go to `docs/agents/element-kinds/`.
-6. **Add a template** to `src/PGDT.Templates/templates` ([sdk-and-package.md](sdk-and-package.md#templates)).
+6. **Add convergence cases** in `tests/PGDT.Convergence.Tests/Cases` ([comparison.md](comparison.md#convergence)).
+7. **Add a template** to `src/PGDT.Templates/templates` ([sdk-and-package.md](sdk-and-package.md#templates)).
 
 ### Bind a statement
 
@@ -59,6 +61,8 @@ A target is a name in a `NameScope`, as written: `t` can be a table or a view, i
 - **Read what to create from `difference.Source`, never from the Model.** It also has the current value of each unmanaged property that the project does not specify, so that nothing is lost when the element is created again.
 - **Two names while a rename is planned.** `difference.Id` is right once the parent is renamed, so for the phase `Main`. An operation of the phase `Early` runs before: it uses `difference.Target.Id`.
 - **Cycles.** Mark a dependency `isBreakable` only if the kind really creates the dependent first and completes it later: a foreign key in the phase `Late`, or a sequence `OWNED BY` a column whose default uses it.
+- **What every new database has**, such as `public`, is told by `IsInNewDatabase`. A project that does not mention it does not drop it.
+- **`SchemaOf`** gives the schema that `--schemas` filters on. The default is right for a top-level element with a qualified name.
 - **Signatures** must be the same text from the binder (after `ISignatureResolver`) and from the catalog reader: ids are compared as text.
 - **Renames** are already applied to references and to children when values are compared. A name inside a text, such as a type, is yours: use `context.ToSource`.
 - **Names are stored without quotes**, as the server stores them. Write them in SQL with `QualifiedName.ToSql()` or `SqlIdentifier.Quote`, and nothing else.
@@ -89,7 +93,7 @@ public static readonly OptionDefinition<int> LockTimeout =
     OptionDefinition.Number("lockTimeout", OptionScope.Deployment, DeployMessages.OptionLockTimeout(), defaultValue: 30);
 ```
 
-`OptionRegistry` finds it. Its name serves the Publish profile (`lockTimeout`) and the command line (`--lock-timeout`), so it is stable. Read it with `options.Get(LockTimeout)`. Settings of the project itself (`ProjectOptions`) are plain properties.
+`OptionRegistry` finds it. Its name serves the Publish profile (`lockTimeout`) and the command line (`--lock-timeout`), so it is stable. Read it with `options.Get(LockTimeout)`. An option of scope `Comparison` that ignores properties is `OptionDefinition.Ignore(...)`: nothing else is needed. Settings of the project itself (`ProjectOptions`) are plain properties.
 
 ## Add a Message
 

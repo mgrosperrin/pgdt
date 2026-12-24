@@ -1,0 +1,343 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://raw.githubusercontent.com/mgrosperrin/pgdt/main/docs/schemas/compare-result.schema.json",
+  "title": "The result of pgdt compare --format json",
+  "type": "object",
+  "required": [
+    "schemaVersion",
+    "source",
+    "target",
+    "summary",
+    "differences",
+    "providedByReference",
+    "unverifiable"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "enum": [
+        1
+      ],
+      "description": "Changes when a reader of the previous version would be wrong. New members can appear without it."
+    },
+    "source": {
+      "allOf": [
+        {
+          "$ref": "#/definitions/side"
+        }
+      ],
+      "description": "The wanted structure."
+    },
+    "target": {
+      "allOf": [
+        {
+          "$ref": "#/definitions/side"
+        }
+      ],
+      "description": "The current structure."
+    },
+    "summary": {
+      "type": "object",
+      "required": [
+        "create",
+        "alter",
+        "rename",
+        "drop",
+        "unverifiable"
+      ],
+      "properties": {
+        "create": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "alter": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "rename": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "drop": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "unverifiable": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "description": "How many differences there are, without counting what is inside an object."
+    },
+    "differences": {
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/difference"
+      },
+      "description": "What would bring the target in line with the source, sorted by element."
+    },
+    "providedByReference": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "element",
+          "package",
+          "state",
+          "messageId",
+          "arguments",
+          "message"
+        ],
+        "properties": {
+          "element": {
+            "type": "string",
+            "description": "The id of the object, such as schema:app."
+          },
+          "package": {
+            "type": "string",
+            "description": "The referenced package that has it."
+          },
+          "state": {
+            "enum": [
+              "present",
+              "missing",
+              "different"
+            ],
+            "description": "What the target has."
+          },
+          "messageId": {
+            "type": "string",
+            "description": "The stable id of the text."
+          },
+          "arguments": {
+            "type": "object",
+            "description": "What the text is about, by name. A value can be a text, a number, or another message.",
+            "additionalProperties": true
+          },
+          "message": {
+            "type": "string",
+            "description": "The text for people, in the language of the command."
+          }
+        }
+      },
+      "description": "The objects that a referenced package provides. They are never differences."
+    },
+    "unverifiable": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "element",
+          "property",
+          "before",
+          "after"
+        ],
+        "properties": {
+          "element": {
+            "type": "string",
+            "description": "The id of the object, such as schema:app."
+          },
+          "property": {
+            "type": "string",
+            "description": "The name of the property."
+          },
+          "before": {
+            "$ref": "#/definitions/value"
+          },
+          "after": {
+            "$ref": "#/definitions/value"
+          }
+        }
+      },
+      "description": "The properties that may be the same on both sides, or not."
+    }
+  },
+  "definitions": {
+    "side": {
+      "type": "object",
+      "required": [
+        "type",
+        "name",
+        "postgresVersion"
+      ],
+      "properties": {
+        "type": {
+          "enum": [
+            "package",
+            "database"
+          ]
+        },
+        "name": {
+          "type": "string",
+          "description": "The name of the package, or server:port/database."
+        },
+        "version": {
+          "type": "string",
+          "description": "The version of the package."
+        },
+        "postgresVersion": {
+          "type": "integer",
+          "description": "The major version of PostgreSQL."
+        },
+        "serverVersion": {
+          "type": "string",
+          "description": "The version of the server."
+        }
+      }
+    },
+    "difference": {
+      "type": "object",
+      "required": [
+        "id",
+        "kind",
+        "element",
+        "messageId",
+        "arguments",
+        "message",
+        "properties",
+        "risks",
+        "children"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Stable: the same change of the same object has the same id everywhere.",
+          "pattern": "^[0-9a-f]{16}$"
+        },
+        "kind": {
+          "enum": [
+            "create",
+            "alter",
+            "rename",
+            "drop"
+          ],
+          "description": "create: only the source has the object. drop: only the target has it. rename: it can have other changes too."
+        },
+        "element": {
+          "type": "string",
+          "description": "The id of the object, such as schema:app."
+        },
+        "renamedFrom": {
+          "type": "string",
+          "description": "The id of the object in the target, for a rename."
+        },
+        "messageId": {
+          "type": "string",
+          "description": "The stable id of the text."
+        },
+        "arguments": {
+          "type": "object",
+          "description": "What the text is about, by name. A value can be a text, a number, or another message.",
+          "additionalProperties": true
+        },
+        "message": {
+          "type": "string",
+          "description": "The text for people, in the language of the command."
+        },
+        "properties": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "property",
+              "before",
+              "after",
+              "messageId",
+              "arguments",
+              "message"
+            ],
+            "properties": {
+              "property": {
+                "type": "string",
+                "description": "The name of the property."
+              },
+              "before": {
+                "$ref": "#/definitions/value"
+              },
+              "after": {
+                "$ref": "#/definitions/value"
+              },
+              "messageId": {
+                "type": "string",
+                "description": "The stable id of the text."
+              },
+              "arguments": {
+                "type": "object",
+                "description": "What the text is about, by name. A value can be a text, a number, or another message.",
+                "additionalProperties": true
+              },
+              "message": {
+                "type": "string",
+                "description": "The text for people, in the language of the command."
+              }
+            }
+          },
+          "description": "What changes. Empty for create and drop."
+        },
+        "risks": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "kind",
+              "messageId",
+              "arguments",
+              "message"
+            ],
+            "properties": {
+              "kind": {
+                "enum": [
+                  "dataLoss"
+                ]
+              },
+              "messageId": {
+                "type": "string",
+                "description": "The stable id of the text."
+              },
+              "arguments": {
+                "type": "object",
+                "description": "What the text is about, by name. A value can be a text, a number, or another message.",
+                "additionalProperties": true
+              },
+              "message": {
+                "type": "string",
+                "description": "The text for people, in the language of the command."
+              }
+            }
+          },
+          "description": "What can go wrong when the change is deployed."
+        },
+        "children": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/difference"
+          },
+          "description": "The differences of what the object contains."
+        }
+      }
+    },
+    "value": {
+      "description": "A value of the target (before) or of the source (after); null when there is none.",
+      "oneOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "object",
+          "required": [
+            "value",
+            "text"
+          ],
+          "properties": {
+            "value": {
+              "description": "As it is in the model: a text, a number, true or false, a list, an object, { \"$sql\": ... } or { \"$ref\": ... }."
+            },
+            "text": {
+              "type": "string",
+              "description": "The usual way to write it."
+            }
+          }
+        }
+      ]
+    }
+  }
+}

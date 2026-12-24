@@ -104,4 +104,42 @@
     <value>{option} is there twice.</value>
     <comment>option: such as --schemas.</comment>
   </data>
+  <data name="PGDT0016" xml:space="preserve">
+    <value>PGDT cannot compare {side}: {reason}</value>
+    <comment>side: what the user typed, such as a path. reason: a whole sentence.</comment>
+  </data>
+  <data name="side.missing" xml:space="preserve">
+    <value>There is no such file. Give a package (.pgpac), a project (.pgproj) or a connection string.</value>
+    <comment>.pgpac, .pgproj: do not translate.</comment>
+  </data>
+  <data name="side.unreadable" xml:space="preserve">
+    <value>The file cannot be read.</value>
+  </data>
+  <data name="side.project" xml:space="preserve">
+    <value>The project does not build. Its errors are above.</value>
+  </data>
+  <data name="side.noDotnet" xml:space="preserve">
+    <value>The .NET SDK is needed to build a project. Install it, or give the package of the project.</value>
+  </data>
+  <data name="help.command.compare" xml:space="preserve">
+    <value>Compares two structures: packages, projects or databases.</value>
+  </data>
+  <data name="help.option.source" xml:space="preserve">
+    <value>The wanted structure: a .pgpac file, a .pgproj file or a connection string.</value>
+  </data>
+  <data name="help.option.target" xml:space="preserve">
+    <value>The current structure: a .pgpac file, a .pgproj file or a connection string.</value>
+  </data>
+  <data name="help.option.format" xml:space="preserve">
+    <value>The format of the report. Without it: text.</value>
+  </data>
+  <data name="help.option.report" xml:space="preserve">
+    <value>Writes the report to this file and not to the screen.</value>
+  </data>
+  <data name="help.option.failOnDiff" xml:space="preserve">
+    <value>The exit code is 2 when there are differences.</value>
+  </data>
+  <data name="help.option.passwordsStdin" xml:space="preserve">
+    <value>Reads the password of each database from the standard input, one line for each, the source first.</value>
+  </data>
 </root>

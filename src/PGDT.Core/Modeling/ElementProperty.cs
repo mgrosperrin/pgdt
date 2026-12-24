@@ -18,6 +18,9 @@ public enum PropertyComparison
     /// <summary>SQL that means the same. When this cannot be decided, the result is Unverifiable.</summary>
     Expression,
 
+    /// <summary>Texts that are names of types, with their aliases: <c>int4</c> is <c>integer</c>.</summary>
+    TypeName,
+
     /// <summary>Never compared: the property is kept as information.</summary>
     NotCompared,
 }
