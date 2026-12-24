@@ -33,6 +33,7 @@ Working examples: `SchemaKind` and `ExtensionKind` in `src/PGDT.Elements`, and f
    | `ICatalogReader` | Reads the same elements from a live database ([database-reader.md](database-reader.md)) |
    | `IPropertyComparer` | Compares some properties in its own way; return `null` for the others |
    | `IRiskAssessor` | Says what can go wrong with a `Difference`, for reports |
+   | `IComparisonGuard` | Reports what is wrong between two elements although no `Difference` shows it |
    | `IElementPlanner` | Turns a `Difference` into `Operation`s: SQL, description, phase, Data loss, locks ([deployment.md](deployment.md#what-an-operation-says)) |
 
 4. **Write its messages** in a `<Family>Messages.resx` next to the class: display name, one entry per property, descriptions of operations ([localization.md](localization.md)).

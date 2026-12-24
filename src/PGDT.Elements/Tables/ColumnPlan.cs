@@ -120,7 +120,7 @@ internal sealed class ColumnPlan(Difference difference, PlanningContext context)
 
         if (changesType)
         {
-            yield return ChangeType(wanted, current);
+            yield return ChangeType(wanted, current) with { Reattaches = true };
         }
 
         if (difference.Find(ColumnKind.Generated) is not null && wanted.Get(ColumnKind.Generated) is { } expression)

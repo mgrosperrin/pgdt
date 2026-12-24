@@ -37,6 +37,10 @@ A text between quotes that becomes a value of an enumeration must be one of its 
 
 The text of a composite value has no names, only places. `CompositeTypeKind.SetAside` therefore creates the new version with the attributes of the old one in the same order (`Transitional`). One that goes has the type `text`, which accepts any value. Once all columns are converted, `Completion` adds and drops attributes, which PostgreSQL does by name. In the database, the attributes are then not in the order of the project, as after any `ADD ATTRIBUTE`.
 
+The operation that converts a column has `Reattaches`: what follows it, such as the new default value, waits for the `Completion`, because it can use the new attributes. A domain on a replaced composite type cannot wait: it is created with its default value and its conditions while the type is transitional.
+
+**The order counts where an expression writes a row.** `ROW(1, 2)::app.c` gives values to places, and the same text means something else when the places are others: no Difference shows it. `RowOrder` reports it (PGDT5002) for composite types and for tables, whose rows are a type too, through `IComparisonGuard`. `IElementKind.GetPlace` makes new attributes and columns come in the order of the project.
+
 `TypeConversion.LossOf` is the condition for the data: precise for a column of an enumeration or of an array of it. Inside another type, a value that may not fit blocks as soon as the column has values. An enumeration that becomes a `text` loses nothing.
 
 **Look for values everywhere.** The rows of a table can be the values of a column in another table. `TypeNames.FindColumns` goes through them, for a type and for a column that goes. A condition that only reads the table itself lets data disappear without a word.

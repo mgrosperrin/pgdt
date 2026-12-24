@@ -1,5 +1,6 @@
 using System.Collections.Immutable;
 using PGDT.Comparison.Normalization;
+using PGDT.Core.Diagnostics;
 using PGDT.Core.Kinds;
 using PGDT.Core.Messages;
 using PGDT.Core.Modeling;
@@ -35,9 +36,16 @@ public static class ModelComparer
         var targets = target.Elements.ToDictionary(element => context.ToSource(element.Id));
         var existing = targets.Keys.ToHashSet();
         var provided = ImmutableArray.CreateBuilder<ProvidedElement>();
+        var problems = new DiagnosticBag();
         foreach (var element in source.Elements)
         {
             var hasMatch = targets.Remove(element.Id, out var match);
+            if (match is not null)
+            {
+                problems.AddRange(kinds.PartsOf(element.Id.Kind).OfType<IComparisonGuard>().SelectMany(part => part.Check(element, match, context))
+                    .Where(problem => filter.Includes(source.TopLevelOf(problem.Element))).Select(problem => problem.Diagnostic));
+            }
+
             if (!filter.Includes(element.Id))
             {
                 continue;
@@ -80,7 +88,7 @@ public static class ModelComparer
             }
         }
 
-        return new([.. report.Differences.OrderBy(item => item.Difference.Id)], provided.ToImmutable(), [.. report.Unverifiable.OrderBy(item => item.Element)], context);
+        return new([.. report.Differences.OrderBy(item => item.Difference.Id)], provided.ToImmutable(), [.. report.Unverifiable.OrderBy(item => item.Element)], context) { Problems = problems.ToImmutable() };
 
         ProvidedElement Describe(Element element, string package, Element? match)
         {

@@ -197,6 +197,14 @@ internal sealed class AddedCasts(ExpressionTypes types)
                     : With(tree, child => Convert(child, null));
             }
 
+            // A conversion that PostgreSQL would not make by itself can change the values: ARRAY[1.5]::integer[].
+            if (converted is not null && CommonType(items) is { } given && given != converted && !IsImplicit(given, converted))
+            {
+                var written = list.Children[1] with { Value = converted };
+                items = [.. items.Select(item => list with { Children = [item, written] })];
+                values = values with { Children = [values.Children[0] with { Children = items }] };
+            }
+
             var isIn = converted is null && (values.Label == SqlTree.InList || items.All(item => item.Label == SqlTree.Integer));
             var element = CommonType(isIn ? items.Insert(0, left) : items) ?? (items.All(IsUntyped) ? converted ?? Text : null);
             var signature = element is null ? null : FindOperator(symbol, [TypeOf(left), converted ?? element]);

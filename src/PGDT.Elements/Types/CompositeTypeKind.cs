@@ -10,7 +10,7 @@ using PgSqlParser;
 namespace PGDT.Elements.Types;
 
 /// <summary>A type with attributes, which are its children, as the columns of a table.</summary>
-public sealed class CompositeTypeKind : IElementKind, IStatementBinder, ICatalogReader, IElementPlanner
+public sealed class CompositeTypeKind : IElementKind, IStatementBinder, ICatalogReader, IElementPlanner, IComparisonGuard
 {
     /// <summary>The id of the kind.</summary>
     public const string KindId = "composite-type";
@@ -124,6 +124,15 @@ public sealed class CompositeTypeKind : IElementKind, IStatementBinder, ICatalog
         };
 
         static bool Contains(ImmutableArray<Element> attributes, Element attribute) => attributes.Any(other => other.Id.Name.Name == attribute.Id.Name.Name);
+    }
+
+    /// <summary>The order of the attributes counts where an expression writes a row.</summary>
+    public IEnumerable<ComparisonProblem> Check(Element source, Element target, ComparisonContext context)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        ArgumentNullException.ThrowIfNull(target);
+        ArgumentNullException.ThrowIfNull(context);
+        return RowOrder.Check(source, target, AttributeKind.KindId, AttributeKind.Position, context);
     }
 
     /// <inheritdoc />

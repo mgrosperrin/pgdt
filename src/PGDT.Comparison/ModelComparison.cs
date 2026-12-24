@@ -48,7 +48,13 @@ public sealed record ModelComparison(
     /// <summary>PGDT5001: nobody can tell whether two values mean the same.</summary>
     public static readonly DiagnosticDescriptor CannotCompare = new("PGDT5001", DiagnosticSeverity.Warning);
 
+    /// <summary>What makes the two sides different, or a deployment wrong, although no Difference shows it.</summary>
+    public ImmutableArray<Diagnostic> Problems { get; init; } = [];
+
+    /// <summary>The <see cref="Problems"/>, then one Diagnostic for each unverifiable property.</summary>
+    public IEnumerable<Diagnostic> Diagnostics => Problems.Concat(UnverifiableDiagnostics);
+
     /// <summary>One Diagnostic for each unverifiable property.</summary>
-    public IEnumerable<Diagnostic> Diagnostics => Unverifiable.Select(item => new Diagnostic(CannotCompare, null,
+    public IEnumerable<Diagnostic> UnverifiableDiagnostics => Unverifiable.Select(item => new Diagnostic(CannotCompare, null,
         ComparisonMessages.PGDT5001(item.Property.Property.DisplayName, item.Element, item.Property.Source!.ToString()!, item.Property.Target!.ToString()!)));
 }

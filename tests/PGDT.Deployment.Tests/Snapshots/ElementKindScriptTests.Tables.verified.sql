@@ -42,34 +42,34 @@ BEGIN
 END
 $pgdt$;
 
--- pgdt: Stop if step 13 would destroy data
+-- pgdt: Stop if step 12 would destroy data
 LOCK TABLE "app"."t" IN ACCESS EXCLUSIVE MODE;
 DO $pgdt$
 BEGIN
   IF EXISTS (SELECT FROM "app"."t" WHERE "narrowed" IS NOT NULL) THEN
-    RAISE EXCEPTION USING MESSAGE = 'pgdt: step 13 would destroy data. Some values of app.t.narrowed may not fit when character varying(10) becomes character varying(5).',
+    RAISE EXCEPTION USING MESSAGE = 'pgdt: step 12 would destroy data. Some values of app.t.narrowed may not fit when character varying(10) becomes character varying(5).',
       HINT = 'Save the data, or set the option blockOnPossibleDataLoss to false.';
   END IF;
 END
 $pgdt$;
 
--- pgdt: Stop if step 15 would destroy data
+-- pgdt: Stop if step 14 would destroy data
 LOCK TABLE "app"."t" IN ACCESS EXCLUSIVE MODE;
 DO $pgdt$
 BEGIN
   IF EXISTS (SELECT FROM "app"."t" WHERE "other" IS NOT NULL) THEN
-    RAISE EXCEPTION USING MESSAGE = 'pgdt: step 15 would destroy data. Some values of app.t.other may not fit when jsonb becomes date.',
+    RAISE EXCEPTION USING MESSAGE = 'pgdt: step 14 would destroy data. Some values of app.t.other may not fit when jsonb becomes date.',
       HINT = 'Save the data, or set the option blockOnPossibleDataLoss to false.';
   END IF;
 END
 $pgdt$;
 
--- pgdt: Stop if step 17 would destroy data
+-- pgdt: Stop if step 16 would destroy data
 LOCK TABLE "app"."t" IN ACCESS EXCLUSIVE MODE;
 DO $pgdt$
 BEGIN
   IF EXISTS (SELECT FROM "app"."t" WHERE "required" IS NULL) THEN
-    RAISE EXCEPTION USING MESSAGE = 'pgdt: step 17 would destroy data. The column app.t.required has rows without a value. Fill them in a pre-deployment script.',
+    RAISE EXCEPTION USING MESSAGE = 'pgdt: step 16 would destroy data. The column app.t.required has rows without a value. Fill them in a pre-deployment script.',
       HINT = 'Save the data, or set the option blockOnPossibleDataLoss to false.';
   END IF;
 END
@@ -110,30 +110,30 @@ ALTER TABLE "app"."previous" RENAME TO "renamed";
 -- pgdt: step 10/24: Rename the column app.previous.old_name to app.renamed.new_name
 ALTER TABLE "app"."renamed" RENAME COLUMN "old_name" TO "new_name";
 
--- pgdt: step 11/24: Add the column app.t.added
-ALTER TABLE "app"."t" ADD COLUMN "added" timestamp with time zone DEFAULT pg_catalog.now() NOT NULL;
-
--- pgdt: step 12/24: Stop computing the column app.t.free, and keep its values
+-- pgdt: step 11/24: Stop computing the column app.t.free, and keep its values
 ALTER TABLE "app"."t" ALTER COLUMN "free" DROP EXPRESSION;
 
--- pgdt: step 13/24: Change the type of the column app.t.narrowed from character varying(10) to character varying(5)
+-- pgdt: step 12/24: Change the type of the column app.t.narrowed from character varying(10) to character varying(5)
 ALTER TABLE "app"."t" ALTER COLUMN "narrowed" TYPE character varying(5) USING "narrowed"::character varying(5);
 
--- pgdt: step 14/24: Make app.t.numbered an identity column
+-- pgdt: step 13/24: Make app.t.numbered an identity column
 ALTER TABLE "app"."t" ALTER COLUMN "numbered" ADD GENERATED ALWAYS AS IDENTITY;
 
--- pgdt: step 15/24: Change the type of the column app.t.other from jsonb to date
+-- pgdt: step 14/24: Change the type of the column app.t.other from jsonb to date
 ALTER TABLE "app"."t" ALTER COLUMN "other" TYPE date USING "other"::text::date;
 
--- pgdt: step 16/24: Accept NULL in the column app.t.relaxed
+-- pgdt: step 15/24: Accept NULL in the column app.t.relaxed
 ALTER TABLE "app"."t" ALTER COLUMN "relaxed" DROP NOT NULL;
 
--- pgdt: step 17/24: Refuse NULL in the column app.t.required
+-- pgdt: step 16/24: Refuse NULL in the column app.t.required
 ALTER TABLE "app"."t" ALTER COLUMN "required" SET NOT NULL;
 
--- pgdt: step 18/24: Add the column app.t.computed
+-- pgdt: step 17/24: Add the column app.t.computed
 -- PostgreSQL cannot change this about a generated column in place
 ALTER TABLE "app"."t" ADD COLUMN "computed" integer GENERATED ALWAYS AS (required + 1) STORED;
+
+-- pgdt: step 18/24: Add the column app.t.added
+ALTER TABLE "app"."t" ADD COLUMN "added" timestamp with time zone DEFAULT pg_catalog.now() NOT NULL;
 
 -- pgdt: step 19/24: Change the expression that computes the column app.t.doubled
 ALTER TABLE "app"."t" ALTER COLUMN "doubled" SET EXPRESSION AS (required * 3);

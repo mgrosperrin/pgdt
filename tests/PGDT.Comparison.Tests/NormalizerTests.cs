@@ -199,6 +199,8 @@ public sealed class NormalizerTests(PostgresFixture postgres)
     [InlineData("(place).number / 2", "((place).number)::numeric / 2")]
     [InlineData("pos / 2", "(pos)::numeric / 2")]
     [InlineData("span @> 1", "span @> (2)::double precision")]
+    [InlineData("m = ANY (ARRAY[1.5]::int[])", "m = ANY (ARRAY[1.5])")]
+    [InlineData("m <> ALL (ARRAY[1.5, 2]::int[])", "m <> ALL (ARRAY[1.5, 2])")]
     public void Other_casts_count(string left, string right)
     {
         ExpressionNormalizer.Compare(left, right, Types).Should().NotBe(ComparisonResult.Equal);

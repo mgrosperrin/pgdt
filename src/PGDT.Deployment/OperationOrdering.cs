@@ -45,6 +45,7 @@ internal sealed class OperationOrdering
     {
         var creation = _context.Source.CreationOrder();
         AddElementRules();
+        AddPlaceRules();
         AddSourceRules(creation.Broken.Select(dependency => (dependency.Dependent, dependency.DependsOn)).ToHashSet());
         AddTargetRules();
         AddNameRules();
@@ -97,6 +98,23 @@ internal sealed class OperationOrdering
 
         ElementId? ParentOf(ElementId id) => _context.Source.ParentOf(id)?.Id
             ?? (_toTarget(id) is { } target && _context.Target.ParentOf(target) is { } parent ? _context.ToSource(parent.Id) : null);
+    }
+
+    /// <summary>PostgreSQL puts a new part after the others, so the order in which they are added stays for ever.</summary>
+    private void AddPlaceRules()
+    {
+        var added = _operations.Select((operation, place) => (operation, place))
+            .Where(item => item.operation.Kind == OperationKind.Create && _context.Source.ParentOf(item.operation.Element) is not null)
+            .Select(item => (item.place, item.operation.Element.Kind, Parent: _context.Source.ParentOf(item.operation.Element)!.Id, Rank: _kinds.Get(item.operation.Element.Kind).GetPlace(_context.Source.Find(item.operation.Element)!)))
+            .Where(item => item.Rank > 0);
+        foreach (var parts in added.GroupBy(item => (item.Kind, item.Parent)))
+        {
+            int[] places = [.. parts.OrderBy(item => item.Rank).Select(item => item.place)];
+            foreach (var (first, second) in places.Zip(places.Skip(1)))
+            {
+                Add(first, second);
+            }
+        }
     }
 
     private void AddSourceRules(HashSet<(ElementId Dependent, ElementId DependsOn)> broken)
@@ -222,13 +240,21 @@ internal sealed class OperationOrdering
 
             // What stays was changed so that it does not need the other one any more.
             var before = DroppersOf(dependency.Dependent).ToList();
-            foreach (var place in before.Count > 0 ? before : _makers[_context.ToSource(dependency.Dependent)])
+            foreach (var place in before.Count > 0 ? before : DetachersOf(_context.ToSource(dependency.Dependent), dependency.DependsOn))
             {
                 foreach (var other in after)
                 {
                     Add(place, other);
                 }
             }
+        }
+
+        // Once an element uses the new version, what is left to do has nothing to do with the old one.
+        IEnumerable<int> DetachersOf(ElementId id, ElementId needed)
+        {
+            var places = _makers[id].ToList();
+            var last = _replacements.ContainsKey(_context.ToSource(target.TopLevelOf(needed))) ? places.FindLastIndex(place => _operations[place].Reattaches) : -1;
+            return last < 0 ? places : places.Take(last + 1);
         }
 
         IEnumerable<int> DroppersOf(ElementId id)

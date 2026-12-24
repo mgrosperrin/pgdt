@@ -79,6 +79,11 @@ public interface IElementKind : IElementPart
     }
 
     /// <summary>
+    /// The place among the parts of the same kind, when PostgreSQL keeps the order in which they are added, as for columns.
+    /// </summary>
+    long GetPlace(Element element) => 0;
+
+    /// <summary>
     /// Whether a new database already has an element, such as the schema <c>public</c>. A project does not have to say
     /// it: that only the Target has it means nothing.
     /// </summary>

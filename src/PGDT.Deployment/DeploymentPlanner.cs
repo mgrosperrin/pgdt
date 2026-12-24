@@ -396,15 +396,16 @@ public static class DeploymentPlanner
 
         private void CheckUnverifiable()
         {
+            _diagnostics.AddRange(_comparison.Problems);
             var action = _context.Options.Get(DeploymentOptions.OnUnverifiable);
             _diagnostics.AddRange(action switch
             {
                 UnverifiableAction.Ignore => [],
                 // The plan has a step for them.
-                UnverifiableAction.Warn when _setAgain.Count > 0 => [.. (_comparison with { Unverifiable = _comparison.Unverifiable.RemoveAll(_setAgain.Contains) }).Diagnostics],
+                UnverifiableAction.Warn when _setAgain.Count > 0 => [.. (_comparison with { Unverifiable = _comparison.Unverifiable.RemoveAll(_setAgain.Contains) }).UnverifiableDiagnostics],
                 UnverifiableAction.Fail => _comparison.Unverifiable.Select(item => new Diagnostic(
                     DeploymentPlan.UnverifiableNotAllowed, null, DeploymentMessages.PGDT4006(item.Property.Property.DisplayName, item.Element))),
-                _ => _comparison.Diagnostics,
+                _ => _comparison.UnverifiableDiagnostics,
             });
         }
     }

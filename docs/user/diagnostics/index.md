@@ -144,3 +144,4 @@ Every problem that PGDT reports has a code. The first digit tells what it is abo
 | [PGDT4014](PGDT4014.md) | error | Values of an enumeration go or move |
 | [PGDT4015](PGDT4015.md) | warning | The trial of a deployment stopped before the end |
 | [PGDT5001](PGDT5001.md) | warning | A property may be the same on both sides, or not |
+| [PGDT5002](PGDT5002.md) | error | An expression gives values to the wrong places |

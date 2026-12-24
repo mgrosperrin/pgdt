@@ -34,6 +34,13 @@ public sealed class AttributeKind : IElementKind, IReferenceResolver, ICatalogRe
     public ImmutableArray<string> ParentKinds => [CompositeTypeKind.KindId];
 
     /// <inheritdoc />
+    public long GetPlace(Element element)
+    {
+        ArgumentNullException.ThrowIfNull(element);
+        return element.Get(Position) ?? 0;
+    }
+
+    /// <inheritdoc />
     public ImmutableArray<ElementProperty> Properties => [Position, Type, Collation];
 
     /// <inheritdoc />

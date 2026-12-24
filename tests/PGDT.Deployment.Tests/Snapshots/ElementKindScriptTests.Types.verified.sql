@@ -166,11 +166,11 @@ ALTER TABLE "app"."t" ALTER COLUMN "m" DROP DEFAULT;
 -- The type app.amount is replaced by a new version
 ALTER TABLE "app"."t" ALTER COLUMN "m" TYPE app.amount USING "m"::text::app.amount;
 
--- pgdt: step 29/40: Change the default value of the column app.t.m
-ALTER TABLE "app"."t" ALTER COLUMN "m" SET DEFAULT 1;
-
--- pgdt: step 30/40: Drop the type app.amount
+-- pgdt: step 29/40: Drop the type app.amount
 DROP DOMAIN "app"."amount_pgdt";
+
+-- pgdt: step 30/40: Change the default value of the column app.t.m
+ALTER TABLE "app"."t" ALTER COLUMN "m" SET DEFAULT 1;
 
 -- pgdt: step 31/40: Remove the default value of the column app.t.r
 ALTER TABLE "app"."t" ALTER COLUMN "r" DROP DEFAULT;

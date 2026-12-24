@@ -12,7 +12,7 @@ using PgSqlParser;
 namespace PGDT.Elements.Tables;
 
 /// <summary>A table. Its columns are children, with everything that is about one column.</summary>
-public sealed class TableKind : IStatementBinder, ITemplateExpander, IImplicitElementSource, ICatalogReader, IElementPlanner
+public sealed class TableKind : IStatementBinder, ITemplateExpander, IImplicitElementSource, ICatalogReader, IElementPlanner, IComparisonGuard
 {
     /// <summary>The id of the kind.</summary>
     public const string KindId = "table";
@@ -181,6 +181,15 @@ public sealed class TableKind : IStatementBinder, ITemplateExpander, IImplicitEl
                 new(new(SequenceKind.KindId, element.Id.Name.Qualifier!.Append(name))) { ImpliedBy = column.Id, Origin = column.Origin },
                 SequenceOptions.Default(column.Get(ColumnKind.SerialType)!)).Set(SequenceKind.OwnedBy, column.Id);
         }
+    }
+
+    /// <summary>The order of the columns counts where an expression writes a row.</summary>
+    public IEnumerable<ComparisonProblem> Check(Element source, Element target, ComparisonContext context)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        ArgumentNullException.ThrowIfNull(target);
+        ArgumentNullException.ThrowIfNull(context);
+        return RowOrder.Check(source, target, ColumnKind.KindId, ColumnKind.Position, context);
     }
 
     /// <inheritdoc />

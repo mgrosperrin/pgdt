@@ -94,6 +94,12 @@ public sealed record Operation(ElementId Element, OperationKind Kind, string Sql
     public bool NonTransactional { get; init; }
 
     /// <summary>
+    /// Whether the element uses the new version of what is replaced from then on, and nothing of the old one. The operations
+    /// after this one then wait until the new version is complete.
+    /// </summary>
+    public bool Reattaches { get; init; }
+
+    /// <summary>
     /// Whether it must be in the same transaction as the operation after it, even when each has its own: what is between
     /// the two would confuse the next deployment. Set by the planner.
     /// </summary>

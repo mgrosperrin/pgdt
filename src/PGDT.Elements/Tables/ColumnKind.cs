@@ -90,6 +90,13 @@ public sealed class ColumnKind : IElementKind, IStatementBinder, IReferenceResol
     public ImmutableArray<string> ParentKinds => [TableKind.KindId];
 
     /// <inheritdoc />
+    public long GetPlace(Element element)
+    {
+        ArgumentNullException.ThrowIfNull(element);
+        return element.Get(Position) ?? 0;
+    }
+
+    /// <inheritdoc />
     public ImmutableArray<ElementProperty> Properties =>
         [Position, Type, Collation, IsNotNull, NotNullName, NumberedNotNullName, Default, Generated, IsVirtual, Identity, IdentityOptions, SerialType, SerialColumn];
 

@@ -109,6 +109,45 @@ public class TypeTests(PostgresFixture postgres)
     }
 
     [Theory, PostgresVersionData]
+    public async Task A_row_without_names_is_refused_when_the_places_are_others(int version)
+    {
+        const string Before = "CREATE TYPE c AS (lo int, hi int); CREATE TABLE t (id int, v c DEFAULT ROW(1, 100));";
+        await using var database = await CreateAsync(version, Before);
+
+        // With and without a new version of the type: the values would be exchanged.
+        foreach (var after in new[]
+        {
+            "CREATE TYPE c AS (hi bigint, lo int); CREATE TABLE t (id int, v c DEFAULT ROW(100, 1));",
+            "CREATE TYPE c AS (hi int, lo int); CREATE TABLE t (id int, v c, CHECK (v <> '(0,9)'::c));",
+            "CREATE TYPE c AS (hi int, lo int); CREATE DOMAIN d AS c DEFAULT ROW(100, 1)::c; CREATE TABLE t (id int, v c);",
+            "CREATE TYPE c AS (lo int, mid int, hi int); CREATE TYPE o AS (i c); CREATE TABLE t (id int, v c, w o[] DEFAULT ARRAY[ROW(ROW(1, 50, 100))::o]);",
+        })
+        {
+            (await DeployAsync(database, version, after)).Codes.Should().Contain("PGDT5002", after);
+        }
+
+        const string Others = "CREATE TYPE c AS (hi int, lo int); CREATE TABLE t (id int, v c, CHECK (v <> ROW(0, 9)));";
+        (await DeployAsync(database, version, Others)).Codes.Should().Contain("PGDT5002");
+        (await DeployAsync(database, version, Others, options => options.With(ComparisonOptions.ExcludeObjectTypes, ["composite-type"]))).Codes.Should().Contain("PGDT5002");
+        (await DeployAsync(database, version, Others, options => options.With(ComparisonOptions.ExcludeObjectTypes, ["table"]))).Codes.Should().BeEmpty();
+
+        // Nothing here gives a place to a value.
+        (await DeployAsync(database, version, "CREATE TYPE c AS (hi int, lo int); CREATE TABLE t (id int, v c, CHECK (((v).lo, (v).hi) <> (0, 9)));")).Codes.Should().BeEmpty();
+
+        // In the order of the database, with a new version of the type. New attributes come in the order of the project.
+        const string After = "CREATE TYPE c AS (lo bigint, hi int, z int, a int); CREATE TABLE t (id int, v c DEFAULT ROW(1, 100, 7, 8));";
+        (await DeployAsync(database, version, After)).Codes.Should().BeEmpty();
+        (await database.ScalarAsync<string>("INSERT INTO t (id) VALUES (1) RETURNING concat_ws(',', (v).lo, (v).hi, (v).z, (v).a)", Token)).Should().Be("1,100,7,8");
+        const string More = """
+            CREATE TYPE n AS ENUM ('9');
+            CREATE TYPE c AS (lo bigint, hi int, z int, a int, y n, b int);
+            CREATE TABLE t (id int, v c DEFAULT ROW(1, 100, 7, 8, '9', 10));
+            """;
+        (await DeployAsync(database, version, More)).Codes.Should().BeEmpty();
+        (await database.ScalarAsync<string>("INSERT INTO t (id) VALUES (1) RETURNING concat_ws(',', (v).y, (v).b)", Token)).Should().Be("9,10");
+    }
+
+    [Theory, PostgresVersionData]
     public async Task What_goes_is_also_looked_for_in_the_rows_that_other_columns_have(int version)
     {
         const string Rest = "CREATE TABLE b (v a, l a[]);";

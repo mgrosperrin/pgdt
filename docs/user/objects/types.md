@@ -62,7 +62,7 @@ PGDT checks that:
 
 When a row does not respect a new condition of a domain, PostgreSQL refuses it: the deployment stops and changes nothing.
 
-PGDT ignores the order of the attributes, as it does for the columns of a table: PostgreSQL cannot move them. After a new attribute, the order in the database can be another one than in your project. A value written without names, such as `ROW(1, 'x')::address` or `'(1,x)'::address`, follows the order of the database: check your scripts when you add an attribute in the middle.
+PGDT ignores the order of the attributes, as it does for the columns of a table: PostgreSQL cannot move them. A new attribute goes at the end, so the order in the database can be another one than in your project. A value written without names, such as `ROW(1, 'x')::address` or `'(1,x)'::address`, follows the order of the database. When a default value or a condition of your project has one and the two orders are not the same, PGDT stops ([PGDT5002](../diagnostics/PGDT5002.md)). It does not read your pre-deployment and post-deployment scripts: check them, or add new attributes at the end.
 
 A type that becomes another sort of type, such as an enumeration that becomes a domain with the same name, is another object. PGDT refuses it ([PGDT4005](../diagnostics/PGDT4005.md)), unless you ask to drop what the source does not have: the columns that use the type are then dropped **with their data**, after the usual [check](../guides/deploying.md#data-that-would-be-destroyed). To keep the values, give the new type another name, and change the type of the columns.
 
@@ -99,6 +99,7 @@ pgdt publish --source Shop.pgpac --target "$CONNECTION" --replace-enums
 ## Not supported
 
 - Base types, which need functions written in C ([PGDT1038](../diagnostics/PGDT1038.md)), and the option `CANONICAL` of a range, which needs one of them. Types of extensions work.
+- A new version of a composite type, and in the same deployment a default value or a condition with its new attributes in a domain on this type: PostgreSQL refuses it, and nothing changes. Deploy the type first, then the domain.
 - Renames: a value, an attribute or a type with another name is a new one, and the old one goes.
 - A table whose rows are the type of a column in another table: PostgreSQL then refuses to change the type of its columns, and the deployment fails without changing anything.
 - Comments on a multirange or on the type of the rows of a table ([PGDT1044](../diagnostics/PGDT1044.md)).
