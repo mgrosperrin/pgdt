@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <Description>PostgreSQL parsing for PostgreSQL Data Tools: statements, tokens, PL/pgSQL and deparsing.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Its node types are part of this project's public API; its functions are called from here only (see docs/agents/parsing.md). -->
+    <PackageReference Include="pgsqlparser" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../PGDT.Text/PGDT.Text.csproj" />
+  </ItemGroup>
+
+</Project>
