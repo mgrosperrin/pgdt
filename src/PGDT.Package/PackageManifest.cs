@@ -24,6 +24,9 @@ public sealed record PackageManifest
     /// <summary>The PostgreSQL major version that it is for.</summary>
     public required int PostgresVersion { get; init; }
 
+    /// <summary>The full version of the server, when the Model comes from a database.</summary>
+    public string? ServerVersion { get; init; }
+
     /// <summary>The version of PGDT that made it.</summary>
     public required string ToolVersion { get; init; }
 

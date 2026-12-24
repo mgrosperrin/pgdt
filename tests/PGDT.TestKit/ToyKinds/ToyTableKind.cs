@@ -51,7 +51,7 @@ public sealed class ToyTableKind
             SELECT 'pg_catalog.pg_class'::pg_catalog.regclass::oid, c.oid, n.nspname, c.relname, c.relpersistence = 'u',
                    pg_catalog.obj_description(c.oid, 'pg_class')
             FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
-            WHERE c.relkind = 'r' AND n.nspname <> 'information_schema' AND n.nspname NOT LIKE 'pg\_%'
+            WHERE c.relkind = 'r' AND c.relnamespace = ANY ($1)
             """,
             (row, context) =>
             {

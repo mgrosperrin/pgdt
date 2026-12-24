@@ -194,7 +194,7 @@ public class PackageTests
         element.Provider = new(ElementProviderKind.Reference, "Shell");
         model.Element(new("table", new("app", "implied"))).ImpliedBy = element.Id;
         model.Add(new(element.Id, Content.Model.Elements[0].Id, DependencyKind.Soft, IsBreakable: true, Content.Model.Elements[0].Origin));
-        return Content with { Model = model.Build() };
+        return Content with { Model = model.Build(), ServerVersion = "18.1" };
     }
 
     /// <summary>The members that a schema does not name.</summary>

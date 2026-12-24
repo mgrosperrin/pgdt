@@ -9,5 +9,5 @@ Console.CancelKeyPress += (_, pressed) =>
     cancellation.Cancel();
 };
 var tool = new CommandLineTool(
-    Console.Out, Console.Error, Directory.GetCurrentDirectory(), Environment.GetEnvironmentVariable(CommandLineTool.LanguageVariable));
+    Console.Out, Console.Error, Console.In, Directory.GetCurrentDirectory(), Environment.GetEnvironmentVariable);
 return (int)tool.Run(args, cancellation.Token);

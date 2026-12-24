@@ -48,6 +48,9 @@ public sealed record PackageContent
     /// <summary>The PostgreSQL major version that it is for.</summary>
     public required int PostgresVersion { get; init; }
 
+    /// <summary>The full version of the server, when the Model comes from a database.</summary>
+    public string? ServerVersion { get; init; }
+
     /// <summary>The search path that gave its Model.</summary>
     public required ImmutableArray<string> SearchPath { get; init; }
 

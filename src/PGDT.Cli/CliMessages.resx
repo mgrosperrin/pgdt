@@ -28,13 +28,24 @@
     <value>Checks the scripts of a project and writes its model.</value>
     <comment>Description of the command compile.</comment>
   </data>
+  <data name="help.command.extract" xml:space="preserve">
+    <value>Reads the structure of a database and writes it as a package.</value>
+    <comment>Description of the command extract.</comment>
+  </data>
   <data name="help.commands" xml:space="preserve">
     <value>Commands:</value>
     <comment>Above a list.</comment>
   </data>
+  <data name="help.option.connection" xml:space="preserve">
+    <value>The database, such as Host=server;Database=name;Username=user. Also: the environment variables of PostgreSQL, such as PGHOST and PGPASSWORD.</value>
+    <comment>Host, Database, Username, PGHOST and PGPASSWORD: do not translate.</comment>
+  </data>
   <data name="help.option.diagnosticsFormat" xml:space="preserve">
     <value>How to write errors and warnings: text (as MSBuild does) or json.</value>
     <comment>text and json are values: do not translate them.</comment>
+  </data>
+  <data name="help.option.excludeSchemas" xml:space="preserve">
+    <value>Leaves out the objects of these schemas.</value>
   </data>
   <data name="help.option.help" xml:space="preserve">
     <value>Shows this help.</value>
@@ -44,6 +55,15 @@
   </data>
   <data name="help.option.manifest" xml:space="preserve">
     <value>The build manifest: a JSON file that says what to compile.</value>
+  </data>
+  <data name="help.option.output" xml:space="preserve">
+    <value>The package to write.</value>
+  </data>
+  <data name="help.option.passwordStdin" xml:space="preserve">
+    <value>Reads the password from the first line of the standard input.</value>
+  </data>
+  <data name="help.option.schemas" xml:space="preserve">
+    <value>Only reads the objects of these schemas.</value>
   </data>
   <data name="help.options" xml:space="preserve">
     <value>Options:</value>
@@ -72,5 +92,16 @@
   <data name="usage.valueMissing" xml:space="preserve">
     <value>{option} needs a value.</value>
     <comment>option: such as --manifest.</comment>
+  </data>
+  <data name="usage.argument" xml:space="preserve">
+    <value>A value does not follow an option. Put quotes around a value that has a space or a semicolon.</value>
+  </data>
+  <data name="usage.noValue" xml:space="preserve">
+    <value>{option} takes no value.</value>
+    <comment>option: such as --password-stdin.</comment>
+  </data>
+  <data name="usage.twice" xml:space="preserve">
+    <value>{option} is there twice.</value>
+    <comment>option: such as --schemas.</comment>
   </data>
 </root>

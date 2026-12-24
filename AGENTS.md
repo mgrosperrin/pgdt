@@ -31,5 +31,6 @@ Read `docs/plan/00-overview.md` before starting any numbered step `docs/plan/NN-
 - `docs/agents/sdk-and-package.md`: the Package format, references between projects, the MSBuild SDK and the templates. Read it before changing `PGDT.Package`, `PGDT.Sdk`, `PGDT.Build` or `templates/`.
 - `docs/agents/element-kinds/`: decisions of each family of element kinds. Read the page of a family before changing it.
 - `docs/agents/catalog-packs.md`: what PGDT knows of PostgreSQL and of extensions, how to look a name up, how to generate the packs. Read it before using `ICatalog`.
+- `docs/agents/database-reader.md`: how a live database becomes a Model, and how to write the queries of a kind. Read it before changing `PGDT.Database` or writing an `ICatalogReader`.
 - `docs/agents/extension-points.md`: how to add an element kind, a Diagnostic, an option or a Message.
 - `docs/agents/localization.md`: how to write text that users see, and the pseudo-locale. Read it before adding a Message.

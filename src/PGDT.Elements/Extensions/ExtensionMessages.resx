@@ -44,4 +44,7 @@
     <value>version</value>
     <comment>Shown in sentences and lists.</comment>
   </data>
+  <data name="extension.property.defaultComment" xml:space="preserve">
+    <value>default comment</value>
+  </data>
 </root>

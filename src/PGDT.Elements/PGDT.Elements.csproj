@@ -15,4 +15,9 @@
     <InternalsVisibleTo Include="PGDT.Elements.Tests" />
   </ItemGroup>
 
+  <!-- The queries of the kinds on the system catalogs. -->
+  <ItemGroup>
+    <EmbeddedResource Include="**/*.sql" />
+  </ItemGroup>
+
 </Project>

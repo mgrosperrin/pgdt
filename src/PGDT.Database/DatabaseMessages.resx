@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <data name="PGDT0009" xml:space="preserve">
+    <value>The connection string cannot be read. Write it as Host=server;Database=name;Username=user, or use the environment variables of PostgreSQL, such as PGHOST.</value>
+    <comment>Host, Database, Username and PGHOST: do not translate.</comment>
+  </data>
+  <data name="PGDT0010" xml:space="preserve">
+    <value>PGDT cannot connect to {database}: {error}.</value>
+    <comment>database: such as server:5432/name. error: the words of the server or of the network, in the language of the server.</comment>
+  </data>
+  <data name="PGDT0011" xml:space="preserve">
+    <value>PGDT does not support the version {version} of the server {database}. It supports PostgreSQL 15 to 19.</value>
+    <comment>version: such as 14.2. database: such as server:5432/name.</comment>
+  </data>
+  <data name="PGDT0012" xml:space="preserve">
+    <value>PGDT cannot read {database}: {error}.</value>
+    <comment>database: such as server:5432/name. error: the words of the server or of the network, in the language of the server.</comment>
+  </data>
+  <data name="PGDT0013" xml:space="preserve">
+    <value>The database has no schema {schema}. Correct the name: capitals count.</value>
+    <comment>schema: a name that the user typed.</comment>
+  </data>
+  <data name="PGDT0014" xml:space="preserve">
+    <value>The result does not have every object, because PGDT does not support this type yet: {type}. Objects found: {count}, such as {example}.</value>
+    <comment>type: a word of PostgreSQL, such as table or function; it is not translated. example: the name of an object.</comment>
+  </data>
+  <data name="PGDT0015" xml:space="preserve">
+    <value>PGDT does not read service files, and the environment variable PGSERVICE is set. Give the server, the database and the user in another way, or remove PGSERVICE.</value>
+    <comment>PGSERVICE: do not translate.</comment>
+  </data>
+</root>

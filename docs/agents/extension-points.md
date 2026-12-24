@@ -28,7 +28,7 @@ Working examples: `SchemaKind` and `ExtensionKind` in `src/PGDT.Elements`, and f
    | `IImplicitElementSource` | Gives the elements PostgreSQL creates along with this one |
    | `IReferenceResolver` | Finds what the names mean, sets reference properties and adds dependencies |
    | `IElementValidator` | Checks the other rules |
-   | `ICatalogReader` | Reads the same elements from a live database, with one `CatalogQuery` per range of versions if needed |
+   | `ICatalogReader` | Reads the same elements from a live database ([database-reader.md](database-reader.md)) |
    | `IPropertyComparer` | Compares some properties in its own way; return `null` for the others |
    | `IElementPlanner` | Turns a `Difference` into `Operation`s: SQL, description, phase, Data loss, locks |
 

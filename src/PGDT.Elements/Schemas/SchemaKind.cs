@@ -13,12 +13,15 @@ namespace PGDT.Elements.Schemas;
 /// <c>public</c> is a schema like any other: a project that does not define it leaves it alone. References to it are
 /// valid in both cases, because a new database has it.
 /// </remarks>
-public sealed class SchemaKind : IElementKind, IStatementBinder, IElementValidator
+public sealed class SchemaKind : IElementKind, IStatementBinder, IElementValidator, ICatalogReader
 {
     /// <summary>The id of the kind.</summary>
     public const string KindId = "schema";
 
     private const string ReservedPrefix = "pg_";
+
+    // public has it in every database, so saying it says nothing. schemas.sql leaves it out too.
+    private const string DefaultPublicComment = "standard public schema";
     private const string InformationSchema = "information_schema";
 
     /// <summary>PGDT1017: objects inside <c>CREATE SCHEMA</c>.</summary>
@@ -43,6 +46,14 @@ public sealed class SchemaKind : IElementKind, IStatementBinder, IElementValidat
     public ImmutableArray<StatementShape> Statements =>
         [StatementShape.Of<CreateSchemaStmt>(), StatementShape.Of<CommentStmt>(ObjectType.ObjectSchema)];
 
+    /// <inheritdoc />
+    public ImmutableArray<CatalogQuery> Queries { get; } =
+    [
+        CatalogQuery.FromFile(typeof(SchemaKind), "schemas.sql", (row, context) =>
+            context.Define(IdOf(row.GetString(2)), new(row.GetFieldValue<uint>(0), row.GetFieldValue<uint>(1)))
+                .Comment = row.IsDBNull(3) ? null : row.GetString(3)),
+    ];
+
     /// <summary>The id of a schema.</summary>
     public static ElementId IdOf(string name) => new(KindId, new(name));
 
@@ -57,8 +68,9 @@ public sealed class SchemaKind : IElementKind, IStatementBinder, IElementValidat
     {
         if (statement.Statement is CommentStmt comment)
         {
-            context.Supplement(new(KindId, new(comment.Object.String.Sval)), statement.GetNameSpanAfter("SCHEMA"))
-                .Comment = comment.Comment;
+            var schema = comment.Object.String.Sval;
+            context.Supplement(new(KindId, new(schema)), statement.GetNameSpanAfter("SCHEMA"))
+                .Comment = schema == "public" && comment.Comment == DefaultPublicComment ? null : comment.Comment;
             return;
         }
 

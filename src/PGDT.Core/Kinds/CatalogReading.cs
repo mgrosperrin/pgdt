@@ -18,7 +18,9 @@ public interface ICatalogReader : IElementPart
 
 /// <summary>A query on the system catalogs, and how to read its rows.</summary>
 /// <param name="Sql">
-/// The query, for all schemas. It sorts nothing and qualifies every name with <c>pg_catalog</c>.
+/// The query. <c>$1</c> is an array with the oids of the schemas to read. The first two columns are the address of the
+/// object, as in <see cref="CatalogAddress"/>: rows about an object that belongs to an extension are left out. It sorts
+/// nothing and qualifies every name with <c>pg_catalog</c>.
 /// </param>
 /// <param name="ReadRow">Reads the current row.</param>
 /// <param name="MinimumVersion">The first PostgreSQL major version it is for.</param>
@@ -29,6 +31,26 @@ public sealed record CatalogQuery(
     int MinimumVersion = ProjectOptions.MinimumPostgresVersion,
     int MaximumVersion = ProjectOptions.MaximumPostgresVersion)
 {
+    /// <summary>A query whose SQL is an embedded file, next to the kind.</summary>
+    /// <param name="kind">A type of the same folder.</param>
+    /// <param name="fileName">Such as <c>tables.sql</c>.</param>
+    /// <param name="readRow">Reads the current row.</param>
+    /// <param name="minimumVersion">The first PostgreSQL major version it is for.</param>
+    /// <param name="maximumVersion">The last one.</param>
+    public static CatalogQuery FromFile(
+        Type kind,
+        string fileName,
+        Action<DbDataReader, CatalogReadContext> readRow,
+        int minimumVersion = ProjectOptions.MinimumPostgresVersion,
+        int maximumVersion = ProjectOptions.MaximumPostgresVersion)
+    {
+        ArgumentNullException.ThrowIfNull(kind);
+        using var stream = kind.Assembly.GetManifestResourceStream(kind, fileName)
+            ?? throw new ArgumentException($"{fileName} is not embedded next to {kind.Name}.", nameof(fileName));
+        using var reader = new StreamReader(stream);
+        return new(reader.ReadToEnd(), readRow, minimumVersion, maximumVersion);
+    }
+
     /// <summary>Whether to run it on a server.</summary>
     public bool AppliesTo(int postgresVersion) => postgresVersion >= MinimumVersion && postgresVersion <= MaximumVersion;
 }
@@ -43,6 +65,7 @@ public readonly record struct CatalogAddress(uint ClassId, uint ObjectId, int Su
 public sealed class CatalogReadContext(int postgresVersion, ModelBuilder model, KindServices? services = null) : KindContext(services)
 {
     private readonly Dictionary<CatalogAddress, ElementBuilder> _elements = [];
+    private readonly Dictionary<ElementBuilder, ElementBuilder> _parents = [];
 
     /// <summary>The major version of the server.</summary>
     public int PostgresVersion { get; } = postgresVersion;
@@ -66,8 +89,23 @@ public sealed class CatalogReadContext(int postgresVersion, ModelBuilder model, 
     {
         ArgumentNullException.ThrowIfNull(parent);
         var element = parent.Child(id);
+        _parents[element] = parent;
         _elements[address] = element;
         return element;
+    }
+
+    /// <summary>Whether an element is another one, or a child of it at any depth.</summary>
+    public bool IsPartOf(ElementBuilder part, ElementBuilder whole)
+    {
+        for (var current = part; current is not null; current = _parents.GetValueOrDefault(current))
+        {
+            if (ReferenceEquals(current, whole))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /// <summary>The element read at an address, or <see langword="null"/> when no kind reads that object.</summary>
