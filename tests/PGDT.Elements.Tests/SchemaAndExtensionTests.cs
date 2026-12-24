@@ -264,6 +264,41 @@ public class SchemaAndExtensionTests
         }
     }
 
+    [Fact]
+    public void What_an_extension_brings_can_come_from_somewhere_else()
+    {
+        ReferencedExtension[] extensions = [Pack("gis", "\"requires\":[]"), Pack("topo", "\"fixedSchema\":\"topology\",\"requires\":[\"gis\"]")];
+        const string Cascade = "CREATE EXTENSION topo SCHEMA topology CASCADE";
+        var expected = Run("CREATE SCHEMA topology; CREATE EXTENSION gis SCHEMA topology; CREATE EXTENSION topo SCHEMA topology CASCADE");
+
+        // The schema first, which gis needs, then gis, which topo needs.
+        var package = Run(Cascade);
+        var merged = Run("", (PackageReferenceMode.Merge, package));
+        merged.Dependencies.Should().Be(expected.Dependencies);
+        merged.CreationOrder().Order.Select(id => id.ToString()).Should().Equal("schema:topology", "extension:gis", "extension:topo");
+        Run("CREATE SCHEMA topology", (PackageReferenceMode.Merge, package)).Dependencies.Should().Be(expected.Dependencies);
+
+        // What was merged once can be merged again, with a package that writes a part of it.
+        var part = Run("CREATE SCHEMA topology; CREATE EXTENSION gis SCHEMA topology");
+        Run("", (PackageReferenceMode.Merge, merged), (PackageReferenceMode.Merge, part)).Dependencies.Should().Be(expected.Dependencies);
+        Run("", (PackageReferenceMode.Merge, part), (PackageReferenceMode.Merge, package)).Dependencies.Should().Be(expected.Dependencies);
+
+        // Someone else deploys it.
+        foreach (var result in new[] { Run("", (PackageReferenceMode.External, part), (PackageReferenceMode.Merge, package)), Run("", (PackageReferenceMode.Merge, package), (PackageReferenceMode.External, part)) })
+        {
+            result.Elements.Where(element => element.IsDeployed).Select(element => element.Id.ToString()).Should().Equal("extension:topo");
+            result.Dependencies.Should().Be(expected.Dependencies);
+        }
+
+        Model Run(string script, params (PackageReferenceMode Mode, Model Model)[] packages)
+        {
+            var result = ProjectCompilation.Create(ElementKinds.All, new(), extensions, packages.Select((package, index) => new ReferencedPackage($"P{index}", package.Mode, package.Model)))
+                .WithAddedFile("1.sql", SourceText.From(script)).GetResult(TestContext.Current.CancellationToken);
+            result.Diagnostics.Should().BeEmpty();
+            return result.Model;
+        }
+    }
+
     private static ReferencedExtension Pack(string name, string more) => ReferencedExtension.Read(System.Text.Encoding.UTF8.GetBytes(
         $$"""{ "formatVersion": 1, "content": { "info": { "postgresVersion": 18, "serverVersion": "18.0", "extension": "{{name}}", "extensionVersion": "1.0", {{more}} } } }"""));
 

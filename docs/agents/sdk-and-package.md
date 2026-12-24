@@ -9,7 +9,7 @@
 - Change `PackageManifest.CurrentFormatVersion` only when an older reader would be wrong (rule C6).
 - Paths never leave the package: `..` becomes `_parent`. When two files would have the same place, the second one gets a number.
 - `PackageReader` trusts nothing: it checks the hash and the size of each entry, and refuses a path that could leave the folder where someone extracts it.
-- Merged packages can share an element that is the same in both. An extension that another one installs (`ImpliedBy`) loses its source when a project merges it: the project creates it, which lets a project or another package define it too (`ReferencedPackages`).
+- Merged packages can share an element that is the same in both. What an extension brings (`ImpliedBy`: its schema, extensions) loses its source when a project merges it: the project creates it, which lets a project or another package, `External` too, define it (`ReferencedPackages`). `CASCADE` does not make two copies of an extension different. In a package that such a project makes, it is a definition like any other.
 - The SDK writes the path of its compiler in `obj/**/*.compiler.cache`, an input of the build: another version of the SDK compiles again.
 - NJsonSchema, used by the tests, ignores `const`: write `"enum": [1]`.
 

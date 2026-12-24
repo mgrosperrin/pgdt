@@ -18,9 +18,9 @@ public sealed record ReferencedPackage(string Name, PackageReferenceMode Mode, M
 /// project only sees what it references (ADR 0011).
 /// </summary>
 /// <remarks>
-/// Packages to merge can have an element in common, when it is the same (both have merged a third Package) or when it is
-/// an extension that another one installs. Such an extension becomes one that the project creates before those that need
-/// it: the extension that would have installed it can now have others, from anywhere, between them.
+/// Packages to merge can have an element in common, when it is the same (both have merged a third Package) or when an
+/// extension brings it: another extension, or a schema. The project then creates it before what needs it, because the
+/// extension that would have brought it can now have others, from anywhere, between them.
 /// </remarks>
 /// <remarks>
 /// During a compilation, all of them have a <see cref="Element.Provider"/>, on every part: their names are resolved, with
@@ -30,7 +30,7 @@ internal sealed class ReferencedPackages
 {
     private readonly Dictionary<ElementId, Provided> _elements = [];
     private readonly HashSet<string> _merged = new(StringComparer.Ordinal);
-    private readonly HashSet<ElementId> _installedByOthers = [];
+    private readonly HashSet<ElementId> _brought = [];
     private readonly ILookup<ElementId, Dependency> _dependencies;
 
     public ReferencedPackages(ElementKindRegistry kinds, IEnumerable<ReferencedPackage> packages)
@@ -48,27 +48,28 @@ internal sealed class ReferencedPackages
                 _merged.Add(package.Name);
             }
 
-            var installed = package.Mode == PackageReferenceMode.Merge
-                ? package.Model.Elements.Where(element => element is { Provider: null, ImpliedBy: not null } && kinds.Get(element.Id.Kind) is ICatalogSource).ToDictionary(element => element.Id)
+            var brought = package.Mode == PackageReferenceMode.Merge
+                ? package.Model.Elements.Where(element => element is { Provider: null, ImpliedBy: { } source } && kinds.Get(source.Kind) is ICatalogSource).ToDictionary(element => element.Id)
                 : [];
 
             // The Model makes those between an element and what implies it.
             var needs = package.Model.Dependencies.Dependencies
                 .Where(dependency => dependency.Kind != DependencyKind.Automatic || !dependency.DependsOn.Equals(package.Model.Find(dependency.Dependent)?.ImpliedBy))
-                .Concat(installed.Values.Select(element => new Dependency(element.ImpliedBy!, element.Id)))
+                .Concat(brought.Values.Select(element => new Dependency(element.ImpliedBy!, element.Id)))
                 .ToLookup(dependency => package.Model.TopLevelOf(dependency.Dependent));
             contents.Add((package, needs));
             foreach (var original in package.Model.Elements.Where(element => element.Provider is null))
             {
-                var isInstalled = installed.ContainsKey(original.Id);
-                var element = isInstalled ? WithoutSource(original) : original;
+                var isBrought = brought.ContainsKey(original.Id);
+                var element = isBrought ? WithoutSource(original) : original;
                 var name = (kinds.Get(element.Id.Kind).NameScope, element.Id.Name, element.Id.Signature);
                 if (names.TryGetValue(name, out var first))
                 {
-                    // As in one project, an extension that someone wrote wins over one that another extension installs.
+                    // As in one project, what someone wrote or deploys wins over what an extension brings.
                     var areMerged = package.Mode == PackageReferenceMode.Merge && first.Package.Mode == PackageReferenceMode.Merge;
-                    var isReplaced = areMerged && _installedByOthers.Contains(element.Id) && !isInstalled;
-                    if (!isReplaced && !(areMerged && (IsSame(first.Element, element) || (isInstalled && !_installedByOthers.Contains(element.Id)))))
+                    var isReplaced = _brought.Contains(element.Id) && !isBrought;
+                    var isUseless = isBrought && !_brought.Contains(element.Id);
+                    if (!isReplaced && !isUseless && !(areMerged && IsSame(first.Element, element)))
                     {
                         diagnostics.Add(new(CompilationDiagnostics.ProvidedTwice, null, CompilationMessages.PGDT3009(first.Package.Name, package.Name, element.Id)));
                         continue;
@@ -80,13 +81,13 @@ internal sealed class ReferencedPackages
                     }
 
                     _elements.Remove(element.Id);
-                    _installedByOthers.Remove(element.Id);
+                    _brought.Remove(element.Id);
                 }
 
                 names[name] = (package, element);
-                if (isInstalled)
+                if (isBrought)
                 {
-                    _installedByOthers.Add(element.Id);
+                    _brought.Add(element.Id);
                 }
 
                 var marked = Mark(element, provider);
@@ -123,8 +124,17 @@ internal sealed class ReferencedPackages
         Diagnostics = [.. diagnostics.Distinct()];
 
         // The same text can mean two things, with two search paths: what it needs says which one.
-        bool IsSame(Element left, Element right) => left.Equals(right)
-            && (kinds.Get(left.Id.Kind) is ICatalogSource || Needs(names[(kinds.Get(left.Id.Kind).NameScope, left.Id.Name, left.Id.Signature)].Package, left).SetEquals(Needs(contents[^1].Package, right)));
+        bool IsSame(Element left, Element right) => kinds.Get(left.Id.Kind) is ICatalogSource
+            ? left.Comment == right.Comment && Compared(left).SequenceEqual(Compared(right))
+            : left.Equals(right) && Needs(names[(kinds.Get(left.Id.Kind).NameScope, left.Id.Name, left.Id.Signature)].Package, left).SetEquals(Needs(contents[^1].Package, right));
+
+        // CASCADE only says how to create an extension.
+        IEnumerable<KeyValuePair<string, PropertyValue>> Compared(Element element)
+        {
+            var others = kinds.PartsOf(element.Id.Kind).SelectMany(part => part.Properties)
+                .Where(property => property.Comparison == PropertyComparison.NotCompared).Select(property => property.Name).ToHashSet();
+            return element.Values.Where(value => !others.Contains(value.Key));
+        }
 
         HashSet<(ElementId, ElementId, DependencyKind)> Needs(ReferencedPackage package, Element element) =>
             [.. contents.Find(content => content.Package == package).Dependencies[element.Id].Select(dependency => (dependency.Dependent, dependency.DependsOn, dependency.Kind))];
@@ -140,9 +150,9 @@ internal sealed class ReferencedPackages
     public bool IsMerged(ElementProvider provider) => _merged.Contains(provider.Name);
 
     /// <summary>
-    /// Whether an element is only there because an extension of a merged Package installs it: the project can define it.
+    /// Whether an element is only there because an extension of a merged Package brings it: the project can define it.
     /// </summary>
-    public bool IsInstalledByOthers(ElementId id) => _installedByOthers.Contains(id);
+    public bool IsBroughtByExtension(ElementId id) => _brought.Contains(id);
 
     /// <summary>What the elements in a top-level element need, as their Package says.</summary>
     public IEnumerable<Dependency> DependenciesOf(ElementId id) => _dependencies[id];

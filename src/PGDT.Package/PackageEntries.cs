@@ -20,7 +20,7 @@ internal static class PackageEntries
         var parts = path.Split('/').Where(part => part is not ("" or ".")).Select(part => part switch
         {
             ".." => "_parent",
-            [.., ':'] => part[..^1],
+            [var drive, ':'] when char.IsAsciiLetter(drive) => drive.ToString(),
             _ => part.Replace(':', '_').Replace('\\', '_'),
         });
         return folder + string.Join('/', parts);

@@ -97,11 +97,11 @@ public class PackageTests
     {
         using var reader = Open(PackageWriter.Write(Content with
         {
-            Scripts = [File("../a.sql", "1"), File("_parent/a.sql", "2"), File("C:/a.sql", "3"), File("a:b\\c.sql", "4")],
+            Scripts = [File("../a.sql", "1"), File("_parent/a.sql", "2"), File("C:/a.sql", "3"), File("a:b\\c.sql", "4"), File(":/..:/d.sql", "5")],
         }));
 
         reader.ReadScripts().Select(file => (file.Path, Encoding.UTF8.GetString(file.Content.Span))).Should().Equal(
-            ("C/a.sql", "3"), ("_parent/a.sql", "1"), ("_parent/a.sql~2.sql", "2"), ("a_b_c.sql", "4"));
+            ("C/a.sql", "3"), ("_/.._/d.sql", "5"), ("_parent/a.sql", "1"), ("_parent/a.sql~2.sql", "2"), ("a_b_c.sql", "4"));
     }
 
     [Fact]

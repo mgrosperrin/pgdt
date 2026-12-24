@@ -78,13 +78,13 @@ internal sealed class Assembler(CompilationSettings settings, DiagnosticBag diag
 
             if (_names.GetValueOrDefault(Key(id))?.Find(other => other.Id.Signature == id.Signature) is { } first)
             {
-                if (first.Provider is null || !settings.Packages.IsInstalledByOthers(first.Id))
+                if (first.Provider is null || !settings.Packages.IsBroughtByExtension(first.Id))
                 {
                     ReportDuplicate(definition, first.Origin, first.Provider);
                     continue;
                 }
 
-                // As in one project, an extension that someone wrote wins over one that another extension installs.
+                // As in one project, what someone wrote wins over what an extension brings.
                 Remove(first);
             }
 
