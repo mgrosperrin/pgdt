@@ -85,6 +85,27 @@ public sealed class ParsedStatement
         return TextSpan.FromBounds(tokens[first].Span.Start, tokens[QualifiedName.LastToken(tokens, first)].Span.End);
     }
 
+    /// <summary>
+    /// The name that follows a key word, for the many statements whose tree has no location for it:
+    /// <c>GetNameSpanAfter("SCHEMA")</c> is <c>app</c> in <c>CREATE SCHEMA IF NOT EXISTS app</c>. The whole statement
+    /// when the word is not there.
+    /// </summary>
+    public TextSpan GetNameSpanAfter(string keyword)
+    {
+        var tokens = Script.Tokens;
+        var words = Enumerable.Range(0, tokens.Count).Skip(tokens.IndexAt(Span.Start))
+            .TakeWhile(index => tokens[index].Span.Start < Span.End)
+            .Where(index => tokens[index].Kind != SqlTokenKind.Comment)
+            .SkipWhile(index => !tokens.IsWord(index, keyword)).Skip(1).Take(4).ToArray();
+        var first = words switch
+        {
+            [var @if, var not, var exists, var name] when tokens.IsWord(@if, "IF") && tokens.IsWord(not, "NOT") && tokens.IsWord(exists, "EXISTS") => name,
+            [var next, ..] => next,
+            _ => -1,
+        };
+        return first < 0 ? Span : TextSpan.FromBounds(tokens[first].Span.Start, tokens[QualifiedName.LastToken(tokens, first)].Span.End);
+    }
+
     private int? TokenIndexAt(int nodeLocation)
     {
         if (nodeLocation < 0)

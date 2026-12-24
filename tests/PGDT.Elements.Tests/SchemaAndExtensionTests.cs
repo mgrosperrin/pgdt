@@ -1,0 +1,147 @@
+using PGDT.Catalogs;
+using PGDT.Compilation;
+using PGDT.Core.Messages;
+using PGDT.Core.Modeling;
+using PGDT.Core.Options;
+using PGDT.Elements.Extensions;
+using PGDT.Elements.Schemas;
+using PGDT.Text;
+
+namespace PGDT.Elements.Tests;
+
+[UnitTest]
+public class SchemaAndExtensionTests
+{
+    private static readonly string[] Referenced = ["cube", "earthdistance", "pg_trgm"];
+
+    [Fact]
+    public void Statements_and_files_can_be_in_any_order()
+    {
+        string[] scripts =
+        [
+            "CREATE SCHEMA app AUTHORIZATION alice;",
+            "COMMENT ON SCHEMA app IS 'The shop';",
+            "CREATE SCHEMA AUTHORIZATION \"Bob\";",
+            "CREATE SCHEMA IF NOT EXISTS extensions;",
+            "CREATE EXTENSION IF NOT EXISTS earthdistance WITH SCHEMA extensions VERSION '1.2' CASCADE;",
+            "CREATE EXTENSION pg_trgm;",
+            "COMMENT ON EXTENSION pg_trgm IS 'Similar texts'; COMMENT ON EXTENSION cube IS 'With earthdistance';",
+        ];
+        var expected = Compile(scripts);
+
+        expected.Diagnostics.Should().BeEmpty();
+        Snapshot.Json(System.Text.Encoding.UTF8.GetString(ModelJson.Serialize(expected.Model)));
+        var random = new Random(1);
+        for (var round = 0; round < 10; round++)
+        {
+            random.Shuffle(scripts);
+            Compile(scripts).Model.Should().Be(expected.Model);
+            Compile(string.Join('\n', scripts)).Model.Should().Be(expected.Model);
+        }
+    }
+
+    [Theory]
+    [InlineData("CREATE SCHEMA a; CREATE SCHEMA IF NOT EXISTS \"a\";", "1.sql(1,46): PGDT2002(element: a, place: 1.sql(1,15))")]
+    [InlineData("CREATE SCHEMA a CREATE TABLE t (x int);", "1.sql(1,1): PGDT1017()")]
+    [InlineData("CREATE SCHEMA a AUTHORIZATION current_user;", "1.sql(1,31): PGDT1018(role: CURRENT_USER)")]
+    [InlineData("CREATE SCHEMA AUTHORIZATION SESSION_USER;", "1.sql(1,29): PGDT1018(role: SESSION_USER)")]
+    [InlineData("CREATE SCHEMA pg_app;", "1.sql(1,15): PGDT2007(schema: pg_app)")]
+    [InlineData("COMMENT ON SCHEMA a IS 'b';", "1.sql(1,19): PGDT2003(element: a)")]
+    [InlineData("COMMENT ON SCHEMA public IS 'b';", "1.sql(1,19): PGDT2003(element: public)")]
+    [InlineData("CREATE EXTENSION hstore;", "1.sql(1,18): PGDT3001(extension: hstore)")]
+    [InlineData("CREATE EXTENSION pg_trgm SCHEMA a;", "1.sql(1,18): PGDT2005(schema: a)")]
+    [InlineData("CREATE SCHEMA a; CREATE EXTENSION pg_trgm SCHEMA a SCHEMA public;", "1.sql(1,52): PGDT1019(option: SCHEMA)")]
+    [InlineData("CREATE EXTENSION pg_trgm VERSION '9.9';", "1.sql(1,18): PGDT3002(extension: pg_trgm, known: 1.6, version: 9.9)")]
+    [InlineData("CREATE EXTENSION earthdistance;", "1.sql(1,18): PGDT3003(extension: earthdistance, required: cube)")]
+    [InlineData("CREATE EXTENSION plpgsql SCHEMA public;", "1.sql(1,18): PGDT3004(extension: plpgsql, schema: pg_catalog)")]
+    [InlineData("CREATE EXTENSION plpgsql SCHEMA public CASCADE;", "")]
+    [InlineData("CREATE EXTENSION IF NOT EXISTS plpgsql WITH SCHEMA pg_catalog; COMMENT ON EXTENSION plpgsql IS NULL;", "")]
+    [InlineData("CREATE SCHEMA public; COMMENT ON SCHEMA public IS 'b';", "")]
+    public void What_is_wrong_is_reported_where_it_is(string script, string expected) =>
+        string.Join('\n', Compile(script).Diagnostics.Select(diagnostic => $"{diagnostic.Location}: {diagnostic.Message}")).Should().Be(expected);
+
+    [Fact]
+    public void An_extension_is_installed_where_postgresql_would()
+    {
+        var model = Compile(new ProjectOptions { SearchPath = ["app", "public"] }, "CREATE SCHEMA app", "CREATE EXTENSION pg_trgm", "CREATE EXTENSION plpgsql").Model;
+
+        model.Find(ExtensionKind.IdOf("pg_trgm"))!.Get(ExtensionKind.Schema).Should().Be(SchemaKind.IdOf("app"));
+        model.Find(ExtensionKind.IdOf("plpgsql"))!.Get(ExtensionKind.Schema).Should().Be(SchemaKind.IdOf("pg_catalog"));
+        model.Dependencies.DependenciesOf(ExtensionKind.IdOf("pg_trgm")).Should().ContainSingle().Which.DependsOn.Should().Be(SchemaKind.IdOf("app"));
+    }
+
+    [Fact]
+    public void Cascade_installs_what_the_project_does_not_define()
+    {
+        var result = Compile("CREATE EXTENSION earthdistance CASCADE");
+
+        var cube = result.Model.Find(ExtensionKind.IdOf("cube"))!;
+        cube.ImpliedBy.Should().Be(ExtensionKind.IdOf("earthdistance"));
+        cube.IsDeployed.Should().BeFalse();
+        result.CreationOrder.Order.Select(id => id.ToDisplay()).Should().Equal("earthdistance", "cube");
+
+        result = Compile("CREATE EXTENSION earthdistance CASCADE; CREATE EXTENSION cube SCHEMA public");
+        result.Model.Find(ExtensionKind.IdOf("cube"))!.IsDeployed.Should().BeTrue();
+        result.CreationOrder.Order.Select(id => id.ToDisplay()).Should().Equal("cube", "earthdistance");
+    }
+
+    [Fact]
+    public void The_objects_of_extensions_follow_their_schema()
+    {
+        ReferencedExtension[] extensions = [ReferencedExtension.BuiltIn(18, "cube")!, ReferencedExtension.BuiltIn(18, "earthdistance")!];
+        var kind = new ExtensionKind();
+        var model = Compile("CREATE SCHEMA one; CREATE SCHEMA two; CREATE EXTENSION cube SCHEMA one; CREATE EXTENSION earthdistance SCHEMA two").Model;
+        var services = Core.Kinds.KindServices.None.With(new ReferencedExtensions(18, extensions));
+
+        var catalog = new CompositeCatalog([.. kind.GetCatalogs([.. model.OfKind(ExtensionKind.KindId)], new(), services)]);
+
+        catalog.FindTypes(new("one", "cube")).IsFound.Should().BeTrue();
+        catalog.FindTypes(new("two", "earth")).Items.Should().ContainSingle().Which.Base.Should().Be(new QualifiedName("one", "cube"));
+        catalog.FindTypes(new("two", "cube")).IsAbsent.Should().BeTrue();
+
+        // Without a pack, nobody can say that a name is wrong.
+        new CompositeCatalog([.. kind.GetCatalogs([Compile("CREATE EXTENSION hstore").Model.Elements.Single()], new(), services)])
+            .FindTypes(new("public", "hstore")).Should().BeEquivalentTo(new { IsFound = false, IsAbsent = false });
+    }
+
+    [Fact]
+    public void An_extension_can_create_its_schema()
+    {
+        const string Pack = """
+            {"formatVersion":1,"content":{"info":{"postgresVersion":18,"serverVersion":"18.0","extension":"topology","extensionVersion":"1.0","fixedSchema":"topology"}}}
+            """;
+        var compilation = ProjectCompilation.Create(ElementKinds.All, new(), [ReferencedExtension.Read(System.Text.Encoding.UTF8.GetBytes(Pack))]);
+
+        var result = compilation.WithAddedFile("1.sql", SourceText.From("CREATE EXTENSION topology")).GetResult(TestContext.Current.CancellationToken);
+        result.Diagnostics.Should().BeEmpty();
+        result.Model.Find(SchemaKind.IdOf("topology"))!.ImpliedBy.Should().Be(ExtensionKind.IdOf("topology"));
+
+        result = compilation.WithAddedFile("1.sql", SourceText.From("CREATE EXTENSION topology; CREATE SCHEMA topology")).GetResult(TestContext.Current.CancellationToken);
+        result.Diagnostics.Should().BeEmpty();
+        result.CreationOrder.Order.Select(id => id.ToString()).Should().Equal("schema:topology", "extension:topology");
+    }
+
+    [Fact]
+    public void An_owner_that_nobody_wrote_is_not_compared()
+    {
+        Compile("CREATE SCHEMA a").Model.Elements.Single().Get(OwnerFacet.Owner).Should().BeNull();
+        OwnerFacet.Owner.Absence.Should().Be(PropertyAbsence.Unmanaged);
+    }
+
+    [Fact]
+    public void Diagnostics_keep_their_arguments_in_another_language()
+    {
+        var text = ProductAssemblies.Render(Compile("CREATE EXTENSION pg_trgm VERSION '9.9' SCHEMA nowhere; CREATE SCHEMA pg_a").Diagnostics, PseudoLocale.Culture);
+
+        text.Should().ContainAll("9.9", "1.6", "nowhere", "pg_a", "PGDT2005: [", "PGDT2007: [", "PGDT3002: [").And.NotContain("schema ");
+    }
+
+    internal static CompilationResult Compile(params string[] scripts) => Compile(new(), scripts);
+
+    /// <summary>With a few extensions referenced, but not hstore.</summary>
+    internal static CompilationResult Compile(ProjectOptions options, params string[] scripts) => ProjectCompilation
+        .Create(ElementKinds.All, options, Referenced.Select(name => ReferencedExtension.BuiltIn(options.PostgresVersion, name)!))
+        .WithAddedFiles(scripts.Select((script, index) =>
+            KeyValuePair.Create(string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{index + 1}.sql"), SourceText.From(script))))
+        .GetResult(TestContext.Current.CancellationToken);
+}

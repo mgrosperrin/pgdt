@@ -8,9 +8,13 @@ namespace PGDT.Catalogs;
 /// <summary>The packs that come with PGDT.</summary>
 public static class CatalogPacks
 {
+    /// <summary>The extension that every database has unless someone removed it.</summary>
+    public const string DefaultExtension = "plpgsql";
+
     private const string ServerPack = "postgresql";
 
     private static readonly ConcurrentDictionary<int, Lazy<CatalogPack>> Servers = new();
+    private static readonly ConcurrentDictionary<int, Lazy<ICatalog>> NewDatabases = new();
 
     // Resources are called packs/18/pg_trgm, with the separator of the machine that built the assembly.
     private static readonly FrozenDictionary<(int Version, string Name), string> Resources = typeof(CatalogPacks).Assembly.GetManifestResourceNames()
@@ -33,6 +37,11 @@ public static class CatalogPacks
     public static CatalogPack PostgreSql(int postgresVersion) => Servers.GetOrAdd(
         postgresVersion, version => new(() => Load(version, ServerPack, null, null)
             ?? throw new ArgumentOutOfRangeException(nameof(postgresVersion), version, "There is no pack for this version."))).Value;
+
+    /// <summary>What a new database has: PostgreSQL and the extension <c>plpgsql</c>. Loaded once.</summary>
+    /// <exception cref="ArgumentOutOfRangeException">The version is not one of <see cref="Versions"/>.</exception>
+    public static ICatalog NewDatabase(int postgresVersion) => NewDatabases.GetOrAdd(
+        postgresVersion, version => new(() => new CompositeCatalog(PostgreSql(version), Extension(version, DefaultExtension)!))).Value;
 
     /// <summary>An extension. Loaded at each call: keep the result.</summary>
     /// <param name="postgresVersion">The PostgreSQL major version.</param>

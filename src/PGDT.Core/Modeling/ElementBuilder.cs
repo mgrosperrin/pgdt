@@ -84,6 +84,15 @@ public sealed class ElementBuilder
         return child;
     }
 
+    /// <summary>Adds a child.</summary>
+    /// <exception cref="ArgumentException">A child with the same id exists.</exception>
+    public ElementBuilder AddChild(ElementBuilder child)
+    {
+        ArgumentNullException.ThrowIfNull(child);
+        _children.Add(child.Id, child);
+        return this;
+    }
+
     /// <summary>Whether a child with this id exists.</summary>
     public bool HasChild(ElementId id) => _children.ContainsKey(id);
 

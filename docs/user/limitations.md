@@ -2,6 +2,10 @@
 
 What PGDT does not handle. This page grows with each feature.
 
+## Objects
+
+Projects can contain [schemas and extensions](objects/schemas-extensions.md). Statements about other objects are errors ([PGDT1016](diagnostics/PGDT1016.md)) until PGDT supports them.
+
 ## SQL syntax
 
 PGDT reads SQL with the grammar of PostgreSQL 18, whatever the version of your database.

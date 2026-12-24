@@ -1,0 +1,84 @@
+using System.Collections.Immutable;
+using PGDT.Core.Diagnostics;
+using PGDT.Core.Kinds;
+using PGDT.Core.Messages;
+using PGDT.Core.Modeling;
+using PGDT.Parsing;
+using PgSqlParser;
+
+namespace PGDT.Elements.Schemas;
+
+/// <summary>Schemas.</summary>
+/// <remarks>
+/// <c>public</c> is a schema like any other: a project that does not define it leaves it alone. References to it are
+/// valid in both cases, because a new database has it.
+/// </remarks>
+public sealed class SchemaKind : IElementKind, IStatementBinder, IElementValidator
+{
+    /// <summary>The id of the kind.</summary>
+    public const string KindId = "schema";
+
+    private const string ReservedPrefix = "pg_";
+
+    /// <summary>PGDT1017: objects inside <c>CREATE SCHEMA</c>.</summary>
+    public static readonly DiagnosticDescriptor NestedObjects = new("PGDT1017", DiagnosticSeverity.Error);
+
+    /// <summary>PGDT2007: a name that PostgreSQL keeps for itself.</summary>
+    public static readonly DiagnosticDescriptor ReservedName = new("PGDT2007", DiagnosticSeverity.Error);
+
+    /// <inheritdoc />
+    public string Id => KindId;
+
+    /// <inheritdoc />
+    public Message DisplayName => SchemaMessages.SchemaDisplayName();
+
+    /// <inheritdoc />
+    public ImmutableArray<ElementProperty> Properties => [];
+
+    /// <inheritdoc />
+    public string DocumentationPage => "objects/schemas-extensions.md";
+
+    /// <inheritdoc />
+    public ImmutableArray<StatementShape> Statements =>
+        [StatementShape.Of<CreateSchemaStmt>(), StatementShape.Of<CommentStmt>(ObjectType.ObjectSchema)];
+
+    /// <summary>The id of a schema.</summary>
+    public static ElementId IdOf(string name) => new(KindId, new(name));
+
+    /// <summary>Whether PostgreSQL refuses to create a schema of this name, or objects in it.</summary>
+    internal static bool IsReserved(string name) => name.StartsWith(ReservedPrefix, StringComparison.Ordinal);
+
+    /// <inheritdoc />
+    public void Bind(ParsedStatement statement, BindingContext context)
+    {
+        if (statement.Statement is CommentStmt comment)
+        {
+            context.Supplement(new(KindId, new(comment.Object.String.Sval)), statement.GetNameSpanAfter("SCHEMA"))
+                .Comment = comment.Comment.Length == 0 ? null : comment.Comment;
+            return;
+        }
+
+        var create = (CreateSchemaStmt)statement.Statement;
+        if (create.SchemaElts.Count > 0)
+        {
+            context.Diagnostics.Add(new(NestedObjects, context.Locate(statement.Span), SchemaMessages.PGDT1017()));
+        }
+
+        var owner = create.Authrole is null ? null : OwnerFacet.NameOf(create.Authrole, statement, context);
+        var name = create.Schemaname.Length > 0 ? create.Schemaname : owner;
+        if (name is not null)
+        {
+            var word = create.Schemaname.Length > 0 ? "SCHEMA" : "AUTHORIZATION";
+            context.Define(IdOf(name), statement.GetNameSpanAfter(word)).Set(OwnerFacet.Owner, owner);
+        }
+    }
+
+    /// <inheritdoc />
+    public void Validate(Element element, ValidationContext context)
+    {
+        if (IsReserved(element.Id.Name.Name))
+        {
+            context.Diagnostics.Add(new(ReservedName, element.Origin, SchemaMessages.PGDT2007(element.Id)));
+        }
+    }
+}

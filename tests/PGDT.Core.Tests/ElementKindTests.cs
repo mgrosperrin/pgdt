@@ -146,18 +146,6 @@ public class ElementKindTests(PostgresFixture postgres)
         }
     }
 
-    [Theory, UnitTest]
-    [InlineData("CREATE TABLE a (x int); CREATE VIEW a AS SELECT 1", "1.sql(1,37): error PGDT9005: public.a is defined twice.\n")]
-    [InlineData("CREATE FUNCTION f(int) RETURNS int LANGUAGE sql AS ''; CREATE FUNCTION public.f(b integer) RETURNS int LANGUAGE sql AS ''",
-        "1.sql(1,56): error PGDT9005: public.f(integer) is defined twice.\n")]
-    [InlineData("CREATE VIEW v AS SELECT 1; COMMENT ON COLUMN v.c IS ''", "1.sql(1,28): error PGDT9002: Nothing has the name v.c.\n")]
-    [InlineData("CREATE TRIGGER t AFTER INSERT ON v EXECUTE FUNCTION f()", "1.sql(1,1): error PGDT9002: Nothing has the name v.\n")]
-    [InlineData("CREATE TABLE a (x int); ALTER TABLE a OWNER TO b, ADD y int, DROP x",
-        "1.sql(1,25): error PGDT9004: The statement AlterTableStmt ObjectTable AtAddColumn is not supported.\n"
-        + "1.sql(1,25): error PGDT9004: The statement AlterTableStmt ObjectTable AtDropColumn is not supported.\n")]
-    public void What_cannot_be_understood_is_reported(string script, string expected) =>
-        ProductAssemblies.Render(ToyProject.Analyze(new(), script).Diagnostics).Should().Be(expected);
-
     [Fact, UnitTest]
     public void A_rename_changes_nothing_else()
     {

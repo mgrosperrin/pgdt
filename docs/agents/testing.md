@@ -50,7 +50,7 @@ The official images exist for 15 to 19. If a tag is missing for a future version
 
 ## Models, kinds and messages
 
-- `ToyProject.Compile(scripts)` gives a Model from SQL, with the simplified kinds of `PGDT.TestKit.ToyKinds`. `Compare` and `Plan` go on from there. Use them to test generic code without real kinds.
+- `ToyProject.Compile(scripts)` gives a Model from SQL, with the simplified kinds of `PGDT.TestKit.ToyKinds`. It runs the real compiler. `Compare` and `Plan` go on from there. Use them to test generic code without real kinds.
 - `ProductAssemblies.Render` gives the English wording of a Message, or of Diagnostics, one per line. Pass `PseudoLocale.Culture` to test that an output is localizable.
 - `AmbientCulture.ForEach` runs code under `en-US`, `fr-FR` and `tr-TR`, to prove that its result does not depend on the machine.
 - `tests/Shared/ProductAssemblyRules.cs` runs in every test project and checks the PGDT assemblies it uses: Diagnostics have a message and a page, messages are used, kinds and options are consistent.

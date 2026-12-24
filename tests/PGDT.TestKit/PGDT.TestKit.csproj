@@ -8,6 +8,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="../../src/PGDT.Compilation/PGDT.Compilation.csproj" />
     <ProjectReference Include="../../src/PGDT.Core/PGDT.Core.csproj" />
   </ItemGroup>
 

@@ -30,6 +30,15 @@ public sealed class Model : IEquatable<Model>
             .Select(element => new Dependency(element.Id, element.ImpliedBy!, DependencyKind.Automatic))));
     }
 
+    /// <summary>Creates a Model of finished elements. <see cref="ModelBuilder"/> can also change them.</summary>
+    /// <exception cref="InvalidOperationException">Two elements have the same id.</exception>
+    public static Model Create(IEnumerable<Element> elements, IEnumerable<Dependency> dependencies)
+    {
+        ArgumentNullException.ThrowIfNull(elements);
+        ArgumentNullException.ThrowIfNull(dependencies);
+        return new(elements, dependencies);
+    }
+
     /// <summary>A Model without elements.</summary>
     public static Model Empty { get; } = new([], []);
 

@@ -1,0 +1,151 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <data name="PGDT0001" xml:space="preserve">
+    <value>The file cannot be read. {reason}</value>
+    <comment>reason: one of the messages file.*.</comment>
+  </data>
+  <data name="PGDT0002" xml:space="preserve">
+    <value>The file is not in UTF-8. Save it in this encoding. Offset of the first wrong byte: {offset}.</value>
+    <comment>offset: a number.</comment>
+  </data>
+  <data name="PGDT0003" xml:space="preserve">
+    <value>The build manifest cannot be used. {reason}</value>
+    <comment>The file that MSBuild gives to the compiler. reason: one of the messages manifest.*.</comment>
+  </data>
+  <data name="PGDT1001" xml:space="preserve">
+    <value>PostgreSQL does not accept this text: {detail}.</value>
+    <comment>detail: the words of the PostgreSQL parser, always in English, such as: syntax error at or near "tabel".</comment>
+  </data>
+  <data name="PGDT1002" xml:space="preserve">
+    <value>The text contains a NUL character, which PostgreSQL does not accept. Remove it.</value>
+  </data>
+  <data name="PGDT1003" xml:space="preserve">
+    <value>The statement is nested too deeply to be read. Simplify it, for example by cutting a long expression into several views.</value>
+  </data>
+  <data name="PGDT1004" xml:space="preserve">
+    <value>{command} is a command of psql, not SQL. Remove it, or run this script with psql.</value>
+    <comment>command: a command of psql, such as \connect.</comment>
+  </data>
+  <data name="PGDT1005" xml:space="preserve">
+    <value>{statement} does not define an object. Move it to a script that runs before or after the deployment.</value>
+    <comment>statement: SQL key words, such as CREATE TABLE. Never translated.</comment>
+  </data>
+  <data name="PGDT1006" xml:space="preserve">
+    <value>A DO block does not define an object: PGDT cannot know what it does. Define the objects with CREATE statements, and move the rest to a script that runs before or after the deployment.</value>
+  </data>
+  <data name="PGDT1007" xml:space="preserve">
+    <value>{statement} takes the columns of the table from a query. Write CREATE TABLE with its columns, and fill the table in a script that runs after the deployment.</value>
+    <comment>statement: SQL key words, such as CREATE TABLE. Never translated.</comment>
+  </data>
+  <data name="PGDT1008" xml:space="preserve">
+    <value>{statement} creates a temporary object, which disappears at the end of the session. Remove it.</value>
+    <comment>statement: SQL key words, such as CREATE TABLE. Never translated.</comment>
+  </data>
+  <data name="PGDT1009" xml:space="preserve">
+    <value>{statement} is about the server, not about one database. Run it outside the project, before the deployment.</value>
+    <comment>statement: SQL key words, such as CREATE TABLE. Never translated.</comment>
+  </data>
+  <data name="PGDT1010" xml:space="preserve">
+    <value>{statement} controls a transaction, which is the work of the deployment. Remove it.</value>
+    <comment>statement: SQL key words, such as CREATE TABLE. Never translated.</comment>
+  </data>
+  <data name="PGDT1011" xml:space="preserve">
+    <value>{statement} would change what the names of this script mean. Write names with their schema, or set the search path of the project.</value>
+    <comment>statement: SQL key words, such as CREATE TABLE. Never translated.</comment>
+  </data>
+  <data name="PGDT1012" xml:space="preserve">
+    <value>Setting {name} has no effect on what a script defines. PGDT ignores it.</value>
+    <comment>name: the name of a PostgreSQL parameter.</comment>
+  </data>
+  <data name="PGDT1013" xml:space="preserve">
+    <value>{statement} has no place in a script that describes the final state. Remove the CREATE statement of the object instead: the deployment finds what to drop.</value>
+    <comment>statement: SQL key words, such as CREATE TABLE. Never translated.</comment>
+  </data>
+  <data name="PGDT1014" xml:space="preserve">
+    <value>{statement} has no place in a script that describes the final state. Write the new name in the CREATE statement and record the change in the refactorlog, so that the deployment keeps the object and its data.</value>
+    <comment>statement: SQL key words, such as CREATE TABLE. Never translated.</comment>
+  </data>
+  <data name="PGDT1015" xml:space="preserve">
+    <value>{statement} changes an object, but a script describes its final state. Write the change in {create}: the order of the statements and of the files does not matter.</value>
+    <comment>statement: SQL key words, such as CREATE TABLE. Never translated. create: the same for the statement that creates the object.</comment>
+  </data>
+  <data name="PGDT1016" xml:space="preserve">
+    <value>PGDT does not support {statement} yet.</value>
+    <comment>statement: SQL key words, such as CREATE TABLE. Never translated.</comment>
+  </data>
+  <data name="PGDT2002" xml:space="preserve">
+    <value>{element} is already defined in {place}. Keep one definition.</value>
+    <comment>element: a name. place: a file, a line and a column.</comment>
+  </data>
+  <data name="PGDT2003" xml:space="preserve">
+    <value>No script of the project creates {element}. Add its CREATE statement, or correct the name.</value>
+    <comment>element: a name.</comment>
+  </data>
+  <data name="PGDT2004" xml:space="preserve">
+    <value>Two statements give a different {property} to {element}. Keep one of them.</value>
+    <comment>property: the display name of a property, such as comment. element: a name.</comment>
+  </data>
+  <data name="PGDT2006" xml:space="preserve">
+    <value>These objects need each other, so none can be created first: {elements}. Remove one of the references.</value>
+    <comment>elements: names separated by arrows; the first one is also the last.</comment>
+  </data>
+  <data name="PGDT2008" xml:space="preserve">
+    <value>{child} ({childKind}) cannot be defined in {parent} ({parentKind}).</value>
+    <comment>child, parent: names. childKind, parentKind: display names of element kinds, such as trigger and sequence.</comment>
+  </data>
+  <data name="PGDT3005" xml:space="preserve">
+    <value>The file is not a catalog pack of an extension that this version of PGDT can read. Make it again from a database that has the extension.</value>
+  </data>
+  <data name="PGDT3006" xml:space="preserve">
+    <value>The catalog pack describes {extension} for PostgreSQL {packVersion}, and the project is for PostgreSQL {version}. Use the pack of this version.</value>
+    <comment>extension: a name. packVersion, version: major versions.</comment>
+  </data>
+  <data name="PGDT3007" xml:space="preserve">
+    <value>PGDT has no catalog pack of {extension} for PostgreSQL {version}. Correct the name, or make a pack from a database that has the extension.</value>
+    <comment>extension: a name. version: a major version.</comment>
+  </data>
+  <data name="file.forbidden" xml:space="preserve">
+    <value>Access to it is denied.</value>
+    <comment>Follows: The file cannot be read.</comment>
+  </data>
+  <data name="file.inUse" xml:space="preserve">
+    <value>Another program may be using it, or the disk has a problem.</value>
+    <comment>Follows: The file cannot be read.</comment>
+  </data>
+  <data name="file.missing" xml:space="preserve">
+    <value>It does not exist.</value>
+    <comment>Follows: The file cannot be read.</comment>
+  </data>
+  <data name="manifest.json" xml:space="preserve">
+    <value>Its JSON is not right near {member}, line {line}.</value>
+    <comment>Follows: The build manifest cannot be used. member: a JSON path, such as $.items[0].</comment>
+  </data>
+  <data name="manifest.later" xml:space="preserve">
+    <value>This version of PGDT does not support the value {value} of {member} yet.</value>
+    <comment>Follows: The build manifest cannot be used. member: a place in the JSON file.</comment>
+  </data>
+  <data name="manifest.missing" xml:space="preserve">
+    <value>{member} is missing.</value>
+    <comment>Follows: The build manifest cannot be used. member: a place in the JSON file.</comment>
+  </data>
+  <data name="manifest.value" xml:space="preserve">
+    <value>{member} cannot be {value}.</value>
+    <comment>Follows: The build manifest cannot be used. member: a place in the JSON file.</comment>
+  </data>
+  <data name="manifest.version" xml:space="preserve">
+    <value>Its version is {version}, and this version of PGDT reads version {supported}.</value>
+    <comment>Follows: The build manifest cannot be used. Both are numbers.</comment>
+  </data>
+</root>

@@ -1,7 +1,10 @@
 <Solution>
   <Folder Name="/src/">
     <Project Path="src/PGDT.Catalogs/PGDT.Catalogs.csproj" />
+    <Project Path="src/PGDT.Cli/PGDT.Cli.csproj" />
+    <Project Path="src/PGDT.Compilation/PGDT.Compilation.csproj" />
     <Project Path="src/PGDT.Core/PGDT.Core.csproj" />
+    <Project Path="src/PGDT.Elements/PGDT.Elements.csproj" />
     <Project Path="src/PGDT.Messages.Generator/PGDT.Messages.Generator.csproj" />
     <Project Path="src/PGDT.Parsing/PGDT.Parsing.csproj" />
     <Project Path="src/PGDT.Text/PGDT.Text.csproj" />
@@ -9,7 +12,10 @@
   <Folder Name="/tests/">
     <Project Path="tests/PGDT.Benchmarks/PGDT.Benchmarks.csproj" />
     <Project Path="tests/PGDT.Catalogs.Tests/PGDT.Catalogs.Tests.csproj" />
+    <Project Path="tests/PGDT.Cli.Tests/PGDT.Cli.Tests.csproj" />
+    <Project Path="tests/PGDT.Compilation.Tests/PGDT.Compilation.Tests.csproj" />
     <Project Path="tests/PGDT.Core.Tests/PGDT.Core.Tests.csproj" />
+    <Project Path="tests/PGDT.Elements.Tests/PGDT.Elements.Tests.csproj" />
     <Project Path="tests/PGDT.Parsing.Tests/PGDT.Parsing.Tests.csproj" />
     <Project Path="tests/PGDT.TestKit/PGDT.TestKit.csproj" />
     <Project Path="tests/PGDT.TestKit.Tests/PGDT.TestKit.Tests.csproj" />

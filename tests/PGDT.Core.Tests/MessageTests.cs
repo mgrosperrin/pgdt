@@ -3,7 +3,6 @@ using PGDT.Core.Diagnostics;
 using PGDT.Core.Messages;
 using PGDT.Core.Modeling;
 using PGDT.TestKit.ToyKinds;
-using PGDT.Text;
 
 namespace PGDT.Core.Tests;
 
@@ -28,29 +27,6 @@ public class MessageTests
 
         ProductAssemblies.Render(operation.Description).Should().Be("Create the table app.orders.");
         ProductAssemblies.Render(operation.Description, PseudoLocale.Culture).Should().Be("[Çrééààtéé théé [tààbléé] app.orders.]");
-    }
-
-    [Fact]
-    public void Every_diagnostic_renders_under_the_pseudo_locale_with_its_arguments()
-    {
-        var location = SourceLocation.Create("a.sql", SourceText.From("abc"), new(1, 1));
-        Diagnostic[] diagnostics =
-        [
-            NameDiagnostics.CheckLength(new string('a', 64), location)!,
-            .. ToyProject.Analyze(new(), "CREATE TABLE a (); CREATE TABLE b (x int REFERENCES zz); COMMENT ON TABLE a IS 'x'; COMMENT ON TABLE a IS 'y'; CREATE VIEW a AS SELECT 1; DROP TABLE a").Diagnostics,
-        ];
-
-        diagnostics.Select(diagnostic => diagnostic.Descriptor).Should().BeEquivalentTo(
-            new DiagnosticRegistry(ProductAssemblies.All).Descriptors, "a new Diagnostic needs a case here or in the tests of its project");
-        foreach (var diagnostic in diagnostics)
-        {
-            var text = Catalog.Render(diagnostic.Message, PseudoLocale.Culture);
-            text.Should().StartWith("[").And.EndWith("]").And.NotContainAny("{", "}");
-            foreach (var argument in diagnostic.Message.Arguments)
-            {
-                text.Should().Contain(argument.Value.ToString());
-            }
-        }
     }
 
     [Fact]

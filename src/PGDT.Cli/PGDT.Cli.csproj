@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <Description>The command line of PostgreSQL Data Tools.</Description>
+    <OutputType>Exe</OutputType>
+    <!-- PGDT has its own messages and languages: the ones of .NET must not mix with them. -->
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <!-- A command is short: start fast. -->
+    <TieredPGO>false</TieredPGO>
+    <InvariantTimezone>true</InvariantTimezone>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../PGDT.Compilation/PGDT.Compilation.csproj" />
+    <ProjectReference Include="../PGDT.Elements/PGDT.Elements.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="PGDT.Cli.Tests" />
+  </ItemGroup>
+
+</Project>

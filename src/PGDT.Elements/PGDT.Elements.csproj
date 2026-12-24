@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <Description>The kinds of PostgreSQL objects that PGDT knows, one folder per family.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../PGDT.Catalogs/PGDT.Catalogs.csproj" />
+    <ProjectReference Include="../PGDT.Core/PGDT.Core.csproj" />
+    <ProjectReference Include="../PGDT.Parsing/PGDT.Parsing.csproj" />
+    <ProjectReference Include="../PGDT.Text/PGDT.Text.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="PGDT.Elements.Tests" />
+  </ItemGroup>
+
+</Project>

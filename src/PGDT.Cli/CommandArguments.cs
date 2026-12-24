@@ -1,0 +1,55 @@
+using System.Collections.Immutable;
+using PGDT.Core.Messages;
+
+namespace PGDT.Cli;
+
+/// <summary>An option of a command.</summary>
+/// <param name="Name">With its dashes.</param>
+/// <param name="Value">What to put after it, for the help; <see langword="null"/> when it takes nothing.</param>
+/// <param name="Description">What it does.</param>
+internal sealed record CommandOption(string Name, string? Value, Message Description);
+
+/// <summary>
+/// Reads arguments, as <c>--name value</c> or <c>--name=value</c>. No library does it, because their messages follow
+/// the language of the machine and not the one that the user asks PGDT for.
+/// </summary>
+internal static class CommandArguments
+{
+    /// <summary>Reads the options after the name of the command.</summary>
+    /// <param name="arguments">All arguments.</param>
+    /// <param name="options">The options that the command has.</param>
+    /// <param name="problem">The first thing that is wrong.</param>
+    public static IReadOnlyDictionary<CommandOption, string> Read(
+        IReadOnlyList<string> arguments, ImmutableArray<CommandOption> options, out Message? problem)
+    {
+        var values = new Dictionary<CommandOption, string>();
+        problem = null;
+        for (var index = 1; index < arguments.Count; index++)
+        {
+            var parts = arguments[index].Split('=', 2);
+            var option = options.FirstOrDefault(option => option.Name == parts[0]);
+            if (option is null || (option.Value is null && parts.Length > 1))
+            {
+                problem ??= CliMessages.UsageOption(arguments[index]);
+            }
+            else if (option.Value is null)
+            {
+                values[option] = "";
+            }
+            else if (parts.Length > 1)
+            {
+                values[option] = parts[1];
+            }
+            else if (index + 1 < arguments.Count && !arguments[index + 1].StartsWith("--", StringComparison.Ordinal))
+            {
+                values[option] = arguments[++index];
+            }
+            else
+            {
+                problem ??= CliMessages.UsageValueMissing(option.Name);
+            }
+        }
+
+        return values;
+    }
+}

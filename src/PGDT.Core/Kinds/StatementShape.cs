@@ -63,6 +63,7 @@ public readonly record struct StatementShape
             AlterObjectSchemaStmt alter => alter.ObjectType,
             AlterOwnerStmt alter => alter.ObjectType,
             CommentStmt comment => comment.Objtype,
+            CreateTableAsStmt create => create.Objtype,
             DefineStmt define => define.Kind,
             DropStmt drop => drop.RemoveType,
             GrantStmt grant => grant.Objtype,

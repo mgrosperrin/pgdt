@@ -1,5 +1,6 @@
 using System.Collections.Immutable;
 using PGDT.Core.Diagnostics;
+using PGDT.Core.Modeling;
 
 namespace PGDT.Core.Options;
 
@@ -41,6 +42,23 @@ public sealed record ProjectOptions
     /// PostgreSQL.
     /// </summary>
     public string DefaultSchema => SearchPath.First(schema => schema != SystemSchema);
+
+    /// <summary>
+    /// The complete names that a name in a script can mean, in the order in which PostgreSQL tries them: with
+    /// <c>pg_catalog</c> first unless the search path has it elsewhere, then with each schema of the path. The name
+    /// alone comes last, for the objects that are not in a schema.
+    /// </summary>
+    public ImmutableArray<QualifiedName> GetCandidates(QualifiedName name)
+    {
+        ArgumentNullException.ThrowIfNull(name);
+        return name.Parts.Length > 1 ? [name]
+            :
+            [
+                .. (SearchPath.Contains(SystemSchema) ? SearchPath : SearchPath.Insert(0, SystemSchema))
+                    .Select(schema => new QualifiedName(schema, name.Name)),
+                name,
+            ];
+    }
 
     /// <summary>Changes to the severity of Diagnostics.</summary>
     public DiagnosticOptions Diagnostics { get; init; } = DiagnosticOptions.Default;

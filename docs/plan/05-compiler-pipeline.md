@@ -14,7 +14,7 @@ Turn a list of definition scripts and project options into a validated Model plu
 
 **Phases**, each a separate, testable unit: load (UTF-8 with or without BOM) → parse → classify and bind (kinds turn statements into elements; the few supplementary statements the CREATE-strict rule allows, such as `COMMENT ON` and `GRANT`, merge into the element they target, in any order) → expand (implicit elements) → resolve references (through `ICatalog`) → validate (kind validators and cross-cutting rules) → order (dependency graph) → result.
 
-**Incremental by design.** `PGDT.Compilation` exposes an immutable `Compilation` with `WithChangedFile(path, text)`, `WithRemovedFile`, `WithAddedFile`; unchanged files are not reparsed, only affected dependents are re-resolved, results are thread-safe and cancellable. The language server (step 22) depends on this; retrofitting it later is costly, so build it now. A property test shows an incremental result equals a full recompute for random edit sequences.
+**Incremental by design.** `PGDT.Compilation` exposes an immutable `ProjectCompilation` with `WithChangedFile(path, text)`, `WithRemovedFile`, `WithAddedFile`; unchanged files are not reparsed, only affected dependents are re-resolved, results are thread-safe and cancellable. The language server (step 22) depends on this; retrofitting it later is costly, so build it now. A property test shows an incremental result equals a full recompute for random edit sequences.
 
 **Cross-cutting rules** (each a Diagnostic with a code, a doc page and a Message in the neutral catalog, advice included): duplicate definition of an element; identifier over 63 bytes; statements not allowed in a definition script, each with its own message and advice: data statements (`INSERT`, `UPDATE`, `DELETE`, `COPY`, `SELECT`), `DO` blocks, psql meta-commands, `CREATE TABLE ... AS`, `SELECT INTO`, temporary objects, `CREATE DATABASE`, `CREATE ROLE`, `CREATE TABLESPACE`, transaction control, and `SET search_path` (use qualified names or the project `SearchPath`); other session `SET` statements are warnings and ignored.
 
@@ -46,4 +46,4 @@ Out: the package format and SDK (06), catalog reading (07), tables and everythin
 
 ## Hand-off
 
-Produces: `Compilation` and its incremental API, the build manifest schema, the cross-cutting diagnostics, the schema and extension kinds, `PGDT.Cli` with `compile`. Step 06 packages the result; step 22 hosts the incremental API.
+Produces: `ProjectCompilation` and its incremental API, the build manifest schema, the cross-cutting diagnostics, the schema and extension kinds, `PGDT.Cli` with `compile`. Step 06 packages the result; step 22 hosts the incremental API.

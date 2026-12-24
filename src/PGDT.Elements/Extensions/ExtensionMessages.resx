@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <data name="PGDT3001" xml:space="preserve">
+    <value>The project does not reference the extension {extension}. Reference it by its name if PGDT has its catalog pack, or make a pack from a database that has the extension.</value>
+    <comment>extension: a name.</comment>
+  </data>
+  <data name="PGDT3002" xml:space="preserve">
+    <value>PGDT knows the objects of {extension} in version {known}, not in version {version}. It can accept a name that does not exist, or reject one that exists.</value>
+    <comment>extension: a name. known, version: versions.</comment>
+  </data>
+  <data name="PGDT3003" xml:space="preserve">
+    <value>The extension {extension} needs {required}. Add CREATE EXTENSION for it, or add CASCADE.</value>
+    <comment>extension, required: names.</comment>
+  </data>
+  <data name="PGDT3004" xml:space="preserve">
+    <value>The extension {extension} can only be in the schema {schema}. Remove the SCHEMA clause.</value>
+    <comment>extension, schema: names.</comment>
+  </data>
+  <data name="extension.displayName" xml:space="preserve">
+    <value>extension</value>
+    <comment>A kind of database object. Shown in sentences and lists.</comment>
+  </data>
+  <data name="extension.property.installsRequired" xml:space="preserve">
+    <value>installation of the extensions that it needs</value>
+    <comment>From CASCADE in CREATE EXTENSION. Shown in sentences and lists.</comment>
+  </data>
+  <data name="extension.property.schema" xml:space="preserve">
+    <value>schema</value>
+    <comment>The schema where the objects of the extension are. Shown in sentences and lists.</comment>
+  </data>
+  <data name="extension.property.version" xml:space="preserve">
+    <value>version</value>
+    <comment>Shown in sentences and lists.</comment>
+  </data>
+</root>

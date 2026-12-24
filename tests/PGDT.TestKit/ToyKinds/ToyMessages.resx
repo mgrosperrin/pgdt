@@ -20,10 +20,6 @@
     <value>Nothing has the name {name}.</value>
     <comment>name: a name written in a script.</comment>
   </data>
-  <data name="PGDT9003" xml:space="preserve">
-    <value>The property {property} of {element} has two values.</value>
-    <comment>property: a property name. element: a name.</comment>
-  </data>
   <data name="toy.table.displayName" xml:space="preserve">
     <value>table</value>
   </data>
@@ -125,14 +121,6 @@
   </data>
   <data name="toy.template.table" xml:space="preserve">
     <value>Table</value>
-  </data>
-  <data name="PGDT9004" xml:space="preserve">
-    <value>The statement {statement} is not supported.</value>
-    <comment>statement: a technical name.</comment>
-  </data>
-  <data name="PGDT9005" xml:space="preserve">
-    <value>{element} is defined twice.</value>
-    <comment>element: a name.</comment>
   </data>
   <data name="toy.view.displayName" xml:space="preserve">
     <value>view</value>

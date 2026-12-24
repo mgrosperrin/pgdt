@@ -1,0 +1,311 @@
+using System.Collections.Immutable;
+using System.Diagnostics.CodeAnalysis;
+using PGDT.Core.Diagnostics;
+using PGDT.Core.Kinds;
+using PGDT.Core.Modeling;
+
+namespace PGDT.Compilation;
+
+/// <summary>
+/// Puts together what the statements say, in any order: gives every element its final id, adds the implicit ones, then
+/// what completes them. Its work grows with the number of elements only.
+/// </summary>
+internal sealed class Assembler(CompilationSettings settings, DiagnosticBag diagnostics)
+{
+    private readonly ElementKindRegistry _kinds = settings.Kinds;
+    private readonly Dictionary<ElementId, Slot> _slots = [];
+    private readonly Dictionary<(string Scope, QualifiedName Name), List<Slot>> _names = [];
+    private readonly ILookup<string, IElementKind> _kindsByScope = settings.Kinds.Kinds.ToLookup(kind => kind.NameScope, StringComparer.Ordinal);
+    private SymbolTable? _symbols;
+
+    /// <summary>Puts bound elements together.</summary>
+    /// <param name="bound">Sorted: when two statements disagree, the first one wins.</param>
+    /// <param name="cancellationToken">Stops the work.</param>
+    /// <returns>The top-level elements, sorted by id.</returns>
+    public ImmutableArray<Element> Assemble(IReadOnlyCollection<BoundElement> bound, CancellationToken cancellationToken)
+    {
+        DefineElements([.. bound.Where(item => item is { IsSupplement: false, Target: null }).Select(item => item.Element)]);
+        cancellationToken.ThrowIfCancellationRequested();
+
+        // What contains others first.
+        foreach (var child in bound.Where(item => item is { IsSupplement: false, Target: not null }).OrderBy(item => Depth(item.Target!)))
+        {
+            DefineChild(child.Element, child.Target!);
+        }
+
+        cancellationToken.ThrowIfCancellationRequested();
+        var names = new HashSet<(string Scope, QualifiedName Name)>();
+        var unnamed = new List<Slot>();
+        foreach (var slot in _slots.Values)
+        {
+            if (AddNames(slot.Build(), names))
+            {
+                unnamed.Add(slot);
+            }
+        }
+
+        var context = new NamingContext((scope, name) => names.Contains((scope, name)), settings.Services);
+        GenerateNames(unnamed, names, context);
+        AddImplicitElements(names, context);
+        cancellationToken.ThrowIfCancellationRequested();
+        foreach (var supplement in bound.Where(item => item.IsSupplement))
+        {
+            Complete(supplement.Element, supplement.Target!);
+        }
+
+        return [.. _slots.Values.Select(slot => slot.Build()).OrderBy(element => element.Id)];
+
+        static int Depth(ElementTarget target) => target.Parent is null ? 1 : Depth(target.Parent) + 1;
+    }
+
+    private void DefineElements(ImmutableArray<Element> definitions)
+    {
+        // Signatures can use any name of the project, but no name depends on a signature.
+        ResolutionContext? context = null;
+        foreach (var definition in definitions)
+        {
+            var id = definition.Id;
+            if (id.Signature is { } signature && _kinds.Get(id.Kind) is ISignatureResolver resolver)
+            {
+                context ??= new(new(_kinds, definitions), settings.Options, services: settings.Services);
+                id = new(id.Kind, id.Name, resolver.ResolveSignature(signature, context));
+            }
+
+            if (_names.GetValueOrDefault(Key(id))?.Find(other => other.Id.Signature == id.Signature) is { } first)
+            {
+                ReportDuplicate(definition, first.Origin);
+                continue;
+            }
+
+            Add(new(id == definition.Id ? definition : definition.ToBuilder().WithId(id).Build()));
+        }
+    }
+
+    private void DefineChild(Element child, ElementTarget target)
+    {
+        if (!TryFind(target, out var slot, out var parent))
+        {
+            ReportUnknown(child, target);
+            return;
+        }
+
+        var kind = _kinds.Get(child.Id.Kind);
+        if (!kind.ParentKinds.Contains(parent.Id.Kind))
+        {
+            diagnostics.Add(new(CompilationDiagnostics.WrongParent, child.Origin,
+                CompilationMessages.PGDT2008(child.Id.Name.Name, kind.DisplayName, parent.Id, _kinds.Get(parent.Id.Kind).DisplayName)));
+            return;
+        }
+
+        var id = new ElementId(child.Id.Kind, parent.Id.Name.Append(child.Id.Name.Name), child.Id.Signature);
+        if (parent.HasChild(id))
+        {
+            ReportDuplicate(child, parent.Child(id).Origin);
+            return;
+        }
+
+        slot.IsChanged = true;
+        parent.AddChild(child.ToBuilder().WithId(id));
+    }
+
+    /// <summary>Adds the names of an element and of everything in it.</summary>
+    /// <returns>Whether one of them is provisional.</returns>
+    private bool AddNames(Element element, HashSet<(string Scope, QualifiedName Name)> names)
+    {
+        var hasProvisional = element.IsNameGenerated;
+        names.Add(Key(element.Id));
+        foreach (var child in element.Children)
+        {
+            hasProvisional |= AddNames(child, names);
+        }
+
+        return hasProvisional;
+    }
+
+    /// <summary>The names that PostgreSQL chooses, once those that the scripts give are known.</summary>
+    private void GenerateNames(List<Slot> unnamed, HashSet<(string Scope, QualifiedName Name)> names, NamingContext context)
+    {
+        var renamed = new List<ElementId>();
+        foreach (var slot in unnamed.Where(slot => slot.IsNameGenerated).OrderBy(slot => slot.Id))
+        {
+            var element = slot.Build();
+            Remove(slot);
+            names.Remove(Key(slot.Id));
+            var id = new ElementId(slot.Id.Kind, Generate(element, parent: null), slot.Id.Signature);
+            Add(new(element.ToBuilder().WithId(id).Build()));
+            renamed.Add(id);
+        }
+
+        foreach (var slot in unnamed.Where(slot => !slot.IsNameGenerated).Select(slot => slot.Id).Concat(renamed).Order().Select(id => _slots[id]))
+        {
+            slot.IsChanged = true;
+            GenerateChildren(slot.Builder);
+        }
+
+        void GenerateChildren(ElementBuilder parent)
+        {
+            foreach (var child in parent.Children.Where(child => child.IsNameGenerated).ToArray())
+            {
+                parent.RemoveChild(child.Id);
+                names.Remove(Key(child.Id));
+                var id = new ElementId(child.Id.Kind, Generate(child.Build(), parent.Build()), child.Id.Signature);
+                parent.AddChild(child.WithId(id));
+            }
+
+            foreach (var child in parent.Children)
+            {
+                GenerateChildren(child);
+            }
+        }
+
+        QualifiedName Generate(Element element, Element? parent)
+        {
+            var name = _kinds.Get(element.Id.Kind) is INameGenerator generator
+                ? generator.GenerateName(element, parent, context)
+                : throw new InvalidOperationException($"The kind {element.Id.Kind} leaves elements without a name and does not implement {nameof(INameGenerator)}.");
+            return names.Add((_kinds.Get(element.Id.Kind).NameScope, name))
+                ? name
+                : throw new InvalidOperationException($"The kind {element.Id.Kind} gave the name {name}, which is in use.");
+        }
+    }
+
+    private void AddImplicitElements(HashSet<(string Scope, QualifiedName Name)> names, NamingContext context)
+    {
+        var queue = new Queue<Slot>(_slots.Values.Where(IsSource).OrderBy(slot => slot.Id));
+        while (queue.TryDequeue(out var source))
+        {
+            foreach (var builder in ((IImplicitElementSource)_kinds.Get(source.Id.Kind)).GetImplicitElements(source.Build(), context))
+            {
+                // A project can also define it, as an extension that another one would install.
+                if (_slots.ContainsKey(builder.Id))
+                {
+                    continue;
+                }
+
+                builder.Origin ??= source.Origin;
+                var slot = new Slot(builder.Build());
+                if (_names.TryGetValue(Key(slot.Id), out var others) && others.Find(other => other.Id.Signature == slot.Id.Signature) is { } first)
+                {
+                    ReportDuplicate(slot.Build(), first.Origin);
+                    continue;
+                }
+
+                Add(slot);
+                names.Add(Key(slot.Id));
+                if (IsSource(slot))
+                {
+                    queue.Enqueue(slot);
+                }
+            }
+        }
+
+        bool IsSource(Slot slot) => _kinds.Get(slot.Id.Kind) is IImplicitElementSource;
+    }
+
+    private void Complete(Element supplement, ElementTarget target)
+    {
+        if (!TryFind(target, out var slot, out var element))
+        {
+            ReportUnknown(supplement, target);
+            return;
+        }
+
+        slot.IsChanged = true;
+        foreach (var name in element.Merge(supplement.ToBuilder().WithId(element.Id).Build()))
+        {
+            var property = _kinds.PartsOf(element.Id.Kind).SelectMany(part => part.Properties).Append(ElementProperty.Comment)
+                .FirstOrDefault(property => property.Name == name);
+            diagnostics.Add(new(CompilationDiagnostics.Conflict, supplement.Origin,
+                CompilationMessages.PGDT2004(property is null ? name : property.DisplayName, element.Id)));
+        }
+    }
+
+    private bool TryFind(ElementTarget target, [NotNullWhen(true)] out Slot? slot, [NotNullWhen(true)] out ElementBuilder? element)
+    {
+        slot = null;
+        element = null;
+        if (target.Parent is null)
+        {
+            slot = FindTopLevel(target);
+            element = slot?.Builder;
+        }
+        else if (TryFind(target.Parent, out slot, out var parent))
+        {
+            element = _kindsByScope[target.NameScope]
+                .Select(kind => new ElementId(kind.Id, parent.Id.Name.Append(target.Name.Name), target.Signature))
+                .Where(parent.HasChild).Select(parent.Child).FirstOrDefault();
+        }
+
+        return slot is not null && element is not null;
+    }
+
+    private Slot? FindTopLevel(ElementTarget target)
+    {
+        var signature = target.Signature;
+        if (signature is not null && _kindsByScope[target.NameScope].OfType<ISignatureResolver>().FirstOrDefault() is { } resolver)
+        {
+            _symbols ??= new(_kinds, _slots.Values.Select(slot => slot.Build()));
+            signature = resolver.ResolveSignature(signature, new(_symbols, settings.Options, services: settings.Services));
+        }
+
+        foreach (var name in settings.Options.GetCandidates(target.Name))
+        {
+            var slots = _names.GetValueOrDefault((target.NameScope, name)) ?? [];
+            if (slots.Find(slot => slot.Id.Signature == signature) is { } found)
+            {
+                return found;
+            }
+
+            // A routine without its arguments: fine when there is only one.
+            if (signature is null && slots.Count > 0)
+            {
+                return slots is [var only] ? only : null;
+            }
+        }
+
+        return null;
+    }
+
+    private void Add(Slot slot)
+    {
+        _slots.Add(slot.Id, slot);
+        if (!_names.TryGetValue(Key(slot.Id), out var slots))
+        {
+            _names.Add(Key(slot.Id), slots = []);
+        }
+
+        slots.Add(slot);
+    }
+
+    private void Remove(Slot slot)
+    {
+        _slots.Remove(slot.Id);
+        _names[Key(slot.Id)].Remove(slot);
+    }
+
+    private (string Scope, QualifiedName Name) Key(ElementId id) => (_kinds.Get(id.Kind).NameScope, id.Name);
+
+    private void ReportDuplicate(Element element, SourceLocation? first) => diagnostics.Add(new(
+        CompilationDiagnostics.Duplicate, element.Origin, CompilationMessages.PGDT2002(element.Id, first!)));
+
+    private void ReportUnknown(Element element, ElementTarget target) => diagnostics.Add(new(
+        CompilationDiagnostics.UnknownTarget, element.Origin, CompilationMessages.PGDT2003(target.FullName)));
+
+    /// <summary>A top-level element. It is copied only if something changes it, so that the others are recognised as the same.</summary>
+    private sealed class Slot(Element element)
+    {
+        private ElementBuilder? _builder;
+
+        public ElementId Id => element.Id;
+
+        public SourceLocation? Origin => element.Origin;
+
+        public bool IsNameGenerated => element.IsNameGenerated;
+
+        public bool IsChanged { get; set; }
+
+        public ElementBuilder Builder => _builder ??= element.ToBuilder();
+
+        public Element Build() => IsChanged ? Builder.Build() : element;
+    }
+}
