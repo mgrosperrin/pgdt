@@ -121,7 +121,7 @@ public sealed class ComparisonReport(IMessageCatalog catalog, CultureInfo cultur
                 writer.WriteStartObject();
                 writer.WriteString("element", provided.Element.Id.ToString());
                 writer.WriteString("package", provided.Package);
-                writer.WriteString("state", provided.Target is null ? "missing" : provided.Difference is null ? "present" : "different");
+                writer.WriteString("state", provided.IsMissingFromSource ? "missingFromSource" : provided.Target is null ? "missing" : provided.Difference is null ? "present" : "different");
                 WriteMessage(writer, provided.Description);
                 writer.WriteEndObject();
             }

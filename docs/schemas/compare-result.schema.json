@@ -100,9 +100,10 @@
             "enum": [
               "present",
               "missing",
+              "missingFromSource",
               "different"
             ],
-            "description": "What the target has."
+            "description": "Whether the target has it and it is the same. missing: the target does not have it. missingFromSource: the source does not have it."
           },
           "messageId": {
             "type": "string",

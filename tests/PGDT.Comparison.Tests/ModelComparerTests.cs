@@ -1,7 +1,9 @@
 using System.Diagnostics;
 using System.Globalization;
+using System.Text.Json;
 using PGDT.Compilation;
 using PGDT.Core.Kinds;
+using PGDT.Core.Messages;
 using PGDT.Core.Modeling;
 using PGDT.Core.Options;
 using PGDT.Elements;
@@ -90,6 +92,8 @@ public sealed class ModelComparerTests
             "The table shell.a comes from the package Shell.",
             "The table shell.b is not the one of the package Shell.",
             "The table shell.c must come from the package Shell, and the source does not have it.");
+        using var report = JsonDocument.Parse(new ComparisonReport(new MessageCatalog([typeof(ModelComparer).Assembly, typeof(ToyProject).Assembly]), CultureInfo.InvariantCulture, new("a", 18, "1"), new("b", 18, "1"), changed).ToJson());
+        report.RootElement.GetProperty("providedByReference").EnumerateArray().Select(item => item.GetProperty("state").GetString()).Should().Equal("present", "different", "missingFromSource");
     }
 
     [Fact]

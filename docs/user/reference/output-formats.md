@@ -56,5 +56,5 @@ The schema is [compare-result.schema.json](../../schemas/compare-result.schema.j
 - **`before`** is what the target has, **`after`** what the source has. `null`: nothing, or the default value. `value` is the value as PGDT keeps it, and `text` the same one written in the usual way.
 - **`messageId`** and **`arguments`** say the same thing as `message`, without a language. Do not read `message` in a program.
 - **`children`** are the differences of the parts of an object, such as the columns of a table. The summary does not count them.
-- **`providedByReference`** has the objects of the packages that the source refers to. They are never differences: their own package deploys them.
+- **`providedByReference`** has the objects of the packages that the source or the target refers to. They are never differences: their own package deploys them.
 - **`unverifiable`** has what PGDT [cannot compare](../guides/comparing.md#what-pgdt-cannot-tell).

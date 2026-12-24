@@ -73,7 +73,7 @@ public static class ModelComparer
 
             if (element.Provider is { } provider)
             {
-                provided.Add(new(element, provider.Name, null, null, ComparisonMessages.ProvidedMissingFromSource(kinds.Get(id.Kind).DisplayName, id, provider.Name)));
+                provided.Add(new(element, provider.Name, null, null, ComparisonMessages.ProvidedMissingFromSource(kinds.Get(id.Kind).DisplayName, id, provider.Name)) { IsMissingFromSource = true });
             }
             else if (isSourceDatabase || !kinds.Get(id.Kind).IsInNewDatabase(id))
             {

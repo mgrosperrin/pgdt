@@ -23,7 +23,11 @@ public sealed record ReportedDifference(
 /// <param name="Target">What the Target has, or <see langword="null"/> when one side does not have the element.</param>
 /// <param name="Difference">How it differs, or <see langword="null"/> when it does not or is missing.</param>
 /// <param name="Description">What it is, for people.</param>
-public sealed record ProvidedElement(Element Element, string Package, Element? Target, Difference? Difference, Message Description);
+public sealed record ProvidedElement(Element Element, string Package, Element? Target, Difference? Difference, Message Description)
+{
+    /// <summary>Whether it is the Source that does not have it.</summary>
+    public bool IsMissingFromSource { get; init; }
+}
 
 /// <summary>A property that may be the same on both sides, or not.</summary>
 /// <param name="Element">The element that has it, by its id in the Source.</param>

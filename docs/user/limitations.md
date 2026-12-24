@@ -18,7 +18,7 @@ Projects can contain [schemas and extensions](objects/schemas-extensions.md). St
 ## Comparing
 
 - The owner of a schema is read, but not compared yet.
-- When someone removed the comment that PostgreSQL gives to `public` or to an extension, a comparison with a project that does not mention this comment does not show it.
+- When someone removed the comment that PostgreSQL gives to `public` or to an extension, a comparison with a project that has the object but does not mention this comment does not show it.
 - PGDT cannot always tell whether two expressions mean the same: see [what PGDT cannot tell](guides/comparing.md#what-pgdt-cannot-tell).
 
 ## SQL syntax
