@@ -13,16 +13,21 @@ namespace PGDT.Elements.Schemas;
 /// <c>public</c> is a schema like any other: a project that does not define it leaves it alone. References to it are
 /// valid in both cases, because a new database has it.
 /// </remarks>
-public sealed class SchemaKind : IElementKind, IStatementBinder, IElementValidator, ICatalogReader
+public sealed class SchemaKind : IElementKind, IStatementBinder, IElementValidator, ICatalogReader, IPropertyComparer
 {
     /// <summary>The id of the kind.</summary>
     public const string KindId = "schema";
 
     private const string ReservedPrefix = "pg_";
 
-    // public has it in every database, so saying it says nothing. schemas.sql leaves it out too.
-    private const string DefaultPublicComment = "standard public schema";
     private const string InformationSchema = "information_schema";
+
+    /// <summary>
+    /// Whether a script or a person chose the comment, even to have none. PostgreSQL gives one to <c>public</c> and to
+    /// extensions, which a project does not have to say.
+    /// </summary>
+    public static readonly ElementProperty<bool> HasOwnComment =
+        ElementProperty.Flag("hasOwnComment", SchemaMessages.SchemaPropertyHasOwnComment(), PropertyComparison.NotCompared);
 
     /// <summary>PGDT1017: objects inside <c>CREATE SCHEMA</c>.</summary>
     public static readonly DiagnosticDescriptor NestedObjects = new("PGDT1017", DiagnosticSeverity.Error);
@@ -37,7 +42,7 @@ public sealed class SchemaKind : IElementKind, IStatementBinder, IElementValidat
     public Message DisplayName => SchemaMessages.SchemaDisplayName();
 
     /// <inheritdoc />
-    public ImmutableArray<ElementProperty> Properties => [];
+    public ImmutableArray<ElementProperty> Properties => [HasOwnComment];
 
     /// <inheritdoc />
     public string DocumentationPage => "objects/schemas-extensions.md";
@@ -51,6 +56,7 @@ public sealed class SchemaKind : IElementKind, IStatementBinder, IElementValidat
     [
         CatalogQuery.FromFile(typeof(SchemaKind), "schemas.sql", (row, context) =>
             context.Define(IdOf(row.GetString(2)), new(row.GetFieldValue<uint>(0), row.GetFieldValue<uint>(1)))
+                .Set(HasOwnComment, row.GetBoolean(4))
                 .Comment = row.IsDBNull(3) ? null : row.GetString(3)),
     ];
 
@@ -64,13 +70,32 @@ public sealed class SchemaKind : IElementKind, IStatementBinder, IElementValidat
     internal static bool IsReserved(string name) => name.StartsWith(ReservedPrefix, StringComparison.Ordinal) || name == InformationSchema;
 
     /// <inheritdoc />
+    public string? SchemaOf(ElementId id) => id.Name.Name;
+
+    /// <inheritdoc />
+    public bool IsInNewDatabase(ElementId id) => id.Name.Name == "public";
+
+    /// <inheritdoc />
+    public bool IsAsCreated(Element element)
+    {
+        ArgumentNullException.ThrowIfNull(element);
+        return !element.Get(HasOwnComment);
+    }
+
+    /// <inheritdoc />
+    public ComparisonResult? Compare(ElementProperty definition, Element source, Element target, ComparisonContext context) =>
+        CompareComment(definition, source, target);
+
+    /// <summary>Two comments that nobody chose are the same, although only a database knows what they say.</summary>
+    internal static ComparisonResult? CompareComment(ElementProperty definition, Element source, Element target) =>
+        ReferenceEquals(definition, ElementProperty.Comment) && !source.Get(HasOwnComment) && !target.Get(HasOwnComment) ? ComparisonResult.Equal : null;
+
+    /// <inheritdoc />
     public void Bind(ParsedStatement statement, BindingContext context)
     {
         if (statement.Statement is CommentStmt comment)
         {
-            var schema = comment.Object.String.Sval;
-            context.Supplement(new(KindId, new(schema)), statement.GetNameSpanAfter("SCHEMA"))
-                .Comment = schema == "public" && comment.Comment == DefaultPublicComment ? null : comment.Comment;
+            context.Supplement(new(KindId, new(comment.Object.String.Sval)), statement.GetNameSpanAfter("SCHEMA")).Set(HasOwnComment, true).Comment = comment.Comment;
             return;
         }
 

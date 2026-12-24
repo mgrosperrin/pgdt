@@ -44,7 +44,8 @@
     <value>version</value>
     <comment>Shown in sentences and lists.</comment>
   </data>
-  <data name="extension.property.defaultComment" xml:space="preserve">
-    <value>default comment</value>
+  <data name="risk.dropExtension" xml:space="preserve">
+    <value>Dropping the extension {extension} also drops its objects, and the columns that use its types.</value>
+    <comment>extension: a name.</comment>
   </data>
 </root>

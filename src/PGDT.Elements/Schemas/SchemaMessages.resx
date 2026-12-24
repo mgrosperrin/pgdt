@@ -35,4 +35,8 @@
     <value>schema</value>
     <comment>A kind of database object. Shown in sentences and lists.</comment>
   </data>
+  <data name="schema.property.hasOwnComment" xml:space="preserve">
+    <value>own comment</value>
+    <comment>Whether someone chose the comment, instead of the one that PostgreSQL gives.</comment>
+  </data>
 </root>

@@ -28,7 +28,7 @@ public static class Toy
 
     /// <summary>An option that is a number.</summary>
     public static readonly OptionDefinition<int> LockTimeout =
-        OptionDefinition.Number("lockTimeout", OptionScope.Deployment, ToyMessages.ToyOptionLockTimeout(), defaultValue: 30);
+        OptionDefinition.Number("toyLockTimeout", OptionScope.Deployment, ToyMessages.ToyOptionLockTimeout(), defaultValue: 30);
 
     /// <summary>An option with a few values.</summary>
     public static readonly OptionDefinition<ToyMode> Mode =
@@ -36,7 +36,7 @@ public static class Toy
 
     /// <summary>An option that is a list.</summary>
     public static readonly OptionDefinition<System.Collections.Immutable.ImmutableArray<string>> Schemas =
-        OptionDefinition.TextList("includeSchemas", OptionScope.Comparison, ToyMessages.ToyOptionSchemas());
+        OptionDefinition.TextList("toySchemas", OptionScope.Comparison, ToyMessages.ToyOptionSchemas());
 
     /// <summary>The names that tables, views and sequences share.</summary>
     public const string Relation = "toy-relation";

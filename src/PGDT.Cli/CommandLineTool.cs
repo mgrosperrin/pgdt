@@ -2,6 +2,7 @@ using System.Collections.Immutable;
 using System.Globalization;
 using System.Reflection;
 using PGDT.Catalogs;
+using PGDT.Comparison;
 using PGDT.Compilation;
 using PGDT.Core.Diagnostics;
 using PGDT.Core.Messages;
@@ -22,6 +23,9 @@ internal enum ExitCode
     /// <summary>The project has errors.</summary>
     ProjectErrors = 1,
 
+    /// <summary>There are differences, and the user asked to know it.</summary>
+    DifferencesFound = 2,
+
     /// <summary>The command could not do its work.</summary>
     ToolFailure = 4,
 }
@@ -30,7 +34,7 @@ internal enum ExitCode
 /// The commands, without the process around them. This is where Messages become text, in the language that the caller
 /// chose: nothing below knows it.
 /// </summary>
-internal sealed class CommandLineTool
+internal sealed partial class CommandLineTool
 {
     public const string LanguageVariable = "PGDT_UI_LANGUAGE";
 
@@ -50,7 +54,7 @@ internal sealed class CommandLineTool
     private static readonly CommandOption Connection = new("--connection", "<string>", CliMessages.HelpOptionConnection());
     private static readonly CommandOption PasswordFromInput = new("--password-stdin", null, CliMessages.HelpOptionPasswordStdin());
     private static readonly CommandOption Output = new("--output", "<path>", CliMessages.HelpOptionOutput());
-    private static readonly CommandOption Schemas = new("--schemas", "<a,b>", CliMessages.HelpOptionSchemas());
+    private static readonly CommandOption Schemas = new("--include-schemas", "<a,b>", CliMessages.HelpOptionIncludeSchemas());
     private static readonly CommandOption ExcludedSchemas = new("--exclude-schemas", "<a,b>", CliMessages.HelpOptionExcludeSchemas());
     private static readonly ImmutableArray<CommandOption> CommonOptions = [DiagnosticsFormat, Locale, Help];
 
@@ -75,6 +79,7 @@ internal sealed class CommandLineTool
         [
             new("compile", CliMessages.HelpCommandCompile(), [Manifest], [Manifest], Compile),
             new("extract", CliMessages.HelpCommandExtract(), [Output, Connection, PasswordFromInput, Schemas, ExcludedSchemas], [Output], Extract),
+            new("compare", CliMessages.HelpCommandCompare(), [Source, Target, Format, Report, FailOnDifferences, PasswordsFromInput, .. ComparisonFlags.Select(flag => flag.Option)], [Source, Target], Compare),
         ];
     }
 
@@ -118,7 +123,7 @@ internal sealed class CommandLineTool
                 return ExitCode.ToolFailure;
             }
 
-            var result = command!.Run(values, cancellationToken, out var diagnostics);
+            var result = command!.Run(new(values, culture, cancellationToken), out var diagnostics);
             Write(diagnostics, asJson, culture);
             return result;
         }
@@ -134,8 +139,9 @@ internal sealed class CommandLineTool
         }
     }
 
-    private ExitCode Compile(IReadOnlyDictionary<CommandOption, string> values, CancellationToken cancellationToken, out ImmutableArray<Diagnostic> diagnostics)
+    private ExitCode Compile(Invocation invocation, out ImmutableArray<Diagnostic> diagnostics)
     {
+        var (values, _, cancellationToken) = invocation;
         var problems = new DiagnosticBag();
         var path = values[Manifest];
         var manifest = BuildManifest.Read(Path.GetFullPath(path, _currentDirectory), path, problems);
@@ -154,8 +160,9 @@ internal sealed class CommandLineTool
             : WritePackage(project.ToPackage(result), manifest.OutputPath, ref diagnostics);
     }
 
-    private ExitCode Extract(IReadOnlyDictionary<CommandOption, string> values, CancellationToken cancellationToken, out ImmutableArray<Diagnostic> diagnostics)
+    private ExitCode Extract(Invocation invocation, out ImmutableArray<Diagnostic> diagnostics)
     {
+        var (values, _, cancellationToken) = invocation;
         var problems = new DiagnosticBag();
 
         // Reading everything is not what the user asked for.
@@ -202,10 +209,12 @@ internal sealed class CommandLineTool
             [.. values.GetValueOrDefault(option, "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)];
     }
 
-    private static ExitCode WritePackage(PackageContent package, string path, ref ImmutableArray<Diagnostic> diagnostics)
+    private static ExitCode WritePackage(PackageContent package, string path, ref ImmutableArray<Diagnostic> diagnostics) =>
+        WriteFile(PackageWriter.Write(package), path, ref diagnostics);
+
+    private static ExitCode WriteFile(byte[] content, string path, ref ImmutableArray<Diagnostic> diagnostics)
     {
         // A reader never sees half a file.
-        var content = PackageWriter.Write(package);
         var temporary = path + ".tmp";
         try
         {
@@ -299,5 +308,5 @@ internal sealed class CommandLineTool
     }
 
     private static IEnumerable<Assembly> LoadAssemblies() =>
-        [typeof(CommandLineTool).Assembly, typeof(ElementKinds).Assembly, typeof(ProjectCompilation).Assembly, typeof(PackageWriter).Assembly, typeof(DatabaseReader).Assembly, typeof(Model).Assembly];
+        [typeof(CommandLineTool).Assembly, typeof(ElementKinds).Assembly, typeof(ProjectCompilation).Assembly, typeof(PackageWriter).Assembly, typeof(DatabaseReader).Assembly, typeof(ModelComparer).Assembly, typeof(Model).Assembly];
 }

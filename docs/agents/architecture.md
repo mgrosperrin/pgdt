@@ -13,10 +13,12 @@ What exists today. The target layout and the reasons behind it are in `docs/plan
 | `src/PGDT.Sdk`, `src/PGDT.Build` | The MSBuild SDK of `.pgproj` files, and its tasks ([sdk-and-package.md](sdk-and-package.md#the-sdk)) |
 | `src/PGDT.Templates` | The template catalog, and the templates of `dotnet new` made from it ([sdk-and-package.md](sdk-and-package.md#templates)) |
 | `src/PGDT.Database` | Connects to PostgreSQL and reads a database into a Model ([database-reader.md](database-reader.md)) |
+| `src/PGDT.Comparison` | Compares two Models, and writes the result ([comparison.md](comparison.md)) |
 | `src/PGDT.Elements` | The element kinds, one folder per family ([element-kinds/](element-kinds/)) |
 | `src/PGDT.Cli` | The program `pgdt`, the only one that writes to the console |
 | `src/PGDT.Messages.Generator` | Source generator: one method per entry of the `*Messages.resx` catalogs ([localization.md](localization.md)) |
 | `tests/PGDT.TestKit` | PostgreSQL fixture, version selection, snapshots, test categories, toy element kinds ([testing.md](testing.md)) |
+| `tests/PGDT.Convergence.Tests` | Projects that must give the same Model once they are in a database ([comparison.md](comparison.md#convergence)) |
 | `tests/Shared` | Source files compiled into every test project |
 | `tests/PGDT.Benchmarks` | Benchmarks, run by hand |
 | `tools/PGDT.CatalogGen` | Writes the Catalog packs, run by hand |
@@ -45,6 +47,6 @@ flowchart LR
   X --> P[plan] --> O[Operations]
 ```
 
-`PGDT.Compilation` runs the first line, and `PGDT.Database` the second one. For the rest, which steps 08 (comparison) and 09 (plan) bring, `ToyProject` in the test kit has a small version.
+`PGDT.Compilation` runs the first line, `PGDT.Database` the second one, and `PGDT.Comparison` compares. For the plan, which step 09 brings, `ToyProject` in the test kit has a small version.
 
 **Dependencies** are edges from an element to one it needs. `DependencyGraph.Order` gives a creation order that depends only on the graph. In a cycle, the order breaks as few dependencies as it can: soft ones (a table in a PL/pgSQL body) rather than breakable ones (foreign keys). A cycle of other dependencies is reported with its members. Dependencies may point to an element that the Model does not have, such as a built-in type.

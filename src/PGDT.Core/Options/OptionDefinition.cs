@@ -2,6 +2,7 @@ using System.Collections.Immutable;
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using PGDT.Core.Messages;
+using PGDT.Core.Modeling;
 
 namespace PGDT.Core.Options;
 
@@ -47,12 +48,23 @@ public abstract class OptionDefinition
     /// <summary>What the option does.</summary>
     public Message Description { get; }
 
+    /// <summary>The properties that are not compared when the option is true.</summary>
+    internal ImmutableArray<ElementProperty> IgnoredProperties { get; private set; } = [];
+
     /// <summary>Reads a value, as written in a profile or on the command line.</summary>
     internal abstract bool TryParse(string text, [NotNullWhen(true)] out object? value);
 
     /// <summary>An option that is true or false.</summary>
     public static OptionDefinition<bool> Flag(string name, OptionScope scope, Message description, bool defaultValue = false) =>
         new(name, scope, description, defaultValue, text => bool.TryParse(text, out var value) ? value : null);
+
+    /// <summary>An option that makes the comparison skip some properties.</summary>
+    public static OptionDefinition<bool> Ignore(string name, Message description, params ImmutableArray<ElementProperty> properties)
+    {
+        var option = Flag(name, OptionScope.Comparison, description);
+        option.IgnoredProperties = properties;
+        return option;
+    }
 
     /// <summary>An option that is a whole number, zero or more.</summary>
     public static OptionDefinition<int> Number(string name, OptionScope scope, Message description, int defaultValue) =>

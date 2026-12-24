@@ -50,12 +50,12 @@ public class DatabaseReaderTests(PostgresFixture postgres)
         ElementId[] always = [SchemaKind.IdOf("public"), ExtensionKind.IdOf("plpgsql")];
         var model = snapshot.Model;
         model.Elements.Where(element => !always.Contains(element.Id)).Select(Describe).Should().Equal(expected.Elements.Select(Describe));
-        model.Elements.Where(element => always.Contains(element.Id)).Should().HaveCount(2).And.OnlyContain(element => element.Comment == null);
+        model.Elements.Where(element => always.Contains(element.Id)).Should().HaveCount(2).And.OnlyContain(element => element.Comment != null && !element.Get(SchemaKind.HasOwnComment));
         model.Dependencies.Dependencies.Where(dependency => !always.Contains(dependency.DependsOn)).Should().Equal(expected.Dependencies.Dependencies.Select(dependency => dependency with { Location = null }));
         model.Elements.Single(element => element.Id.Equals(SchemaKind.IdOf("Sales Team"))).Get(OwnerFacet.Owner).Should().Be("postgres");
         model.Elements.Single(element => element.Id.Equals(ExtensionKind.IdOf("citext"))).Get(ExtensionKind.Version).Should().NotBeNullOrEmpty();
 
-        static string Describe(Element element) => $"{element.Id} {(element.Id.Kind == ExtensionKind.KindId ? element.Get(ExtensionKind.Schema) : null)} {element.Comment}";
+        static string Describe(Element element) => $"{element.Id} {(element.Id.Kind == ExtensionKind.KindId ? element.Get(ExtensionKind.Schema) : null)} {(element.Get(SchemaKind.HasOwnComment) ? element.Comment : null)}";
     }
 
     [Theory, PostgresVersionData]

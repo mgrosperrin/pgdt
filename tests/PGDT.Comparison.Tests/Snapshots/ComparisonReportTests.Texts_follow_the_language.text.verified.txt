@@ -1,0 +1,26 @@
+[Šôôûûrçéé: [Shop 1.2.0, pààçkààgéé fôôr PôôštgrééŠQL 18]]
+[Tààrgéét: [localhost:5432/shop, dààtààbààšéé ôôñ PôôštgrééŠQL 18.1]]
+
+[Dîîfféérééñçééš: 4. Tôô çrééààtéé: 1. Tôô çhààñgéé: 1. Tôô rééñààméé: 1. Ôñlý îîñ théé tààrgéét: 1.]
+
+[Dîîfféérééñçééš]
+  - [Théé [tààbléé] app."Old table" îîš ôôñlý îîñ théé tààrgéét.]
+  ~ [Théé [tààbléé] app.changed îîš dîîfféérééñt.]
+    [[çôômmééñt]: with a *star* and | two lines. Théé tààrgéét hààš ñôôñéé.]
+    [[ûûñlôôggééd]: false → true]
+    ~ [Théé [çôôlûûmñ] app.changed.id îîš dîîfféérééñt.]
+      [[ñôôt ñûûll]: false → true]
+      [[týpéé]: integer → bigint]
+    - [Théé [çôôlûûmñ] app.changed.less îîš ôôñlý îîñ théé tààrgéét.]
+    + [Théé [çôôlûûmñ] app.changed.more îîš mîîššîîñg frôôm théé tààrgéét.]
+  + [Théé [tààbléé] app.new îîš mîîššîîñg frôôm théé tààrgéét.]
+  ~ [Théé [tààbléé] app.previous hààš théé ñééw ñààméé app.renamed.]
+
+[Ñôôt çôômpààrééd: PGDT çààññôôt tééll whééthéér thééý ààréé théé šààméé]
+  [app.changed.code, [dééfààûûlt]: 'new' ààñd 'new'::text]
+
+[Ôbjééçtš ôôf rééféérééñçééd pààçkààgééš]
+  [Théé [tààbléé] shell.a çôômééš frôôm théé pààçkààgéé Shell.]
+  [Théé [tààbléé] shell.b îîš ñôôt théé ôôñéé ôôf théé pààçkààgéé Shell.]
+    [[çôômmééñt]: b. Théé tààrgéét hààš ñôôñéé.]
+  [Théé [tààbléé] shell.c mûûšt çôôméé frôôm théé pààçkààgéé Shell, ààñd théé tààrgéét dôôééš ñôôt hààvéé îît.]

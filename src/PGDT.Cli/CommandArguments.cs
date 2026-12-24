@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Globalization;
 using PGDT.Core.Diagnostics;
 using PGDT.Core.Messages;
 
@@ -10,9 +11,14 @@ namespace PGDT.Cli;
 /// <param name="Description">What it does.</param>
 internal sealed record CommandOption(string Name, string? Value, Message Description);
 
+/// <summary>What the user asked for.</summary>
+/// <param name="Values">The options that are there, with their values.</param>
+/// <param name="Culture">The language of the texts.</param>
+/// <param name="CancellationToken">Stops the work.</param>
+internal sealed record Invocation(IReadOnlyDictionary<CommandOption, string> Values, CultureInfo Culture, CancellationToken CancellationToken);
+
 /// <summary>Does the work of a command, and says what is wrong.</summary>
-internal delegate ExitCode CommandAction(
-    IReadOnlyDictionary<CommandOption, string> values, CancellationToken cancellationToken, out ImmutableArray<Diagnostic> diagnostics);
+internal delegate ExitCode CommandAction(Invocation invocation, out ImmutableArray<Diagnostic> diagnostics);
 
 /// <summary>A command.</summary>
 /// <param name="Name">What to type.</param>

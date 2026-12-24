@@ -1,0 +1,91 @@
+using System.Collections.Immutable;
+using PGDT.Catalogs;
+using PGDT.Comparison;
+using PGDT.Compilation;
+using PGDT.Core.Diagnostics;
+using PGDT.Core.Modeling;
+using PGDT.Core.Options;
+using PGDT.Database;
+using PGDT.Elements;
+using PGDT.Parsing;
+
+namespace PGDT.Convergence.Tests;
+
+/// <summary>What a comparison found, where it should have found nothing.</summary>
+/// <param name="Differences">Each one is false: both sides come from the same scripts.</param>
+/// <param name="Unverifiable">The number of properties that nobody can compare.</param>
+/// <param name="Diagnostics">What the reader and the comparison say.</param>
+/// <param name="Unmanaged">
+/// The properties that the scripts do not say, and that the database has. No comparison looks at them, so a compiler that
+/// loses one of them would look right.
+/// </param>
+public sealed record ConvergenceResult(
+    ImmutableArray<string> Differences, int Unverifiable, ImmutableArray<Diagnostic> Diagnostics, ImmutableArray<string> Unmanaged);
+
+/// <summary>
+/// Compiles a project, runs its statements on a server, reads the database and compares it with the project. This proves
+/// that the compiler and the reader give the same Model, which every comparison relies on.
+/// </summary>
+public static class ConvergenceHarness
+{
+    /// <summary>Compiles the scripts of a case. An error in them is a mistake of the case.</summary>
+    public static CompilationResult Compile(ConvergenceCase convergenceCase, int version)
+    {
+        ArgumentNullException.ThrowIfNull(convergenceCase);
+        var extensions = CatalogPacks.Extensions(version).Where(name => name != CatalogPacks.DefaultExtension).Select(name => ReferencedExtension.BuiltIn(version, name)!);
+        var result = ProjectCompilation.Create(ElementKinds.All, new ProjectOptions { PostgresVersion = version }, extensions)
+            .WithAddedFiles(convergenceCase.Files).GetResult(TestContext.Current.CancellationToken);
+        ProductAssemblies.Render(result.Diagnostics).Should().BeEmpty();
+        return result;
+    }
+
+    /// <summary>
+    /// The statements of a project, as written, in the order of its elements. Those that only complete elements, such as
+    /// <c>COMMENT</c>, come last, in the order of the files.
+    /// </summary>
+    public static IEnumerable<string> Statements(ConvergenceCase convergenceCase, CompilationResult project)
+    {
+        ArgumentNullException.ThrowIfNull(convergenceCase);
+        ArgumentNullException.ThrowIfNull(project);
+        var ranks = project.CreationOrder.Order.Select((id, rank) => (id, rank)).ToDictionary(item => item.id, item => item.rank);
+        var elements = project.Model.Elements.Where(element => element.Origin is not null && element.IsDeployed).ToLookup(element => element.Origin!.Path);
+        return convergenceCase.Files
+            .SelectMany(file => PostgresSqlParser.Instance.ParseScript(file.Value).Statements.Select(statement =>
+                (statement.Text, Element: elements[file.Key].FirstOrDefault(element => statement.Span.Contains(element.Origin!.Span)))))
+
+            // The database already has public.
+            .Where(statement => statement.Element is not { Id: var id } || !ElementKinds.All.Get(id.Kind).IsInNewDatabase(id))
+            .OrderBy(statement => statement.Element is null ? int.MaxValue : ranks[statement.Element.Id])
+            .Select(statement => statement.Text);
+    }
+
+    /// <summary>Compares a project and a database in both directions.</summary>
+    public static async Task<ConvergenceResult> CompareAsync(Model project, PostgresDatabase database)
+    {
+        ArgumentNullException.ThrowIfNull(database);
+        var problems = new DiagnosticBag();
+        await using var connection = DatabaseConnection.Create(database.ConnectionString, null, _ => null, problems);
+        var snapshot = await DatabaseReader.ReadAsync(connection!, ElementKinds.All, DatabaseReadOptions.All, problems, TestContext.Current.CancellationToken);
+        snapshot.Should().NotBeNull(ProductAssemblies.Render(problems.ToImmutable()));
+
+        // The other direction says what someone changed in a database.
+        var publish = ModelComparer.Compare(ElementKinds.All, project, snapshot!.Model);
+        var extract = ModelComparer.Compare(ElementKinds.All, snapshot.Model, project, isSourceDatabase: true);
+        problems.AddRange(publish.Diagnostics);
+        problems.AddRange(extract.Diagnostics);
+        return new(
+            [.. Describe("project to database", publish), .. Describe("database to project", extract)],
+            publish.Unverifiable.Length + extract.Unverifiable.Length,
+            problems.ToImmutable(),
+            [.. project.Elements.SelectMany(element => element.SelfAndDescendants()).SelectMany(element => Unmanaged(element, snapshot.Model.Find(element.Id))).Order(StringComparer.Ordinal)]);
+
+        static IEnumerable<string> Unmanaged(Element project, Element? found) => ElementKinds.All.PartsOf(project.Id.Kind).SelectMany(part => part.Properties)
+            .Where(property => property.Absence == PropertyAbsence.Unmanaged && !project.Values.ContainsKey(property.Name) && found?.Values.ContainsKey(property.Name) == true)
+            .Select(property => $"{project.Id} {property.Name}");
+
+        static IEnumerable<string> Describe(string direction, ModelComparison comparison) =>
+            comparison.Differences.SelectMany(Flatten).Select(difference => $"{direction}: {ProductAssemblies.Render(difference.Description)}");
+
+        static IEnumerable<ReportedDifference> Flatten(ReportedDifference difference) => difference.Children.SelectMany(Flatten).Prepend(difference);
+    }
+}

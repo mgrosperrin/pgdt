@@ -3,6 +3,7 @@
     <Project Path="src/PGDT.Build/PGDT.Build.csproj" />
     <Project Path="src/PGDT.Catalogs/PGDT.Catalogs.csproj" />
     <Project Path="src/PGDT.Cli/PGDT.Cli.csproj" />
+    <Project Path="src/PGDT.Comparison/PGDT.Comparison.csproj" />
     <Project Path="src/PGDT.Compilation/PGDT.Compilation.csproj" />
     <Project Path="src/PGDT.Core/PGDT.Core.csproj" />
     <Project Path="src/PGDT.Database/PGDT.Database.csproj" />
@@ -18,7 +19,9 @@
     <Project Path="tests/PGDT.Benchmarks/PGDT.Benchmarks.csproj" />
     <Project Path="tests/PGDT.Catalogs.Tests/PGDT.Catalogs.Tests.csproj" />
     <Project Path="tests/PGDT.Cli.Tests/PGDT.Cli.Tests.csproj" />
+    <Project Path="tests/PGDT.Comparison.Tests/PGDT.Comparison.Tests.csproj" />
     <Project Path="tests/PGDT.Compilation.Tests/PGDT.Compilation.Tests.csproj" />
+    <Project Path="tests/PGDT.Convergence.Tests/PGDT.Convergence.Tests.csproj" />
     <Project Path="tests/PGDT.Core.Tests/PGDT.Core.Tests.csproj" />
     <Project Path="tests/PGDT.Database.Tests/PGDT.Database.Tests.csproj" />
     <Project Path="tests/PGDT.Elements.Tests/PGDT.Elements.Tests.csproj" />

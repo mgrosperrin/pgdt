@@ -1,0 +1,4 @@
+schema:"Sales Team" owner
+schema:"a.b" owner
+schema:app owner
+schema:select owner

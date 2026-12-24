@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using PGDT.Core.Modeling;
 
 namespace PGDT.Core.Options;
 
@@ -18,6 +19,10 @@ public sealed class OptionSet
         ArgumentNullException.ThrowIfNull(option);
         return _values.TryGetValue(option, out var value) ? (T)value : option.DefaultValue;
     }
+
+    /// <summary>The properties that the options say not to compare.</summary>
+    internal IEnumerable<ElementProperty> IgnoredProperties =>
+        _values.Where(item => item.Value is true).SelectMany(item => item.Key.IgnoredProperties);
 
     /// <summary>The same options, with one changed.</summary>
     public OptionSet With<T>(OptionDefinition<T> option, T value)

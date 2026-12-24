@@ -1,0 +1,3 @@
+CREATE SCHEMA owned AUTHORIZATION postgres;
+COMMENT ON SCHEMA owned IS '';
+COMMENT ON SCHEMA app IS E'two\nlines';

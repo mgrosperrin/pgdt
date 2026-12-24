@@ -12,9 +12,9 @@ public class OptionTests
         var registry = new OptionRegistry([typeof(Toy).Assembly]);
 
         registry.Options.Values.Select(option => $"{option.Name} {option.FlagName} {option.Scope}").Should().Equal(
-            "dropColumnsNotInSource --drop-columns-not-in-source Deployment", "includeSchemas --include-schemas Comparison",
-            "largeTables --large-tables Deployment", "lockTimeout --lock-timeout Deployment");
-        ProductAssemblies.Render(registry.Options["LockTimeout"].Description).Should().Be("The number of seconds to wait for a lock.");
+            "dropColumnsNotInSource --drop-columns-not-in-source Deployment", "largeTables --large-tables Deployment",
+            "toyLockTimeout --toy-lock-timeout Deployment", "toySchemas --toy-schemas Comparison");
+        ProductAssemblies.Render(registry.Options["ToyLockTimeout"].Description).Should().Be("The number of seconds to wait for a lock.");
     }
 
     [Fact]

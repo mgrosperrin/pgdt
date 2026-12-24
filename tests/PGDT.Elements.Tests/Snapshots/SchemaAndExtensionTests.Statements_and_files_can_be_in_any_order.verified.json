@@ -15,6 +15,7 @@
         "endColumn": 45
       },
       "properties": {
+        "hasOwnComment": true,
         "installsRequired": true,
         "schema": {
           "$ref": "schema:extensions"
@@ -53,6 +54,7 @@
         "endColumn": 25
       },
       "properties": {
+        "hasOwnComment": true,
         "schema": {
           "$ref": "schema:public"
         }
@@ -86,6 +88,7 @@
         "endColumn": 18
       },
       "properties": {
+        "hasOwnComment": true,
         "owner": "alice"
       }
     },

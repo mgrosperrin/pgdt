@@ -1,0 +1,7 @@
+extension:cube version
+extension:earthdistance version
+extension:hstore version
+extension:pg_trgm version
+extension:"uuid-ossp" version
+schema:"My Types" owner
+schema:geo owner

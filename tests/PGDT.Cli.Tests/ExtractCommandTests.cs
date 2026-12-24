@@ -31,7 +31,7 @@ public sealed class ExtractCommandTests(PostgresFixture postgres) : IDisposable
         var builder = new Npgsql.NpgsqlConnectionStringBuilder(database.ConnectionString);
         var password = builder.Password!;
         builder.Password = null;
-        Run(password + "\n", _ => null, "extract", $"--connection={builder}", "--password-stdin", "--output=Shop.pgpac", "--schemas", "app").Code.Should().Be(ExitCode.Success);
+        Run(password + "\n", _ => null, "extract", $"--connection={builder}", "--password-stdin", "--output=Shop.pgpac", "--include-schemas", "app").Code.Should().Be(ExitCode.Success);
         File.ReadAllBytes(Path.Combine(_directory, "Shop.pgpac")).Should().Equal(bytes);
         Run("", name => name == "PGPASSWORD" ? password : null, "extract", $"--connection={builder}", "--output=Shop.pgpac").Code.Should().Be(ExitCode.Success);
 
@@ -44,7 +44,7 @@ public sealed class ExtractCommandTests(PostgresFixture postgres) : IDisposable
     [Fact, UnitTest]
     public void The_command_explains_itself()
     {
-        Run("", _ => null, "extract", "--help").Output.Should().ContainAll("Usage: pgdt extract --output <path>", "--connection <string>", "--password-stdin", "--schemas <a,b>", "--exclude-schemas <a,b>", "--locale <tag>");
+        Run("", _ => null, "extract", "--help").Output.Should().ContainAll("Usage: pgdt extract --output <path>", "--connection <string>", "--password-stdin", "--include-schemas <a,b>", "--exclude-schemas <a,b>", "--locale <tag>");
         Run("", _ => null, "extract").Error.Should().Contain("error PGDT0004: ").And.Contain("--output is missing.");
         Run("", _ => null, "extract", "--output", "a", "--connection", "x").Error.Should().Contain("error PGDT0009: ");
     }
@@ -53,8 +53,8 @@ public sealed class ExtractCommandTests(PostgresFixture postgres) : IDisposable
     [InlineData("A value does not follow an option.", "extract", "--output", "x", "--connection", "Host=h;", "Password=S3cret")]
     [InlineData("--conection is not an option of this command.", "extract", "--output", "x", "--conection=Host=h;Password=S3cret")]
     [InlineData("--password-stdin takes no value.", "extract", "--output", "x", "--password-stdin=S3cret")]
-    [InlineData("--schemas is there twice.", "extract", "--output", "x", "--schemas", "a", "--schemas", "b")]
-    [InlineData("--schemas cannot be ,.", "extract", "--output", "x", "--schemas", ",")]
+    [InlineData("--include-schemas is there twice.", "extract", "--output", "x", "--include-schemas", "a", "--include-schemas", "b")]
+    [InlineData("--include-schemas cannot be ,.", "extract", "--output", "x", "--include-schemas", ",")]
     [InlineData("A value does not follow an option.", "Host=h;Password=S3cret")]
     public void Wrong_arguments_are_explained_without_a_secret(string message, params string[] arguments)
     {

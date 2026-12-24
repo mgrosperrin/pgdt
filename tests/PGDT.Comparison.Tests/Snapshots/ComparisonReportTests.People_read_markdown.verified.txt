@@ -1,0 +1,31 @@
+# Comparison
+
+- Source: Shop 1.2.0, package for PostgreSQL 18
+- Target: localhost:5432/shop, database on PostgreSQL 18.1
+
+Differences: 4. To create: 1. To change: 1. To rename: 1. Only in the target: 1.
+
+## Differences
+
+- The table app."Old table" is only in the target.
+- The table app.changed is different.
+  - comment: with a \*star\* and \| two lines. The target has none.
+  - unlogged: false → true
+  - The column app.changed.id is different.
+    - not null: false → true
+    - type: integer → bigint
+  - The column app.changed.less is only in the target.
+  - The column app.changed.more is missing from the target.
+- The table app.new is missing from the target.
+- The table app.previous has the new name app.renamed.
+
+## Not compared: PGDT cannot tell whether they are the same
+
+- app.changed.code, default: 'new' and 'new'::text
+
+## Objects of referenced packages
+
+- The table shell.a comes from the package Shell.
+- The table shell.b is not the one of the package Shell.
+  - comment: b. The target has none.
+- The table shell.c must come from the package Shell, and the target does not have it.

@@ -98,8 +98,9 @@ public static class ModelJson
     }
 
     /// <summary>Writes a value: also used by the other JSON outputs that show property values.</summary>
-    internal static void Write(Utf8JsonWriter writer, PropertyValue value)
+    public static void Write(Utf8JsonWriter writer, PropertyValue value)
     {
+        ArgumentNullException.ThrowIfNull(writer);
         switch (value)
         {
             case PropertyValue.Flag flag:

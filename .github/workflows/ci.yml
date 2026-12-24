@@ -65,6 +65,9 @@ jobs:
           global-json-file: global.json
       - run: dotnet build PGDT.slnx --configuration Release
       - run: dotnet test PGDT.slnx --configuration Release --no-build --filter Category=Integration --logger trx --results-directory artifacts/test-results
+      - name: Show the convergence report
+        if: ${{ !cancelled() }}
+        run: if [ -f artifacts/convergence-report.md ]; then cat artifacts/convergence-report.md >> "$GITHUB_STEP_SUMMARY"; fi
       # A project may have no integration test, but a filter that matches nothing at all is a mistake.
       - name: Check that tests ran
         run: grep -hoE 'executed="[1-9][0-9]*"' -r artifacts/test-results --include='*.trx'

@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <Description>Compares two Models, and reports the Differences as text, Markdown or JSON.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../PGDT.Catalogs/PGDT.Catalogs.csproj" />
+    <ProjectReference Include="../PGDT.Core/PGDT.Core.csproj" />
+    <ProjectReference Include="../PGDT.Parsing/PGDT.Parsing.csproj" />
+  </ItemGroup>
+
+</Project>

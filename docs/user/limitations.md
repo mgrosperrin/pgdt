@@ -8,12 +8,18 @@ Projects can contain [schemas and extensions](objects/schemas-extensions.md). St
 
 ## Reading a database
 
-`pgdt extract` warns about the objects that it does not read ([PGDT0014](diagnostics/PGDT0014.md)). It says nothing about:
+`pgdt extract` and `pgdt compare` warn about the objects that they do not read ([PGDT0014](diagnostics/PGDT0014.md)). They say nothing about:
 
 - the rights (`GRANT`) and the settings of each object;
 - roles, tablespaces and the settings of the database, which are not part of its structure;
 - large objects, which are data;
-- objects without a schema, such as publications, when you choose schemas with `--schemas`.
+- objects without a schema, such as publications, when you choose schemas with `--include-schemas`.
+
+## Comparing
+
+- The owner of a schema is read, but not compared yet.
+- When someone removed the comment that PostgreSQL gives to `public` or to an extension, a comparison with a project that has the object but does not mention this comment does not show it.
+- PGDT cannot always tell whether two expressions mean the same: see [what PGDT cannot tell](guides/comparing.md#what-pgdt-cannot-tell).
 
 ## SQL syntax
 

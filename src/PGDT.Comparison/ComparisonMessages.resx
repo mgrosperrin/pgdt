@@ -1,0 +1,121 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <data name="PGDT5001" xml:space="preserve">
+    <value>PGDT cannot tell whether the {property} of {element} is the same on both sides. Source: {source}. Target: {target}.</value>
+    <comment>property: such as default value. element: a name. source, target: SQL.</comment>
+  </data>
+  <data name="option.includeSchemas" xml:space="preserve">
+    <value>Only compares the objects of these schemas.</value>
+  </data>
+  <data name="option.excludeSchemas" xml:space="preserve">
+    <value>Does not compare the objects of these schemas.</value>
+  </data>
+  <data name="option.excludeObjectTypes" xml:space="preserve">
+    <value>Does not compare these types of objects, such as extension.</value>
+  </data>
+  <data name="option.excludeObjects" xml:space="preserve">
+    <value>Does not compare these objects. A star replaces any text, as in app.tmp_*.</value>
+    <comment>app.tmp_*: do not translate.</comment>
+  </data>
+  <data name="option.ignoreComments" xml:space="preserve">
+    <value>Does not compare comments.</value>
+  </data>
+  <data name="difference.create" xml:space="preserve">
+    <value>The {kind} {element} is missing from the target.</value>
+    <comment>kind: such as table. element: a name.</comment>
+  </data>
+  <data name="difference.alter" xml:space="preserve">
+    <value>The {kind} {element} is different.</value>
+    <comment>kind: such as table. element: a name.</comment>
+  </data>
+  <data name="difference.drop" xml:space="preserve">
+    <value>The {kind} {element} is only in the target.</value>
+    <comment>kind: such as table. element: a name.</comment>
+  </data>
+  <data name="difference.rename" xml:space="preserve">
+    <value>The {kind} {previous} has the new name {element}.</value>
+    <comment>kind: such as table. previous, element: names.</comment>
+  </data>
+  <data name="property.changed" xml:space="preserve">
+    <value>{property}: {before} → {after}</value>
+    <comment>A line of a report. property: such as version. before: what the target has. after: what the source wants.</comment>
+  </data>
+  <data name="property.added" xml:space="preserve">
+    <value>{property}: {after}. The target has none.</value>
+    <comment>A line of a report. property: such as version. after: what the source wants.</comment>
+  </data>
+  <data name="property.removed" xml:space="preserve">
+    <value>{property}: {before}. The source has none.</value>
+    <comment>A line of a report. property: such as version. before: what the target has.</comment>
+  </data>
+  <data name="provided.present" xml:space="preserve">
+    <value>The {kind} {element} comes from the package {package}.</value>
+    <comment>kind: such as table. element, package: names.</comment>
+  </data>
+  <data name="provided.missing" xml:space="preserve">
+    <value>The {kind} {element} must come from the package {package}, and the target does not have it.</value>
+    <comment>kind: such as table. element, package: names.</comment>
+  </data>
+  <data name="provided.missingFromSource" xml:space="preserve">
+    <value>The {kind} {element} must come from the package {package}, and the source does not have it.</value>
+    <comment>kind: such as table. element, package: names.</comment>
+  </data>
+  <data name="provided.different" xml:space="preserve">
+    <value>The {kind} {element} is not the one of the package {package}.</value>
+    <comment>kind: such as table. element, package: names.</comment>
+  </data>
+  <data name="report.title" xml:space="preserve">
+    <value>Comparison</value>
+  </data>
+  <data name="report.source" xml:space="preserve">
+    <value>Source: {side}</value>
+    <comment>side: such as Shop 1.0.0, package for PostgreSQL 18.</comment>
+  </data>
+  <data name="report.target" xml:space="preserve">
+    <value>Target: {side}</value>
+    <comment>side: such as db:5432/shop, database on PostgreSQL 18.1.</comment>
+  </data>
+  <data name="side.package" xml:space="preserve">
+    <value>{name} {version}, package for PostgreSQL {postgresVersion}</value>
+  </data>
+  <data name="side.database" xml:space="preserve">
+    <value>{name}, database on PostgreSQL {serverVersion}</value>
+    <comment>name: such as db:5432/shop.</comment>
+  </data>
+  <data name="report.none" xml:space="preserve">
+    <value>There is no difference.</value>
+  </data>
+  <data name="report.summary" xml:space="preserve">
+    <value>Differences: {total}. To create: {create}. To change: {alter}. To rename: {rename}. Only in the target: {drop}.</value>
+    <comment>Five numbers. to rename: the source gives another name to an object of the target.</comment>
+  </data>
+  <data name="report.differences" xml:space="preserve">
+    <value>Differences</value>
+  </data>
+  <data name="report.provided" xml:space="preserve">
+    <value>Objects of referenced packages</value>
+  </data>
+  <data name="report.unverifiable" xml:space="preserve">
+    <value>Not compared: PGDT cannot tell whether they are the same</value>
+  </data>
+  <data name="report.unverifiableItem" xml:space="preserve">
+    <value>{element}, {property}: {source} and {target}</value>
+    <comment>A line of a report. source, target: SQL.</comment>
+  </data>
+  <data name="report.risk" xml:space="preserve">
+    <value>Risk: {risk}</value>
+    <comment>risk: a whole sentence.</comment>
+  </data>
+</root>

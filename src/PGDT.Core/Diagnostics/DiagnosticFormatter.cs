@@ -72,8 +72,10 @@ public sealed class DiagnosticFormatter(IMessageCatalog catalog, CultureInfo cul
     }
 
     /// <summary>Writes the id and the arguments of a message into the current object.</summary>
-    internal static void WriteMessage(Utf8JsonWriter writer, Message message)
+    public static void WriteMessage(Utf8JsonWriter writer, Message message)
     {
+        ArgumentNullException.ThrowIfNull(writer);
+        ArgumentNullException.ThrowIfNull(message);
         writer.WriteString("messageId", message.Id);
         writer.WriteStartObject("arguments");
         foreach (var argument in message.Arguments)
