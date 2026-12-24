@@ -1,0 +1,5 @@
+CREATE SCHEMA app;
+COMMENT ON SCHEMA app IS 'Orders';
+CREATE SCHEMA "Old ""one""";
+COMMENT ON SCHEMA "Old ""one""" IS 'x';
+CREATE SCHEMA silent;

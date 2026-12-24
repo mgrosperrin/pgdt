@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Net.Sockets;
 using Npgsql;
 using PGDT.Core.Diagnostics;
 
@@ -46,7 +47,35 @@ public sealed class DatabaseConnection : IAsyncDisposable
     public TimeSpan StatementTimeout { get; }
 
     /// <summary>Opens connections. Its exceptions must go through <see cref="Explain"/> before anyone sees them.</summary>
-    internal NpgsqlDataSource DataSource { get; }
+    private NpgsqlDataSource DataSource { get; }
+
+    /// <summary>Whether an exception is a failure of the server or of the network, and not a bug.</summary>
+    public static bool IsFailure(Exception exception) => exception is NpgsqlException or SocketException or IOException or TimeoutException;
+
+    /// <summary>What to tell the user about a failure of the server.</summary>
+    public Diagnostic Failure(Exception exception) => new(DatabaseReader.CannotRead, null, DatabaseMessages.PGDT0012(Description, Explain(exception)));
+
+    /// <summary>Connects to the server.</summary>
+    /// <returns><see langword="null"/> after a Diagnostic.</returns>
+    public async Task<NpgsqlConnection?> OpenAsync(DiagnosticBag diagnostics, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(diagnostics);
+        try
+        {
+            return await DataSource.OpenConnectionAsync(cancellationToken);
+        }
+        catch (Exception exception) when (exception is ArgumentException or NotSupportedException)
+        {
+            // Npgsql only checks some values, such as the port, when it uses them.
+            diagnostics.Add(new(WrongConnectionString, null, DatabaseMessages.PGDT0009()));
+            return null;
+        }
+        catch (Exception exception) when (!cancellationToken.IsCancellationRequested && IsFailure(exception))
+        {
+            diagnostics.Add(new(CannotConnect, null, DatabaseMessages.PGDT0010(Description, Explain(exception))));
+            return null;
+        }
+    }
 
     /// <summary>
     /// Prepares a connection. What the connection string does not say comes from the environment variables of PostgreSQL.
@@ -101,8 +130,9 @@ public sealed class DatabaseConnection : IAsyncDisposable
     public ValueTask DisposeAsync() => DataSource.DisposeAsync();
 
     /// <summary>What a server or Npgsql says about a failure, without the password.</summary>
-    internal string Explain(Exception exception)
+    public string Explain(Exception exception)
     {
+        ArgumentNullException.ThrowIfNull(exception);
         var cause = exception;
         while (cause is not PostgresException && cause.InnerException is { } inner)
         {

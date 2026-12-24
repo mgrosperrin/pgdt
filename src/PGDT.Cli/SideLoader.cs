@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Globalization;
@@ -12,7 +13,26 @@ using PGDT.Package;
 namespace PGDT.Cli;
 
 /// <summary>A side of a comparison.</summary>
-internal sealed record LoadedSide(Model Model, ComparisonSide Side, bool IsDatabase = false);
+internal sealed record LoadedSide(Model Model, ComparisonSide Side) : IAsyncDisposable
+{
+    /// <summary>The database, or <see langword="null"/> for a Package.</summary>
+    public DatabaseConnection? Database { get; init; }
+
+    /// <summary>The scripts to run before a deployment.</summary>
+    public ImmutableArray<PackageFile> PreDeploymentScripts { get; init; } = [];
+
+    /// <summary>The scripts to run after a deployment.</summary>
+    public ImmutableArray<PackageFile> PostDeploymentScripts { get; init; } = [];
+
+    /// <inheritdoc />
+    public async ValueTask DisposeAsync()
+    {
+        if (Database is not null)
+        {
+            await Database.DisposeAsync();
+        }
+    }
+}
 
 /// <summary>Reads a side of a comparison: a Package, a project that it builds first, or a database.</summary>
 internal sealed class SideLoader(
@@ -34,10 +54,7 @@ internal sealed class SideLoader(
     {
         if (IsDatabase(side))
         {
-            await using var database = DatabaseConnection.Create(side, password, environment, problems);
-            return database is not null && await DatabaseReader.ReadAsync(database, ElementKinds.All, DatabaseReadOptions.All, problems, cancellationToken) is { } snapshot
-                ? new(snapshot.Model, new(database.Description, snapshot.PostgresVersion, ServerVersion: snapshot.ServerVersion), IsDatabase: true)
-                : null;
+            return await LoadDatabaseAsync(side, password);
         }
 
         var path = Path.GetFullPath(side, currentDirectory);
@@ -52,7 +69,11 @@ internal sealed class SideLoader(
             try
             {
                 using var package = PackageReader.Open(new MemoryStream(await File.ReadAllBytesAsync(path, cancellationToken)));
-                return new(package.ReadModel(), new(package.Manifest.Name, package.Manifest.PostgresVersion, Version: package.Manifest.Version));
+                return new(package.ReadModel(), new(package.Manifest.Name, package.Manifest.PostgresVersion, Version: package.Manifest.Version))
+                {
+                    PreDeploymentScripts = package.ReadPreDeploymentScripts(),
+                    PostDeploymentScripts = package.ReadPostDeploymentScripts(),
+                };
             }
             catch (InvalidPackageException exception)
             {
@@ -66,6 +87,33 @@ internal sealed class SideLoader(
 
         problems.Add(new(UnusableSide, null, CliMessages.PGDT0016(side, problem)));
         return null;
+    }
+
+    /// <summary>Reads a database.</summary>
+    /// <returns><see langword="null"/> after a Diagnostic, which never has the connection string.</returns>
+    public async Task<LoadedSide?> LoadDatabaseAsync(string connectionString, string? password)
+    {
+        var database = DatabaseConnection.Create(connectionString, password, environment, problems);
+        if (database is null)
+        {
+            return null;
+        }
+
+        LoadedSide? side = null;
+        try
+        {
+            side = await DatabaseReader.ReadAsync(database, ElementKinds.All, DatabaseReadOptions.All, problems, cancellationToken) is { } snapshot
+                ? new(snapshot.Model, new(database.Description, snapshot.PostgresVersion, ServerVersion: snapshot.ServerVersion)) { Database = database }
+                : null;
+            return side;
+        }
+        finally
+        {
+            if (side is null)
+            {
+                await database.DisposeAsync();
+            }
+        }
     }
 
     /// <summary>Builds a project with the .NET SDK, as the user would.</summary>

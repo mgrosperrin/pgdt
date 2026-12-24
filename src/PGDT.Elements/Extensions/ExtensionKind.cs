@@ -12,7 +12,7 @@ using PgSqlParser;
 namespace PGDT.Elements.Extensions;
 
 /// <summary>Extensions. Their objects are not elements: they come from a Catalog pack.</summary>
-public sealed class ExtensionKind : ICatalogSource, IStatementBinder, IImplicitElementSource, IReferenceResolver, IElementValidator, ICatalogReader, IPropertyComparer, IRiskAssessor
+public sealed class ExtensionKind : ICatalogSource, IStatementBinder, IImplicitElementSource, IReferenceResolver, IElementValidator, ICatalogReader, IPropertyComparer, IRiskAssessor, IElementPlanner
 {
     /// <summary>The id of the kind.</summary>
     public const string KindId = "extension";
@@ -86,7 +86,72 @@ public sealed class ExtensionKind : ICatalogSource, IStatementBinder, IImplicitE
 
     /// <inheritdoc />
     public IEnumerable<DifferenceRisk> AssessRisks(Difference difference, ComparisonContext context) =>
-        difference.Kind == DifferenceKind.Drop ? [new(RiskKind.DataLoss, ExtensionMessages.RiskDropExtension(difference.Id))] : [];
+        difference?.Kind switch
+        {
+            DifferenceKind.Create => [new(RiskKind.Privileges, ExtensionMessages.RiskCreateExtension(difference.Id))],
+            DifferenceKind.Drop => [new(RiskKind.DataLoss, ExtensionMessages.RiskDropExtension(difference.Id))],
+            _ => [],
+        };
+
+    /// <inheritdoc />
+    /// <remarks>
+    /// PostgreSQL does not drop an extension that something uses, and PGDT never says CASCADE. Only its own tables, and
+    /// what is in them, go with it.
+    /// </remarks>
+    public IEnumerable<Operation> Plan(Difference difference, PlanningContext context)
+    {
+        ArgumentNullException.ThrowIfNull(difference);
+        ArgumentNullException.ThrowIfNull(context);
+        var id = difference.Id;
+        var name = SqlIdentifier.Quote(id.Name.Name);
+        if (difference.Kind == DifferenceKind.Drop)
+        {
+            yield return new(id, OperationKind.Drop, $"DROP EXTENSION {name}", ExtensionMessages.PlanDropExtension(id))
+            {
+                DataLoss = ExtensionMessages.LossDropExtension(id),
+                DataLossCondition = $"""
+                    EXISTS (SELECT FROM pg_catalog.pg_depend d
+                        JOIN pg_catalog.pg_extension e ON e.oid = d.refobjid
+                        JOIN pg_catalog.pg_class c ON c.oid = d.objid AND c.relkind IN ('r', 'p', 'm')
+                        WHERE d.refclassid = 'pg_catalog.pg_extension'::pg_catalog.regclass AND d.classid = 'pg_catalog.pg_class'::pg_catalog.regclass
+                            AND d.deptype = 'e' AND e.extname = {SqlLiteral.Quote(id.Name.Name)})
+                    """.ReplaceLineEndings("\n"),
+            };
+            yield break;
+        }
+
+        var extension = difference.Source!;
+        if (difference.Kind == DifferenceKind.Create)
+        {
+            var schema = extension.Get(Schema);
+
+            // PostgreSQL creates the schema that an extension insists on, but only when the statement does not name it.
+            var isImplied = schema is not null && context.Source.Find(schema)?.ImpliedBy is not null;
+            string?[] parts =
+            [
+                $"CREATE EXTENSION {name}",
+                schema is null || isImplied ? null : $"WITH SCHEMA {SqlIdentifier.Quote(schema.Name.Name)}",
+                extension.Get(Version) is { } wanted ? $"VERSION {SqlLiteral.Quote(wanted)}" : null,
+                extension.Get(InstallsRequired) ? "CASCADE" : null,
+            ];
+            yield return new(id, OperationKind.Create, string.Join(' ', parts.OfType<string>()), ExtensionMessages.PlanCreateExtension(id));
+        }
+
+        if (difference.Find(Version) is not null && extension.Get(Version) is { } version)
+        {
+            yield return new(id, OperationKind.Alter, $"ALTER EXTENSION {name} UPDATE TO {SqlLiteral.Quote(version)}", ExtensionMessages.PlanUpdateExtension(id, version));
+        }
+
+        if (difference.Find(Schema) is not null && extension.Get(Schema) is { } moved)
+        {
+            yield return new(id, OperationKind.Alter, $"ALTER EXTENSION {name} SET SCHEMA {SqlIdentifier.Quote(moved.Name.Name)}", ExtensionMessages.PlanMoveExtension(id, moved));
+        }
+
+        if (difference.Find(ElementProperty.Comment) is not null || (difference.Kind == DifferenceKind.Create && extension.Get(SchemaKind.HasOwnComment)))
+        {
+            yield return new(id, OperationKind.Alter, $"COMMENT ON EXTENSION {name} IS {SqlLiteral.Quote(extension.Comment)}", ExtensionMessages.PlanCommentExtension(id));
+        }
+    }
 
     /// <inheritdoc />
     public void Bind(ParsedStatement statement, BindingContext context)

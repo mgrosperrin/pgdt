@@ -1,0 +1,45 @@
+# Deployment
+
+- Source: Shop 1.0.0, package for PostgreSQL 18
+- Target: db:5432/shop DROP TABLE x;, database on PostgreSQL 17.2
+
+Steps: 11. To create: 5. To change: 1. To replace: 0. To rename: 0. To drop: 3.
+
+This deployment cannot run: see the problems below.
+
+## Steps
+
+- Run the pre-deployment script scripts/before.sql
+- Drop the foreign key app.orders.fk
+  - It needs the table app.customers, which is dropped or changed.
+  - This step cannot run in a transaction. If the deployment fails later, it stays applied.
+- Drop the view app.names
+  - It needs the table app.customers, which is dropped or changed.
+- Drop the table app.customers
+  - PostgreSQL cannot change the partition key of an existing table.
+  - All rows of app.customers are lost.
+- Create the routine app.f()
+- Create the table app.customers
+  - PostgreSQL cannot change the partition key of an existing table.
+- Change the column app.orders.customer
+  - Nobody else can use the object during this step.
+- Create the column app.orders.note
+- Create the view app.names
+  - It needs the table app.customers, which is dropped or changed.
+- Create the foreign key app.orders.fk
+  - It needs the table app.customers, which is dropped or changed.
+- Run the post-deployment script scripts/after.sql
+
+## Only in the target, and kept
+
+- The table app.old is only in the target.
+
+## Checks
+
+- Passed: The roles exist
+- Failed: No data would be destroyed
+
+## Problems
+
+- PGDT4001: This step can destroy data: Drop the table app.customers. All rows of app.customers are lost.
+- PGDT4009: The role bob does not exist in the target. PGDT never creates a role: create it first.

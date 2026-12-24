@@ -50,6 +50,12 @@ public sealed record Difference(
     /// </summary>
     public ElementId Id { get; init; } = (Source ?? Target)!.Id;
 
+    /// <summary>
+    /// Why the element is dropped and created again although it could stay: something that it needs is. Set by the
+    /// planner, <see langword="null"/> after a comparison.
+    /// </summary>
+    public Message? Recreation { get; init; }
+
     /// <summary>The current id, when the element itself is renamed or moved.</summary>
     public ElementId? RenamedFrom => IsRenamed ? Target!.Id : null;
 
@@ -87,6 +93,9 @@ public enum RiskKind
 {
     /// <summary>Stored data can disappear.</summary>
     DataLoss,
+
+    /// <summary>The server can refuse it, depending on who asks.</summary>
+    Privileges,
 }
 
 /// <summary>A risk of a Difference.</summary>

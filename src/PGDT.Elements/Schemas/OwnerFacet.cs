@@ -11,7 +11,7 @@ namespace PGDT.Elements.Schemas;
 /// The role that owns an object. Only schemas have it for now, because <c>CREATE SCHEMA</c> can say it; step 15 adds
 /// <c>ALTER ... OWNER TO</c> and the other kinds.
 /// </summary>
-public sealed class OwnerFacet : IElementFacet, ICatalogReader
+public sealed class OwnerFacet : IElementFacet, ICatalogReader, IElementPlanner
 {
     /// <summary>
     /// The name of the role. A project that does not say it leaves the owner alone. Not compared before step 15, which
@@ -35,6 +35,10 @@ public sealed class OwnerFacet : IElementFacet, ICatalogReader
 
     /// <inheritdoc />
     public bool AppliesTo(IElementKind kind) => kind is SchemaKind;
+
+    /// <inheritdoc />
+    /// <remarks>Step 15 adds the changes. For now only <c>CREATE SCHEMA</c> says an owner, and its kind writes it.</remarks>
+    public IEnumerable<Operation> Plan(Difference difference, PlanningContext context) => [];
 
     /// <summary>The name of a role, or <see langword="null"/> after a Diagnostic when it is not one.</summary>
     internal static string? NameOf(RoleSpec role, ParsedStatement statement, BindingContext context)

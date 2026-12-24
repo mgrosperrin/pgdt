@@ -1,0 +1,241 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <data name="PGDT0017" xml:space="preserve">
+    <value>{path} is not a publish profile. {reason}</value>
+    <comment>path: a file. reason: one of the messages profile.*.</comment>
+  </data>
+  <data name="PGDT4001" xml:space="preserve">
+    <value>This step can destroy data: {step}. {loss}</value>
+    <comment>step: what the step does. loss: a whole sentence.</comment>
+  </data>
+  <data name="PGDT4002" xml:space="preserve">
+    <value>This step would destroy data: {step}. {loss} {result} Save the data in a pre-deployment script, or set blockOnPossibleDataLoss to false.</value>
+    <comment>step: what the step does. loss, result: whole sentences. blockOnPossibleDataLoss: do not translate.</comment>
+  </data>
+  <data name="PGDT4003" xml:space="preserve">
+    <value>The {neededKind} {needed} has to be dropped or changed, but the {dependentKind} {dependent} needs it and stays. Drop {dependent} first, or let PGDT drop what the source does not have, with dropObjectsNotInSource.</value>
+    <comment>neededKind, dependentKind: such as table. needed, dependent: names. dropObjectsNotInSource: do not translate.</comment>
+  </data>
+  <data name="PGDT4004" xml:space="preserve">
+    <value>PGDT finds no order for these objects, because each one needs the next: {elements}.</value>
+    <comment>elements: names, with commas.</comment>
+  </data>
+  <data name="PGDT4005" xml:space="preserve">
+    <value>The {kind} {element} cannot be created: a {otherKind} that stays in the target has this name. Drop it first, or let PGDT drop what the source does not have, with dropObjectsNotInSource.</value>
+    <comment>kind, otherKind: such as table. element: a name. dropObjectsNotInSource: do not translate.</comment>
+  </data>
+  <data name="PGDT4006" xml:space="preserve">
+    <value>PGDT cannot tell whether the {property} of {element} is the same on both sides, and onUnverifiable is fail.</value>
+    <comment>property: such as default value. element: a name. onUnverifiable, fail: do not translate.</comment>
+  </data>
+  <data name="PGDT4007" xml:space="preserve">
+    <value>The source is for PostgreSQL {source}, and the target is PostgreSQL {target}. Some statements can fail.</value>
+    <comment>source, target: major versions.</comment>
+  </data>
+  <data name="PGDT4008" xml:space="preserve">
+    <value>The variable {name} has no value. Give one with --var {name}=value, or in the variables of the publish profile.</value>
+    <comment>name: the name of a variable. --var: do not translate.</comment>
+  </data>
+  <data name="PGDT4009" xml:space="preserve">
+    <value>The role {role} does not exist in the target. PGDT never creates a role: create it first.</value>
+    <comment>role: a name.</comment>
+  </data>
+  <data name="PGDT4010" xml:space="preserve">
+    <value>{step} failed: {error}. {result}</value>
+    <comment>step: such as Step 3 of 12 (create the schema app). error: the words of PostgreSQL. result: a whole sentence.</comment>
+  </data>
+  <data name="PGDT4011" xml:space="preserve">
+    <value>Step {number} was not tried, because it cannot run in a transaction: {step}.</value>
+    <comment>number: from 1. step: what the step does.</comment>
+  </data>
+  <data name="PGDT4012" xml:space="preserve">
+    <value>The script {path} starts or ends a transaction. It cannot, because PGDT runs it in the transaction of the deployment. Remove the statement, or set transactionMode to none.</value>
+    <comment>path: a file. transactionMode, none: do not translate.</comment>
+  </data>
+  <data name="PGDT4013" xml:space="preserve">
+    <value>The script {path} is not in UTF-8.</value>
+    <comment>path: a file.</comment>
+  </data>
+  <data name="failed.stopped" xml:space="preserve">
+    <value>you stopped the deployment</value>
+    <comment>Ends the sentence "Step 3 of 12 (create the schema app) failed: ".</comment>
+  </data>
+  <data name="failed.preparation" xml:space="preserve">
+    <value>The preparation ({description})</value>
+    <comment>The subject of a sentence. description: such as check the roles.</comment>
+  </data>
+  <data name="failed.step" xml:space="preserve">
+    <value>Step {number} of {count} ({description})</value>
+    <comment>The subject of a sentence. description: what the step does.</comment>
+  </data>
+  <data name="option.blockOnPossibleDataLoss" xml:space="preserve">
+    <value>Stops before data is destroyed.</value>
+  </data>
+  <data name="option.commandTimeout" xml:space="preserve">
+    <value>How many seconds PGDT waits for a statement. 0: as long as it takes.</value>
+  </data>
+  <data name="option.dropObjectsNotInSource" xml:space="preserve">
+    <value>Drops the objects that only the target has.</value>
+  </data>
+  <data name="option.lockTimeout" xml:space="preserve">
+    <value>How many seconds a statement can wait for a lock. 0: the setting of the server.</value>
+  </data>
+  <data name="option.onUnverifiable" xml:space="preserve">
+    <value>What to do when PGDT cannot tell whether two values are the same: warn, ignore or fail.</value>
+    <comment>warn, ignore and fail are values: do not translate them.</comment>
+  </data>
+  <data name="option.statementTimeout" xml:space="preserve">
+    <value>How many seconds a statement can run. 0: the setting of the server.</value>
+  </data>
+  <data name="option.transactionMode" xml:space="preserve">
+    <value>single: one transaction for everything that can be in one. perBatch: one for each step. none: no transaction.</value>
+    <comment>single, perBatch and none are values: do not translate them.</comment>
+  </data>
+  <data name="preflight.dataLoss" xml:space="preserve">
+    <value>No data would be destroyed</value>
+    <comment>What a check proves. Shown in a list.</comment>
+  </data>
+  <data name="preflight.roles" xml:space="preserve">
+    <value>The roles exist</value>
+    <comment>What a check proves. Shown in a list.</comment>
+  </data>
+  <data name="profile.connection" xml:space="preserve">
+    <value>connection is the name of an environment variable that has the connection string. It is never the connection string itself.</value>
+    <comment>connection: do not translate.</comment>
+  </data>
+  <data name="profile.notJson" xml:space="preserve">
+    <value>Line {line} is not valid JSON.</value>
+    <comment>line: from 1.</comment>
+  </data>
+  <data name="profile.notObject" xml:space="preserve">
+    <value>It must be a JSON object.</value>
+  </data>
+  <data name="profile.twice" xml:space="preserve">
+    <value>A name is there twice.</value>
+  </data>
+  <data name="profile.unknown" xml:space="preserve">
+    <value>There is no option {name}.</value>
+    <comment>name: what the file has.</comment>
+  </data>
+  <data name="profile.value" xml:space="preserve">
+    <value>The option {name} cannot be {value}.</value>
+    <comment>name: an option. value: JSON.</comment>
+  </data>
+  <data name="profile.variable" xml:space="preserve">
+    <value>The variable {name} must have a text as its value, and a name with only letters, digits and _.</value>
+    <comment>name: what the file has.</comment>
+  </data>
+  <data name="profile.variables" xml:space="preserve">
+    <value>variables must be a JSON object.</value>
+    <comment>variables: do not translate.</comment>
+  </data>
+  <data name="reason.dependent" xml:space="preserve">
+    <value>It needs the {kind} {element}, which is dropped or changed.</value>
+    <comment>kind: such as table. element: a name.</comment>
+  </data>
+  <data name="planReport.checks" xml:space="preserve">
+    <value>Checks</value>
+    <comment>A title.</comment>
+  </data>
+  <data name="planReport.exclusiveLock" xml:space="preserve">
+    <value>Nobody else can use the object during this step.</value>
+  </data>
+  <data name="planReport.failed" xml:space="preserve">
+    <value>Failed: {check}</value>
+    <comment>check: what a check proves.</comment>
+  </data>
+  <data name="planReport.impossible" xml:space="preserve">
+    <value>This deployment cannot run: see the problems below.</value>
+  </data>
+  <data name="planReport.kept" xml:space="preserve">
+    <value>Only in the target, and kept</value>
+    <comment>A title.</comment>
+  </data>
+  <data name="planReport.nonTransactional" xml:space="preserve">
+    <value>This step cannot run in a transaction. If the deployment fails later, it stays applied.</value>
+  </data>
+  <data name="planReport.nothing" xml:space="preserve">
+    <value>There is nothing to do.</value>
+  </data>
+  <data name="planReport.passed" xml:space="preserve">
+    <value>Passed: {check}</value>
+    <comment>check: what a check proves.</comment>
+  </data>
+  <data name="planReport.problem" xml:space="preserve">
+    <value>{code}: {message}</value>
+    <comment>code: such as PGDT4001. message: a whole sentence.</comment>
+  </data>
+  <data name="planReport.problems" xml:space="preserve">
+    <value>Problems</value>
+    <comment>A title.</comment>
+  </data>
+  <data name="planReport.risks" xml:space="preserve">
+    <value>Risks</value>
+    <comment>A title.</comment>
+  </data>
+  <data name="planReport.source" xml:space="preserve">
+    <value>Source: {side}</value>
+    <comment>side: such as Shop 1.0.0, package for PostgreSQL 18.</comment>
+  </data>
+  <data name="planReport.steps" xml:space="preserve">
+    <value>Steps</value>
+    <comment>A title.</comment>
+  </data>
+  <data name="planReport.summary" xml:space="preserve">
+    <value>Steps: {total}. To create: {create}. To change: {alter}. To replace: {replace}. To rename: {rename}. To drop: {drop}.</value>
+    <comment>Six numbers of steps.</comment>
+  </data>
+  <data name="planReport.target" xml:space="preserve">
+    <value>Target: {side}</value>
+    <comment>side: such as db:5432/shop, database on PostgreSQL 18.1.</comment>
+  </data>
+  <data name="planReport.title" xml:space="preserve">
+    <value>Deployment</value>
+    <comment>A title.</comment>
+  </data>
+  <data name="result.nothing" xml:space="preserve">
+    <value>Nothing was changed.</value>
+  </data>
+  <data name="result.outside" xml:space="preserve">
+    <value>This step does not run in a transaction: what it did can stay applied, as well as the steps before it.</value>
+  </data>
+  <data name="result.unknown" xml:space="preserve">
+    <value>The connection broke while the changes were being committed, so they can be applied or not: compare again.</value>
+  </data>
+  <data name="result.partial" xml:space="preserve">
+    <value>The changes up to step {number} stay applied.</value>
+    <comment>number: of a step.</comment>
+  </data>
+  <data name="step.dataLoss" xml:space="preserve">
+    <value>Stop if step {number} would destroy data</value>
+    <comment>What a part of a script does. number: of a step.</comment>
+  </data>
+  <data name="step.postDeployment" xml:space="preserve">
+    <value>Run the post-deployment script {path}</value>
+    <comment>What a step does. path: a file.</comment>
+  </data>
+  <data name="step.preDeployment" xml:space="preserve">
+    <value>Run the pre-deployment script {path}</value>
+    <comment>What a step does. path: a file.</comment>
+  </data>
+  <data name="step.roles" xml:space="preserve">
+    <value>Check that the roles exist</value>
+    <comment>What a part of a script does.</comment>
+  </data>
+  <data name="step.settings" xml:space="preserve">
+    <value>Prepare the session</value>
+    <comment>What a part of a script does.</comment>
+  </data>
+</root>

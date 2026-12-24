@@ -17,3 +17,4 @@ All notable changes to this project are documented here. The format follows [Kee
 - `PGDT.Templates`: `dotnet new` templates of a project, a schema and an extension.
 - `pgdt extract`: reads the structure of a database, from PostgreSQL 15 to 19, and writes it as a package.
 - `pgdt compare`: says what is different between two packages, projects or databases, as text, Markdown or JSON.
+- `pgdt script`, `pgdt report` and `pgdt publish`: change a database so that it has the structure of a project, in the right order, in a transaction, and without destroying data unless you accept it. Publish profiles hold the options of an environment.

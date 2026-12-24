@@ -31,6 +31,7 @@ Every problem that PGDT reports has a code. The first digit tells what it is abo
 | [PGDT0014](PGDT0014.md) | warning | Objects that the result does not have |
 | [PGDT0015](PGDT0015.md) | error | Service files are not read |
 | [PGDT0016](PGDT0016.md) | error | A side of the comparison cannot be used |
+| [PGDT0017](PGDT0017.md) | error | A publish profile that cannot be used |
 | [PGDT1001](PGDT1001.md) | error | A syntax error |
 | [PGDT1002](PGDT1002.md) | error | A NUL character in a script |
 | [PGDT1003](PGDT1003.md) | error | A statement is nested too deeply |
@@ -74,4 +75,17 @@ Every problem that PGDT reports has a code. The first digit tells what it is abo
 | [PGDT3014](PGDT3014.md) | error | A referenced package is for a newer PostgreSQL |
 | [PGDT3015](PGDT3015.md) | warning | A referenced package needs an unknown extension |
 | [PGDT3016](PGDT3016.md) | warning | A catalog pack is for another version of an extension |
+| [PGDT4001](PGDT4001.md) | warning | A step can destroy data |
+| [PGDT4002](PGDT4002.md) | error | Data would be destroyed |
+| [PGDT4003](PGDT4003.md) | error | An object that stays needs one that goes |
+| [PGDT4004](PGDT4004.md) | error | No order is possible |
+| [PGDT4005](PGDT4005.md) | error | The name is taken |
+| [PGDT4006](PGDT4006.md) | error | A property cannot be verified |
+| [PGDT4007](PGDT4007.md) | warning | The target is older than the source |
+| [PGDT4008](PGDT4008.md) | error | A variable has no value |
+| [PGDT4009](PGDT4009.md) | error | A role does not exist |
+| [PGDT4010](PGDT4010.md) | error | A step failed |
+| [PGDT4011](PGDT4011.md) | warning | A step was not tried |
+| [PGDT4012](PGDT4012.md) | error | A script starts or ends a transaction |
+| [PGDT4013](PGDT4013.md) | error | A script is not in UTF-8 |
 | [PGDT5001](PGDT5001.md) | warning | A property may be the same on both sides, or not |

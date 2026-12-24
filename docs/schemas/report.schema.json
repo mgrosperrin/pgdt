@@ -1,0 +1,101 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://raw.githubusercontent.com/mgrosperrin/pgdt/main/docs/schemas/report.schema.json",
+  "title": "Report of a deployment",
+  "description": "What pgdt report writes with --format json.",
+  "type": "object",
+  "required": ["schemaVersion", "source", "target", "summary", "steps", "kept", "risks", "checks", "diagnostics"],
+  "properties": {
+    "schemaVersion": { "enum": [1], "description": "Changes when a program that reads the file has to change." },
+    "source": { "$ref": "#/definitions/side", "description": "The wanted structure." },
+    "target": { "$ref": "#/definitions/side", "description": "The current structure." },
+    "summary": {
+      "type": "object",
+      "description": "Numbers of steps.",
+      "required": ["steps", "create", "alter", "replace", "rename", "drop", "dataLoss", "nonTransactional", "exclusiveLock", "kept"],
+      "additionalProperties": { "type": "integer", "minimum": 0 }
+    },
+    "steps": {
+      "type": "array",
+      "description": "Everything that runs, in order.",
+      "items": {
+        "allOf": [{ "$ref": "#/definitions/message" }],
+        "required": ["number", "type"],
+        "properties": {
+          "number": { "type": "integer", "minimum": 1, "description": "The number in the script and in the progress of pgdt publish." },
+          "type": { "enum": ["preDeployment", "operation", "postDeployment"] },
+          "operation": { "enum": ["create", "drop", "alter", "replace", "rename"], "description": "Only when type is operation, like all that follows." },
+          "element": { "type": "string", "description": "The id of the object, such as schema:app." },
+          "sql": { "type": "string" },
+          "nonTransactional": { "type": "boolean", "description": "It cannot run in a transaction." },
+          "exclusiveLock": { "type": "boolean", "description": "Nobody else can use the object meanwhile." },
+          "reason": { "$ref": "#/definitions/message", "description": "Why it is needed, when it is not obvious." },
+          "dataLoss": { "$ref": "#/definitions/message", "description": "What data it can destroy." }
+        }
+      }
+    },
+    "kept": {
+      "type": "array",
+      "description": "The objects that only the target has, and that nothing drops.",
+      "items": {
+        "allOf": [{ "$ref": "#/definitions/message" }],
+        "required": ["element"],
+        "properties": { "element": { "type": "string" } }
+      }
+    },
+    "risks": {
+      "type": "array",
+      "items": {
+        "allOf": [{ "$ref": "#/definitions/message" }],
+        "required": ["kind", "element"],
+        "properties": {
+          "kind": { "enum": ["dataLoss", "privileges"] },
+          "element": { "type": "string" }
+        }
+      }
+    },
+    "checks": {
+      "type": "array",
+      "description": "The preflight checks that ran.",
+      "items": {
+        "allOf": [{ "$ref": "#/definitions/message" }],
+        "required": ["passed"],
+        "properties": { "passed": { "type": "boolean" } }
+      }
+    },
+    "diagnostics": {
+      "type": "array",
+      "description": "What is wrong or dangerous. With an error, the deployment cannot run.",
+      "items": {
+        "allOf": [{ "$ref": "#/definitions/message" }],
+        "required": ["code", "severity"],
+        "properties": {
+          "code": { "type": "string", "pattern": "^PGDT[0-9]{4}$" },
+          "severity": { "enum": ["info", "warning", "error"] }
+        }
+      }
+    }
+  },
+  "definitions": {
+    "side": {
+      "type": "object",
+      "required": ["type", "name", "postgresVersion"],
+      "properties": {
+        "type": { "enum": ["package", "database"] },
+        "name": { "type": "string", "description": "The name of the package, or where the database is. Never a password." },
+        "postgresVersion": { "type": "integer" },
+        "version": { "type": "string", "description": "The version of the package." },
+        "serverVersion": { "type": "string", "description": "The version of the server." }
+      }
+    },
+    "message": {
+      "type": "object",
+      "required": ["messageId", "arguments", "message"],
+      "properties": {
+        "messageId": { "type": "string", "description": "The stable id of the text." },
+        "arguments": { "type": "object", "description": "What the text is about." },
+        "message": { "type": "string", "description": "The text, in the language of the command. Do not read it in a program." }
+      }
+    }
+  }
+}

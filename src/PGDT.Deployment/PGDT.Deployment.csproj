@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <Description>Turns Differences into a Deployment plan, writes its script, runs it and reports on it.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="PGDT.Deployment.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../PGDT.Comparison/PGDT.Comparison.csproj" />
+    <ProjectReference Include="../PGDT.Core/PGDT.Core.csproj" />
+    <ProjectReference Include="../PGDT.Database/PGDT.Database.csproj" />
+    <ProjectReference Include="../PGDT.Package/PGDT.Package.csproj" />
+    <ProjectReference Include="../PGDT.Parsing/PGDT.Parsing.csproj" />
+  </ItemGroup>
+
+</Project>

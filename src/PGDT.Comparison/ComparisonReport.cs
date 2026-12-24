@@ -1,9 +1,5 @@
-using System.Collections.Immutable;
 using System.Globalization;
-using System.Text;
-using System.Text.Encodings.Web;
 using System.Text.Json;
-using PGDT.Core.Diagnostics;
 using PGDT.Core.Kinds;
 using PGDT.Core.Messages;
 using PGDT.Core.Modeling;
@@ -29,119 +25,60 @@ public sealed class ComparisonReport(IMessageCatalog catalog, CultureInfo cultur
     /// <summary>The version of <see cref="ToJson"/>. It changes when a reader of the previous version would be wrong.</summary>
     public const int JsonSchemaVersion = 1;
 
-    private const string SpecialInMarkdown = @"\`*_{}[]<>#|~";
+    private readonly ReportRenderer _renderer = new(catalog, culture);
 
-    private static readonly JsonWriterOptions WriterOptions = new()
-    {
-        Indented = true,
-        NewLine = "\n",
-        Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
-    };
+    private Message[] Sides => [ComparisonMessages.ReportSource(source.Description), ComparisonMessages.ReportTarget(target.Description)];
 
     /// <summary>For a terminal: one line for each Difference, and its details below.</summary>
-    public string ToText()
-    {
-        var text = new StringBuilder();
-        foreach (var line in (string[])[Render(ComparisonMessages.ReportSource(source.Description)), Render(ComparisonMessages.ReportTarget(target.Description)), "", Render(Summary)])
-        {
-            text.Append(line).Append('\n');
-        }
-
-        foreach (var (title, items) in Sections())
-        {
-            text.Append('\n').Append(Render(title)).Append('\n');
-            Write(items, 1);
-        }
-
-        return text.ToString();
-
-        void Write(IEnumerable<Item> items, int level)
-        {
-            foreach (var item in items)
-            {
-                text.Append(' ', level * 2).Append(item.Sign).Append(OneLine(Render(item.Message))).Append('\n');
-                Write(item.Details, level + 1);
-            }
-        }
-    }
+    public string ToText() => _renderer.ToText(Sides, [Summary], Sections());
 
     /// <summary>For a comment on a pull request or a report of a build.</summary>
-    public string ToMarkdown()
-    {
-        var text = new StringBuilder($"# {Escape(ComparisonMessages.ReportTitle())}\n\n");
-        text.Append("- ").Append(Escape(ComparisonMessages.ReportSource(source.Description))).Append('\n');
-        text.Append("- ").Append(Escape(ComparisonMessages.ReportTarget(target.Description))).Append("\n\n");
-        text.Append(Escape(Summary)).Append('\n');
-        foreach (var (title, items) in Sections())
-        {
-            text.Append("\n## ").Append(Escape(title)).Append("\n\n");
-            Write(items, 0);
-        }
-
-        return text.ToString();
-
-        void Write(IEnumerable<Item> items, int level)
-        {
-            foreach (var item in items)
-            {
-                text.Append(' ', level * 2).Append("- ").Append(Escape(item.Message)).Append('\n');
-                Write(item.Details, level + 1);
-            }
-        }
-    }
+    public string ToMarkdown() => _renderer.ToMarkdown(ComparisonMessages.ReportTitle(), Sides, [Summary], Sections());
 
     /// <summary>For programs: <c>docs/schemas/compare-result.schema.json</c>. Only the texts depend on the culture.</summary>
-    public string ToJson()
+    public string ToJson() => ReportRenderer.ToJson(writer =>
     {
-        using var stream = new MemoryStream();
-        using (var writer = new Utf8JsonWriter(stream, WriterOptions))
+        writer.WriteNumber("schemaVersion", JsonSchemaVersion);
+        ReportRenderer.WriteSide(writer, "source", source);
+        ReportRenderer.WriteSide(writer, "target", target);
+        writer.WriteStartObject("summary");
+        writer.WriteNumber("create", Count(DifferenceKind.Create));
+        writer.WriteNumber("alter", Count(DifferenceKind.Alter));
+        writer.WriteNumber("rename", Renamed);
+        writer.WriteNumber("drop", Count(DifferenceKind.Drop));
+        writer.WriteNumber("unverifiable", comparison.Unverifiable.Length);
+        writer.WriteEndObject();
+
+        writer.WriteStartArray("differences");
+        foreach (var difference in comparison.Differences)
+        {
+            Write(writer, difference);
+        }
+
+        writer.WriteEndArray();
+        writer.WriteStartArray("providedByReference");
+        foreach (var provided in comparison.ProvidedByReference)
         {
             writer.WriteStartObject();
-            writer.WriteNumber("schemaVersion", JsonSchemaVersion);
-            Write(writer, "source", source);
-            Write(writer, "target", target);
-            writer.WriteStartObject("summary");
-            writer.WriteNumber("create", Count(DifferenceKind.Create));
-            writer.WriteNumber("alter", Count(DifferenceKind.Alter));
-            writer.WriteNumber("rename", Renamed);
-            writer.WriteNumber("drop", Count(DifferenceKind.Drop));
-            writer.WriteNumber("unverifiable", comparison.Unverifiable.Length);
-            writer.WriteEndObject();
-
-            writer.WriteStartArray("differences");
-            foreach (var difference in comparison.Differences)
-            {
-                Write(writer, difference);
-            }
-
-            writer.WriteEndArray();
-            writer.WriteStartArray("providedByReference");
-            foreach (var provided in comparison.ProvidedByReference)
-            {
-                writer.WriteStartObject();
-                writer.WriteString("element", provided.Element.Id.ToString());
-                writer.WriteString("package", provided.Package);
-                writer.WriteString("state", provided.IsMissingFromSource ? "missingFromSource" : provided.Target is null ? "missing" : provided.Difference is null ? "present" : "different");
-                WriteMessage(writer, provided.Description);
-                writer.WriteEndObject();
-            }
-
-            writer.WriteEndArray();
-            writer.WriteStartArray("unverifiable");
-            foreach (var item in comparison.Unverifiable)
-            {
-                writer.WriteStartObject();
-                writer.WriteString("element", item.Element.ToString());
-                Write(writer, item.Property);
-                writer.WriteEndObject();
-            }
-
-            writer.WriteEndArray();
+            writer.WriteString("element", provided.Element.Id.ToString());
+            writer.WriteString("package", provided.Package);
+            writer.WriteString("state", provided.IsMissingFromSource ? "missingFromSource" : provided.Target is null ? "missing" : provided.Difference is null ? "present" : "different");
+            _renderer.WriteMessage(writer, provided.Description);
             writer.WriteEndObject();
         }
 
-        return Encoding.UTF8.GetString(stream.GetBuffer(), 0, (int)stream.Length) + "\n";
-    }
+        writer.WriteEndArray();
+        writer.WriteStartArray("unverifiable");
+        foreach (var item in comparison.Unverifiable)
+        {
+            writer.WriteStartObject();
+            writer.WriteString("element", item.Element.ToString());
+            Write(writer, item.Property);
+            writer.WriteEndObject();
+        }
+
+        writer.WriteEndArray();
+    });
 
     private int Renamed => comparison.Differences.Count(item => item.Difference.IsRenamed);
 
@@ -152,27 +89,27 @@ public sealed class ComparisonReport(IMessageCatalog catalog, CultureInfo cultur
 
     private int Count(DifferenceKind kind) => comparison.Differences.Count(item => item.Difference.Kind == kind && !item.Difference.IsRenamed);
 
-    private IEnumerable<(Message Title, IEnumerable<Item> Items)> Sections()
+    private IEnumerable<ReportSection> Sections()
     {
         if (!comparison.Differences.IsEmpty)
         {
-            yield return (ComparisonMessages.ReportDifferences(), comparison.Differences.Select(Describe));
+            yield return new(ComparisonMessages.ReportDifferences(), comparison.Differences.Select(Describe));
         }
 
         if (!comparison.Unverifiable.IsEmpty)
         {
-            yield return (ComparisonMessages.ReportUnverifiable(), comparison.Unverifiable.Select(item => new Item("", ComparisonMessages.ReportUnverifiableItem(
-                item.Element, item.Property.Property.DisplayName, Normalize(item.Property, item.Property.Source)!, Normalize(item.Property, item.Property.Target)!), [])));
+            yield return new(ComparisonMessages.ReportUnverifiable(), comparison.Unverifiable.Select(item => new ReportItem(ComparisonMessages.ReportUnverifiableItem(
+                item.Element, item.Property.Property.DisplayName, Normalize(item.Property, item.Property.Source)!, Normalize(item.Property, item.Property.Target)!))));
         }
 
         if (!comparison.ProvidedByReference.IsEmpty)
         {
-            yield return (ComparisonMessages.ReportProvided(), comparison.ProvidedByReference.Select(item =>
-                new Item("", item.Description, [.. item.Difference?.Properties.Select(property => new Item("", Describe(property), [])) ?? []])));
+            yield return new(ComparisonMessages.ReportProvided(), comparison.ProvidedByReference.Select(item =>
+                new ReportItem("", item.Description, [.. item.Difference?.Properties.Select(property => new ReportItem(Describe(property))) ?? []])));
         }
     }
 
-    private Item Describe(ReportedDifference item) => new(
+    private static ReportItem Describe(ReportedDifference item) => new(
         item.Difference.Kind switch
         {
             DifferenceKind.Create => "+ ",
@@ -181,8 +118,8 @@ public sealed class ComparisonReport(IMessageCatalog catalog, CultureInfo cultur
         },
         item.Description,
         [
-            .. item.Difference.Properties.Select(property => new Item("", Describe(property), [])),
-            .. item.Risks.Select(risk => new Item("", ComparisonMessages.ReportRisk(risk.Description), [])),
+            .. item.Difference.Properties.Select(property => new ReportItem(Describe(property))),
+            .. item.Risks.Select(risk => new ReportItem(ComparisonMessages.ReportRisk(risk.Description))),
             .. item.Children.Select(Describe),
         ]);
 
@@ -203,25 +140,6 @@ public sealed class ComparisonReport(IMessageCatalog catalog, CultureInfo cultur
         : (property.Source ?? property.Target) is PropertyValue.Flag ? "false"
         : null;
 
-    private static void Write(Utf8JsonWriter writer, string name, ComparisonSide side)
-    {
-        writer.WriteStartObject(name);
-        writer.WriteString("type", side.ServerVersion is null ? "package" : "database");
-        writer.WriteString("name", side.Name);
-        writer.WriteNumber("postgresVersion", side.PostgresVersion);
-        if (side.Version is { } version)
-        {
-            writer.WriteString("version", version);
-        }
-
-        if (side.ServerVersion is { } serverVersion)
-        {
-            writer.WriteString("serverVersion", serverVersion);
-        }
-
-        writer.WriteEndObject();
-    }
-
     private void Write(Utf8JsonWriter writer, ReportedDifference item)
     {
         var difference = item.Difference;
@@ -240,13 +158,13 @@ public sealed class ComparisonReport(IMessageCatalog catalog, CultureInfo cultur
             writer.WriteString("renamedFrom", previous.ToString());
         }
 
-        WriteMessage(writer, item.Description);
+        _renderer.WriteMessage(writer, item.Description);
         writer.WriteStartArray("properties");
         foreach (var property in difference.Properties)
         {
             writer.WriteStartObject();
             Write(writer, property);
-            WriteMessage(writer, Describe(property));
+            _renderer.WriteMessage(writer, Describe(property));
             writer.WriteEndObject();
         }
 
@@ -256,7 +174,7 @@ public sealed class ComparisonReport(IMessageCatalog catalog, CultureInfo cultur
         {
             writer.WriteStartObject();
             writer.WriteString("kind", JsonNamingPolicy.CamelCase.ConvertName(risk.Kind.ToString()));
-            WriteMessage(writer, risk.Description);
+            _renderer.WriteMessage(writer, risk.Description);
             writer.WriteEndObject();
         }
 
@@ -293,32 +211,4 @@ public sealed class ComparisonReport(IMessageCatalog catalog, CultureInfo cultur
             writer.WriteEndObject();
         }
     }
-
-    private void WriteMessage(Utf8JsonWriter writer, Message message)
-    {
-        DiagnosticFormatter.WriteMessage(writer, message);
-        writer.WriteString("message", Render(message));
-    }
-
-    private string Escape(Message message)
-    {
-        var result = new StringBuilder();
-        foreach (var character in OneLine(Render(message)))
-        {
-            if (SpecialInMarkdown.Contains(character, StringComparison.Ordinal))
-            {
-                result.Append('\\');
-            }
-
-            result.Append(character);
-        }
-
-        return result.ToString();
-    }
-
-    private static string OneLine(string text) => string.Join(' ', text.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
-
-    private string Render(Message message) => catalog.Render(message, culture);
-
-    private sealed record Item(string Sign, Message Message, ImmutableArray<Item> Details);
 }

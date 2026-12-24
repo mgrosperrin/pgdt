@@ -86,7 +86,7 @@ public sealed class CompareCommandTests(PostgresFixture postgres) : IDisposable
     [Theory, UnitTest]
     [InlineData("--format=xml", "--format cannot be xml")]
     [InlineData("--exclude-object-types=schema,tabel", "--exclude-object-types cannot be tabel")]
-    [InlineData("--ignore-comments=true", "--ignore-comments takes no value")]
+    [InlineData("--ignore-comments=maybe", "--ignore-comments cannot be maybe")]
     public void A_wrong_option_is_an_error(string option, string message)
     {
         var (code, _, error) = Run("", "compare", "--source=a", "--target=b", option);

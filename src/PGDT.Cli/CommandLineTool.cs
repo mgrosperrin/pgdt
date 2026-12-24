@@ -7,7 +7,9 @@ using PGDT.Compilation;
 using PGDT.Core.Diagnostics;
 using PGDT.Core.Messages;
 using PGDT.Core.Modeling;
+using PGDT.Core.Options;
 using PGDT.Database;
+using PGDT.Deployment;
 using PGDT.Elements;
 using PGDT.Elements.Extensions;
 using PGDT.Package;
@@ -25,6 +27,9 @@ internal enum ExitCode
 
     /// <summary>There are differences, and the user asked to know it.</summary>
     DifferencesFound = 2,
+
+    /// <summary>The deployment would destroy data, and nothing was changed.</summary>
+    DataLossBlocked = 3,
 
     /// <summary>The command could not do its work.</summary>
     ToolFailure = 4,
@@ -79,7 +84,10 @@ internal sealed partial class CommandLineTool
         [
             new("compile", CliMessages.HelpCommandCompile(), [Manifest], [Manifest], Compile),
             new("extract", CliMessages.HelpCommandExtract(), [Output, Connection, PasswordFromInput, Schemas, ExcludedSchemas], [Output], Extract),
-            new("compare", CliMessages.HelpCommandCompare(), [Source, Target, Format, Report, FailOnDifferences, PasswordsFromInput, .. ComparisonFlags.Select(flag => flag.Option)], [Source, Target], Compare),
+            new("compare", CliMessages.HelpCommandCompare(), [Source, Target, Format, Report, FailOnDifferences, PasswordsFromInput, .. FlagsOf(OptionScope.Comparison)], [Source, Target], Compare),
+            new("script", CliMessages.HelpCommandScript(), [ScriptOutput, .. DeploymentCommandOptions], [Source], Script),
+            new("report", CliMessages.HelpCommandReport(), [Format, Report, .. DeploymentCommandOptions], [Source], ReportDeployment),
+            new("publish", CliMessages.HelpCommandPublish(), [DryRun, .. DeploymentCommandOptions], [Source], Publish),
         ];
     }
 
@@ -275,14 +283,14 @@ internal sealed partial class CommandLineTool
             _output.WriteLine();
         }
 
-        WriteList(CliMessages.HelpOptions(), (command?.Options ?? []).Concat(CommonOptions).Select(option => ($"{option.Name} {option.Value}", option.Description)));
+        WriteList(CliMessages.HelpOptions(), (command?.Options ?? []).Concat(CommonOptions).Select(option => (option.Usage, option.Description)));
 
         void WriteList(Message title, IEnumerable<(string Name, Message Description)> items)
         {
             _output.WriteLine(Text(title));
             foreach (var (name, description) in items)
             {
-                _output.WriteLine($"  {name,-32}{Text(description)}");
+                _output.WriteLine($"  {name,-44}{Text(description)}");
             }
         }
 
@@ -308,5 +316,5 @@ internal sealed partial class CommandLineTool
     }
 
     private static IEnumerable<Assembly> LoadAssemblies() =>
-        [typeof(CommandLineTool).Assembly, typeof(ElementKinds).Assembly, typeof(ProjectCompilation).Assembly, typeof(PackageWriter).Assembly, typeof(DatabaseReader).Assembly, typeof(ModelComparer).Assembly, typeof(Model).Assembly];
+        [typeof(CommandLineTool).Assembly, typeof(ElementKinds).Assembly, typeof(ProjectCompilation).Assembly, typeof(PackageWriter).Assembly, typeof(DatabaseReader).Assembly, typeof(ModelComparer).Assembly, typeof(DeploymentPlanner).Assembly, typeof(Model).Assembly];
 }

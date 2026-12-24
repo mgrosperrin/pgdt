@@ -1,0 +1,268 @@
+using System.Collections.Immutable;
+using PGDT.Comparison;
+using PGDT.Core.Diagnostics;
+using PGDT.Core.Kinds;
+using PGDT.Core.Messages;
+using PGDT.Core.Modeling;
+
+namespace PGDT.Deployment;
+
+/// <summary>Turns a comparison into ordered operations.</summary>
+/// <remarks>
+/// Element kinds say how to change one element. This decides which Differences count, which other elements have to be
+/// dropped and created again because of them, and the order of everything (docs/agents/deployment.md).
+/// </remarks>
+public static class DeploymentPlanner
+{
+    /// <summary>Makes a plan.</summary>
+    /// <param name="kinds">The element kinds of both sides.</param>
+    /// <param name="comparison">What to deploy, with its options.</param>
+    /// <param name="postgresVersion">The major version of the Target.</param>
+    /// <param name="sourceVersion">The major version that the Source is for, when it is known.</param>
+    public static DeploymentPlan Plan(ElementKindRegistry kinds, ModelComparison comparison, int postgresVersion, int? sourceVersion = null)
+    {
+        ArgumentNullException.ThrowIfNull(kinds);
+        ArgumentNullException.ThrowIfNull(comparison);
+        return new Planning(kinds, comparison, postgresVersion).Plan(sourceVersion);
+    }
+
+    private sealed class Planning
+    {
+        private readonly ElementKindRegistry _kinds;
+        private readonly ModelComparison _comparison;
+        private readonly PlanningContext _context;
+        private readonly ComparisonFilter _filter;
+        private readonly DiagnosticBag _diagnostics = new();
+        private readonly ImmutableArray<ReportedDifference> _kept;
+
+        // By the id of the Difference: what is planned so far.
+        private readonly SortedDictionary<ElementId, Difference> _differences = [];
+        private readonly Dictionary<ElementId, ImmutableArray<Operation>> _operations = [];
+
+        // From the name that an element has in operations to the one it has in the Target.
+        private readonly Dictionary<ElementId, ElementId> _targetIds = [];
+
+        public Planning(ElementKindRegistry kinds, ModelComparison comparison, int postgresVersion)
+        {
+            (_kinds, _comparison) = (kinds, comparison);
+            _context = new(kinds, comparison.Context, postgresVersion);
+            _filter = new(kinds, comparison.Context.Options);
+            var drops = comparison.Context.Options.Get(DeploymentOptions.DropObjectsNotInSource);
+            _kept = drops ? [] : [.. comparison.Differences.Where(item => item.Difference.Kind == DifferenceKind.Drop)];
+            foreach (var item in comparison.Differences.Where(item => drops || item.Difference.Kind != DifferenceKind.Drop))
+            {
+                Set(item.Difference);
+            }
+
+            foreach (var element in Target.Elements.SelectMany(element => element.SelfAndDescendants()))
+            {
+                _targetIds.TryAdd(_context.ToSource(element.Id), element.Id);
+            }
+        }
+
+        private Model Source => _context.Source;
+
+        private Model Target => _context.Target;
+
+        public DeploymentPlan Plan(int? sourceVersion)
+        {
+            if (sourceVersion > _context.PostgresVersion)
+            {
+                _diagnostics.Add(new(DeploymentPlan.OlderServer, null, DeploymentMessages.PGDT4007(sourceVersion.Value, _context.PostgresVersion)));
+            }
+
+            RecreateDependents();
+            CheckNames();
+            CheckUnverifiable();
+            var operations = new OperationOrdering(_kinds, _context, [.. _operations.OrderBy(item => item.Key).SelectMany(item => item.Value)], ToTarget)
+                .Order(out var cycle);
+            if (!cycle.IsEmpty)
+            {
+                _diagnostics.Add(new(DeploymentPlan.NoOrder, null, DeploymentMessages.PGDT4004(string.Join(", ", cycle.Select(id => id.ToDisplay())))));
+            }
+
+            _diagnostics.AddRange(operations.Where(operation => operation.DataLoss is not null)
+                .Select(operation => new Diagnostic(DeploymentPlan.PossibleDataLoss, null, DeploymentMessages.PGDT4001(operation.Description, operation.DataLoss!))));
+            return new(operations, _kept, _comparison, _diagnostics.ToImmutable());
+        }
+
+        private void Set(Difference difference)
+        {
+            _differences[difference.Id] = difference;
+            _operations[difference.Id] = _context.Plan(difference);
+        }
+
+        private ElementId? ToTarget(ElementId id) => _targetIds.GetValueOrDefault(id) ?? Target.Find(id)?.Id;
+
+        /// <summary>
+        /// PostgreSQL refuses to drop what something else needs. What stays is then dropped before and created again
+        /// after, as well as what needs it, and so on.
+        /// </summary>
+        private void RecreateDependents()
+        {
+            var recreated = new HashSet<ElementId>();
+            var reported = new HashSet<ElementId>();
+            bool hasChanged;
+            do
+            {
+                hasChanged = false;
+                var operations = _operations.OrderBy(item => item.Key).SelectMany(item => item.Value).ToList();
+                var changed = operations.Select(operation => operation.Element).ToHashSet();
+                var dropped = operations.Where(operation => operation.Kind == OperationKind.Drop).Select(operation => ToTarget(operation.Element)).OfType<ElementId>()
+                    .SelectMany(id => Target.Find(id)!.SelfAndDescendants()).Select(element => element.Id).ToHashSet();
+                var broken = operations.Where(operation => operation.BreaksDependents).Select(operation => ToTarget(operation.Element)).OfType<ElementId>()
+                    .Concat(dropped).Distinct()
+
+                    // What is around says more than its parts.
+                    .OrderBy(id => id.Name.Parts.Length).ThenBy(id => id);
+                foreach (var needed in broken)
+                {
+                    foreach (var dependent in Target.Dependencies.DependentsOf(needed)
+                        .Where(dependency => dependency.Kind != DependencyKind.Soft).Select(dependency => dependency.Dependent).Distinct())
+                    {
+                        if (dropped.Contains(dependent) || Target.Find(dependent) is not { } current || IsPartOf(dependent, needed) || reported.Contains(dependent))
+                        {
+                            continue;
+                        }
+
+                        var id = _context.ToSource(dependent);
+                        var wanted = Source.Find(id);
+                        if (wanted is not null && changed.Contains(id) && !Needs(id, needed))
+                        {
+                            // Its own change is enough, if it comes first.
+                            continue;
+                        }
+
+                        if (wanted is null || wanted.Provider is not null || !_filter.Includes(Source.TopLevelOf(id)) || !recreated.Add(dependent))
+                        {
+                            reported.Add(dependent);
+                            _diagnostics.Add(new(DeploymentPlan.StillNeeded, null, DeploymentMessages.PGDT4003(DisplayName(needed), needed, DisplayName(dependent), dependent)));
+                            continue;
+                        }
+
+                        Recreate(current, wanted, DeploymentMessages.ReasonDependent(DisplayName(needed), needed));
+                        hasChanged = true;
+                    }
+
+                    if (hasChanged)
+                    {
+                        // What is dropped is not the same any more.
+                        break;
+                    }
+                }
+            }
+            while (hasChanged);
+        }
+
+        private Message DisplayName(ElementId id) => _kinds.Get(id.Kind).DisplayName;
+
+        private bool IsPartOf(ElementId part, ElementId whole)
+        {
+            for (var id = part; id is not null; id = Target.ParentOf(id)?.Id)
+            {
+                if (id.Equals(whole))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        /// <summary>
+        /// Whether an element of the Source still needs what is dropped or changed. The two sides do not always say it
+        /// at the same level: one can know the column, and the other one only the table. It can also need something that
+        /// needs it, such as a new view on a table that changes.
+        /// </summary>
+        private bool Needs(ElementId dependent, ElementId target)
+        {
+            var needed = _context.ToSource(target);
+            if (Source.Find(needed) is null)
+            {
+                return false;
+            }
+
+            var goal = Source.TopLevelOf(needed);
+            var seen = new HashSet<ElementId> { dependent };
+            var next = new Queue<ElementId>(seen);
+            while (next.TryDequeue(out var id))
+            {
+                // What can be added later, such as a foreign key, does not have to wait.
+                foreach (var dependency in Source.Dependencies.DependenciesOf(id).Where(dependency => dependency.Kind != DependencyKind.Soft && (id.Equals(dependent) || !dependency.IsBreakable)))
+                {
+                    var top = Source.TopLevelOf(dependency.DependsOn);
+                    if (top.Equals(goal))
+                    {
+                        return true;
+                    }
+
+                    foreach (var part in Source.Find(top)?.SelfAndDescendants().Select(element => element.Id).Where(seen.Add) ?? [])
+                    {
+                        next.Enqueue(part);
+                    }
+                }
+            }
+
+            return false;
+        }
+
+        private void Recreate(Element current, Element wanted, Message reason)
+        {
+            // From the element to the one that contains everything.
+            var difference = new Difference(DifferenceKind.Alter, wanted, current, [], []);
+            var path = new Stack<ElementId>();
+            for (var parent = Source.ParentOf(wanted.Id); parent is not null; parent = Source.ParentOf(parent.Id))
+            {
+                path.Push(parent.Id);
+            }
+
+            var top = path.TryPeek(out var first) ? first : wanted.Id;
+            Set(With(_differences.GetValueOrDefault(top), top, path));
+
+            Difference With(Difference? known, ElementId id, Stack<ElementId> path)
+            {
+                known ??= new(DifferenceKind.Alter, Source.Find(id), Target.Find(ToTarget(id)!), [], []);
+                if (!path.TryPop(out _))
+                {
+                    return known with { Recreation = reason };
+                }
+
+                var next = path.TryPeek(out var child) ? child : wanted.Id;
+                var changed = With(known.Children.FirstOrDefault(item => item.Id.Equals(next)), next, path);
+                return known with { Children = [.. known.Children.Where(item => !item.Id.Equals(next)).Append(changed).OrderBy(item => item.Id)] };
+            }
+        }
+
+        /// <summary>A view cannot have the name of a table that stays.</summary>
+        private void CheckNames()
+        {
+            var operations = _operations.OrderBy(item => item.Key).SelectMany(item => item.Value).ToList();
+            var freed = operations.Where(operation => operation.Kind is OperationKind.Drop or OperationKind.Rename).Select(operation => ToTarget(operation.Element)).ToHashSet();
+            var kept = Target.Elements.Where(element => !freed.Contains(element.Id)).ToLookup(element => NameKey(_kinds, element.Id));
+            foreach (var operation in operations.Where(operation => operation.Kind is OperationKind.Create or OperationKind.Rename))
+            {
+                if (Source.ParentOf(operation.Element) is null
+                    && kept[NameKey(_kinds, operation.Element)].FirstOrDefault(element => !element.Id.Equals(ToTarget(operation.Element))) is { } other)
+                {
+                    _diagnostics.Add(new(DeploymentPlan.NameTaken, null, DeploymentMessages.PGDT4005(DisplayName(operation.Element), operation.Element, DisplayName(other.Id))));
+                }
+            }
+        }
+
+        private void CheckUnverifiable()
+        {
+            var action = _context.Options.Get(DeploymentOptions.OnUnverifiable);
+            _diagnostics.AddRange(action switch
+            {
+                UnverifiableAction.Ignore => [],
+                UnverifiableAction.Fail => _comparison.Unverifiable.Select(item => new Diagnostic(
+                    DeploymentPlan.UnverifiableNotAllowed, null, DeploymentMessages.PGDT4006(item.Property.Property.DisplayName, item.Element))),
+                _ => _comparison.Diagnostics,
+            });
+        }
+    }
+
+    /// <summary>What two elements cannot both have.</summary>
+    internal static (string Scope, string Name) NameKey(ElementKindRegistry kinds, ElementId id) =>
+        (kinds.Get(id.Kind).NameScope, $"{id.Name}({id.Signature})");
+}

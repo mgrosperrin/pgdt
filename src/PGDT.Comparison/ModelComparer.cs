@@ -1,5 +1,4 @@
 using System.Collections.Immutable;
-using System.IO.Enumeration;
 using PGDT.Comparison.Normalization;
 using PGDT.Core.Kinds;
 using PGDT.Core.Messages;
@@ -30,7 +29,7 @@ public static class ModelComparer
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(target);
         var context = new ComparisonContext(source, target, options, renames, KindServices.None.With(Normalizers)) { IsTargetProject = isSourceDatabase && !isTargetDatabase };
-        var filter = new Filter(kinds, context.Options);
+        var filter = new ComparisonFilter(kinds, context.Options);
         var comparer = new ElementComparer(kinds, context);
         var report = new Report(kinds, context);
         var targets = target.Elements.ToDictionary(element => context.ToSource(element.Id));
@@ -105,24 +104,6 @@ public static class ModelComparer
 
             return false;
         }
-    }
-
-    /// <summary>What the options leave out.</summary>
-    private sealed class Filter(ElementKindRegistry kinds, OptionSet options)
-    {
-        private readonly ImmutableArray<string> _included = options.Get(ComparisonOptions.IncludeSchemas);
-        private readonly ImmutableArray<string> _excluded = options.Get(ComparisonOptions.ExcludeSchemas);
-        private readonly ImmutableArray<string> _excludedKinds = options.Get(ComparisonOptions.ExcludeObjectTypes);
-        private readonly ImmutableArray<string> _excludedNames = options.Get(ComparisonOptions.ExcludeObjects);
-
-        public bool Includes(ElementId id) =>
-            !_excludedKinds.Contains(id.Kind, StringComparer.OrdinalIgnoreCase)
-            && (kinds.Get(id.Kind).SchemaOf(id) is not { } schema || ((_included.IsEmpty || _included.Contains(schema)) && !_excluded.Contains(schema)))
-            && !_excludedNames.Any(pattern => FileSystemName.MatchesSimpleExpression(pattern, id.ToDisplay(), ignoreCase: false)
-                || FileSystemName.MatchesSimpleExpression(pattern, WithoutQuotes(id), ignoreCase: false));
-
-        // Nobody writes the quotes of uuid-ossp.
-        private static string WithoutQuotes(ElementId id) => string.Join('.', id.Name.Parts) + (id.Signature is null ? "" : $"({id.Signature})");
     }
 
     private sealed class Report(ElementKindRegistry kinds, ComparisonContext context)

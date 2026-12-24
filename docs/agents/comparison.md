@@ -51,11 +51,14 @@ A kind says what can go wrong with a Difference through `IRiskAssessor`, for rep
 
 `tests/PGDT.Convergence.Tests` proves that the compiler and the reader give the same Model. For each case and each version of PostgreSQL, it compiles the scripts, runs the statements as written in the order of dependencies, reads the database, and compares in both directions. It expects no Difference and no Diagnostic: an Unverifiable property is a failure too.
 
-**Each element kind adds cases**: a folder in `Cases` with one or more `.sql` files. There is no code to write.
+It also publishes each project, as `pgdt publish` does but with an empty `search_path`: into an empty database, and over an earlier version of itself. The comparison must then be empty, and a second publish must have nothing to do.
+
+**Each element kind adds cases**: a folder in `Cases` with one or more `.sql` files, and a folder in `Mutations` for each change, with the project `before` and `after`. There is no code to write.
 
 - Write what people write, not what PostgreSQL prints: aliases of types, defaults left out, odd names, comments, options in another order.
 - Put a dependency after what needs it, to prove that the order of the files does not count.
 - Statements that only complete an element (`COMMENT`, `ALTER`) run last, in the order of the files.
+- A mutation drops what `after` does not have, even with data.
 - End the name of the folder with `-pg17` when the syntax needs PostgreSQL 17.
 - All the extensions that PGDT knows are referenced.
 - `unmanaged.txt` lists the unmanaged properties that the scripts do not say, one per line, such as `extension:citext version`. No comparison sees them, so the harness checks that there is no other: a compiler that loses a property would add one.

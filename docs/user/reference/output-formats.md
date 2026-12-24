@@ -58,3 +58,38 @@ The schema is [compare-result.schema.json](../../schemas/compare-result.schema.j
 - **`children`** are the differences of the parts of an object, such as the columns of a table. The summary does not count them.
 - **`providedByReference`** has the objects of the packages that the source or the target refers to. They are never differences: their own package deploys them.
 - **`unverifiable`** has what PGDT [cannot compare](../guides/comparing.md#what-pgdt-cannot-tell).
+
+## pgdt report
+
+The formats are the same. The schema of the JSON is [report.schema.json](../../schemas/report.schema.json):
+
+```json
+{
+  "schemaVersion": 1,
+  "source": { "type": "package", "name": "Shop", "postgresVersion": 18, "version": "1.2.0" },
+  "target": { "type": "database", "name": "db:5432/shop", "postgresVersion": 18, "serverVersion": "18.1" },
+  "summary": { "steps": 1, "create": 1, "alter": 0, "rename": 0, "drop": 0, "dataLoss": 0, "nonTransactional": 0, "exclusiveLock": 0, "kept": 0 },
+  "steps": [
+    {
+      "number": 1,
+      "type": "operation",
+      "messageId": "plan.createSchema",
+      "arguments": { "schema": "billing" },
+      "message": "Create the schema billing",
+      "operation": "create",
+      "element": "schema:billing",
+      "sql": "CREATE SCHEMA \"billing\"",
+      "nonTransactional": false,
+      "exclusiveLock": false
+    }
+  ],
+  "kept": [],
+  "risks": [],
+  "checks": [{ "messageId": "preflight.roles", "arguments": {}, "message": "The roles exist", "passed": true }],
+  "diagnostics": []
+}
+```
+
+- **`steps`** are in the order in which they run. `reason` and `dataLoss` are there when a step has one.
+- **`kept`** has the objects that only the target has, and that nothing drops.
+- **`diagnostics`** also go to the standard error. With an error, the deployment cannot run and the exit code is 4.

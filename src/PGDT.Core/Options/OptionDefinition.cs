@@ -1,6 +1,7 @@
 using System.Collections.Immutable;
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
+using System.Text.Json;
 using PGDT.Core.Messages;
 using PGDT.Core.Modeling;
 
@@ -48,11 +49,17 @@ public abstract class OptionDefinition
     /// <summary>What the option does.</summary>
     public Message Description { get; }
 
+    /// <summary>The values that it can have, as users write them; none when there is no list.</summary>
+    public ImmutableArray<string> Choices { get; private set; } = [];
+
     /// <summary>The properties that are not compared when the option is true.</summary>
     internal ImmutableArray<ElementProperty> IgnoredProperties { get; private set; } = [];
 
     /// <summary>Reads a value, as written in a profile or on the command line.</summary>
     internal abstract bool TryParse(string text, [NotNullWhen(true)] out object? value);
+
+    /// <summary>Reads a value from a Publish profile, where a list is an array and a number is not a text.</summary>
+    internal abstract bool TryRead(JsonElement json, [NotNullWhen(true)] out object? value);
 
     /// <summary>An option that is true or false.</summary>
     public static OptionDefinition<bool> Flag(string name, OptionScope scope, Message description, bool defaultValue = false) =>
@@ -73,11 +80,15 @@ public abstract class OptionDefinition
 
     /// <summary>An option with a few possible values, written in camelCase.</summary>
     public static OptionDefinition<T> Choice<T>(string name, OptionScope scope, Message description, T defaultValue)
-        where T : struct, Enum =>
-        new(name, scope, description, defaultValue, text =>
+        where T : struct, Enum
+    {
+        var option = new OptionDefinition<T>(name, scope, description, defaultValue, text =>
             Enum.GetNames<T>().FirstOrDefault(value => value.Equals(text, StringComparison.OrdinalIgnoreCase)) is { } match
                 ? Enum.Parse<T>(match)
                 : null);
+        option.Choices = [.. Enum.GetNames<T>().Select(JsonNamingPolicy.CamelCase.ConvertName)];
+        return option;
+    }
 
     /// <summary>An option that is a list of texts, separated by commas on the command line.</summary>
     public static OptionDefinition<ImmutableArray<string>> TextList(string name, OptionScope scope, Message description) =>
@@ -99,6 +110,20 @@ public sealed class OptionDefinition<T> : OptionDefinition
 
     /// <summary>The value when nobody sets one.</summary>
     public T DefaultValue { get; }
+
+    internal override bool TryRead(JsonElement json, [NotNullWhen(true)] out object? value)
+    {
+        value = json.ValueKind switch
+        {
+            JsonValueKind.Array when typeof(T) == typeof(ImmutableArray<string>) && json.EnumerateArray().All(item => item.ValueKind == JsonValueKind.String) =>
+                json.EnumerateArray().Select(item => item.GetString()!).ToImmutableArray(),
+            JsonValueKind.True or JsonValueKind.False when typeof(T) == typeof(bool) => json.GetBoolean(),
+            JsonValueKind.Number when typeof(T) == typeof(int) => _parse(json.GetRawText()),
+            JsonValueKind.String when typeof(T).IsEnum => _parse(json.GetString()!),
+            _ => null,
+        };
+        return value is not null;
+    }
 
     internal override bool TryParse(string text, [NotNullWhen(true)] out object? value) => (value = _parse(text)) is not null;
 }

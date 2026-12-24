@@ -11,7 +11,7 @@ namespace PGDT.TestKit.ToyKinds;
 
 /// <summary>
 /// Runs the compiler on toy kinds, and a tiny comparison and planner that call the contract of element kinds in the
-/// right order. The real ones are steps 08 and 09.
+/// right order. The real ones are in PGDT.Comparison and PGDT.Deployment.
 /// </summary>
 public static class ToyProject
 {

@@ -39,4 +39,20 @@
     <value>own comment</value>
     <comment>Whether someone chose the comment, instead of the one that PostgreSQL gives.</comment>
   </data>
+  <data name="plan.createSchema" xml:space="preserve">
+    <value>Create the schema {schema}</value>
+    <comment>What a step does. schema: a name.</comment>
+  </data>
+  <data name="plan.dropSchema" xml:space="preserve">
+    <value>Drop the schema {schema}</value>
+    <comment>What a step does. schema: a name.</comment>
+  </data>
+  <data name="plan.renameSchema" xml:space="preserve">
+    <value>Rename the schema {previous} to {schema}</value>
+    <comment>What a step does. previous, schema: names.</comment>
+  </data>
+  <data name="plan.commentSchema" xml:space="preserve">
+    <value>Set the comment of the schema {schema}</value>
+    <comment>What a step does. schema: a name.</comment>
+  </data>
 </root>

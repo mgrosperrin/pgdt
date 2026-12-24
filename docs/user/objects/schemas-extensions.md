@@ -30,4 +30,4 @@ The project must also refer to the extension, so that PGDT knows its objects: se
 ## Not supported yet
 
 - `ALTER SCHEMA ... OWNER TO`, `GRANT` and `REVOKE`: use `AUTHORIZATION` for the owner.
-- Comparison with a database and deployment.
+- The owner of a schema that exists already: a deployment does not change it.

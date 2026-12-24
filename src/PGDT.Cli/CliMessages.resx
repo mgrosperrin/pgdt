@@ -142,4 +142,56 @@
   <data name="help.option.passwordsStdin" xml:space="preserve">
     <value>Reads the password of each database from the standard input, one line for each, the source first.</value>
   </data>
+  <data name="help.command.script" xml:space="preserve">
+    <value>Writes the SQL that gives the target the structure of the source.</value>
+  </data>
+  <data name="help.command.report" xml:space="preserve">
+    <value>Says what a deployment would do.</value>
+  </data>
+  <data name="help.command.publish" xml:space="preserve">
+    <value>Gives a database the structure of the source.</value>
+  </data>
+  <data name="help.option.profile" xml:space="preserve">
+    <value>A publish profile: a JSON file with options and variables. The command line wins over it.</value>
+  </data>
+  <data name="help.option.var" xml:space="preserve">
+    <value>The value of a variable of the pre- and post-deployment scripts. Can be there several times.</value>
+  </data>
+  <data name="help.option.script" xml:space="preserve">
+    <value>Writes the script to this file and not to the screen.</value>
+  </data>
+  <data name="help.option.dryRun" xml:space="preserve">
+    <value>Runs everything, then cancels it.</value>
+  </data>
+  <data name="publish.step" xml:space="preserve">
+    <value>{number}/{count} {step}</value>
+    <comment>A line that shows the progress. number, count: of steps. step: what the step does.</comment>
+  </data>
+  <data name="publish.skipped" xml:space="preserve">
+    <value>{number}/{count} not tried: {step}</value>
+    <comment>A line that shows the progress. number, count: of steps. step: what the step does.</comment>
+  </data>
+  <data name="publish.done" xml:space="preserve">
+    <value>Done. Steps: {count}.</value>
+    <comment>count: a number of steps.</comment>
+  </data>
+  <data name="publish.tried" xml:space="preserve">
+    <value>The deployment can run. Nothing was changed. Steps: {count}.</value>
+    <comment>count: a number of steps.</comment>
+  </data>
+  <data name="usage.publishTarget" xml:space="preserve">
+    <value>--target must be a database.</value>
+    <comment>--target: do not translate.</comment>
+  </data>
+  <data name="usage.var" xml:space="preserve">
+    <value>--var needs a name and a value, such as --var Name=Value. The name can only have letters, digits and _.</value>
+    <comment>--var: do not translate.</comment>
+  </data>
+  <data name="profile.noVariable" xml:space="preserve">
+    <value>The environment variable {name}, which has its connection string, has no value.</value>
+    <comment>name: the name of an environment variable.</comment>
+  </data>
+  <data name="publish.nothing" xml:space="preserve">
+    <value>There is nothing to do.</value>
+  </data>
 </root>

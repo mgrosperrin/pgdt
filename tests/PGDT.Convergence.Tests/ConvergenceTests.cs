@@ -25,6 +25,38 @@ public class ConvergenceTests(PostgresFixture postgres, ConvergenceReport report
         ProductAssemblies.Render(result.Diagnostics).Should().BeEmpty();
     }
 
+    [Theory, IntegrationTest]
+    [MemberData(nameof(ConvergenceCase.All), MemberType = typeof(ConvergenceCase))]
+    public async Task A_project_can_be_published(string name, int version)
+    {
+        var project = ConvergenceHarness.Compile(ConvergenceCase.Read(name), version);
+        await using var database = await postgres.CreateDatabaseAsync(version, cancellationToken: TestContext.Current.CancellationToken);
+
+        await ConvergenceHarness.PublishAsync(project.Model, database);
+
+        (await ConvergenceHarness.CompareAsync(project.Model, database)).Differences.Should().BeEmpty();
+        (await ConvergenceHarness.PublishAsync(project.Model, database)).Should().EndWith("-- Steps: 0\n");
+    }
+
+    [Theory, IntegrationTest]
+    [MemberData(nameof(ConvergenceCase.AllMutations), MemberType = typeof(ConvergenceCase))]
+    public async Task A_change_of_a_project_can_be_published(string name, int version)
+    {
+        report.Start($"{name} (mutation)", version);
+        var (before, after) = ConvergenceCase.ReadMutation(name);
+        var project = ConvergenceHarness.Compile(after, version);
+        await using var database = await postgres.CreateDatabaseAsync(version, cancellationToken: TestContext.Current.CancellationToken);
+        await ConvergenceHarness.PublishAsync(ConvergenceHarness.Compile(before, version).Model, database);
+
+        var script = await ConvergenceHarness.PublishAsync(project.Model, database);
+
+        var result = await ConvergenceHarness.CompareAsync(project.Model, database);
+        report.Add($"{name} (mutation)", version, result);
+        result.Differences.Should().BeEmpty("{0}", script);
+        script.Should().NotEndWith("-- Steps: 0\n", "a mutation changes something");
+        (await ConvergenceHarness.PublishAsync(project.Model, database)).Should().EndWith("-- Steps: 0\n");
+    }
+
     [Theory, IntegrationTest, PostgresVersionData]
     public async Task The_harness_sees_a_difference(int version)
     {

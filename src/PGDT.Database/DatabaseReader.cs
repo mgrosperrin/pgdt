@@ -2,7 +2,6 @@ using System.Collections.Immutable;
 using System.Data;
 using System.Data.Common;
 using System.Globalization;
-using System.Net.Sockets;
 using Npgsql;
 using NpgsqlTypes;
 using PGDT.Core.Diagnostics;
@@ -59,11 +58,14 @@ public static class DatabaseReader
         ArgumentNullException.ThrowIfNull(kinds);
         ArgumentNullException.ThrowIfNull(options);
         ArgumentNullException.ThrowIfNull(diagnostics);
-        var isConnected = false;
+        await using var connection = await database.OpenAsync(diagnostics, cancellationToken);
+        if (connection is null)
+        {
+            return null;
+        }
+
         try
         {
-            await using var connection = await database.DataSource.OpenConnectionAsync(cancellationToken);
-            isConnected = true;
             var version = connection.PostgreSqlVersion;
             if (version.Major is < ProjectOptions.MinimumPostgresVersion or > ProjectOptions.MaximumPostgresVersion)
             {
@@ -75,19 +77,9 @@ public static class DatabaseReader
             var model = await new Reading(connection, version.Major, kinds, diagnostics, cancellationToken).ReadAsync(options, database.StatementTimeout);
             return model is null ? null : new(model, version.Major, version.ToString());
         }
-        catch (Exception exception) when (!isConnected && exception is (ArgumentException or NotSupportedException))
+        catch (Exception exception) when (!cancellationToken.IsCancellationRequested && DatabaseConnection.IsFailure(exception))
         {
-            // Npgsql only checks some values, such as the port, when it uses them.
-            diagnostics.Add(new(DatabaseConnection.WrongConnectionString, null, DatabaseMessages.PGDT0009()));
-            return null;
-        }
-        catch (Exception exception) when (!cancellationToken.IsCancellationRequested
-            && exception is NpgsqlException or SocketException or IOException or TimeoutException)
-        {
-            var reason = database.Explain(exception);
-            diagnostics.Add(isConnected
-                ? new(CannotRead, null, DatabaseMessages.PGDT0012(database.Description, reason))
-                : new(DatabaseConnection.CannotConnect, null, DatabaseMessages.PGDT0010(database.Description, reason)));
+            diagnostics.Add(database.Failure(exception));
             return null;
         }
     }
