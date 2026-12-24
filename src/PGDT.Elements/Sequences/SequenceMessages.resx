@@ -1,0 +1,115 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <data name="PGDT1020" xml:space="preserve">
+    <value>PostgreSQL refuses this value: {reason}</value>
+    <comment>reason: a sentence, from the sequence.invalid messages.</comment>
+  </data>
+  <data name="PGDT2009" xml:space="preserve">
+    <value>The sequence {sequence} cannot belong to {column}. OWNED BY needs a column of a table that is in the same schema.</value>
+    <comment>sequence, column: names.</comment>
+  </data>
+  <data name="plan.alterSequence" xml:space="preserve">
+    <value>Change the options of the sequence {sequence}</value>
+    <comment>sequence: a name.</comment>
+  </data>
+  <data name="plan.commentSequence" xml:space="preserve">
+    <value>Change the comment of the sequence {sequence}</value>
+    <comment>sequence: a name.</comment>
+  </data>
+  <data name="plan.createSequence" xml:space="preserve">
+    <value>Create the sequence {sequence}</value>
+    <comment>sequence: a name.</comment>
+  </data>
+  <data name="plan.dropSequence" xml:space="preserve">
+    <value>Drop the sequence {sequence}</value>
+    <comment>sequence: a name.</comment>
+  </data>
+  <data name="plan.freeSequence" xml:space="preserve">
+    <value>Separate the sequence {sequence} from its column</value>
+    <comment>sequence: a name.</comment>
+  </data>
+  <data name="plan.ownSequence" xml:space="preserve">
+    <value>Attach the sequence {sequence} to the column {column}</value>
+    <comment>sequence, column: names.</comment>
+  </data>
+  <data name="plan.renameSequence" xml:space="preserve">
+    <value>Rename the sequence {previous} to {sequence}</value>
+    <comment>previous, sequence: names.</comment>
+  </data>
+  <data name="sequence.displayName" xml:space="preserve">
+    <value>sequence</value>
+    <comment>A kind of database object. Shown in sentences and lists.</comment>
+  </data>
+  <data name="sequence.invalidBounds" xml:space="preserve">
+    <value>the lowest value, {minimum}, must be less than the highest one, {maximum}.</value>
+    <comment>Ends the message PGDT1020. minimum, maximum: numbers.</comment>
+  </data>
+  <data name="sequence.invalidCache" xml:space="preserve">
+    <value>CACHE must be more than 0.</value>
+    <comment>Ends the message PGDT1020.</comment>
+  </data>
+  <data name="sequence.invalidIncrement" xml:space="preserve">
+    <value>INCREMENT cannot be 0.</value>
+    <comment>Ends the message PGDT1020.</comment>
+  </data>
+  <data name="sequence.invalidNumber" xml:space="preserve">
+    <value>it must be a whole number that fits in bigint.</value>
+    <comment>Ends the message PGDT1020.</comment>
+  </data>
+  <data name="sequence.invalidRange" xml:space="preserve">
+    <value>{value} does not fit in the type {type}.</value>
+    <comment>Ends the message PGDT1020. value: a number. type: an SQL type.</comment>
+  </data>
+  <data name="sequence.invalidStart" xml:space="preserve">
+    <value>the first value, {start}, must be between {minimum} and {maximum}.</value>
+    <comment>Ends the message PGDT1020. start, minimum, maximum: numbers.</comment>
+  </data>
+  <data name="sequence.invalidType" xml:space="preserve">
+    <value>a sequence can only have the type smallint, integer or bigint.</value>
+    <comment>Ends the message PGDT1020.</comment>
+  </data>
+  <data name="sequence.property.cache" xml:space="preserve">
+    <value>number of values in the cache</value>
+    <comment>Shown in sentences and lists.</comment>
+  </data>
+  <data name="sequence.property.cycle" xml:space="preserve">
+    <value>start again after the last value</value>
+    <comment>Shown in sentences and lists.</comment>
+  </data>
+  <data name="sequence.property.increment" xml:space="preserve">
+    <value>increment</value>
+    <comment>Shown in sentences and lists.</comment>
+  </data>
+  <data name="sequence.property.maximum" xml:space="preserve">
+    <value>highest value</value>
+    <comment>Shown in sentences and lists.</comment>
+  </data>
+  <data name="sequence.property.minimum" xml:space="preserve">
+    <value>lowest value</value>
+    <comment>Shown in sentences and lists.</comment>
+  </data>
+  <data name="sequence.property.ownedBy" xml:space="preserve">
+    <value>column that it belongs to</value>
+    <comment>Shown in sentences and lists.</comment>
+  </data>
+  <data name="sequence.property.start" xml:space="preserve">
+    <value>first value</value>
+    <comment>Shown in sentences and lists.</comment>
+  </data>
+  <data name="sequence.property.type" xml:space="preserve">
+    <value>type</value>
+    <comment>Shown in sentences and lists.</comment>
+  </data>
+</root>

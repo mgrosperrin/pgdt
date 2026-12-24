@@ -16,4 +16,8 @@
     <value>{option} is given twice. Keep one of them.</value>
     <comment>option: a word of a SQL statement, such as SCHEMA.</comment>
   </data>
+  <data name="PGDT1021" xml:space="preserve">
+    <value>PGDT does not support {clause} here yet.</value>
+    <comment>clause: SQL key words, never translated.</comment>
+  </data>
 </root>

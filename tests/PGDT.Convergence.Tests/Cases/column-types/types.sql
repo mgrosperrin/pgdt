@@ -1,0 +1,13 @@
+CREATE TABLE numbers (a int, b integer, c int4, d smallint, e bigint, f decimal, g numeric(10), h numeric(10, 2), i dec(5,5), j real, k float, l float(10), m double precision, n money, o oid);
+CREATE TABLE texts (a text, b varchar, c varchar(20), d character varying (300), e char, f char(8), g character(3), h bpchar, i name, j "char", k nchar(5), l citext);
+CREATE EXTENSION citext;
+CREATE TABLE moments (a date, b time, c time(3), d timetz, e time with time zone, f timestamp, g timestamp(0), h timestamptz, i timestamp(6) with time zone, j interval, k interval(3), l interval day to second(2), m interval year);
+CREATE TABLE bits (a bit, b bit(8), c varbit, d bit varying(16), e bytea, f boolean, g bool);
+CREATE TABLE things (a uuid, b json, c jsonb, d xml, e inet, f cidr, g macaddr, h point, i box, j tsvector, k tsquery, l int4range, m tstzmultirange, n regclass, o pg_lsn);
+CREATE TABLE arrays (a int[], b text[][], c varchar(10)[], d integer array, e numeric(4,1)[3], f timestamptz(2)[], g citext[], h _int4);
+CREATE TABLE rows (one numbers, many public.texts[]);
+CREATE TABLE collations (a text COLLATE "C", b varchar(5) COLLATE pg_catalog."POSIX", c text COLLATE "default", d text[] COLLATE "C");
+CREATE TABLE empty ();
+CREATE TABLE "Odd Table" ("Odd Column" int, "select" text, "with""quote" text, "é" int);
+COMMENT ON TABLE "Odd Table" IS 'Odd';
+COMMENT ON COLUMN "Odd Table"."with""quote" IS 'A quote';

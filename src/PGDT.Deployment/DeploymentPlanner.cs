@@ -33,7 +33,7 @@ public static class DeploymentPlanner
         private readonly PlanningContext _context;
         private readonly ComparisonFilter _filter;
         private readonly DiagnosticBag _diagnostics = new();
-        private readonly ImmutableArray<ReportedDifference> _kept;
+        private ImmutableArray<ReportedDifference> _kept;
 
         // By the id of the Difference: what is planned so far.
         private readonly SortedDictionary<ElementId, Difference> _differences = [];
@@ -72,6 +72,7 @@ public static class DeploymentPlanner
             }
 
             RecreateDependents();
+            ForgetCarried();
             CheckNames();
             CheckUnverifiable();
             var operations = new OperationOrdering(_kinds, _context, [.. _operations.OrderBy(item => item.Key).SelectMany(item => item.Value)], ToTarget)
@@ -110,6 +111,10 @@ public static class DeploymentPlanner
                 var changed = operations.Select(operation => operation.Element).ToHashSet();
                 var dropped = operations.Where(operation => operation.Kind == OperationKind.Drop).Select(operation => ToTarget(operation.Element)).OfType<ElementId>()
                     .SelectMany(id => Target.Find(id)!.SelfAndDescendants()).Select(element => element.Id).ToHashSet();
+
+                // What belongs to an element goes with it, and does not mind a change.
+                var carried = new HashSet<(ElementId, ElementId)>(Target.Dependencies.Dependencies
+                    .Where(dependency => dependency.Kind == DependencyKind.Automatic).Select(dependency => (dependency.Dependent, dependency.DependsOn)));
                 var broken = operations.Where(operation => operation.BreaksDependents).Select(operation => ToTarget(operation.Element)).OfType<ElementId>()
                     .Concat(dropped).Distinct()
 
@@ -120,7 +125,7 @@ public static class DeploymentPlanner
                     foreach (var dependent in Target.Dependencies.DependentsOf(needed)
                         .Where(dependency => dependency.Kind != DependencyKind.Soft).Select(dependency => dependency.Dependent).Distinct())
                     {
-                        if (dropped.Contains(dependent) || Target.Find(dependent) is not { } current || IsPartOf(dependent, needed) || reported.Contains(dependent))
+                        if (dropped.Contains(dependent) || carried.Contains((dependent, needed)) || Target.Find(dependent) is not { } current || IsPartOf(dependent, needed) || reported.Contains(dependent))
                         {
                             continue;
                         }
@@ -152,6 +157,26 @@ public static class DeploymentPlanner
                 }
             }
             while (hasChanged);
+        }
+
+        /// <summary>
+        /// PostgreSQL drops by itself what belongs to an element that goes, such as the sequence of a <c>serial</c> column.
+        /// Nothing can drop it again, nor keep it.
+        /// </summary>
+        private void ForgetCarried()
+        {
+            var dropped = _operations.Values.SelectMany(operations => operations).Where(operation => operation.Kind == OperationKind.Drop)
+                .Select(operation => ToTarget(operation.Element)).OfType<ElementId>().SelectMany(id => Target.Find(id)!.SelfAndDescendants()).Select(element => element.Id).ToHashSet();
+            var carried = Target.Dependencies.Dependencies
+                .Where(dependency => dependency.Kind == DependencyKind.Automatic && dropped.Contains(dependency.DependsOn) && Source.Find(_context.ToSource(dependency.Dependent)) is null)
+                .Select(dependency => dependency.Dependent).ToHashSet();
+            foreach (var id in _differences.Where(item => item.Value is { Kind: DifferenceKind.Drop, Target: { } target } && carried.Contains(target.Id)).Select(item => item.Key).ToList())
+            {
+                _differences.Remove(id);
+                _operations.Remove(id);
+            }
+
+            _kept = _kept.RemoveAll(item => carried.Contains(item.Difference.Target!.Id));
         }
 
         private Message DisplayName(ElementId id) => _kinds.Get(id.Kind).DisplayName;

@@ -1,3 +1,4 @@
+using System.Globalization;
 using PGDT.Core.Kinds;
 using PGDT.Core.Modeling;
 
@@ -57,7 +58,8 @@ public sealed class ExpressionNormalizer : IPropertyNormalizer
 
         var result = left.Value != right.Value && left.Label switch
         {
-            SqlTree.Integer or SqlTree.Literal => true,
+            SqlTree.Boolean or SqlTree.Integer or SqlTree.Literal => true,
+            SqlTree.Decimal => decimal.TryParse(left.Value, CultureInfo.InvariantCulture, out var first) && decimal.TryParse(right.Value, CultureInfo.InvariantCulture, out var second) && first != second,
             SqlTree.Column or SqlTree.Name => LastPart(left.Value!) != LastPart(right.Value!),
             SqlTree.Operator => left.Value!.Split('.')[^1] != right.Value!.Split('.')[^1],
             _ => false,

@@ -21,8 +21,10 @@ namespace PGDT.Comparison.Normalization;
 /// <param name="Children">What it contains, in order.</param>
 public sealed record SqlTree(string Label, string? Value, ImmutableArray<SqlTree> Children)
 {
+    internal const string Boolean = "Boolean";
     internal const string Cast = "Cast";
     internal const string Column = "Column";
+    internal const string Decimal = "Decimal";
     internal const string InList = "InList";
     internal const string Integer = "Integer";
     internal const string Literal = "Literal";
@@ -89,7 +91,8 @@ public sealed record SqlTree(string Label, string? Value, ImmutableArray<SqlTree
     /// <summary>For tests and debugging.</summary>
     public override string ToString() => Label + (Value is null ? "" : $":{Value}") + (Children.IsEmpty ? "" : $"({string.Join(", ", Children)})");
 
-    private static IMessage? ParseNode(string sql)
+    /// <summary>The parse tree of an expression or a query, or <see langword="null"/> when the parser cannot read it.</summary>
+    public static IMessage? ParseNode(string sql)
     {
         ArgumentNullException.ThrowIfNull(sql);
         if (One(sql) is SelectStmt query)
@@ -125,6 +128,12 @@ public sealed record SqlTree(string Label, string? Value, ImmutableArray<SqlTree
             case A_Const { Isnull: false, ValCase: A_Const.ValOneofCase.Ival } constant:
                 return new(Integer, constant.Ival.Ival.ToString(CultureInfo.InvariantCulture), []);
 
+            case A_Const { Isnull: false, ValCase: A_Const.ValOneofCase.Boolval } constant:
+                return new(Boolean, constant.Boolval.Boolval ? "true" : "false", []);
+
+            case A_Const { Isnull: false, ValCase: A_Const.ValOneofCase.Fval } constant:
+                return new(Decimal, constant.Fval.Fval, []);
+
             case A_Const { Isnull: false, ValCase: A_Const.ValOneofCase.Sval } constant:
                 return new(Literal, constant.Sval.Sval, []);
 
@@ -153,6 +162,14 @@ public sealed record SqlTree(string Label, string? Value, ImmutableArray<SqlTree
             && int.TryParse(text, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var number))
         {
             return new(Integer, number.ToString(CultureInfo.InvariantCulture), []);
+        }
+
+        // The same for a number that is too big for an integer, or that is not whole.
+        if (argument is { Label: Literal, Value: { } digits } && decimal.TryParse(digits, NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out _)
+            && (type == "numeric" ? digits.Contains('.', StringComparison.Ordinal) || !long.TryParse(digits, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out _)
+                : type == "bigint" && !digits.Contains('.', StringComparison.Ordinal) && !int.TryParse(digits, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out _)))
+        {
+            return new(Decimal, digits, []);
         }
 
         var isSame = argument is { Label: Cast } && argument.Children[1].Value == type;
@@ -244,8 +261,10 @@ public sealed record SqlTree(string Label, string? Value, ImmutableArray<SqlTree
 
     private static string NameOf(IEnumerable<Node> names) => new QualifiedName([.. Parts(names)]).ToString();
 
-    internal static string NameOf(TypeName type)
+    /// <summary>The name of a type as PostgreSQL writes it, with its length and other modifiers.</summary>
+    public static string NameOf(TypeName type)
     {
+        ArgumentNullException.ThrowIfNull(type);
         var name = new QualifiedName([.. type.Names.Select(part => part.String.Sval)]);
         if (name.Parts.Length == 1 && CatalogPacks.PostgreSql(PostgresSqlParser.GrammarVersion).FindTypes(new(CatalogPack.SystemSchema, name.Name)).IsFound)
         {

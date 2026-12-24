@@ -1,0 +1,14 @@
+{
+  "$schema": "../../../../docs/schemas/template.schema.json",
+  "name": "PostgreSQL Table",
+  "description": "A script that defines a table with an identity column.",
+  "kind": "table",
+  "defaultName": "customer",
+  "parameters": [
+    {
+      "name": "schema",
+      "description": "The schema of the table.",
+      "default": "public"
+    }
+  ]
+}

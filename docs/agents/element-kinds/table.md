@@ -1,0 +1,43 @@
+# Sequences and tables
+
+Code: `src/PGDT.Elements/Sequences`, `Tables` and `Expressions`. For users: [sequences.md](../../user/objects/sequences.md), [tables.md](../../user/objects/tables.md).
+
+## Decisions
+
+- **Only what is not the default is stored** for a sequence. The default limits and the first value depend on the type and the direction: `SequenceOptions` is the only place that knows them. The options of an identity column are the same thing, as a list of texts.
+- **The sequence of an identity column is not an element.** PostgreSQL ties it to the column (`deptype = 'i'`), and `sequences.sql` leaves it out.
+- **The sequence of a `serial` column is an element like any other.** `TableKind` brings it as an implicit element, so that it gets a name after all the others, and `SequenceKind.Resolve` then clears `ImpliedBy`: the column needs the sequence before the sequence can belong to the column, which an implicit element cannot say.
+- **`OWNED BY` is an automatic and breakable dependency.** The plan attaches a sequence in the phase `Late`, and separates it from a column in `Early`, so that a column that goes does not take a sequence that stays.
+- **The planner forgets what goes by itself**: the target of an automatic dependency that is dropped takes its dependents (`DeploymentPlanner.ForgetCarried`). A change that `BreaksDependents` spares them.
+- **A type is stored as PostgreSQL writes it**, `character varying(20)`, with the schema of a type that is not in `pg_catalog`.
+- **A conversion that can lose data is guarded by a condition**, and not refused when planning. Without a cast in `pg_cast`, it goes through `text`, which always exists.
+- **`DROP IDENTITY` is in `Early`**: it frees the name of its sequence, which a new `serial` can take.
+
+## Expressions
+
+`ExpressionResolver` gives each name its schema, as PostgreSQL does when it stores an expression, and records the dependencies. Use it for every expression: it handles functions, types, operators, collations, columns, `'x'::regclass` and `nextval('x')`.
+
+- The reader works with an empty `search_path`, so `pg_get_expr` writes every schema except `pg_catalog`.
+- **Casts are transparent in a default value**, because PostgreSQL adds them up to the type of the column. Not for `character(n)`, where they change what spaces mean.
+- A text in a default value is read as a value of the type of the column: `DEFAULT '7'` on an `integer` is stored as `7`. `ColumnKind.Compare` adds the cast on both sides.
+- `'-12.50'::numeric` and `'3000000000'::bigint` are how PostgreSQL writes numbers that it does not read as `integer`: `SqlTree` makes both the same.
+- When the type of the column changes too, a default value that nobody can compare is different: the plan sets it again anyway.
+- **`DEFAULT NULL` is no default value**, on both sides. PostgreSQL stores it when the constant has another type than the column. To do with domains: it then hides the default value of the domain.
+- `DEFAULT` accepts only simple expressions without parentheses: write it with `ColumnKind.DefaultOf`.
+
+## Generated names
+
+`GeneratedName` is `makeObjectName` and `ChooseRelationName` of PostgreSQL: the longest of the two parts loses bytes until all fits in 63, without cutting a character, then a number follows the label. PostgreSQL looks at what exists when the statement runs. PGDT looks at the whole project, so that the order of the files does not count.
+
+PostgreSQL chooses the names of all the `serial` columns of a statement before it creates the first sequence. It then refuses a table with two columns that give the same name after truncation. PGDT gives a number to the second one, and creates the sequences itself, so it accepts such a table.
+
+## Versions
+
+| Since | What |
+|---|---|
+| 17 | `ALTER COLUMN ... SET EXPRESSION` |
+| 18 | `VIRTUAL` generated columns, and `NOT NULL` as a constraint with a name. Its name is not read yet |
+
+## Tests
+
+`TableOracleTests` compares about 90 scripts with the servers. The cases of the convergence harness start with `sequence` and `column`; a script that PostgreSQL cannot run in one statement per object, such as a sequence and a default value that need each other, can only be a mutation.

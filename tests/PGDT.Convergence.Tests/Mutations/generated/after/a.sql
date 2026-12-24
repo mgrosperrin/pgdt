@@ -1,0 +1,1 @@
+CREATE TABLE t (a bigint, b int GENERATED ALWAYS AS (a + 2) STORED, c int, d int GENERATED ALWAYS AS (a * 3) STORED, e bigint GENERATED ALWAYS AS (a) STORED);

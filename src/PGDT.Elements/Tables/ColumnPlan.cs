@@ -1,0 +1,277 @@
+using System.Collections.Immutable;
+using System.Globalization;
+using PGDT.Catalogs;
+using PGDT.Comparison.Normalization;
+using PGDT.Core.Kinds;
+using PGDT.Core.Messages;
+using PGDT.Core.Modeling;
+using PgSqlParser;
+
+namespace PGDT.Elements.Tables;
+
+/// <summary>The statements that change a column.</summary>
+internal sealed class ColumnPlan(Difference difference, PlanningContext context)
+{
+    // Every value of a type is also one of those that follow it.
+    private static readonly ImmutableArray<string> Numbers = ["smallint", "integer", "bigint", "numeric"];
+
+    private readonly ElementId _id = difference.Id;
+    private readonly string _table = $"ALTER TABLE {difference.Id.Name.Qualifier!.ToSql()}";
+    private readonly string _column = SqlIdentifier.Quote(difference.Id.Name.Name);
+
+    /// <summary>The operations, in order.</summary>
+    public IEnumerable<Operation> Operations() => difference switch
+    {
+        { Kind: DifferenceKind.Create, Source: { } wanted } => Create(wanted, null),
+        { Kind: DifferenceKind.Drop, Target: { } current } => [Drop(current, null)],
+        { Source: { } wanted, Target: { } current } => Rename(current).Concat(
+            MustRecreate(wanted, current) ? Create(wanted, TableMessages.ReasonGeneratedColumn()).Prepend(Drop(current, TableMessages.ReasonGeneratedColumn())) : Alter(wanted, current)),
+        _ => [],
+    };
+
+    /// <summary>What <c>ALTER COLUMN</c> cannot do with a generated column.</summary>
+    private bool MustRecreate(Element wanted, Element current)
+    {
+        var (expression, previous) = (wanted.Get(ColumnKind.Generated), current.Get(ColumnKind.Generated));
+        return (expression is not null && previous is null)
+            || (expression is null && previous is not null && current.Get(ColumnKind.IsVirtual))
+            || (expression is not null && difference.Find(ColumnKind.IsVirtual) is not null)
+            || (expression is not null && difference.Find(ColumnKind.Generated) is not null && context.PostgresVersion < 17);
+    }
+
+    private IEnumerable<Operation> Rename(Element current)
+    {
+        if (difference.RenamedFrom is { } previous && !previous.Name.Name.Equals(_id.Name.Name, StringComparison.Ordinal))
+        {
+            yield return new(_id, OperationKind.Rename, $"{_table} RENAME COLUMN {SqlIdentifier.Quote(current.Id.Name.Name)} TO {_column}", TableMessages.PlanRenameColumn(previous, _id));
+        }
+    }
+
+    private IEnumerable<Operation> Create(Element wanted, Message? reason)
+    {
+        var needsValue = wanted.Get(ColumnKind.IsNotNull)
+            && wanted.Get(ColumnKind.Default) is null && wanted.Get(ColumnKind.Generated) is null && wanted.Get(ColumnKind.Identity) is null;
+        yield return new(_id, OperationKind.Create, $"{_table} ADD COLUMN {ColumnKind.Definition(wanted)}", TableMessages.PlanCreateColumn(_id))
+        {
+            Reason = reason,
+
+            // PostgreSQL computes a value for each row, except for a constant or a virtual column.
+            RequiresExclusiveLock = wanted.Get(ColumnKind.Identity) is not null
+                || (wanted.Get(ColumnKind.Generated) is not null && !wanted.Get(ColumnKind.IsVirtual))
+                || (wanted.Get(ColumnKind.Default) is { } value && !IsConstant(value)),
+            DataLoss = needsValue ? TableMessages.RiskNoValue(_id) : null,
+            DataLossCondition = needsValue ? $"EXISTS (SELECT FROM {TargetTable().ToSql()})" : null,
+            DataLossTable = needsValue ? TargetTable() : null,
+        };
+        if (wanted.Comment is not null)
+        {
+            yield return ColumnKind.PlanComment(wanted);
+        }
+    }
+
+    private Operation Drop(Element current, Message? reason)
+    {
+        // PostgreSQL can compute the values of a generated column again.
+        var hasData = current.Get(ColumnKind.Generated) is null;
+        return new(_id, OperationKind.Drop, $"{_table} DROP COLUMN {_column}", TableMessages.PlanDropColumn(_id))
+        {
+            Reason = reason,
+            DataLoss = hasData ? TableMessages.RiskValues(_id) : null,
+            DataLossCondition = hasData ? HasValue(current, "IS NOT NULL") : null,
+            DataLossTable = hasData ? current.Id.Name.Qualifier : null,
+        };
+    }
+
+    private IEnumerable<Operation> Alter(Element wanted, Element current)
+    {
+        var (value, previousValue) = (wanted.Get(ColumnKind.Default), current.Get(ColumnKind.Default));
+        var (identity, previousIdentity) = (wanted.Get(ColumnKind.Identity), current.Get(ColumnKind.Identity));
+        var changesType = difference.Find(ColumnKind.Type) is not null || difference.Find(ColumnKind.Collation) is not null;
+        var changesDefault = difference.Find(ColumnKind.Default) is not null;
+
+        // PostgreSQL would convert the default value too, and it cannot always.
+        var dropsDefault = previousValue is not null && (value is null ? changesDefault : changesType);
+        if (dropsDefault)
+        {
+            yield return Change("DROP DEFAULT", TableMessages.PlanDropDefault(_id));
+        }
+
+        if (previousIdentity is not null && identity is null)
+        {
+            // Its sequence has a name that another one can take.
+            yield return Change("DROP IDENTITY", TableMessages.PlanDropIdentity(_id)) with { Phase = OperationPhase.Early };
+        }
+
+        if (current.Get(ColumnKind.Generated) is not null && wanted.Get(ColumnKind.Generated) is null)
+        {
+            yield return Change("DROP EXPRESSION", TableMessages.PlanDropExpression(_id));
+        }
+
+        if (changesType)
+        {
+            yield return ChangeType(wanted, current);
+        }
+
+        if (difference.Find(ColumnKind.Generated) is not null && wanted.Get(ColumnKind.Generated) is { } expression)
+        {
+            yield return Change($"SET EXPRESSION AS ({expression})", TableMessages.PlanSetExpression(_id)) with { RequiresExclusiveLock = !wanted.Get(ColumnKind.IsVirtual) };
+        }
+
+        if (value is not null && (changesDefault || dropsDefault))
+        {
+            yield return Change($"SET DEFAULT {ColumnKind.DefaultOf(value)}", TableMessages.PlanSetDefault(_id));
+        }
+
+        if (difference.Find(ColumnKind.IsNotNull) is not null && wanted.Get(ColumnKind.IsNotNull))
+        {
+            yield return Change("SET NOT NULL", TableMessages.PlanSetNotNull(_id)) with
+            {
+                RequiresExclusiveLock = true,
+                DataLoss = TableMessages.RiskNull(_id),
+                DataLossCondition = HasValue(current, "IS NULL"),
+                DataLossTable = current.Id.Name.Qualifier,
+            };
+        }
+
+        if (identity is not null && previousIdentity is null)
+        {
+            yield return Change($"ADD {ColumnKind.IdentityOf(wanted)}", TableMessages.PlanAddIdentity(_id));
+        }
+        else if (identity is not null && (difference.Find(ColumnKind.Identity) is not null || difference.Find(ColumnKind.IdentityOptions) is not null))
+        {
+            yield return Change($"SET GENERATED {identity.ToUpperInvariant()} {OptionsOf(wanted).ToFullSql("SET ")}", TableMessages.PlanAlterIdentity(_id));
+        }
+
+        // An identity column cannot accept NULL.
+        if (difference.Find(ColumnKind.IsNotNull) is not null && !wanted.Get(ColumnKind.IsNotNull))
+        {
+            yield return Change("DROP NOT NULL", TableMessages.PlanDropNotNull(_id));
+        }
+
+        if (difference.Find(ElementProperty.Comment) is not null)
+        {
+            yield return ColumnKind.PlanComment(wanted);
+        }
+    }
+
+    private Operation Change(string action, Message description) =>
+        new(_id, OperationKind.Alter, $"{_table} ALTER COLUMN {_column} {action}", description);
+
+    private Operation ChangeType(Element wanted, Element current)
+    {
+        var (type, previous) = (TypeNameNormalizer.Normalize(wanted.Get(ColumnKind.Type)!), TypeNameNormalizer.Normalize(current.Get(ColumnKind.Type)!));
+
+        // PostgreSQL refuses USING for a generated column: it computes it again.
+        var isGenerated = wanted.Get(ColumnKind.Generated) is not null;
+        var conversion = isGenerated || type == previous ? "" : $" USING {_column}::{(HasCast(previous, type) ? "" : "text::")}{type}";
+        var isSafe = isGenerated || IsWider(previous, type);
+        return Change($"TYPE {ColumnKind.TypeOf(wanted)}{conversion}", TableMessages.PlanAlterType(_id, previous, type)) with
+        {
+            BreaksDependents = true,
+            RequiresExclusiveLock = true,
+            DataLoss = isSafe ? null : TableMessages.RiskConversion(_id, previous, type),
+            DataLossCondition = isSafe ? null : HasValue(current, "IS NOT NULL"),
+            DataLossTable = isSafe ? null : current.Id.Name.Qualifier,
+        };
+    }
+
+    /// <summary>Whether PostgreSQL converts between two types. It always does from and to text.</summary>
+    private bool HasCast(string from, string to)
+    {
+        var (source, target) = (Parse(from), Parse(to));
+        if (source.Name.Equals(target.Name) || IsText(source.Name) || IsText(target.Name))
+        {
+            return true;
+        }
+
+        var version = Math.Clamp(context.PostgresVersion, Core.Options.ProjectOptions.MinimumPostgresVersion, Core.Options.ProjectOptions.MaximumPostgresVersion);
+        return source.IsArray == target.IsArray && CatalogPacks.PostgreSql(version).FindCasts(source.Name, target.Name).IsFound;
+
+        static bool IsText(QualifiedName name) => name is { Parts: [CatalogPack.SystemSchema, "text" or "varchar" or "bpchar"] };
+    }
+
+    /// <summary>Whether every value of a type stays the same in another one.</summary>
+    internal static bool IsWider(string from, string to)
+    {
+        if (from == to)
+        {
+            return true;
+        }
+
+        var (source, target) = (Parse(from), Parse(to));
+        if (source.IsArray != target.IsArray)
+        {
+            return false;
+        }
+
+        var (first, second) = (SqlTypeNames.ToDisplay(source.Name), SqlTypeNames.ToDisplay(target.Name));
+        if (Numbers.IndexOf(first) is >= 0 and var low && Numbers.IndexOf(second) is >= 0 and var high && low < high)
+        {
+            return target.Modifiers.IsEmpty;
+        }
+
+        return (first, second) switch
+        {
+            ("real", "double precision") => true,
+            ("character varying", "text") => true,
+            ("text", "character varying") => target.Modifiers.IsEmpty,
+            ("character varying", "character varying") => target.Modifiers.IsEmpty || (source.Modifiers is [var length] && length <= target.Modifiers[0]),
+
+            // As many digits before the point, and as many after.
+            ("numeric", "numeric") => target.Modifiers.IsEmpty || (source.Modifiers is [var precision, var scale]
+                && scale <= target.Modifiers[1] && precision - scale <= target.Modifiers[0] - target.Modifiers[1]),
+            _ => false,
+        };
+    }
+
+    private static (QualifiedName Name, ImmutableArray<int> Modifiers, bool IsArray) Parse(string type)
+    {
+        if (SqlTree.ParseNode($"NULL::{type}") is not TypeCast { TypeName: { } name })
+        {
+            return (new(type), [], false);
+        }
+
+        var parts = new QualifiedName([.. name.Names.Select(part => part.String.Sval)]);
+        ImmutableArray<int> modifiers = [.. name.Typmods.Select(modifier => modifier.AConst?.Ival?.Ival ?? 0)];
+        return (parts.Parts.Length == 1 ? new(CatalogPack.SystemSchema, parts.Name) : parts,
+            parts.Name == "numeric" && modifiers.Length == 1 ? modifiers.Add(0) : modifiers, name.ArrayBounds.Count > 0);
+    }
+
+    private static bool IsConstant(string expression)
+    {
+        var node = SqlTree.ParseNode(expression);
+        while (node is TypeCast cast)
+        {
+            node = cast.Arg.Unwrap();
+        }
+
+        return node is A_Const;
+    }
+
+    /// <summary>The options of the sequence, those that are not said included.</summary>
+    private static Sequences.SequenceOptions OptionsOf(Element column)
+    {
+        var type = TypeNameNormalizer.Normalize(column.Get(ColumnKind.Type)!);
+        var written = column.Get(ColumnKind.IdentityOptions).ToDictionary(
+            option => option.Contains(' ', StringComparison.Ordinal) ? option[..option.LastIndexOf(' ')] : option,
+            option => long.TryParse(option.Split(' ')[^1], NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var number) ? number : 1, StringComparer.Ordinal);
+        var defaults = Sequences.SequenceOptions.Default(type, written.GetValueOrDefault("INCREMENT BY", 1));
+        var (minimum, maximum) = (written.GetValueOrDefault("MINVALUE", defaults.Minimum), written.GetValueOrDefault("MAXVALUE", defaults.Maximum));
+        return defaults with
+        {
+            Minimum = minimum,
+            Maximum = maximum,
+            Start = written.GetValueOrDefault("START WITH", defaults.Increment > 0 ? minimum : maximum),
+            Cache = written.GetValueOrDefault("CACHE", 1),
+            IsCycle = written.ContainsKey("CYCLE"),
+        };
+    }
+
+    /// <summary>A condition on the rows, with the names that the table has before any change.</summary>
+    private static string HasValue(Element current, string condition) =>
+        $"EXISTS (SELECT FROM {current.Id.Name.Qualifier!.ToSql()} WHERE {SqlIdentifier.Quote(current.Id.Name.Name)} {condition})";
+
+    /// <summary>The name that the table has now.</summary>
+    private QualifiedName TargetTable() =>
+        context.Target.Elements.First(element => element.Id.Kind == TableKind.KindId && context.ToSource(element.Id).Name.Equals(_id.Name.Qualifier)).Id.Name;
+}

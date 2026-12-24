@@ -79,47 +79,6 @@ public class SchemaAndExtensionOracleTests(PostgresFixture postgres)
     ];
 
     [Theory, PostgresVersionData]
-    public async Task Pgdt_and_postgresql_agree(int version)
-    {
-        var token = TestContext.Current.CancellationToken;
-        await using var database = await postgres.CreateDatabaseAsync(version, cancellationToken: token);
-        await using var connection = await database.OpenConnectionAsync(token);
-
-        foreach (var script in Valid)
-        {
-            (await RunAsync(script)).Should().BeNull(script);
-            CodesOf(script).Except(["PGDT1012"]).Should().BeEmpty(script);
-        }
-
-        foreach (var (script, code, state) in Invalid)
-        {
-            (await RunAsync(script)).Should().Be(state, script);
-            CodesOf(script).Should().Contain(code, script);
-        }
-
-        foreach (var (script, code) in Strict)
-        {
-            (await RunAsync(script)).Should().BeNull(script);
-            CodesOf(script).Should().Contain(code, script);
-        }
-
-        IEnumerable<string> CodesOf(string script) => SchemaAndExtensionTests.Compile(new Core.Options.ProjectOptions { PostgresVersion = version }, script).Diagnostics
-            .Select(diagnostic => diagnostic.Code);
-
-        // Every script starts from an empty database.
-        async Task<string?> RunAsync(string script)
-        {
-            await using var transaction = await connection.BeginTransactionAsync(token);
-            await using var command = new NpgsqlCommand(script, connection, transaction);
-            try
-            {
-                await command.ExecuteNonQueryAsync(token);
-                return null;
-            }
-            catch (PostgresException exception)
-            {
-                return exception.SqlState;
-            }
-        }
-    }
+    public Task Pgdt_and_postgresql_agree(int version) =>
+        Oracle.AgreeAsync(postgres, version, Valid, Invalid, Strict);
 }

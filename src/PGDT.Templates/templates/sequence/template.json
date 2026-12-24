@@ -1,0 +1,14 @@
+{
+  "$schema": "../../../../docs/schemas/template.schema.json",
+  "name": "PostgreSQL Sequence",
+  "description": "A script that defines a sequence.",
+  "kind": "sequence",
+  "defaultName": "order_number",
+  "parameters": [
+    {
+      "name": "schema",
+      "description": "The schema of the sequence.",
+      "default": "public"
+    }
+  ]
+}

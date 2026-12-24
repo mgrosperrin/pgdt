@@ -1,0 +1,268 @@
+using System.Collections;
+using System.Collections.Immutable;
+using Google.Protobuf;
+using PGDT.Catalogs;
+using PGDT.Comparison.Normalization;
+using PGDT.Core.Diagnostics;
+using PGDT.Core.Kinds;
+using PGDT.Core.Modeling;
+using PGDT.Elements.Tables;
+using PGDT.Parsing;
+using PgSqlParser;
+
+namespace PGDT.Elements.Expressions;
+
+/// <summary>
+/// Gives every name in an SQL expression its schema, as PostgreSQL does when it stores the expression, and records what
+/// the expression uses.
+/// </summary>
+/// <param name="element">What has the expression.</param>
+/// <param name="table">The table whose columns it can use, or <see langword="null"/> when it cannot use any.</param>
+/// <param name="context">Looks names up.</param>
+internal sealed class ExpressionResolver(ElementBuilder element, ElementId? table, ResolutionContext context)
+{
+    /// <summary>PGDT2010: a type that does not exist.</summary>
+    public static readonly DiagnosticDescriptor UnknownType = new("PGDT2010", DiagnosticSeverity.Error);
+
+    /// <summary>PGDT2011: a function that does not exist.</summary>
+    public static readonly DiagnosticDescriptor UnknownFunction = new("PGDT2011", DiagnosticSeverity.Error);
+
+    /// <summary>PGDT2012: a column that does not exist.</summary>
+    public static readonly DiagnosticDescriptor UnknownColumn = new("PGDT2012", DiagnosticSeverity.Error);
+
+    /// <summary>PGDT2013: a collation that does not exist.</summary>
+    public static readonly DiagnosticDescriptor UnknownCollation = new("PGDT2013", DiagnosticSeverity.Error);
+
+    /// <summary>PGDT2014: a table or a sequence that does not exist.</summary>
+    public static readonly DiagnosticDescriptor UnknownRelation = new("PGDT2014", DiagnosticSeverity.Error);
+
+    /// <summary>PGDT2015: a column in a default value.</summary>
+    public static readonly DiagnosticDescriptor ColumnInDefault = new("PGDT2015", DiagnosticSeverity.Error);
+
+    /// <summary>PGDT2016: a generated column that uses another one, or itself.</summary>
+    public static readonly DiagnosticDescriptor GeneratedFromGenerated = new("PGDT2016", DiagnosticSeverity.Error);
+
+    // Their argument is the name of a sequence, even without a cast.
+    private static readonly ImmutableHashSet<string> SequenceFunctions = ["nextval", "currval", "setval"];
+
+    private readonly ICatalog _catalog = context.Services.Get<ICatalog>();
+
+    /// <summary>The expression with complete names.</summary>
+    public string Resolve(string sql)
+    {
+        if (SqlTree.ParseNode(sql) is not { } node)
+        {
+            return sql;
+        }
+
+        // The root can be a type or a constant, which has no parent to hold it.
+        Visit(node);
+        return PostgresSqlParser.Instance.Deparse(node);
+    }
+
+    /// <summary>The type with a complete name, as PostgreSQL writes it.</summary>
+    public string ResolveType(string type)
+    {
+        if (SqlTree.ParseNode($"NULL::{type}") is not TypeCast { TypeName: { } name })
+        {
+            return type;
+        }
+
+        Resolve(name);
+        return SqlTree.NameOf(name);
+    }
+
+    /// <summary>The complete name of a collation, or <see langword="null"/> for the one that every type has.</summary>
+    public string? ResolveCollation(string collation)
+    {
+        var name = QualifiedName.Parse(collation);
+        var answer = _catalog.ResolveName(CatalogNameKind.Collation, name, context.Options.SearchPath);
+        if (answer.IsAbsent)
+        {
+            Report(UnknownCollation, ExpressionMessages.PGDT2013(name));
+        }
+
+        var found = answer.IsFound ? answer.Items[0] : name;
+        return found is { Parts: [CatalogPack.SystemSchema, "default"] } ? null : found.ToString();
+    }
+
+    private void Visit(IMessage node)
+    {
+        switch (node)
+        {
+            case Node { NodeCase: not Node.NodeOneofCase.None } wrapper:
+                Visit(wrapper.Unwrap()!);
+                return;
+            case TypeName type:
+                Resolve(type);
+                return;
+            case ColumnRef column:
+                Resolve(column);
+                return;
+            case FuncCall function:
+                Resolve(function);
+                break;
+            case A_Expr expression:
+                ResolveOperator(expression);
+                break;
+            case CollateClause collate:
+                ResolveCollation(collate);
+                break;
+            case TypeCast { Arg.AConst: { ValCase: A_Const.ValOneofCase.Sval } constant } cast when cast.TypeName.Names[^1].String.Sval == "regclass" && cast.TypeName.ArrayBounds.Count == 0:
+                ResolveRelation(constant);
+                break;
+        }
+
+        foreach (var field in node.Descriptor.Fields.InFieldNumberOrder())
+        {
+            // Names that are already complete are texts in lists, which have nothing to visit.
+            switch (field.Accessor.GetValue(node))
+            {
+                case IMessage message:
+                    Visit(message);
+                    break;
+                case IList list:
+                    foreach (var item in list.OfType<IMessage>())
+                    {
+                        Visit(item);
+                    }
+
+                    break;
+            }
+        }
+    }
+
+    private void Resolve(TypeName type)
+    {
+        var name = NameOf(type.Names);
+
+        // A table is also the type of its rows.
+        if (context.Find(name, TableKind.RelationScope) is [var relation, ..])
+        {
+            context.AddDependency(element.Id, relation, location: element.Origin);
+            Replace(type.Names, relation.Name);
+            return;
+        }
+
+        var answer = _catalog.ResolveType(name, context.Options.SearchPath);
+        if (answer.IsFound)
+        {
+            Replace(type.Names, answer.Items[0].Name);
+        }
+        else if (answer.IsAbsent)
+        {
+            Report(UnknownType, ExpressionMessages.PGDT2010(name));
+        }
+    }
+
+    private void Resolve(FuncCall function)
+    {
+        // EXTRACT and the like are not names that a script can hide.
+        if (function.Funcformat == CoercionForm.CoerceSqlSyntax)
+        {
+            return;
+        }
+
+        var name = NameOf(function.Funcname);
+        if (SequenceFunctions.Contains(name.Name) && function.Args is [{ AConst: { ValCase: A_Const.ValOneofCase.Sval } sequence }, ..])
+        {
+            ResolveRelation(sequence);
+        }
+
+        var answer = _catalog.ResolveRoutines(name, context.Options.SearchPath, function.Args.Count);
+        if (answer.IsFound)
+        {
+            Replace(function.Funcname, answer.Items[0].Name);
+        }
+        else if (answer.IsAbsent)
+        {
+            Report(UnknownFunction, ExpressionMessages.PGDT2011(name, function.Args.Count));
+        }
+    }
+
+    private void ResolveOperator(A_Expr expression)
+    {
+        // PostgreSQL finds its own operators without a schema, and writes OPERATOR(app.+) for others.
+        var answer = _catalog.ResolveOperators(NameOf(expression.Name), context.Options.SearchPath);
+        if (answer.IsFound && answer.Items.All(item => item.Name.Parts[0] != CatalogPack.SystemSchema))
+        {
+            Replace(expression.Name, answer.Items[0].Name);
+        }
+    }
+
+    private void Resolve(ColumnRef column)
+    {
+        if (column.Fields.Any(field => field.NodeCase != Node.NodeOneofCase.String))
+        {
+            return;
+        }
+
+        var name = NameOf(column.Fields);
+        var isOwn = table is not null && (name.Qualifier is not { } qualifier
+            || qualifier.Equals(table.Name) || (qualifier.Parts.Length == 1 && qualifier.Name == table.Name.Name));
+        if (isOwn && context.Symbols.Find(ColumnKind.IdOf(table!.Name, name.Name)) is { } found)
+        {
+            if (found.Get(ColumnKind.Generated) is not null && element.Id.Kind == ColumnKind.KindId)
+            {
+                Report(GeneratedFromGenerated, ExpressionMessages.PGDT2016(element.Id, found.Id));
+            }
+            else if (!found.Id.Equals(element.Id))
+            {
+                context.AddDependency(element.Id, found.Id, location: element.Origin);
+            }
+
+            Replace(column.Fields, new(name.Name));
+            return;
+        }
+
+        if (table is null)
+        {
+            Report(ColumnInDefault, ExpressionMessages.PGDT2015(name));
+        }
+        else
+        {
+            Report(UnknownColumn, ExpressionMessages.PGDT2012(name, table));
+        }
+    }
+
+    private void ResolveCollation(CollateClause collate)
+    {
+        if (ResolveCollation(NameOf(collate.Collname).ToString()) is { } collation)
+        {
+            Replace(collate.Collname, QualifiedName.Parse(collation));
+        }
+    }
+
+    private void ResolveRelation(A_Const constant)
+    {
+        if (!QualifiedName.TryParse(constant.Sval.Sval, out var name))
+        {
+            return;
+        }
+
+        if (context.Find(name, TableKind.RelationScope) is [var relation, ..])
+        {
+            // A sequence that a column implies is not in the scripts, but it is in the Model.
+            context.AddDependency(element.Id, relation, location: element.Origin);
+            constant.Sval.Sval = relation.Name.ToString();
+        }
+        else if (_catalog.ResolveRelation(name, context.Options.SearchPath) is var answer && answer.IsFound)
+        {
+            constant.Sval.Sval = answer.Items[0].Name.ToString();
+        }
+        else if (answer.IsAbsent)
+        {
+            Report(UnknownRelation, ExpressionMessages.PGDT2014(name));
+        }
+    }
+
+    private void Report(DiagnosticDescriptor descriptor, Core.Messages.Message message) => context.Diagnostics.Add(new(descriptor, element.Origin, message));
+
+    private static QualifiedName NameOf(IEnumerable<Node> parts) => new([.. parts.Select(part => part.String.Sval)]);
+
+    private static void Replace(Google.Protobuf.Collections.RepeatedField<Node> parts, QualifiedName name)
+    {
+        parts.Clear();
+        parts.AddRange(name.Parts.Select(part => new Node { String = new() { Sval = part } }));
+    }
+}
