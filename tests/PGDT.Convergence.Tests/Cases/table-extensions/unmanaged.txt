@@ -1,0 +1,5 @@
+extension:"uuid-ossp" version
+extension:citext version
+extension:hstore version
+extension:pgcrypto version
+schema:ext owner

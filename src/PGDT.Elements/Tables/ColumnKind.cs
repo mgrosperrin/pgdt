@@ -309,7 +309,10 @@ public sealed class ColumnKind : IElementKind, IStatementBinder, IReferenceResol
         }
 
         name.Typmods.Clear();
-        return $"{value}::{SqlTree.NameOf(name)}";
+        var withoutLength = SqlTree.NameOf(name);
+
+        // The key word would mean bit(1).
+        return $"{value}::{(withoutLength == "bit" ? "\"bit\"" : withoutLength)}";
     }
 
     /// <inheritdoc />

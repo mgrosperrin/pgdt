@@ -63,6 +63,9 @@ public sealed class NormalizerTests(PostgresFixture postgres)
     [InlineData("lower(a)", "upper(a)")]
     [InlineData("'x'", "'y'")]
     [InlineData("a::text = 'x'::text", "a = 'y'::text")]
+    [InlineData("true", "false")]
+    [InlineData("1.5", "'2.5'::numeric")]
+    [InlineData("3000000000", "'-3000000000'::bigint")]
     [InlineData("t.a", "t.b")]
     [InlineData("SELECT a FROM t", "SELECT b FROM t")]
     public void A_name_or_a_constant_that_changed_is_a_difference(string left, string right) =>

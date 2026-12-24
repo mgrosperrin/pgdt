@@ -33,6 +33,8 @@ In this order, until something decides:
 
 **Unverifiable** is an honest answer, not an error: the property leaves the Difference, goes to `ModelComparison.Unverifiable`, and gives PGDT5001. A kind that knows more should say more. In its `IPropertyComparer`, call `ExpressionNormalizer.Compare(source, target, castsAreTransparent: true)` where PostgreSQL adds casts by itself, such as in a default value of a known type. A cast that only one side has then does not count; two different casts at the same place still do. Only do it when the types cannot be `character(n)`, where a cast to `text` changes what spaces mean.
 
+`SqlTree` has one label for each sort of constant, because PostgreSQL writes them in several ways: `Integer`, `Decimal` (`'-12.50'::numeric` is `-12.50`), `Boolean` and `Literal` for the texts.
+
 To add a rule for every expression, change `SqlTree` and add a case to `NormalizerTests`. To add a sort of property, add a value to `PropertyComparison` and a normalizer to `ModelComparer.Normalizers`.
 
 ## Difference ids
