@@ -300,6 +300,10 @@
     <value>{table} cannot have a foreign key to {other}, which is UNLOGGED and can lose its rows.</value>
     <comment>table, other: names. UNLOGGED is SQL and stays as it is.</comment>
   </data>
+  <data name="PGDT2066" xml:space="preserve">
+    <value>{table} inherits from {parent} twice.</value>
+    <comment>table, parent: names.</comment>
+  </data>
   <data name="table.property.partitionStrategy" xml:space="preserve">
     <value>partitioning method</value>
     <comment>Shown in sentences and lists.</comment>

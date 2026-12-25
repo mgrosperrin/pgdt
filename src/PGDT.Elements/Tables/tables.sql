@@ -40,7 +40,10 @@ SELECT 'pg_catalog.pg_class'::pg_catalog.regclass::pg_catalog.oid, c.oid, n.nspn
            SELECT o.relname::pg_catalog.text FROM pg_catalog.pg_index i
            JOIN pg_catalog.pg_class x ON x.oid = i.indexrelid JOIN pg_catalog.pg_inherits h ON h.inhrelid = x.oid JOIN pg_catalog.pg_class o ON o.oid = h.inhparent
            WHERE i.indrelid = c.oid AND NOT EXISTS (SELECT FROM pg_catalog.pg_constraint k WHERE k.conindid = x.oid AND k.contype IN ('p', 'u', 'x'))
-           ORDER BY x.relname)
+           ORDER BY x.relname),
+       ARRAY(
+           SELECT k.conname::pg_catalog.text FROM pg_catalog.pg_constraint k
+           WHERE k.conrelid = c.oid AND k.contype = 'c' AND k.coninhcount > 0 AND k.conislocal ORDER BY k.conname)
 FROM pg_catalog.pg_class c
 JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
 JOIN pg_catalog.pg_database d ON d.datname = pg_catalog.current_database()

@@ -19,13 +19,13 @@ CREATE [ UNLOGGED ] TABLE [ IF NOT EXISTS ] name (
   [ USING method ]
   [ WITH ( storage parameter = value [, ...] ) ]
   [ TABLESPACE name ];
-ALTER TABLE name ALTER COLUMN column SET STATISTICS number;
+ALTER TABLE [ ONLY ] name ALTER COLUMN column SET STATISTICS number;
 ALTER TABLE name REPLICA IDENTITY { DEFAULT | FULL | NOTHING | USING INDEX index };
 COMMENT ON TABLE name IS 'text';
 COMMENT ON COLUMN table.column IS 'text';
 ```
 
-The constraints, such as `PRIMARY KEY`, have [their own page](constraints.md), and [indexes](indexes.md) too. `VIRTUAL` needs PostgreSQL 18. A table is written in one statement: `ALTER TABLE ... ADD COLUMN` is an error ([PGDT1015](../diagnostics/PGDT1015.md)). `SET STATISTICS` and `REPLICA IDENTITY` are the exceptions, because `CREATE TABLE` cannot say them.
+The constraints, such as `PRIMARY KEY`, have [their own page](constraints.md), and [indexes](indexes.md) too. `VIRTUAL` needs PostgreSQL 18. A table is written in one statement: `ALTER TABLE ... ADD COLUMN` is an error ([PGDT1015](../diagnostics/PGDT1015.md)). `SET STATISTICS` and `REPLICA IDENTITY` are the exceptions, because `CREATE TABLE` cannot say them. `SET STATISTICS` also counts for the partitions of the table and for the tables that inherit from it, unless they have their own number or you write `ALTER TABLE ONLY`.
 
 [Partitions and `INHERITS`](partitioning.md) have their own page.
 

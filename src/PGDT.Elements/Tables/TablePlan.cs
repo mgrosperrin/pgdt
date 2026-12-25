@@ -88,7 +88,11 @@ internal sealed class TablePlan(Difference difference, PlanningContext context)
         if (difference.Find(TableKind.IsUnlogged) is not null)
         {
             // PostgreSQL writes all the rows again.
-            yield return (wanted.Get(TableKind.IsUnlogged) ? Change("SET UNLOGGED", TableMessages.PlanSetUnlogged(_id)) : Change("SET LOGGED", TableMessages.PlanSetLogged(_id))) with { RequiresExclusiveLock = true };
+            yield return (wanted.Get(TableKind.IsUnlogged) ? Change("SET UNLOGGED", TableMessages.PlanSetUnlogged(_id)) : Change("SET LOGGED", TableMessages.PlanSetLogged(_id))) with
+            {
+                RequiresExclusiveLock = true,
+                RunsAfter = AlsoLogged(wanted.Get(TableKind.IsUnlogged)),
+            };
         }
 
         if (difference.Find(TableKind.AccessMethod) is not null)
@@ -112,6 +116,18 @@ internal sealed class TablePlan(Difference difference, PlanningContext context)
         }
     }
 
+    /// <summary>
+    /// The tables that change in the same way before this one: PostgreSQL never accepts a foreign key from a table with a
+    /// journal to one without.
+    /// </summary>
+    private ImmutableArray<ElementId> AlsoLogged(bool isUnlogged)
+    {
+        var keys = context.Target.OfKind(ConstraintKind.KindId).Where(constraint => constraint.Get(ConstraintKind.References) is not null);
+        var others = isUnlogged ? keys.Where(key => _id.Equals(key.Get(ConstraintKind.References))).Select(key => TableKind.IdOf(key.Id.Name.Qualifier!))
+            : keys.Where(key => _id.Name.Equals(key.Id.Name.Qualifier)).Select(key => key.Get(ConstraintKind.References)!);
+        return [.. others.Distinct().Where(other => !other.Equals(_id) && context.Source.Find(other)?.Get(TableKind.IsUnlogged) == isUnlogged && context.Target.Find(other)?.Get(TableKind.IsUnlogged) == !isUnlogged)];
+    }
+
     /// <summary>The index that is the identity says so itself, once it is there.</summary>
     private Operation? ReplicaIdentityOf(Element table) => table.Get(TableKind.ReplicaIdentity) == TableKind.IndexIdentity ? null
         : Change($"REPLICA IDENTITY {table.Get(TableKind.ReplicaIdentity)?.ToUpperInvariant() ?? "DEFAULT"}", TableMessages.PlanSetReplicaIdentity(_id));
@@ -122,7 +138,11 @@ internal sealed class TablePlan(Difference difference, PlanningContext context)
         var (parent, previous) = (wanted.Get(TableKind.PartitionOf), current.Get(TableKind.PartitionOf));
         if (previous is not null && (parent is null || MustMove(wanted, current)))
         {
-            yield return new Operation(_id, OperationKind.Alter, $"ALTER TABLE {previous.Name.ToSql()} DETACH PARTITION {_id.Name.ToSql()}", TableMessages.PlanDetach(_id, previous)) with { Phase = OperationPhase.Early };
+            yield return new Operation(_id, OperationKind.Alter, $"ALTER TABLE {previous.Name.ToSql()} DETACH PARTITION {_id.Name.ToSql()}", TableMessages.PlanDetach(_id, previous)) with
+            {
+                Phase = OperationPhase.Early,
+                BreaksElements = KeysTo(current),
+            };
             foreach (var operation in DropDerived(current, name => parent is not null && parent.Equals(previous) && IsStillGiven(previous, name)))
             {
                 yield return operation;
@@ -144,6 +164,16 @@ internal sealed class TablePlan(Difference difference, PlanningContext context)
                 yield return operation;
             }
         }
+    }
+
+    /// <summary>
+    /// The foreign keys to a table that this one is a partition of. PostgreSQL does not let the partition go while they
+    /// refer to its rows, even when it comes back.
+    /// </summary>
+    private ImmutableArray<ElementId> KeysTo(Element partition)
+    {
+        var tables = TableInheritance.AncestorsOf(partition, context.Target.Find).Select(table => table.Id).ToHashSet();
+        return [.. context.Target.OfKind(ConstraintKind.KindId).Where(constraint => constraint.Get(ConstraintKind.References) is { } other && tables.Contains(other)).Select(constraint => constraint.Id)];
     }
 
     /// <summary>Whether a partition must leave its table and come back. The planner asks for it when it creates the table again.</summary>

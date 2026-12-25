@@ -120,6 +120,9 @@ internal sealed record PartitionBound(string? Strategy)
         return results.Contains(false) ? ComparisonResult.Different : results.Contains(null) ? ComparisonResult.Unverifiable : ComparisonResult.Equal;
     }
 
+    /// <summary>The same text for a value of a list and for another way to write it: <c>1</c> and <c>'1'</c>.</summary>
+    public static string KeyOf(string value) => value == Null ? Null : ConstantOf(value) is { } text ? SqlLiteral.Quote(text) : value;
+
     /// <summary>Whether a row can belong to both, for certain.</summary>
     public bool Overlaps(PartitionBound other, ImmutableArray<string?> types)
     {

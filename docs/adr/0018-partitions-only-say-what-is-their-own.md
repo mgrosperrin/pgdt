@@ -15,7 +15,10 @@ This amends the contract of [ADR 0006](0006-element-kind-contract-and-vertical-s
 | New | Why |
 |---|---|
 | `IElementKind.IsDecidedElsewhere` | A column that only one side has is not a difference when the table that gives it says it already |
-| `OperationPhase.Final`, after `Late` and before `Last` | A partition can only join once all the others left the place that it takes, and once both tables have the same columns and checks |
+| `OperationPhase.Final`, after `Late` | A partition can only join once all the others left the place that it takes, and once both tables have the same columns and checks |
+| `OperationPhase.References`, after `Final` and before `Last` | A foreign key that comes looks for the rows of the other table, which are only there once its partitions joined |
+| `Operation.BreaksElements` | A partition with rows that a foreign key uses cannot leave its table, not even for a while: the foreign key goes before, and comes back after |
+| `Operation.RunsAfter` | `SET LOGGED` and `SET UNLOGGED` have an order among tables that foreign keys join, and no dependency says it |
 | `RiskKind.Refusal` | PostgreSQL can refuse a step because of the rows, such as one that is out of the new bounds. Nothing is lost, but one wants to know before |
 | `PlanningContext.Comparison` and `IsUnchanged` | A partition keeps the copy of an index when its origin does not change: PostgreSQL then finds it, and does not build it again |
 
@@ -24,6 +27,7 @@ This amends the contract of [ADR 0006](0006-element-kind-contract-and-vertical-s
 - **Make every copy an element.** Each index of the table would be a difference for each partition, with a name that no script has. A rename or a drop would be refused by PostgreSQL.
 - **Not to have the columns of partitions.** Nothing could check a view or an index on a partition.
 - **Attach in `Late`.** Two partitions that exchange their bounds need all the detaching first and all the attaching after everything else, foreign keys included, and `Late` has no such order.
+- **Create foreign keys in `Late`.** This is where they were. A foreign key to a table whose partitions are not there yet finds none of the rows.
 
 ## Consequences
 

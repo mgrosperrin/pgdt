@@ -17,8 +17,8 @@ internal sealed class ConstraintPlan(Difference difference, PlanningContext cont
     public IEnumerable<Operation> Operations() => difference switch
     {
         { Kind: DifferenceKind.Create, Source: { } wanted } => Create(wanted),
-        { Kind: DifferenceKind.Drop, Target: { } current } => [Drop(current)],
-        { Source: { } wanted, Target: { } current } => CanAlter(wanted) ? Alter(wanted, current) : [Drop(current), .. Create(wanted)],
+        { Kind: DifferenceKind.Drop, Target: { } current } => Drop(current),
+        { Source: { } wanted, Target: { } current } => CanAlter(wanted) ? Alter(wanted, current) : [.. Drop(current), .. Create(wanted)],
         _ => [],
     };
 
@@ -62,14 +62,30 @@ internal sealed class ConstraintPlan(Difference difference, PlanningContext cont
         }
     }
 
-    private Operation Drop(Element current)
+    private IEnumerable<Operation> Drop(Element current)
     {
         var isEarly = current.Get(ConstraintKind.Type) == ConstraintKind.ForeignKey;
-        return new(_id, OperationKind.Drop, $"{_table} DROP CONSTRAINT {SqlIdentifier.Quote(current.Id.Name.Name)}", ConstraintMessages.PlanDropConstraint(_id))
+        yield return new(_id, OperationKind.Drop, $"{_table} DROP CONSTRAINT {SqlIdentifier.Quote(current.Id.Name.Name)}", ConstraintMessages.PlanDropConstraint(_id))
         {
             Phase = isEarly ? OperationPhase.Early : OperationPhase.Main,
         };
+
+        // A table that also has the check by itself would keep it, and refuse the next one with this name.
+        foreach (var table in current.Get(ConstraintKind.Type) == ConstraintKind.Check && !current.Get(ConstraintKind.IsNoInherit) ? HoldersOf(current) : [])
+        {
+            yield return new(_id, OperationKind.Drop, $"ALTER TABLE IF EXISTS {table.Id.Name.ToSql()} DROP CONSTRAINT IF EXISTS {SqlIdentifier.Quote(current.Id.Name.Name)}", TableMessages.PlanDropDerivedConstraint(current.Id.Name.Name, table.Id));
+        }
     }
+
+    /// <summary>The tables that have a check by themselves and also get it from this one, and from no other.</summary>
+    private IEnumerable<Element> HoldersOf(Element check) => context.Target.OfKind(TableKind.KindId)
+        .Where(table => table.Get(TableKind.LocalChecks).Contains(check.Id.Name.Name))
+        .Select(table => (Table: table, Ancestors: TableInheritance.AncestorsOf(table, context.Target.Find).ToList()))
+        .Where(item => item.Ancestors.Where(ancestor => ancestor.Children.Any(child => child.Id.Name.Name == check.Id.Name.Name && child.Get(ConstraintKind.Type) == ConstraintKind.Check)).ToList() is [var only]
+            && only.Id.Name.Equals(check.Id.Name.Qualifier))
+
+        // PostgreSQL refuses it for a table while the one above has it.
+        .OrderBy(item => item.Ancestors.Count).ThenBy(item => item.Table.Id).Select(item => item.Table);
 
     private IEnumerable<Operation> Alter(Element wanted, Element current)
     {
@@ -93,7 +109,7 @@ internal sealed class ConstraintPlan(Difference difference, PlanningContext cont
         if (difference.Find(ConstraintKind.IsNotValidated) is not null)
         {
             // It reads the whole table, but does not stop those who use it.
-            yield return Change($"VALIDATE CONSTRAINT {_name}", ConstraintMessages.PlanValidateConstraint(_id)) with { Phase = OperationPhase.Late };
+            yield return Change($"VALIDATE CONSTRAINT {_name}", ConstraintMessages.PlanValidateConstraint(_id)) with { Phase = wanted.Get(ConstraintKind.Type) == ConstraintKind.ForeignKey ? OperationPhase.References : OperationPhase.Late };
         }
 
         if (difference.Find(ElementProperty.Comment) is not null)
@@ -105,5 +121,5 @@ internal sealed class ConstraintPlan(Difference difference, PlanningContext cont
     private Operation Change(string action, Message description) => new(_id, OperationKind.Alter, $"{_table} {action}", description);
 
     private static OperationPhase PhaseOf(Element constraint) =>
-        constraint.Get(ConstraintKind.Type) == ConstraintKind.ForeignKey ? OperationPhase.Late : OperationPhase.Main;
+        constraint.Get(ConstraintKind.Type) == ConstraintKind.ForeignKey ? OperationPhase.References : OperationPhase.Main;
 }

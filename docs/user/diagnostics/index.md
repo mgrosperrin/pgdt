@@ -145,6 +145,7 @@ Every problem that PGDT reports has a code. The first digit tells what it is abo
 | [PGDT2056](PGDT2056.md) | warning | An index that a partition already has |
 | [PGDT2057](PGDT2057.md) | error | Two checks with the same name are different |
 | [PGDT2058](PGDT2058.md) | error | A foreign key to a table that can lose its rows |
+| [PGDT2066](PGDT2066.md) | error | A table inherits from another one twice |
 | [PGDT3001](PGDT3001.md) | error | An extension is not referenced |
 | [PGDT3002](PGDT3002.md) | warning | Another version of an extension |
 | [PGDT3003](PGDT3003.md) | error | An extension needs another |

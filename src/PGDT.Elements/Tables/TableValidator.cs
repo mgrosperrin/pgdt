@@ -42,9 +42,14 @@ internal sealed class TableValidator(Element table, ValidationContext context)
             }
         }
 
+        if (TableInheritance.KeyColumnsOf(table).Any(column => context.Model.Find(column)?.Get(ColumnKind.Generated) is not null))
+        {
+            Report(TableKind.NotForPartitioned, table, TableMessages.PGDT1046(table.Id, $"PARTITION BY {TableKind.PartitionKeyToSql(table.Get(TableKind.PartitionStrategy)!, table)}"));
+        }
+
         foreach (var check in table.Children.Where(child => child.Get(ConstraintKind.IsNoInherit)))
         {
-            Report(TableKind.NotForPartitioned, check, TableMessages.PGDT1046("NO INHERIT", table.Id));
+            Report(TableKind.NotForPartitioned, check, TableMessages.PGDT1046(table.Id, "NO INHERIT"));
         }
     }
 
@@ -122,7 +127,7 @@ internal sealed class TableValidator(Element table, ValidationContext context)
                 var owners = new Dictionary<string, Element>(StringComparer.Ordinal);
                 foreach (var (partition, bound) in ordinary)
                 {
-                    foreach (var value in bound.Values.Distinct(StringComparer.Ordinal))
+                    foreach (var value in bound.Values.Select(PartitionBound.KeyOf).Distinct(StringComparer.Ordinal))
                     {
                         if (!owners.TryAdd(value, partition))
                         {
@@ -170,6 +175,12 @@ internal sealed class TableValidator(Element table, ValidationContext context)
     private void CheckIndexes()
     {
         var given = TableInheritance.IndexesOf(table, context.Model.Find).ToList();
+        if (table.Children.FirstOrDefault(IsPrimaryKey) is { } second && given.Exists(IsPrimaryKey))
+        {
+            Report(ConstraintBinder.SecondPrimaryKey, second, ConstraintMessages.PGDT1028(table.Id));
+            return;
+        }
+
         foreach (var index in table.Children.Where(child => child.Id.Kind == IndexKind.KindId || ConstraintKind.HasIndex(child.Get(ConstraintKind.Type))))
         {
             if (given.Find(other => IsSame(index, other)) is { } same)
@@ -177,6 +188,8 @@ internal sealed class TableValidator(Element table, ValidationContext context)
                 Report(TableKind.RepeatedIndex, index, TableMessages.PGDT2056(index.Id.Name.Name, table.Id, same.Id.Name.Name, TableKind.IdOf(same.Id.Name.Qualifier!)));
             }
         }
+
+        static bool IsPrimaryKey(Element child) => child.Get(ConstraintKind.Type) == ConstraintKind.PrimaryKey;
 
         bool IsSame(Element index, Element other) => index.Id.Kind == other.Id.Kind && index.Get(ConstraintKind.Type) == other.Get(ConstraintKind.Type)
             && index.Get(IndexDefinition.Method) == other.Get(IndexDefinition.Method) && index.Get(IndexKind.IsUnique) == other.Get(IndexKind.IsUnique) && index.Get(IndexDefinition.Predicate) == other.Get(IndexDefinition.Predicate)

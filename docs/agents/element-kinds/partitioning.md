@@ -21,7 +21,10 @@ Code: `src/PGDT.Elements/Tables`. For users: [partitioning.md](../../user/object
 - **A change of the key is a replacement of the table** (`MustReplace`, `TableInheritance.IsReplaced`), and of the tables between it and its partitions. `IsMoved` finds the partitions that must leave and come back.
 - **A partitioned table has no rows.** Its `DataLossCondition` looks into the partitions that go with it, and not into those that the project keeps.
 - **The default value of a partition is its own.** `ALTER TABLE p ALTER COLUMN b SET DEFAULT` changes all the partitions, so the plan of `p` sets the ones of the partitions again.
-- **Hidden dependencies.** The reader adds the copies to the dependencies as parts of their table (`DatabaseReader`): a view that uses the key of a partition depends on the table. The copy of an index depends on its columns, which would make the table depend on its own columns and go with them: the reader leaves this out.
+- **Hidden dependencies.** The reader adds the copies to the dependencies as parts of their table (`DatabaseReader`): a view that uses the key of a partition depends on the table. What a copy itself needs is left out: its origin needs the same. Otherwise a table would depend on the columns of its own checks, and go with them.
+- **A check can be a copy and local too** (`conislocal`), when the script wrote it in both tables. `LocalChecks` has these names: dropping the one of the parent leaves them, so `ConstraintPlan.Drop` drops them after.
+- **`DROP COLUMN` uses `ONLY` when another table keeps the column** (`ColumnPlan.IsKeptBelow`), and the copies that nobody keeps then go one by one. The condition of the data loss also reads `ONLY` this table. When the column comes back at once, there is no `ONLY`: `ADD COLUMN` would find the old ones.
+- **`SET STATISTICS` reaches the copies of the column**, in PostgreSQL and in `ColumnKind.Resolve`. `ALTER TABLE ONLY` does not (`IsStatisticsAlone`).
 - **`REPLICA IDENTITY USING INDEX` is a property of the index** (`IndexDefinition.IsReplicaIdentity`), so that it is set again when the index is made again. `TableKind.ReplicaIdentity` only says `index`.
 - **Storage parameters** are `IndexDefinition.Storage`, as for indexes and materialized views. Those of the TOAST table have the prefix `toast.`.
 
@@ -35,8 +38,9 @@ Code: `src/PGDT.Elements/Tables`. For users: [partitioning.md](../../user/object
 - PostgreSQL 15 refuses `WITH` on a partitioned table with SQLSTATE `22023`, and the next versions with `42809`.
 - `STORAGE` in `CREATE TABLE` needs PostgreSQL 16. For 15, the plan uses `ALTER COLUMN ... SET STORAGE`.
 - `SET ACCESS METHOD` of a partitioned table needs PostgreSQL 17. A partition then follows its table when it is created.
+- PostgreSQL 15 and 16 cannot add an identity column to a partitioned table that has partitions.
 - `MINVALUE` in a bound is a column name for the parser: `PartitionBound.Of` handles it.
 
 ## Tests
 
-The cases of the convergence harness start with `partition`, `inherits` and `table-storage`. `PartitionTests` has what they cannot say: what is not an element, rows that stay, risks. `PartitionOracleTests` compares what PGDT and the servers accept.
+The cases of the convergence harness start with `partition`, `inherits` and `table-storage`. `InheritanceChangeTests` has changes on databases with rows: add a line there for what must not lose them. `PartitionTests` has what they cannot say: what is not an element, rows that stay, risks. `PartitionOracleTests` compares what PGDT and the servers accept.

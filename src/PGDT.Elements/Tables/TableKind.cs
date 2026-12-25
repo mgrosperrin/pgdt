@@ -79,6 +79,13 @@ public sealed class TableKind : IStatementBinder, ITemplateExpander, IImplicitEl
     internal static readonly ElementProperty<ImmutableArray<string>> DerivedIndexes =
         ElementProperty.TextList("derivedIndexes", TableMessages.TablePropertyDerived(), PropertyComparison.NotCompared);
 
+    /// <summary>
+    /// In a database, the checks among <see cref="DerivedConstraints"/> that the table also has by itself: they stay when
+    /// the check of the other table goes. A table that starts to inherit has them, because PostgreSQL wants them before.
+    /// </summary>
+    internal static readonly ElementProperty<ImmutableArray<string>> LocalChecks =
+        ElementProperty.TextList("localChecks", TableMessages.TablePropertyDerived(), PropertyComparison.NotCompared);
+
     /// <summary>PGDT1046: a clause that a partitioned table cannot have.</summary>
     public static readonly DiagnosticDescriptor NotForPartitioned = new("PGDT1046", DiagnosticSeverity.Error);
 
@@ -99,6 +106,9 @@ public sealed class TableKind : IStatementBinder, ITemplateExpander, IImplicitEl
 
     /// <summary>PGDT2054: <c>INHERITS</c> with a partitioned table.</summary>
     public static readonly DiagnosticDescriptor CannotInherit = new("PGDT2054", DiagnosticSeverity.Error);
+
+    /// <summary>PGDT2066: the same table twice after <c>INHERITS</c>.</summary>
+    public static readonly DiagnosticDescriptor RepeatedParent = new("PGDT2066", DiagnosticSeverity.Error);
 
     /// <summary>PGDT2055: a column that is not the same in two tables that share it.</summary>
     public static readonly DiagnosticDescriptor CannotMerge = new("PGDT2055", DiagnosticSeverity.Error);
@@ -129,7 +139,7 @@ public sealed class TableKind : IStatementBinder, ITemplateExpander, IImplicitEl
     public ImmutableArray<ElementProperty> Properties =>
     [
         Templates, ParentNames, IsUnlogged, AccessMethod, IndexDefinition.Storage, IndexDefinition.Tablespace, ReplicaIdentity, ReplicaIndex,
-        PartitionStrategy, PartitionKeys, PartitionOf, Bound, Parents, DerivedConstraints, DerivedIndexes,
+        PartitionStrategy, PartitionKeys, PartitionOf, Bound, Parents, DerivedConstraints, DerivedIndexes, LocalChecks,
     ];
 
     /// <inheritdoc />
@@ -176,7 +186,8 @@ public sealed class TableKind : IStatementBinder, ITemplateExpander, IImplicitEl
             }
 
             table.Set(DerivedConstraints, Pairs(row.GetFieldValue<string[]>(15), row.GetFieldValue<string[]>(16)))
-                .Set(DerivedIndexes, Pairs(row.GetFieldValue<string[]>(17), row.GetFieldValue<string[]>(18)));
+                .Set(DerivedIndexes, Pairs(row.GetFieldValue<string[]>(17), row.GetFieldValue<string[]>(18)))
+                .Set(LocalChecks, [.. row.GetFieldValue<string[]>(19)]);
 
             static ImmutableArray<string> Pairs(string[] names, string[] origins) => [.. names.Zip(origins, (name, origin) => new QualifiedName(name, origin).ToString())];
         }),
@@ -287,7 +298,7 @@ public sealed class TableKind : IStatementBinder, ITemplateExpander, IImplicitEl
                     break;
                 case AlterTableType.AtSetStatistics when command.Name.Length > 0:
                     long? statistics = command.Def?.Integer?.Ival;
-                    context.Supplement(new(ColumnKind.KindId, new(command.Name), Parent: target), span).Set(ColumnKind.Statistics, statistics < 0 ? null : statistics);
+                    context.Supplement(new(ColumnKind.KindId, new(command.Name), Parent: target), span).Set(ColumnKind.Statistics, statistics < 0 ? null : statistics).Set(ColumnKind.IsStatisticsAlone, !alter.Relation.Inh);
                     break;
                 case AlterTableType.AtSetStatistics:
                     // The columns of an index have no names.
@@ -515,7 +526,7 @@ public sealed class TableKind : IStatementBinder, ITemplateExpander, IImplicitEl
             {
                 if (isUsed)
                 {
-                    context.Diagnostics.Add(new(NotForPartitioned, table.Origin, TableMessages.PGDT1046(clause, table.Id)));
+                    context.Diagnostics.Add(new(NotForPartitioned, table.Origin, TableMessages.PGDT1046(table.Id, clause)));
                 }
             }
 

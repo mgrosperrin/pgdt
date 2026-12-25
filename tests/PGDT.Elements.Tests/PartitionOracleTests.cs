@@ -43,6 +43,8 @@ public class PartitionOracleTests(PostgresFixture postgres)
         Base + "CREATE TABLE u (a int, x int) INHERITS (t); CREATE TABLE v (b text DEFAULT 'y') INHERITS (u)",
         Base + "CREATE TABLE u (CONSTRAINT c CHECK (a > 0)) INHERITS (t); CREATE TABLE v (CONSTRAINT other CHECK (x > 0), x int) INHERITS (t)",
         Base + "CREATE TABLE s (a int, z int); CREATE TABLE u () INHERITS (t, s)",
+        "CREATE TABLE t (x int DEFAULT 1); CREATE TABLE s (x int); CREATE TABLE u () INHERITS (t, s); CREATE TABLE v () INHERITS (s, t); CREATE TABLE w () INHERITS (s)",
+        "CREATE TABLE t (x int CONSTRAINT c CHECK (x > 0)); CREATE TABLE s (x int CONSTRAINT c CHECK (x > 0)); CREATE TABLE u () INHERITS (t, s)",
         "CREATE TABLE t (a int, CONSTRAINT c CHECK (a > 0) NO INHERIT); CREATE TABLE u (CONSTRAINT c CHECK (a > 5)) INHERITS (t)",
         "CREATE UNLOGGED TABLE t (a int PRIMARY KEY); CREATE UNLOGGED TABLE u (a int REFERENCES t)",
         "CREATE TABLE t (a int PRIMARY KEY); CREATE UNLOGGED TABLE u (a int REFERENCES t)",
@@ -90,6 +92,12 @@ public class PartitionOracleTests(PostgresFixture postgres)
         (Base + "CREATE TABLE s (a bigint); CREATE TABLE u () INHERITS (t, s)", "PGDT2055", PostgresErrorCodes.DatatypeMismatch),
         (Base + "CREATE TABLE s (b text DEFAULT 'z'); CREATE TABLE u () INHERITS (t, s)", "PGDT2055", PostgresErrorCodes.InvalidColumnDefinition),
         (Base + "CREATE TABLE u (CONSTRAINT c CHECK (a > 5)) INHERITS (t)", "PGDT2057", PostgresErrorCodes.DuplicateObject),
+        ("CREATE TABLE t (x int CONSTRAINT c CHECK (x > 0)); CREATE TABLE s (x int CONSTRAINT c CHECK (x > 1)); CREATE TABLE u () INHERITS (t, s)", "PGDT2057", PostgresErrorCodes.DuplicateObject),
+        (Base + "CREATE TABLE u () INHERITS (t, t)", "PGDT2066", PostgresErrorCodes.DuplicateTable),
+        ("CREATE TABLE p (a int PRIMARY KEY) PARTITION BY RANGE (a); CREATE TABLE p1 PARTITION OF p (PRIMARY KEY (a)) DEFAULT", "PGDT1028", PostgresErrorCodes.InvalidTableDefinition),
+        ("CREATE TABLE p (a int, b int GENERATED ALWAYS AS (a * 2) STORED) PARTITION BY RANGE (b)", "PGDT1046", PostgresErrorCodes.InvalidObjectDefinition),
+        ("CREATE TABLE p (a int, b int GENERATED ALWAYS AS (a * 2) STORED) PARTITION BY RANGE ((b + 1))", "PGDT1046", PostgresErrorCodes.InvalidObjectDefinition),
+        (List + "CREATE TABLE p1 PARTITION OF p FOR VALUES IN (1); CREATE TABLE p2 PARTITION OF p FOR VALUES IN ('1')", "PGDT2051", PostgresErrorCodes.InvalidObjectDefinition),
         ("CREATE UNLOGGED TABLE t (a int PRIMARY KEY); CREATE TABLE u (a int REFERENCES t)", "PGDT2058", PostgresErrorCodes.InvalidTableDefinition),
         ("CREATE TABLE t (a int) WITH (nothing = 1)", "PGDT1035", PostgresErrorCodes.InvalidParameterValue),
         ("CREATE TABLE t (a int); ALTER TABLE t ALTER z SET STATISTICS 10", "PGDT2003", PostgresErrorCodes.UndefinedColumn),
@@ -98,6 +106,19 @@ public class PartitionOracleTests(PostgresFixture postgres)
         ("CREATE TABLE t (a int NOT NULL); CREATE INDEX i ON t (a); ALTER TABLE t REPLICA IDENTITY USING INDEX i", "PGDT2049", PostgresErrorCodes.WrongObjectType),
         ("CREATE TABLE t (a int); CREATE UNIQUE INDEX i ON t (a); ALTER TABLE t REPLICA IDENTITY USING INDEX i", "PGDT2049", PostgresErrorCodes.WrongObjectType),
         ("CREATE TABLE t (a int NOT NULL); CREATE UNIQUE INDEX i ON t (a) WHERE a > 0; ALTER TABLE t REPLICA IDENTITY USING INDEX i", "PGDT2049", PostgresErrorCodes.FeatureNotSupported),
+    ];
+
+    // The names of the constraints that refuse NULL came with PostgreSQL 18.
+    private static readonly string[] Newer =
+    [
+        Range + "CREATE TABLE p1 PARTITION OF p (NOT NULL b, CONSTRAINT n NOT NULL a) DEFAULT",
+        Base + "CREATE TABLE u (NOT NULL b, x int) INHERITS (t)",
+    ];
+
+    private static readonly (string Script, string Code, string SqlState)[] NewerInvalid =
+    [
+        (Range + "CREATE TABLE p1 PARTITION OF p (NOT NULL z) DEFAULT", "PGDT2012", PostgresErrorCodes.UndefinedColumn),
+        (Base + "CREATE TABLE u (NOT NULL z) INHERITS (t)", "PGDT2012", PostgresErrorCodes.UndefinedColumn),
     ];
 
     private static readonly (string Script, string Code)[] Strict =
@@ -113,9 +134,10 @@ public class PartitionOracleTests(PostgresFixture postgres)
     public Task Pgdt_and_postgresql_agree(int version) => Oracle.AgreeAsync(
         postgres,
         version,
-        version >= 17 ? [.. Valid, "CREATE TABLE p (a int) PARTITION BY RANGE (a) USING heap"] : Valid,
+        [.. Valid, .. version >= 17 ? ["CREATE TABLE p (a int) PARTITION BY RANGE (a) USING heap"] : Array.Empty<string>(), .. version >= 18 ? Newer : []],
         [
             .. Invalid,
+            .. version >= 18 ? NewerInvalid : [],
             ("CREATE TABLE p (a int) PARTITION BY RANGE (a) WITH (fillfactor = 50)", "PGDT1046", version >= 16 ? PostgresErrorCodes.WrongObjectType : PostgresErrorCodes.InvalidParameterValue),
         ],
         version >= 18 ? Strict : [.. Strict, ("CREATE UNLOGGED TABLE p (a int) PARTITION BY RANGE (a)", "PGDT1046")]);

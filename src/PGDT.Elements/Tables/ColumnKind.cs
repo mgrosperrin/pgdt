@@ -70,6 +70,9 @@ public sealed class ColumnKind : IElementKind, IStatementBinder, IReferenceResol
     /// <summary>How much <c>ANALYZE</c> learns about the values, when it is not what the server does for all columns.</summary>
     public static readonly ElementProperty<long?> Statistics = ElementProperty.Number("statistics", TableMessages.ColumnPropertyStatistics());
 
+    /// <summary>Whether <see cref="Statistics"/> comes from <c>ALTER TABLE ONLY</c>, until the columns that come from this one know.</summary>
+    internal static readonly ElementProperty<bool> IsStatisticsAlone = ElementProperty.Flag("isStatisticsAlone", TableMessages.ColumnPropertyStatistics(), PropertyComparison.NotCompared);
+
     /// <summary>For a column that comes from another table (<see cref="Element.ImpliedBy"/>): whether this one also has it by itself, and keeps it when the other one goes.</summary>
     internal static readonly ElementProperty<bool> IsLocal = ElementProperty.Flag("isLocal", TableMessages.ColumnPropertyLocal(), PropertyComparison.NotCompared);
 
@@ -112,7 +115,7 @@ public sealed class ColumnKind : IElementKind, IStatementBinder, IReferenceResol
 
     /// <inheritdoc />
     public ImmutableArray<ElementProperty> Properties =>
-        [Position, Type, Collation, IsNotNull, NotNullName, NumberedNotNullName, Default, Generated, IsVirtual, Identity, IdentityOptions, Storage, Compression, Statistics, IsLocal, SerialType, SerialColumn];
+        [Position, Type, Collation, IsNotNull, NotNullName, NumberedNotNullName, Default, Generated, IsVirtual, Identity, IdentityOptions, Storage, Compression, Statistics, IsStatisticsAlone, IsLocal, SerialType, SerialColumn];
 
     /// <inheritdoc />
     public string DocumentationPage => "objects/tables.md";
@@ -298,7 +301,7 @@ public sealed class ColumnKind : IElementKind, IStatementBinder, IReferenceResol
                     if (type is null)
                     {
                         var table = column.Id.Name.Qualifier!;
-                        context.Diagnostics.Add(new(TableKind.NotForPartition, column.Origin, TableMessages.PGDT1047("GENERATED AS IDENTITY", TableKind.IdOf(table))));
+                        context.Diagnostics.Add(new(TableKind.NotForPartition, column.Origin, TableMessages.PGDT1047(TableKind.IdOf(table), "GENERATED AS IDENTITY")));
                         break;
                     }
 
@@ -342,6 +345,11 @@ public sealed class ColumnKind : IElementKind, IStatementBinder, IReferenceResol
         {
             SetNotNull(table.Child(id), constraint, statement, context);
         }
+        else if (!table.Get(TableKind.ParentNames).IsEmpty)
+        {
+            // It can come from another table (TableMerge).
+            SetNotNull(context.DefineChild(table, id, statement.GetTokenSpan(constraint.Location) ?? statement.Span), constraint, statement, context);
+        }
         else
         {
             context.Diagnostics.Add(new(ExpressionResolver.UnknownColumn, context.Locate(statement.GetTokenSpan(constraint.Location) ?? statement.Span), ExpressionMessages.PGDT2012(id.Name.Name, table.Id)));
@@ -370,6 +378,14 @@ public sealed class ColumnKind : IElementKind, IStatementBinder, IReferenceResol
         ArgumentNullException.ThrowIfNull(element);
         ArgumentNullException.ThrowIfNull(context);
         var table = context.Parent!.Id;
+
+        // ALTER TABLE also changes the tables that get the column.
+        for (var origin = element.ImpliedBy; origin is not null && element.Get(Statistics) is null && context.Symbols.Find(origin) is { } above && !above.Get(IsStatisticsAlone); origin = above.ImpliedBy)
+        {
+            element.Set(Statistics, above.Get(Statistics));
+        }
+
+        element.Set(IsStatisticsAlone, false);
         if (ViewDefinition.IsView(table.Kind))
         {
             return;

@@ -20,6 +20,12 @@ internal sealed class TableMerge(ElementBuilder table, ExpansionContext context)
         {
             if (FindParent(name) is { } found)
             {
+                if (parents.Exists(parent => parent.Id.Equals(found.Id)))
+                {
+                    Report(TableKind.RepeatedParent, TableMessages.PGDT2066(table.Id, found.Id));
+                    continue;
+                }
+
                 parents.Add(found);
             }
         }
@@ -93,8 +99,9 @@ internal sealed class TableMerge(ElementBuilder table, ExpansionContext context)
                 {
                     // A partition only says what is different.
                     var named = table.Child(id);
-                    named.Set(ColumnKind.IsLocal, !_isPartition);
-                    if (_isPartition)
+                    var isStub = named.Get(ColumnKind.Type) is null;
+                    named.Set(ColumnKind.IsLocal, !_isPartition && !isStub);
+                    if (_isPartition || isStub)
                     {
                         named.Set(ColumnKind.Type, column.Get(ColumnKind.Type)).Set(ColumnKind.Collation, column.Get(ColumnKind.Collation));
                     }
@@ -108,6 +115,11 @@ internal sealed class TableMerge(ElementBuilder table, ExpansionContext context)
                     child.Set(ColumnKind.Position, ++position);
                     MergeValues(child, column, parent);
                 }
+                else if (!explicitDefaults.Contains(id) && child.Get(ColumnKind.Generated) == GeneratedOf(column, parent) && (!HasValue(child) || !HasValue(column.ToBuilder())))
+                {
+                    // Only one of the tables has a value.
+                    MergeDefault(child, column);
+                }
                 else if (!explicitDefaults.Contains(id) && (child.Get(ColumnKind.Default) != column.Get(ColumnKind.Default) || SerialOf(child) != SerialOf(column) || child.Get(ColumnKind.Generated) != GeneratedOf(column, parent)))
                 {
                     // Two tables do not agree.
@@ -118,7 +130,7 @@ internal sealed class TableMerge(ElementBuilder table, ExpansionContext context)
 
         foreach (var column in own.Where(column => !merged.Contains(column.Id)))
         {
-            if (_isPartition)
+            if (_isPartition || column.Get(ColumnKind.Type) is null)
             {
                 if (parents.Count > 0)
                 {
@@ -144,6 +156,13 @@ internal sealed class TableMerge(ElementBuilder table, ExpansionContext context)
         child.Set(ColumnKind.Generated, generated).Set(ColumnKind.IsVirtual, column.Get(ColumnKind.IsVirtual))
             .Set(ColumnKind.Storage, child.Get(ColumnKind.Storage) ?? column.Get(ColumnKind.Storage))
             .Set(ColumnKind.Compression, child.Get(ColumnKind.Compression) ?? column.Get(ColumnKind.Compression));
+        MergeDefault(child, column);
+    }
+
+    private static bool HasValue(ElementBuilder column) => column.Get(ColumnKind.Default) is not null || column.Get(ColumnKind.SerialType) is not null || column.Get(ColumnKind.SerialColumn) is not null;
+
+    private static void MergeDefault(ElementBuilder child, Element column)
+    {
         if (child.Get(ColumnKind.Default) is null && child.Get(ColumnKind.SerialType) is null && child.Get(ColumnKind.Identity) is null)
         {
             // Both tables then use the sequence of a serial column.
@@ -154,10 +173,16 @@ internal sealed class TableMerge(ElementBuilder table, ExpansionContext context)
     /// <summary>A check with the same name is the same one, or an error.</summary>
     private void MergeChecks(List<Element> parents)
     {
+        var given = new Dictionary<string, Element>(StringComparer.Ordinal);
         foreach (var check in parents.SelectMany(parent => parent.Children.Concat(TableInheritance.ChecksOf(parent, id => context.Find(new(TableKind.RelationScope, id.Name)))))
             .Where(child => child.Get(ConstraintKind.Type) == ConstraintKind.Check && !child.Get(ConstraintKind.IsNoInherit)))
         {
             var id = ConstraintKind.IdOf(table.Id.Name, check.Id.Name.Name);
+            if (!given.TryAdd(id.Name.Name, check) && TextOf(given[id.Name.Name]) != TextOf(check))
+            {
+                Report(TableKind.CheckConflict, TableMessages.PGDT2057(table.Id, id.Name.Name, TableKind.IdOf(check.Id.Name.Qualifier!)));
+            }
+
             if (!table.HasChild(id))
             {
                 continue;
@@ -165,16 +190,18 @@ internal sealed class TableMerge(ElementBuilder table, ExpansionContext context)
 
             var own = table.Child(id);
             if (own.Get(ConstraintKind.Type) == ConstraintKind.Check && !own.Get(ConstraintKind.IsNoInherit)
-                && TableTemplate.WithoutTable(own.Get(ConstraintKind.Expression)!, table.Id.Name) == TableTemplate.WithoutTable(check.Get(ConstraintKind.Expression)!, check.Id.Name.Qualifier!))
+                && TableTemplate.WithoutTable(own.Get(ConstraintKind.Expression)!, table.Id.Name) == TextOf(check))
             {
                 table.RemoveChild(id);
             }
             else
             {
-                context.Diagnostics.Add(new(TableKind.CheckConflict, own.Origin, TableMessages.PGDT2057(id.Name.Name, table.Id, TableKind.IdOf(check.Id.Name.Qualifier!))));
+                context.Diagnostics.Add(new(TableKind.CheckConflict, own.Origin, TableMessages.PGDT2057(table.Id, id.Name.Name, TableKind.IdOf(check.Id.Name.Qualifier!))));
             }
         }
     }
+
+    private static string TextOf(Element check) => TableTemplate.WithoutTable(check.Get(ConstraintKind.Expression)!, check.Id.Name.Qualifier!);
 
     private static string? SerialOf(Element column) => column.Get(ColumnKind.SerialType) is null ? column.Get(ColumnKind.SerialColumn) : column.Id.Name.ToString();
 

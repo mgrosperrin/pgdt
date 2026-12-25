@@ -56,6 +56,9 @@ public enum OperationPhase
     /// </summary>
     Final,
 
+    /// <summary>Once every row is where it belongs: the foreign keys, for which PostgreSQL looks at the rows of both tables.</summary>
+    References,
+
     /// <summary>
     /// After everything else is committed, such as building an index while the table is in use. When it fails, the database
     /// has all the rest, and nothing is missing that was dropped for a while.
@@ -100,6 +103,15 @@ public sealed record Operation(ElementId Element, OperationKind Kind, string Sql
     /// <see cref="Element"/> is. The dependents are then dropped before and created again after. Always so for a Drop.
     /// </summary>
     public bool BreaksDependents { get; init; } = Kind == OperationKind.Drop;
+
+    /// <summary>
+    /// Other elements of the Target that PostgreSQL does not accept while it runs, such as the foreign keys to a table that
+    /// loses a partition for a while. They are dropped before and created again after, like the dependents.
+    /// </summary>
+    public ImmutableArray<ElementId> BreaksElements { get; init; } = [];
+
+    /// <summary>The elements whose changes in the same phase come before it, when the dependencies do not say so.</summary>
+    public ImmutableArray<ElementId> RunsAfter { get; init; } = [];
 
     /// <summary>Why it is needed when the Difference does not show it, such as a view that must be created again.</summary>
     public Message? Reason { get; init; }

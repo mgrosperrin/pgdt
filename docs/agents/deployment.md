@@ -26,7 +26,7 @@ A dependent is created again with a `Difference` whose `Recreation` says why. `P
 
 ### Order
 
-The phase comes first, and no rule crosses it: `First`, `Rename`, `Early`, `Main`, `Late`, `Final`, `Last`. What is in `First` is committed before the rest, pre-deployment scripts included. This is what makes foreign keys work: a cycle between two tables has no rule inside `Main`.
+The phase comes first, and no rule crosses it: `First`, `Rename`, `Early`, `Main`, `Late`, `Final`, `References`, `Last`. What is in `First` is committed before the rest, pre-deployment scripts included. This is what makes foreign keys work: a cycle between two tables has no rule inside `Main`.
 
 | Rule | From |
 |---|---|
@@ -43,8 +43,10 @@ A cycle that remains is an error with its members (PGDT4004).
 
 | Property | Set it when |
 |---|---|
-| `Phase` | `First` for what others can only use once it is committed, such as a new value of an enumeration: it stays if the rest fails. `Early` for a foreign key that goes, `Late` for one that comes. `Final` for what several elements must be ready for, such as attaching a partition ([ADR 0018](../adr/0018-partitions-only-say-what-is-their-own.md)). `Last` for what takes long and can fail alone, such as a concurrent build ([ADR 0014](../adr/0014-concurrent-builds-come-last.md)): nothing else may need it. Otherwise leave `Main` |
+| `Phase` | `First` for what others can only use once it is committed, such as a new value of an enumeration: it stays if the rest fails. `Early` for a foreign key that goes, `References` for one that comes. `Late` for what completes elements that are all there. `Final` for what several elements must be ready for, such as attaching a partition ([ADR 0018](../adr/0018-partitions-only-say-what-is-their-own.md)). `Last` for what takes long and can fail alone, such as a concurrent build ([ADR 0014](../adr/0014-concurrent-builds-come-last.md)): nothing else may need it. Otherwise leave `Main` |
 | `BreaksDependents` | PostgreSQL refuses the change while something uses the element, such as the type of a column that a view shows. Always true for a `Drop` |
+| `BreaksElements` | PostgreSQL refuses it while other elements exist that do not depend on this one, or not in the way that the planner sees: the foreign keys to a table that a partition leaves for a while |
+| `RunsAfter` | Elements must change in an order that their dependencies do not say, such as `SET LOGGED` of tables with foreign keys |
 | `DataLoss` | It can destroy stored data. The Message says what |
 | `DataLossCondition` | An SQL condition can tell whether there is data. It runs after the renames and before any other operation, so it uses the names of `ComparisonContext.Target`, and must work with an empty `search_path`. Without it, PGDT supposes that there is |
 | `DataLossTables` | The tables that the condition reads: the one of a column, and those that hold its rows in a column of their own. In one transaction, the deployment locks them before it looks |

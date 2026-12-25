@@ -46,6 +46,7 @@ internal sealed class OperationOrdering
         AddElementRules();
         AddSourceRules(creation.Broken.Select(dependency => (dependency.Dependent, dependency.DependsOn)).ToHashSet());
         AddTargetRules();
+        AddOwnRules();
         AddNameRules();
         AddCompletionRules();
         AddPlaceRules();
@@ -292,7 +293,8 @@ internal sealed class OperationOrdering
             var before = DroppersOf(dependency.Dependent).ToList();
             foreach (var place in before.Count > 0 ? before : DetachersOf(dependency.Dependent, dependency.DependsOn))
             {
-                foreach (var other in after)
+                // Those of one element have their order.
+                foreach (var other in after.Where(other => !_operations[other].Element.Equals(_operations[place].Element)))
                 {
                     Add(place, other);
                 }
@@ -334,6 +336,18 @@ internal sealed class OperationOrdering
             // It goes with what it belongs to.
             return _context.Source.Find(id) is not null ? []
                 : target.Dependencies.DependenciesOf(id).Where(dependency => dependency.Kind == DependencyKind.Automatic).SelectMany(dependency => DroppersOf(dependency.DependsOn));
+        }
+    }
+
+    /// <summary>What the operations say themselves.</summary>
+    private void AddOwnRules()
+    {
+        foreach (var (place, operation) in _operations.Index())
+        {
+            foreach (var before in operation.BreaksElements.SelectMany(id => _droppers[id]).Concat(operation.RunsAfter.SelectMany(id => _makers[id])))
+            {
+                Add(before, place);
+            }
         }
     }
 

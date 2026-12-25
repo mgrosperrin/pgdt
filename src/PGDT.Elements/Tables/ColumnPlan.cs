@@ -27,9 +27,9 @@ internal sealed class ColumnPlan(Difference difference, PlanningContext context)
     public IEnumerable<Operation> Operations() => difference switch
     {
         { Kind: DifferenceKind.Create, Source: { } wanted } => Create(wanted, null),
-        { Kind: DifferenceKind.Drop, Target: { } current } => [Drop(current, null)],
+        { Kind: DifferenceKind.Drop, Target: { } current } => Drop(current, null),
         { Source: { } wanted, Target: { } current } => MustRecreate(wanted, current)
-            ? Create(wanted, TableMessages.ReasonGeneratedColumn()).Prepend(Drop(current, TableMessages.ReasonGeneratedColumn()))
+            ? [.. Drop(current, TableMessages.ReasonGeneratedColumn(), comesBack: true), .. Create(wanted, TableMessages.ReasonGeneratedColumn())]
             : Alter(wanted, current),
         _ => [],
     };
@@ -145,24 +145,49 @@ internal sealed class ColumnPlan(Difference difference, PlanningContext context)
         }
     }
 
-    private Operation Drop(Element current, Message? reason)
+    /// <summary>Drops the column, and the ones of other tables that come from it, except those that the project keeps.</summary>
+    /// <param name="current">The column.</param>
+    /// <param name="reason">Why, if the project still has it.</param>
+    /// <param name="comesBack">Whether a new one replaces it, also in the other tables.</param>
+    private IEnumerable<Operation> Drop(Element current, Message? reason, bool comesBack = false)
+    {
+        var isOnly = !comesBack && IsKeptBelow(current);
+        yield return DropOne(current, reason, isOnly);
+        foreach (var copy in CopiesNow(current))
+        {
+            if (comesBack ? copy.Get(ColumnKind.IsLocal) : isOnly && !copy.Get(ColumnKind.IsLocal) && context.Source.Find(copy.Id) is null)
+            {
+                foreach (var operation in Drop(copy, reason, comesBack))
+                {
+                    yield return operation with { Element = _id };
+                }
+            }
+        }
+    }
+
+    /// <summary>The columns of other tables that come from this one, before the deployment.</summary>
+    private IEnumerable<Element> CopiesNow(Element column) => context.Target.OfKind(ColumnKind.KindId)
+        .Where(other => column.Id.Equals(other.ImpliedBy) && TableInheritance.StaysUnder(TableKind.IdOf(other.Id.Name.Qualifier!), TableKind.IdOf(column.Id.Name.Qualifier!), context.Comparison));
+
+    /// <summary>Whether another table keeps the column, and would lose it too.</summary>
+    private bool IsKeptBelow(Element column) => CopiesNow(column).Any(copy => !copy.Get(ColumnKind.IsLocal) && (context.Source.Find(copy.Id) is not null || IsKeptBelow(copy)));
+
+    private Operation DropOne(Element current, Message? reason, bool isOnly)
     {
         // PostgreSQL can compute the values of a generated column again. Not those in the rows that other columns have.
         var isComputed = current.Get(ColumnKind.Generated) is not null;
         var holders = TypeNames.FindColumns(context.Target.ParentOf(current.Id)!, context);
         var hasData = !isComputed || !holders.IsEmpty;
 
-        // Another table that keeps the column would lose it too.
-        var keepers = context.Source.OfKind(ColumnKind.KindId).Where(column => current.Id.Equals(context.Target.Find(column.Id)?.ImpliedBy) && !context.Target.Find(column.Id)!.Get(ColumnKind.IsLocal));
-        var isLocal = current.ImpliedBy is not null && current.Get(ColumnKind.IsLocal)
+        var isLocal = current.ImpliedBy is not null && current.Id.Equals(_id) && current.Get(ColumnKind.IsLocal)
             && TableInheritance.StaysUnder(TableKind.IdOf(_id.Name.Qualifier!), TableKind.IdOf(current.ImpliedBy.Name.Qualifier!), context.Comparison);
-        return new(_id, OperationKind.Drop, $"ALTER TABLE {(keepers.Any() ? "ONLY " : "")}{_id.Name.Qualifier!.ToSql()} DROP COLUMN {_column}", TableMessages.PlanDropColumn(_id))
+        return new(_id, OperationKind.Drop, $"ALTER TABLE {(isOnly ? "ONLY " : "")}{current.Id.Name.Qualifier!.ToSql()} DROP COLUMN {_column}", TableMessages.PlanDropColumn(current.Id))
         {
             // PostgreSQL refuses it while the other table has the column.
             Phase = isLocal ? OperationPhase.Late : OperationPhase.Main,
             Reason = reason,
-            DataLoss = hasData ? TableMessages.RiskValues(_id) : null,
-            DataLossCondition = hasData ? string.Join(" OR ", holders.Select(holder => HasValue(holder, "IS DISTINCT FROM NULL")).Prepend(isComputed ? null : HasValue(current, "IS NOT NULL")).OfType<string>()) : null,
+            DataLoss = hasData ? TableMessages.RiskValues(current.Id) : null,
+            DataLossCondition = hasData ? string.Join(" OR ", holders.Select(holder => HasValue(holder, "IS DISTINCT FROM NULL")).Prepend(isComputed ? null : HasValue(current, "IS NOT NULL", isOnly)).OfType<string>()) : null,
             DataLossTables = hasData ? [.. holders.Prepend(current).Select(column => column.Id.Name.Qualifier!).Distinct()] : [],
         };
     }
@@ -445,8 +470,8 @@ internal sealed class ColumnPlan(Difference difference, PlanningContext context)
     }
 
     /// <summary>A condition on the rows, with the names that the table has before any change.</summary>
-    internal static string HasValue(Element current, string condition) =>
-        $"EXISTS (SELECT FROM {current.Id.Name.Qualifier!.ToSql()} WHERE {SqlIdentifier.Quote(current.Id.Name.Name)}{(condition.StartsWith(':') ? "" : " ")}{condition})";
+    internal static string HasValue(Element current, string condition, bool isOnly = false) =>
+        $"EXISTS (SELECT FROM {(isOnly ? "ONLY " : "")}{current.Id.Name.Qualifier!.ToSql()} WHERE {SqlIdentifier.Quote(current.Id.Name.Name)}{(condition.StartsWith(':') ? "" : " ")}{condition})";
 
     /// <summary>The name that the table has now.</summary>
     private QualifiedName TargetTable() =>

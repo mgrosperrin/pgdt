@@ -54,7 +54,7 @@ They get the changes of their table, as all partitions do.
 |---|---|---|
 | New partition | `CREATE TABLE ... PARTITION OF` | PostgreSQL refuses it if the default partition has rows for it |
 | Partition that is only in the target | Nothing, or `DROP TABLE` | **Blocked if it has rows** |
-| Other bounds, or another table | `DETACH PARTITION`, then `ATTACH PARTITION` at the end | The rows stay. PostgreSQL refuses the change if a row is out of the new bounds |
+| Other bounds, or another table | `DETACH PARTITION`, then `ATTACH PARTITION` at the end | The rows stay. PostgreSQL refuses the change if a row is out of the new bounds. Foreign keys to the table are dropped before and created again after |
 | A table becomes a partition, or the reverse | `ATTACH PARTITION` or `DETACH PARTITION` | The rows stay |
 | Partition key, or a table that is now partitioned or not any more | The table is dropped and created again. The partitions that the project keeps leave it before, and come back | The rows of the partitions that stay are kept. **Blocked if others would be lost** |
 | Index or key, when a table becomes a partition | An index that matches the one of the table is used. PostgreSQL builds the others, and nobody can write in the table in the meantime | Not touched |
@@ -68,7 +68,7 @@ An index of a partitioned table stops those who write in its partitions while it
 
 ## Inheritance
 
-A table that `INHERITS` has the columns and the checks of the others, and its own rows. It does not get their keys nor their indexes. When it writes a column that it inherits, the type must be the same ([PGDT2055](../diagnostics/PGDT2055.md)). A check with `NO INHERIT` stays in its table.
+A table that `INHERITS` has the columns and the checks of the others, and its own rows. It does not get their keys nor their indexes. When it writes a column that it inherits, the type must be the same ([PGDT2055](../diagnostics/PGDT2055.md)). A check with `NO INHERIT` stays in its table. The same table cannot be twice after `INHERITS` ([PGDT2066](../diagnostics/PGDT2066.md)).
 
 | Change | What a deployment does |
 |---|---|
@@ -82,4 +82,5 @@ For new projects, prefer partitions: PostgreSQL knows where the rows are, and ke
 - `CREATE INDEX ... ON ONLY` for a partitioned table: PGDT creates its index in all the partitions.
 - `REPLICA IDENTITY USING INDEX` with an index that a partition gets from its table: PostgreSQL chooses the name of this index.
 - An expression of a generated column that is not the same in a partition and in its table.
+- A new identity column in a partitioned table that already has partitions, before PostgreSQL 17: PostgreSQL refuses it. Add the column without `GENERATED ... AS IDENTITY`, or upgrade first.
 - PGDT cannot tell whether two bounds are the same when a value is written in an unusual way, such as `'January 1, 2025'`. The bounds then stay as they are, with a warning ([PGDT5001](../diagnostics/PGDT5001.md)). Write dates as `'2025-01-01'`.

@@ -168,6 +168,19 @@ public static class DeploymentPlanner
                 var dropped = DroppedBy(operations);
                 AddCarried(dropped);
 
+                foreach (var (operation, refused) in operations.SelectMany(operation => operation.BreaksElements.Select(id => (operation, Target.Find(id)))))
+                {
+                    if (refused is not null && !dropped.Contains(refused.Id) && !reported.Contains(refused.Id))
+                    {
+                        hasChanged |= CreateAgain(refused, operation.Element);
+                    }
+                }
+
+                if (hasChanged)
+                {
+                    continue;
+                }
+
                 // What belongs to an element goes with it, and does not mind a change.
                 var carried = new HashSet<(ElementId, ElementId)>(Target.Dependencies.Dependencies
                     .Where(dependency => dependency.Kind == DependencyKind.Automatic).Select(dependency => (dependency.Dependent, dependency.DependsOn)));
@@ -191,6 +204,11 @@ public static class DeploymentPlanner
                         if (wanted is not null && changed.Contains(id) && !Needs(id, needed))
                         {
                             // Its own change is enough, if it comes first.
+                            continue;
+                        }
+
+                        if (wanted is not null && IsChangedWithOrigin(current, wanted, needed))
+                        {
                             continue;
                         }
 
@@ -218,15 +236,7 @@ public static class DeploymentPlanner
                             continue;
                         }
 
-                        if (wanted is null || wanted.Provider is not null || !_filter.Includes(Source.TopLevelOf(id)) || !recreated.Add(dependent))
-                        {
-                            reported.Add(dependent);
-                            _diagnostics.Add(new(DeploymentPlan.StillNeeded, null, DeploymentMessages.PGDT4003(DisplayName(needed), needed, DisplayName(dependent), dependent)));
-                            continue;
-                        }
-
-                        Recreate(current, wanted, DeploymentMessages.ReasonDependent(DisplayName(needed), needed));
-                        hasChanged = true;
+                        hasChanged |= CreateAgain(current, needed);
                     }
 
                     if (hasChanged)
@@ -237,7 +247,25 @@ public static class DeploymentPlanner
                 }
             }
             while (hasChanged);
+
+            bool CreateAgain(Element current, ElementId needed)
+            {
+                var wanted = Source.Find(current.Id);
+                if (wanted is null || wanted.Provider is not null || !_filter.Includes(Source.TopLevelOf(current.Id)) || !recreated.Add(current.Id))
+                {
+                    reported.Add(current.Id);
+                    _diagnostics.Add(new(DeploymentPlan.StillNeeded, null, DeploymentMessages.PGDT4003(DisplayName(needed), needed, DisplayName(current.Id), current.Id)));
+                    return false;
+                }
+
+                Recreate(current, wanted, DeploymentMessages.ReasonDependent(DisplayName(needed), needed));
+                return true;
+            }
         }
+
+        /// <summary>Whether another element, such as the column of a partitioned table, needs the same and takes this one with it.</summary>
+        private bool IsChangedWithOrigin(Element current, Element wanted, ElementId needed) => current.ImpliedBy is { } origin
+            && _kinds.Get(current.Id.Kind).IsDecidedElsewhere(wanted, _context.Comparison) && Target.Dependencies.DependenciesOf(origin).Any(dependency => dependency.DependsOn.Equals(needed));
 
         /// <summary>Whether something comes from the element that contains the needed one, as for a column of a partition: the plan of that one takes care of it.</summary>
         private bool IsCopy(Element current, ElementId needed) => needed.Equals(current.ImpliedBy) && Target.ParentOf(current.Id) is not null;
