@@ -129,6 +129,11 @@ public static class ModelRenamer
 
         var ids = new Dictionary<ElementId, ElementId>();
         Follow(renamed, to);
+        if (from.Name.Name != to.Name.Name)
+        {
+            FollowImplied(from);
+        }
+
         if (kinds.FindRenamer(from.Kind)?.IsNamespace == true)
         {
             foreach (var element in model.Elements.Where(element => element.Id.Name.Parts is [var schema, _, ..] && schema == from.Name.Name))
@@ -152,13 +157,26 @@ public static class ModelRenamer
             }
         }
 
-        // The sequences of a table go to its new schema with it.
+        // The column of a partition has the name of the one that it comes from.
+        void FollowImplied(ElementId origin)
+        {
+            foreach (var id in model.Dependencies.DependentsOf(origin).Select(dependency => dependency.Dependent).Distinct())
+            {
+                if (model.ParentOf(id) is not null && origin.Equals(model.Find(id)!.ImpliedBy) && !ids.ContainsKey(id))
+                {
+                    Follow(model.Find(id)!, new(id.Kind, id.Name.Qualifier!.Append(to.Name.Name), id.Signature));
+                    FollowImplied(id);
+                }
+            }
+        }
+
+        // The sequences of a table go to its new schema with it. Its partitions do not.
         void FollowOwned(Element owner)
         {
             foreach (var id in owner.SelfAndDescendants().SelectMany(element => model.Dependencies.DependentsOf(element.Id))
                 .Where(dependency => dependency.Kind == DependencyKind.Automatic).Select(dependency => dependency.Dependent))
             {
-                if (model.Find(id) is { } found && model.ParentOf(id) is null && !ids.ContainsKey(id) && id.Name.Parts.Length == 2 && id.Name.Parts[0] == from.Name.Parts[0])
+                if (model.Find(id) is { } found && model.ParentOf(id) is null && id.Kind != from.Kind && !ids.ContainsKey(id) && id.Name.Parts.Length == 2 && id.Name.Parts[0] == from.Name.Parts[0])
                 {
                     Follow(found, new(id.Kind, new(to.Name.Parts[0], id.Name.Name), id.Signature));
                 }

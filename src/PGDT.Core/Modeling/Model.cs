@@ -25,7 +25,7 @@ public sealed class Model : IEquatable<Model>
             .ToLookup(element => element.Id.Kind, StringComparer.Ordinal);
 
         // What comes with an element cannot exist before it.
-        Dependencies = new(dependencies.Concat(Elements
+        Dependencies = new(dependencies.Concat(Elements.SelectMany(element => element.SelfAndDescendants())
             .Where(element => element.ImpliedBy is not null)
             .Select(element => new Dependency(element.Id, element.ImpliedBy!, DependencyKind.Automatic))));
     }

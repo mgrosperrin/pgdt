@@ -1,8 +1,9 @@
 # Tables
 
 ```sql
-CREATE TABLE [ IF NOT EXISTS ] name (
+CREATE [ UNLOGGED ] TABLE [ IF NOT EXISTS ] name (
   { column type
+      [ STORAGE { PLAIN | EXTERNAL | EXTENDED | MAIN | DEFAULT } ] [ COMPRESSION method ]
       [ COLLATE collation ]
       [ NOT NULL | NULL ]
       [ DEFAULT expression
@@ -12,12 +13,21 @@ CREATE TABLE [ IF NOT EXISTS ] name (
   | constraint
   | LIKE table [ { INCLUDING | EXCLUDING } part ... ] }
   [, ...]
-);
+)
+  [ INHERITS ( table [, ...] ) ]
+  [ PARTITION BY ... ]
+  [ USING method ]
+  [ WITH ( storage parameter = value [, ...] ) ]
+  [ TABLESPACE name ];
+ALTER TABLE [ ONLY ] name ALTER COLUMN column SET STATISTICS number;
+ALTER TABLE name REPLICA IDENTITY { DEFAULT | FULL | NOTHING | USING INDEX index };
 COMMENT ON TABLE name IS 'text';
 COMMENT ON COLUMN table.column IS 'text';
 ```
 
-The constraints, such as `PRIMARY KEY`, have [their own page](constraints.md), and [indexes](indexes.md) too. `VIRTUAL` needs PostgreSQL 18. A table is written in one statement: `ALTER TABLE ... ADD COLUMN` is an error ([PGDT1015](../diagnostics/PGDT1015.md)).
+The constraints, such as `PRIMARY KEY`, have [their own page](constraints.md), and [indexes](indexes.md) too. `VIRTUAL` needs PostgreSQL 18. A table is written in one statement: `ALTER TABLE ... ADD COLUMN` is an error ([PGDT1015](../diagnostics/PGDT1015.md)). `SET STATISTICS` and `REPLICA IDENTITY` are the exceptions, because `CREATE TABLE` cannot say them. `SET STATISTICS` also counts for the partitions of the table and for the tables that inherit from it, unless they have their own number or you write `ALTER TABLE ONLY`.
+
+[Partitions and `INHERITS`](partitioning.md) have their own page.
 
 PGDT checks the types, the columns, the collations and the functions of the expressions: a name that does not exist is an error.
 
@@ -39,6 +49,17 @@ For a new table, prefer `GENERATED ALWAYS AS IDENTITY`: it is the SQL standard, 
 
 The names, the types, the collations and `NOT NULL` are always copied. The parts are `COMMENTS`, `CONSTRAINTS` (the checks), `DEFAULTS`, `GENERATED`, `IDENTITY`, `INDEXES` (the primary key, the unique constraints, `EXCLUDE` and the [indexes](indexes.md)), and `ALL`. Foreign keys are never copied. With `DEFAULTS`, the copy of a `serial` column uses the sequence of the first table: prefer an identity column.
 
+## Storage
+
+| Clause | What PGDT compares |
+|---|---|
+| `UNLOGGED` | Always. PostgreSQL does not protect these rows: the table is empty after a crash. A normal table cannot have a foreign key to it ([PGDT2058](../diagnostics/PGDT2058.md)) |
+| `WITH` | Each parameter by its name. One that the script does not have goes back to its usual value. A name that PostgreSQL does not have is an error ([PGDT1035](../diagnostics/PGDT1035.md)); a value out of its limits is only refused by the server |
+| `TABLESPACE` | Only when the script has it. The tablespace must exist: PGDT does not create it |
+| `USING` | Always. `heap` when the script says nothing |
+| `STORAGE`, `COMPRESSION`, `SET STATISTICS` | Always. The usual one when the script says nothing |
+| `REPLICA IDENTITY` | Always. `DEFAULT` when the script says nothing |
+
 ## Changes
 
 | Change | What a deployment does | Data |
@@ -55,6 +76,9 @@ The names, the types, the collations and `NOT NULL` are always copied. The parts
 | Expression of a generated column | `SET EXPRESSION` from PostgreSQL 17. Before, the column is dropped and added, at the end of the table | Computed again |
 | `STORED` to `VIRTUAL` or the reverse, a normal column that becomes generated | The column is dropped and added | Blocked if a normal column has values |
 | Generated column that becomes normal | `DROP EXPRESSION`: the values stay. A `VIRTUAL` one has none, and is dropped and added | |
+| `UNLOGGED` | `SET UNLOGGED` or `SET LOGGED`: PostgreSQL writes all the rows again, and nobody can use the table in the meantime | |
+| `USING`, `TABLESPACE` | `SET ACCESS METHOD`, `SET TABLESPACE`: the same | |
+| `WITH`, `STORAGE`, `COMPRESSION`, `SET STATISTICS`, `REPLICA IDENTITY` | In place. `STORAGE` and `COMPRESSION` only count for the values that are written later | |
 | Table that is only in the target | Nothing, unless you ask to [drop what is not in the source](../guides/deploying.md) | **Blocked if it has rows** |
 
 *Blocked* means that the deployment stops before it changes anything: see [data loss](../guides/deploying.md). Correct the data in a pre-deployment script, or accept the loss.
@@ -63,7 +87,7 @@ A column that goes takes the sequence that belongs to it.
 
 ## Not supported yet
 
-In a script, these are errors ([PGDT1021](../diagnostics/PGDT1021.md)). In a database, you get a warning ([PGDT0014](../diagnostics/PGDT0014.md), [PGDT0018](../diagnostics/PGDT0018.md)), except for `STORAGE` and `COMPRESSION`:
+In a script, these are errors ([PGDT1021](../diagnostics/PGDT1021.md)). In a database, you get a warning ([PGDT0014](../diagnostics/PGDT0014.md), [PGDT0018](../diagnostics/PGDT0018.md)):
 
-- `INHERITS`, partitions and typed tables;
-- `UNLOGGED`, `WITH`, `USING`, `TABLESPACE`, `STORAGE` and `COMPRESSION`.
+- typed tables (`CREATE TABLE ... OF type`);
+- row level security, options of a column (`SET (n_distinct = ...)`) and the comment of a `NOT NULL`.

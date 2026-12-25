@@ -64,7 +64,7 @@ PostgreSQL does not keep the condition of a check as you write it: `code IN ('a'
 ## Not supported yet
 
 - `COMMENT ON CONSTRAINT` for a `NOT NULL` is an error ([PGDT2003](../diagnostics/PGDT2003.md)), and only a warning in a database.
-- A foreign key to a table that PGDT does not read, such as a partitioned one, stays in the database as it is, with a warning.
+- A foreign key to a table that PGDT does not read, such as one of an extension, stays in the database as it is, with a warning.
 - When an extension and PostgreSQL both have the operator of an `EXCLUDE`, and PGDT does not know the type of the expression, it uses the one of the extension. If this is wrong, name it: `WITH OPERATOR(pg_catalog.=)`.
 
 `NOT VALID` has no meaning in a script: it says what to do with the rows of a table that exists.

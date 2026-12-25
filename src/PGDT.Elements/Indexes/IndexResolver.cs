@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using PGDT.Catalogs;
 using PGDT.Core.Diagnostics;
 using PGDT.Core.Kinds;
@@ -59,6 +60,31 @@ internal sealed class IndexResolver(ElementBuilder element, ResolutionContext co
         {
             // PostgreSQL forgets a condition that is always true.
             element.Set(IndexDefinition.Predicate, ExpressionResolver.IsTrue(predicate) ? null : _expressions.Resolve(predicate));
+        }
+
+        // Needs the columns of the keys.
+        ResolveReplicaIdentity();
+    }
+
+    /// <summary>The key of a partitioned table, which has the rules of the key of an index.</summary>
+    public ImmutableArray<PropertyValue> Resolve(ImmutableArray<PropertyValue> keys, string method) => [.. IndexKey.Read(keys).Select(key => Resolve(key, method).ToValue())];
+
+    /// <summary>The table names its index, which can be the one of a constraint.</summary>
+    private void ResolveReplicaIdentity()
+    {
+        if (context.Parent!.Get(TableKind.ReplicaIndex) != element.Id.Name.Name)
+        {
+            return;
+        }
+
+        element.Set(IndexDefinition.IsReplicaIdentity, true);
+        var isKey = element.Get(ConstraintKind.Type) is ConstraintKind.PrimaryKey or ConstraintKind.Unique;
+        var columns = isKey ? element.Get(ConstraintKind.Columns) : [.. IndexDefinition.KeysOf(element.Build()).Select(key => key.Column).OfType<ElementId>()];
+        if (!(isKey || (element.Get(IndexKind.IsUnique) && columns.Length == IndexDefinition.KeysOf(element.Build()).Length))
+            || element.Get(IndexDefinition.Predicate) is not null || element.Get(ConstraintKind.IsDeferrable)
+            || (element.Get(ConstraintKind.Type) != ConstraintKind.PrimaryKey && columns.Any(column => context.Parent.Children.FirstOrDefault(child => child.Id.Equals(column)) is { } found && !ColumnKind.RefusesNull(found, context.Parent))))
+        {
+            Report(IndexDefinition.WrongReplicaIndex, IndexMessages.PGDT2049(element.Id.Name.Name, _table));
         }
     }
 

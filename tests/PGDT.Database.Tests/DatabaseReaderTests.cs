@@ -110,13 +110,13 @@ public class DatabaseReaderTests(PostgresFixture postgres)
             CREATE SCHEMA app; CREATE SCHEMA other; CREATE EXTENSION hstore SCHEMA app;
             CREATE TABLE app.hstore_member (id int); ALTER EXTENSION hstore ADD TABLE app.hstore_member;
             CREATE TABLE app.b (id serial PRIMARY KEY, EXCLUDE (id WITH =)); CREATE TABLE app.a (id int NOT NULL); CREATE INDEX i ON app.a (id);
-            CREATE UNLOGGED TABLE app.c () WITH (fillfactor = 50); CREATE INDEX ON app.hstore_member (id);
+            CREATE UNLOGGED TABLE app.c () WITH (fillfactor = 50); ALTER TABLE app.c ENABLE ROW LEVEL SECURITY; CREATE INDEX ON app.hstore_member (id);
             CREATE FUNCTION app.g() RETURNS int LANGUAGE sql AS 'SELECT 1'; CREATE FUNCTION other.f() RETURNS int LANGUAGE sql AS 'SELECT 1';
             """, Token);
 
         (await ReadAsync(database)).Diagnostics.Select(diagnostic => $"{diagnostic.Severity} {ProductAssemblies.Render(diagnostic.Message)}").Should().Equal(
             Unread("function", 2, "app.g()"),
-            "Warning The result does not have everything about the table app.c, because PGDT does not support this yet: UNLOGGED, WITH.");
+            "Warning The result does not have everything about the table app.c, because PGDT does not support this yet: ROW LEVEL SECURITY.");
 
         // Only about the schemas to read.
         (await ReadAsync(database, new(["other"], []))).Diagnostics.Should().ContainSingle();
@@ -270,7 +270,7 @@ public class DatabaseReaderTests(PostgresFixture postgres)
         var (many, count) = await MeasureAsync(large);
 
         count.Should().Be(5_002);
-        many.Should().Be(few).And.BeLessThan(60, "a UNION counts for each of its parts");
+        many.Should().Be(few).And.BeLessThan(70, "a UNION counts for each of its parts");
         watch.Elapsed.Should().BeLessThan(TimeSpan.FromSeconds(5));
 
         async Task<(int Commands, int Elements)> MeasureAsync(PostgresDatabase database)

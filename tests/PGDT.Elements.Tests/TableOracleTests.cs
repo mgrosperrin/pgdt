@@ -89,12 +89,6 @@ public class TableOracleTests(PostgresFixture postgres)
 
     private static readonly (string Script, string Code)[] Strict =
     [
-        ("CREATE UNLOGGED TABLE t ()", "PGDT1021"),
-        ("CREATE TABLE t (a int); CREATE TABLE u () INHERITS (t)", "PGDT1021"),
-        ("CREATE TABLE t (a int) PARTITION BY RANGE (a)", "PGDT1021"),
-        ("CREATE TABLE t (a int) WITH (fillfactor = 50)", "PGDT1021"),
-        ("CREATE TABLE t (a int) USING heap", "PGDT1021"),
-        ("CREATE TABLE t (a int) TABLESPACE pg_default", "PGDT1021"),
         ("CREATE TABLE t (a int); ALTER TABLE t ADD COLUMN b int", "PGDT1015"),
         ("CREATE TABLE t (a int); ALTER TABLE t ALTER a SET DEFAULT 1", "PGDT1015"),
         ("CREATE TABLE t (a int); ALTER TABLE t ALTER a SET STORAGE plain", "PGDT1015"),

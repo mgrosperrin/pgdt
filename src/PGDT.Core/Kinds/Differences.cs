@@ -101,6 +101,9 @@ public enum RiskKind
 
     /// <summary>The server can refuse it, depending on who asks.</summary>
     Privileges,
+
+    /// <summary>The server can refuse it, depending on the data. Nothing is lost then.</summary>
+    Refusal,
 }
 
 /// <summary>A risk of a Difference.</summary>
@@ -237,11 +240,13 @@ public sealed class ElementComparer(ElementKindRegistry kinds, ComparisonContext
         var children = ImmutableArray.CreateBuilder<Difference>();
         foreach (var child in source.Children)
         {
-            targetChildren.Remove(child.Id, out var match);
-            Add(Compare(child, match));
+            if (targetChildren.Remove(child.Id, out var match) || !kinds.Get(child.Id.Kind).IsDecidedElsewhere(child, context))
+            {
+                Add(Compare(child, match));
+            }
         }
 
-        foreach (var child in targetChildren.Values)
+        foreach (var child in targetChildren.Values.Where(child => !kinds.Get(child.Id.Kind).IsDecidedElsewhere(child, context)))
         {
             Add(Compare(null, child));
         }

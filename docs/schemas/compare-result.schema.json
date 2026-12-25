@@ -328,7 +328,8 @@
               "kind": {
                 "enum": [
                   "dataLoss",
-                  "privileges"
+                  "privileges",
+                  "refusal"
                 ]
               },
               "messageId": {

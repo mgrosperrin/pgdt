@@ -17,7 +17,9 @@ COMMENT ON INDEX name IS 'text';
 
 An index belongs to its table or its [materialized view](views.md), and can be in any file of the project. PostgreSQL makes the index of a `PRIMARY KEY`, of a `UNIQUE` or of an `EXCLUDE` itself: do not write it. See [constraints](constraints.md).
 
-`CONCURRENTLY`, `IF NOT EXISTS` and `ONLY` are accepted and change nothing: a script says what must exist, and [an option](#without-stopping-writes) says how to create it.
+An index of a [partitioned table](partitioning.md) is in all its partitions.
+
+`CONCURRENTLY` and `IF NOT EXISTS`, and `ONLY` for a table without partitions, are accepted and change nothing: a script says what must exist, and [an option](#without-stopping-writes) says how to create it.
 
 PGDT checks that:
 
@@ -75,6 +77,7 @@ With [`createIndexesConcurrently`](../reference/publish-profile.md), or `--creat
 | Changed index | Builds the new one next to the old one, as `name_pgdt`, then drops the old one and gives its name to the new one. Queries always have an index | Everyone, for the short time of the exchange |
 | Changed index on a column that goes or whose type changes, or index that is not valid | Drops the old one, then `CREATE INDEX CONCURRENTLY`. Queries have no index in the meantime | Everyone, for the short time of the drop |
 | Index of a new table | `CREATE INDEX`: nobody uses the table yet | |
+| Index of a partitioned table | `CREATE INDEX`: PostgreSQL has no `CONCURRENTLY` for it | Those who write, until the end |
 | Index of a constraint | `ALTER TABLE`: the option changes nothing | Everyone, until the end |
 
 This takes longer, and PostgreSQL refuses it in a transaction. These steps come after all the others are committed, so **when one fails, everything else stays applied** and only indexes are missing. An index that could not be finished stays in the database and is not valid. Publish again: PGDT drops it and creates it again.
@@ -83,7 +86,7 @@ If a deployment stops during the exchange, an index called `name_pgdt` can stay.
 
 ## Not supported yet
 
-- Indexes on partitioned tables.
-- `ALTER INDEX ... ALTER COLUMN ... SET STATISTICS`, `CLUSTER` and `REPLICA IDENTITY USING INDEX`: PGDT does not read them, and creating the index again loses them.
+- `CREATE INDEX ... ON ONLY` for a partitioned table.
+- `ALTER INDEX ... ALTER COLUMN ... SET STATISTICS` and `CLUSTER`: PGDT does not read them, and creating the index again loses them.
 - `COMMENT ON INDEX` for the index of a constraint is an error in a script, and a warning in a database: put the comment on the constraint.
 - When a function has versions that always give the same result and others that do not, such as `date_trunc`, and PGDT does not know the types of its arguments, it does not check. PostgreSQL then refuses the index when you publish.

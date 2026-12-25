@@ -26,6 +26,7 @@ PGDT is in early development: no version is released yet. The pages below are ad
   - [Sequences](objects/sequences.md)
   - [Types and domains](objects/types.md)
   - [Tables](objects/tables.md)
+  - [Partitions and inheritance](objects/partitioning.md)
   - [Constraints](objects/constraints.md)
   - [Indexes](objects/indexes.md)
   - [Views and materialized views](objects/views.md)

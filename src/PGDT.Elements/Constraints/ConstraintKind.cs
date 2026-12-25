@@ -96,7 +96,7 @@ public sealed class ConstraintKind : IStatementBinder, INameGenerator, IReferenc
     [
         Type, Columns, Expression, IsNoInherit, IsNullsNotDistinct, IsDeferrable, IsInitiallyDeferred, References, ReferencedColumns, IsMatchFull,
         OnUpdate, OnDelete, OnDeleteColumns, IsNotEnforced, IsNotValidated, IsWithoutOverlaps, IsPeriod, WrittenReference,
-        IndexDefinition.Method, IndexDefinition.Keys, IndexDefinition.Included, IndexDefinition.Predicate, IndexDefinition.Storage, IndexDefinition.Tablespace,
+        IndexDefinition.Method, IndexDefinition.Keys, IndexDefinition.Included, IndexDefinition.Predicate, IndexDefinition.Storage, IndexDefinition.Tablespace, IndexDefinition.IsReplicaIdentity,
     ];
 
     /// <inheritdoc />
@@ -139,7 +139,8 @@ public sealed class ConstraintKind : IStatementBinder, INameGenerator, IReferenc
             .Set(IsPeriod, type == ForeignKey && row.GetBoolean(23));
         if (HasIndex(constraint.Get(Type)))
         {
-            constraint.Set(IndexDefinition.Included, ColumnsOf(table.Id.Name, row.GetFieldValue<string[]>(24)))
+            constraint.Set(IndexDefinition.IsReplicaIdentity, row.GetBoolean(29))
+                .Set(IndexDefinition.Included, ColumnsOf(table.Id.Name, row.GetFieldValue<string[]>(24)))
                 .Set(IndexDefinition.Tablespace, row.IsDBNull(26) ? null : row.GetString(26));
             ReadIndex(constraint, table.Id.Name, row.GetString(25), row.GetFieldValue<string[]>(27));
         }
@@ -251,7 +252,7 @@ public sealed class ConstraintKind : IStatementBinder, INameGenerator, IReferenc
     public IEnumerable<Operation> PlanCreatedWithParent(Element child, PlanningContext context)
     {
         ArgumentNullException.ThrowIfNull(child);
-        return child.Comment is null ? [] : [ConstraintPlan.Comment(child)];
+        return [.. IndexPlan.SetReplicaIdentity(child), .. child.Comment is null ? [] : new[] { ConstraintPlan.Comment(child) }];
     }
 
     /// <inheritdoc />

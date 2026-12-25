@@ -18,6 +18,9 @@ public sealed class SharedDatabaseTests(PostgresFixture postgres) : IDisposable
         CREATE TABLE shell.users (id integer PRIMARY KEY, name shell.citext NOT NULL, state shell.state NOT NULL DEFAULT 'on', code text UNIQUE);
         CREATE INDEX users_by_state ON shell.users (state);
         COMMENT ON TABLE shell.users IS 'All users';
+        CREATE TABLE shell.events (id integer, source text NOT NULL, PRIMARY KEY (id, source)) PARTITION BY LIST (source);
+        CREATE INDEX events_source ON shell.events (source);
+        CREATE TABLE shell.events_shell PARTITION OF shell.events FOR VALUES IN ('shell') WITH (fillfactor = 90);
         CREATE VIEW shell.active AS SELECT id, name FROM shell.users WHERE state = 'on';
         CREATE MATERIALIZED VIEW shell.totals AS SELECT state, count(*) AS count FROM shell.users GROUP BY state;
         """;
@@ -33,6 +36,8 @@ public sealed class SharedDatabaseTests(PostgresFixture postgres) : IDisposable
             quantity shell.positive,
             period shell.span,
             label shell.citext);
+        CREATE TABLE billing.events PARTITION OF shell.events (CHECK (id > 0)) FOR VALUES IN ('billing');
+        CREATE TABLE billing.notes (event integer, source text, FOREIGN KEY (event, source) REFERENCES shell.events);
         CREATE VIEW billing.users AS SELECT * FROM shell.users;
         CREATE VIEW billing.owners AS SELECT i.id, a.name, t.count FROM billing.invoices i JOIN shell.active a ON i.owner = a.id LEFT JOIN shell.totals t ON t.state = i.state;
         """;
@@ -90,9 +95,9 @@ public sealed class SharedDatabaseTests(PostgresFixture postgres) : IDisposable
         (code, _, error) = Run("publish", "--source=Billing.pgpac", "--target", database.ConnectionString, "--drop-objects-not-in-source");
         code.Should().Be(ExitCode.ToolFailure);
         error.Should().Contain("error PGDT4018: This project shares its database with others, because it references Shell.").And.Contain("includeSchemas with the schemas of this project: billing.");
-        (await TablesAsync()).Should().Be("billing.invoices,billing.old,planning.tasks,shell.users");
+        (await TablesAsync()).Should().Be("billing.events,billing.invoices,billing.notes,billing.old,planning.tasks,shell.events_shell,shell.users");
         Publish("Billing", "--drop-objects-not-in-source", "--include-schemas=billing").Should().Contain("Drop the table billing.old").And.NotContain("hstore");
-        (await TablesAsync()).Should().Be("billing.invoices,planning.tasks,shell.users");
+        (await TablesAsync()).Should().Be("billing.events,billing.invoices,billing.notes,planning.tasks,shell.events_shell,shell.users");
         (await database.ScalarAsync<long>("SELECT count(*) FROM pg_extension WHERE extname IN ('hstore', 'citext')", Token)).Should().Be(2);
 
         // And an empty project removes it, once someone accepts to lose its data.

@@ -36,7 +36,12 @@ internal static class IndexComparison
             return null;
         }
 
-        var (left, right) = (IndexDefinition.KeysOf(source), IndexDefinition.KeysOf(target));
+        return CompareKeys(IndexDefinition.KeysOf(source), IndexDefinition.KeysOf(target), source, target, context);
+    }
+
+    /// <summary>Compares the keys of two indexes, of two constraints, or of two partitioned tables.</summary>
+    public static ComparisonResult CompareKeys(ImmutableArray<IndexKey> left, ImmutableArray<IndexKey> right, Element source, Element target, ComparisonContext context)
+    {
         if (left.Length != right.Length)
         {
             return ComparisonResult.Different;
@@ -99,7 +104,7 @@ internal static class IndexComparison
         }
 
         var names = tree.Columns().Select(name => name.Name).ToHashSet(StringComparer.Ordinal);
-        var found = (context.Source.ParentOf(index.Id)?.Children ?? [])
+        var found = ((context.Source.ParentOf(index.Id) ?? context.Source.Find(index.Id))?.Children ?? [])
             .Where(child => child.Id.Kind == ColumnKind.KindId && names.Contains(child.Id.Name.Name))
             .Select(column => column.Get(ColumnKind.Collation) ?? (column.Get(ColumnKind.Type) == "name" ? BinaryCollation : IsText(column) ? DefaultCollation : null))
             .OfType<string>().Distinct(StringComparer.Ordinal).DefaultIfEmpty(DefaultCollation).ToList();

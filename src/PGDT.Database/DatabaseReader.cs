@@ -150,6 +150,7 @@ public static class DatabaseReader
             var context = new CatalogReadContext(version, _builder);
             List<(CatalogAddress Dependent, CatalogAddress DependsOn, char Type)> edges = [];
             List<CatalogAddress> others = [];
+            HashSet<CatalogAddress> derived = [];
             await RunAsync(
             [
                 .. Order(kinds).SelectMany(reader => reader.Queries).Where(query => query.AppliesTo(version))
@@ -176,12 +177,27 @@ public static class DatabaseReader
                     -- Since PostgreSQL 17, a domain too.
                     SELECT 'pg_catalog.pg_constraint'::pg_catalog.regclass, oid, 'pg_catalog.pg_type'::pg_catalog.regclass, contypid, 0, 0, 'i'
                     FROM pg_catalog.pg_constraint WHERE contype = 'n' AND contypid <> 0
+                    UNION ALL
+                    -- What a table gets from another one is a part of it. A foreign key also has a copy for each partition that it refers to.
+                    SELECT 'pg_catalog.pg_constraint'::pg_catalog.regclass, c.oid,
+                           CASE WHEN p.oid IS NULL THEN 'pg_catalog.pg_class' ELSE 'pg_catalog.pg_constraint' END::pg_catalog.regclass, coalesce(p.oid, c.conrelid), 0, 0, 'd'
+                    FROM pg_catalog.pg_constraint c
+                    LEFT JOIN pg_catalog.pg_constraint p ON p.oid = c.conparentid AND p.conrelid = c.conrelid
+                    WHERE c.conrelid <> 0 AND (c.conparentid <> 0 OR c.coninhcount > 0)
+                    UNION ALL
+                    SELECT 'pg_catalog.pg_class'::pg_catalog.regclass, i.indexrelid, 'pg_catalog.pg_class'::pg_catalog.regclass, i.indrelid, 0, 0, 'd'
+                    FROM pg_catalog.pg_index i JOIN pg_catalog.pg_class c ON c.oid = i.indexrelid AND c.relispartition
                     """),
                     row =>
                     {
                         var (dependent, dependsOn) = (Address(row, 0) with { SubId = row.GetInt32(4) }, Address(row, 2) with { SubId = row.GetInt32(5) });
-                        if (row.GetChar(6) == 'i')
+                        if (row.GetChar(6) is 'i' or 'd')
                         {
+                            if (row.GetChar(6) == 'd')
+                            {
+                                derived.Add(dependent);
+                            }
+
                             _owners.TryAdd(dependent, dependsOn);
                         }
                         else
@@ -198,6 +214,12 @@ public static class DatabaseReader
             var read = selected.ToHashSet();
             foreach (var (dependent, dependsOn, type) in edges)
             {
+                if (derived.Contains(dependent with { SubId = 0 }))
+                {
+                    // The table that it comes from needs the same, and takes it along.
+                    continue;
+                }
+
                 var (from, to) = (Find(dependent, context), Find(dependsOn, context));
                 if (from is not null && to is not null && !context.IsPartOf(from, to))
                 {

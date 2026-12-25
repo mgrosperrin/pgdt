@@ -83,9 +83,9 @@ public sealed class DeployCommandTests(PostgresFixture postgres) : IDisposable
     {
         var token = TestContext.Current.CancellationToken;
         await using var database = await postgres.CreateDatabaseAsync(version, cancellationToken: token);
-        await database.ExecuteAsync("CREATE SCHEMA app; CREATE SCHEMA old; CREATE TABLE app.log (text text) PARTITION BY LIST (text); CREATE TABLE app.log_all PARTITION OF app.log DEFAULT", token);
+        await database.ExecuteAsync("CREATE SCHEMA app; CREATE SCHEMA old; CREATE TABLE app.log (text text)", token);
         WritePackage("Shop.pgpac", ["app", "new"], before: "INSERT INTO app.log VALUES ('before')", after: "INSERT INTO app.log VALUES ('${Secret}'); CREATE FUNCTION new.t() RETURNS int LANGUAGE sql AS 'SELECT 1'");
-        File.WriteAllText(Path.Combine(_directory, "p.json"), """{ "connection": "SHOP_DB", "variables": { "Secret": "x" }, "dropObjectsNotInSource": true }""");
+        File.WriteAllText(Path.Combine(_directory, "p.json"), """{ "connection": "SHOP_DB", "variables": { "Secret": "x" }, "dropObjectsNotInSource": true, "excludeObjects": ["app.log"] }""");
         _environment["SHOP_DB"] = database.ConnectionString;
         string[] publish = ["publish", "--source=Shop.pgpac", "--profile=p.json", "--var=Secret=hunter2"];
 
@@ -123,7 +123,7 @@ public sealed class DeployCommandTests(PostgresFixture postgres) : IDisposable
         // Without scripts, there is nothing to do.
         WritePackage("Bare.pgpac", ["app", "new"]);
         Run("", "publish", "--source=Bare.pgpac", "--target", database.ConnectionString).Code.Should().Be(ExitCode.Success);
-        Run("", "compare", "--source=Bare.pgpac", "--target", database.ConnectionString, "--fail-on-diff").Code.Should().Be(ExitCode.Success);
+        Run("", "compare", "--source=Bare.pgpac", "--target", database.ConnectionString, "--fail-on-diff", "--exclude-objects=app.log").Code.Should().Be(ExitCode.Success);
 
         async Task<string?> SchemasAsync() => await database.ScalarAsync<string>(
             "SELECT string_agg(nspname, ',' ORDER BY nspname) FROM pg_namespace WHERE nspname !~ '^pg_' AND nspname <> 'information_schema'", token);

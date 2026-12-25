@@ -64,12 +64,30 @@ internal sealed class IndexPlan(Difference difference, PlanningContext context)
         Operation Change(string action, Core.Messages.Message description) => new(difference.Id, OperationKind.Alter, $"{statement} {action}", description);
     }
 
-    private bool CanAlter() => difference.Properties.All(item =>
-        ReferenceEquals(item.Property, ElementProperty.Comment) || ReferenceEquals(item.Property, IndexDefinition.Storage) || ReferenceEquals(item.Property, IndexDefinition.Tablespace));
+    /// <summary>What makes an index the one with which replicas find the rows. Its opposite is about the table.</summary>
+    /// <param name="index">An index, or a constraint that has one.</param>
+    public static IEnumerable<Operation> SetReplicaIdentity(Element index)
+    {
+        if (index.Get(IndexDefinition.IsReplicaIdentity))
+        {
+            yield return new(index.Id, OperationKind.Alter, $"ALTER TABLE {index.Id.Name.Qualifier!.ToSql()} REPLICA IDENTITY USING INDEX {SqlIdentifier.Quote(index.Id.Name.Name)}", TableMessages.PlanSetReplicaIdentity(index.Id.Name.Qualifier!));
+        }
+    }
+
+    /// <summary>Whether the partitions of a table have an index too. PostgreSQL can then neither build it beside, nor change its options.</summary>
+    public static bool IsPartitioned(ElementId index, PlanningContext context) => context.Source.Find(TableKind.IdOf(index.Name.Qualifier!))?.Get(TableKind.PartitionStrategy) is not null;
+
+    private bool CanAlter() => difference.Properties.All(item => ReferenceEquals(item.Property, ElementProperty.Comment) || ReferenceEquals(item.Property, IndexDefinition.IsReplicaIdentity)
+        || (!IsPartitioned(_id, context) && (ReferenceEquals(item.Property, IndexDefinition.Storage) || ReferenceEquals(item.Property, IndexDefinition.Tablespace))));
 
     private IEnumerable<Operation> Alter(Element wanted, Element current)
     {
         foreach (var operation in AlterOptions(difference, IndexKind.NameInSchema(_id)))
+        {
+            yield return operation;
+        }
+
+        foreach (var operation in difference.Find(IndexDefinition.IsReplicaIdentity) is null ? [] : SetReplicaIdentity(wanted))
         {
             yield return operation;
         }
@@ -83,7 +101,7 @@ internal sealed class IndexPlan(Difference difference, PlanningContext context)
     private IEnumerable<Operation> Create(Element wanted, bool isAfterDrop)
     {
         // A new table is empty, and nobody else sees it before the end of the transaction.
-        var isConcurrent = context.Options.Get(IndexKind.CreateConcurrently) && FindTargetTable() is not null && !IsNeeded();
+        var isConcurrent = context.Options.Get(IndexKind.CreateConcurrently) && FindTargetTable() is not null && !IsNeeded() && !IsPartitioned(_id, context);
         var phase = isConcurrent ? OperationPhase.Last : OperationPhase.Main;
         yield return new(_id, OperationKind.Create, Definition(wanted, _id.Name.Name, isConcurrent), IndexMessages.PlanCreateIndex(_id))
         {
@@ -93,6 +111,11 @@ internal sealed class IndexPlan(Difference difference, PlanningContext context)
             // DROP INDEX locks the table until the end of the transaction.
             RequiresExclusiveLock = isAfterDrop && !isConcurrent,
         };
+        foreach (var operation in SetReplicaIdentity(wanted))
+        {
+            yield return operation with { Phase = phase };
+        }
+
         if (wanted.Comment is not null)
         {
             yield return Comment(wanted) with { Phase = phase };
@@ -113,7 +136,7 @@ internal sealed class IndexPlan(Difference difference, PlanningContext context)
     /// <summary>Whether the new index can be built while the old one is in use.</summary>
     private bool CanSwap(Element current)
     {
-        if (!context.Options.Get(IndexKind.CreateConcurrently) || FindTargetTable() is null || IsNeeded())
+        if (!context.Options.Get(IndexKind.CreateConcurrently) || FindTargetTable() is null || IsNeeded() || IsPartitioned(_id, context))
         {
             return false;
         }
@@ -132,6 +155,11 @@ internal sealed class IndexPlan(Difference difference, PlanningContext context)
         yield return new(_id, OperationKind.Alter, Definition(wanted, name, isConcurrent: true), IndexMessages.PlanBuildIndex(_id, name)) { Phase = OperationPhase.Last, NonTransactional = true };
         yield return Drop(current) with { Phase = OperationPhase.Last };
         yield return new(_id, OperationKind.Create, $"ALTER INDEX {_schema.Append(name).ToSql()} RENAME TO {SqlIdentifier.Quote(_id.Name.Name)}", IndexMessages.PlanSwapIndex(name, _id)) { Phase = OperationPhase.Last };
+        foreach (var operation in SetReplicaIdentity(wanted))
+        {
+            yield return operation with { Phase = OperationPhase.Last };
+        }
+
         if (wanted.Comment is not null)
         {
             yield return Comment(wanted) with { Phase = OperationPhase.Last };

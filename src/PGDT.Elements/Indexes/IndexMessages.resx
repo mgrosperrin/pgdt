@@ -124,4 +124,16 @@
     <value>Give the name of the index {index} to its new version, {name}</value>
     <comment>index, name: names.</comment>
   </data>
+  <data name="PGDT2048" xml:space="preserve">
+    <value>The table {table} has no index with the name {index}, so it cannot be its replica identity.</value>
+    <comment>table, index: names.</comment>
+  </data>
+  <data name="PGDT2049" xml:space="preserve">
+    <value>PostgreSQL cannot use {index} as the replica identity of {table}. The index must be unique, without a condition, an expression or DEFERRABLE, and its columns must be NOT NULL.</value>
+    <comment>index, table: names. The words in upper case are SQL and stay as they are.</comment>
+  </data>
+  <data name="index.property.replicaIdentity" xml:space="preserve">
+    <value>replica identity</value>
+    <comment>Shown in sentences and lists.</comment>
+  </data>
 </root>

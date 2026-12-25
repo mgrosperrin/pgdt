@@ -39,7 +39,7 @@ PGDT checks that:
 - an enumeration does not have a value twice ([PGDT1039](../diagnostics/PGDT1039.md)) or too long ([PGDT1040](../diagnostics/PGDT1040.md)), and a composite type does not have an attribute twice ([PGDT1041](../diagnostics/PGDT1041.md));
 - a type can have values: `trigger` or `anyelement` cannot be the type of a column ([PGDT2032](../diagnostics/PGDT2032.md));
 - the conditions of a domain only use `VALUE` ([PGDT2033](../diagnostics/PGDT2033.md));
-- a default value or a condition only uses values that the enumeration has ([PGDT2034](../diagnostics/PGDT2034.md)).
+- a default value, a condition or the bound of a partition only uses values that the enumeration has ([PGDT2034](../diagnostics/PGDT2034.md)).
 
 `ALTER TYPE` and `ALTER DOMAIN` are errors in a project: change the `CREATE` statement, and PGDT finds what to do.
 

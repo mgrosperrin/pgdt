@@ -244,7 +244,7 @@ public sealed class ToyForeignKeyKind : INameGenerator, IReferenceResolver, IEle
                 + $"({string.Join(", ", key.Get(Columns).Select(SqlIdentifier.Quote))}) REFERENCES {key.Get(References)!.Name.ToSql()}",
                 ToyMessages.ToyPlanCreate(DisplayName, id))
             {
-                Phase = OperationPhase.Late,
+                Phase = OperationPhase.References,
             };
         }
     }

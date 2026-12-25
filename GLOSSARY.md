@@ -110,3 +110,7 @@ A PostgreSQL namespace inside a database. Never used for the structure of a whol
 **Role reference**:
 A role named by a definition script (owner, grantee, policy target). Roles belong to the cluster and are never created or altered by PGDT.
 _Avoid_: user, login
+
+**Partitioned table** / **Partition**:
+A table with `PARTITION BY`, which has no rows itself, and a table that has some of them (`PARTITION OF`). A partition can be a partitioned table too.
+_Avoid_: parent table, child table (these are for `INHERITS`)

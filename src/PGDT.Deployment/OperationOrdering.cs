@@ -46,6 +46,7 @@ internal sealed class OperationOrdering
         AddElementRules();
         AddSourceRules(creation.Broken.Select(dependency => (dependency.Dependent, dependency.DependsOn)).ToHashSet());
         AddTargetRules();
+        AddOwnRules();
         AddNameRules();
         AddCompletionRules();
         AddPlaceRules();
@@ -162,9 +163,17 @@ internal sealed class OperationOrdering
         foreach (var dependency in source.Dependencies.Dependencies)
         {
             var isPreference = dependency.Kind == DependencyKind.Soft || dependency.IsBreakable && broken.Contains((source.TopLevelOf(dependency.Dependent), source.TopLevelOf(dependency.DependsOn)));
-            foreach (var needed in MakersOf(dependency.DependsOn))
+            var makers = MakersOf(dependency.DependsOn).ToList();
+            var others = MakersOf(dependency.Dependent).ToList();
+            if (makers.SequenceEqual(others))
             {
-                foreach (var dependent in MakersOf(dependency.Dependent))
+                // The columns of a partition come with those of its table.
+                continue;
+            }
+
+            foreach (var needed in makers)
+            {
+                foreach (var dependent in others)
                 {
                     Add(needed, dependent, isPreference);
                 }
@@ -187,8 +196,8 @@ internal sealed class OperationOrdering
                 }
             }
 
-            // It comes with another element.
-            if (_context.Source.Find(_context.Source.TopLevelOf(id))?.ImpliedBy is not { } origin)
+            // It comes with another element, as does a column of a partition.
+            if ((_context.Source.Find(id)?.ImpliedBy ?? _context.Source.Find(_context.Source.TopLevelOf(id))?.ImpliedBy) is not { } origin)
             {
                 break;
             }
@@ -271,7 +280,10 @@ internal sealed class OperationOrdering
             // The sequence of a serial column belongs to it, and the column uses the sequence: the change of the column comes first.
             var isMutual = dependency.Kind == DependencyKind.Automatic
                 && target.Dependencies.DependenciesOf(dependency.DependsOn).Any(other => other.DependsOn.Equals(dependency.Dependent));
-            var after = DroppersOf(dependency.DependsOn).Concat(isMutual ? [] : breakers[dependency.DependsOn]).ToList();
+
+            // What comes from the parent changes with it, and can only be different after.
+            var isCopy = target.ParentOf(dependency.Dependent) is not null && dependency.DependsOn.Equals(target.Find(dependency.Dependent)?.ImpliedBy);
+            var after = DroppersOf(dependency.DependsOn).Concat(isMutual || isCopy ? [] : BreakersOf(dependency.DependsOn)).ToList();
             if (after.Count == 0)
             {
                 continue;
@@ -281,12 +293,27 @@ internal sealed class OperationOrdering
             var before = DroppersOf(dependency.Dependent).ToList();
             foreach (var place in before.Count > 0 ? before : DetachersOf(dependency.Dependent, dependency.DependsOn))
             {
-                foreach (var other in after)
+                // Those of one element have their order.
+                foreach (var other in after.Where(other => !_operations[other].Element.Equals(_operations[place].Element)))
                 {
                     Add(place, other);
                 }
             }
         }
+
+        // A column that changes also changes those of the partitions.
+        IEnumerable<int> BreakersOf(ElementId id)
+        {
+            var places = breakers[id];
+            for (var origin = OriginOf(id); origin is not null; origin = OriginOf(origin))
+            {
+                places = places.Concat(breakers[origin]);
+            }
+
+            return places;
+        }
+
+        ElementId? OriginOf(ElementId id) => target.ParentOf(id) is null ? null : target.Find(id)?.ImpliedBy;
 
         // Once an element uses the new version, what is left to do has nothing to do with the old one.
         IEnumerable<int> DetachersOf(ElementId id, ElementId needed)
@@ -309,6 +336,18 @@ internal sealed class OperationOrdering
             // It goes with what it belongs to.
             return _context.Source.Find(id) is not null ? []
                 : target.Dependencies.DependenciesOf(id).Where(dependency => dependency.Kind == DependencyKind.Automatic).SelectMany(dependency => DroppersOf(dependency.DependsOn));
+        }
+    }
+
+    /// <summary>What the operations say themselves.</summary>
+    private void AddOwnRules()
+    {
+        foreach (var (place, operation) in _operations.Index())
+        {
+            foreach (var before in operation.BreaksElements.SelectMany(id => _droppers[id]).Concat(operation.RunsAfter.SelectMany(id => _makers[id])))
+            {
+                Add(before, place);
+            }
         }
     }
 

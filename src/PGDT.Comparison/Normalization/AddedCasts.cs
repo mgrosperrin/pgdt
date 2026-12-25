@@ -373,7 +373,7 @@ internal sealed class AddedCasts(ExpressionTypes types)
     private static ImmutableArray<SqlTree> Under(SqlTree tree, string field) => [.. tree.Children.Where(child => child.Label == field).SelectMany(child => child.Children)];
 
     /// <summary>The type of an expression, without its length, or <see langword="null"/> when it is not certain.</summary>
-    private string? TypeOf(SqlTree tree) => WrittenType(tree) is { } type ? BaseType(type) : null;
+    public string? TypeOf(SqlTree tree) => WrittenType(tree) is { } type ? BaseType(type) : null;
 
     /// <summary>The type under a domain, also for the items of an array.</summary>
     private string BaseType(string type) => Base(types.BaseOf(type)) is var found && ElementOf(found) is { } item ? Base(types.BaseOf(item)) + "[]" : found;

@@ -19,17 +19,20 @@ namespace PGDT.Elements.Tables;
 /// <param name="Name">The other table, as written.</param>
 internal sealed record TableTemplate(int Position, TableTemplate.Part Parts, QualifiedName Name)
 {
-    /// <summary>What the clause can include, with the values of the parser. PGDT refuses the others where tables have them.</summary>
+    /// <summary>What the clause can include, with the values of the parser. <c>STATISTICS</c> is about extended statistics, not about the target of a column.</summary>
     [Flags]
     internal enum Part
     {
         None = 0,
         Comments = 1 << 0,
+        Compression = 1 << 1,
         Constraints = 1 << 2,
         Defaults = 1 << 3,
         Generated = 1 << 4,
         Identity = 1 << 5,
         Indexes = 1 << 6,
+        Statistics = 1 << 7,
+        Storage = 1 << 8,
     }
 
     /// <summary>Where to find the other table.</summary>
@@ -66,7 +69,9 @@ internal sealed record TableTemplate(int Position, TableTemplate.Part Parts, Qua
             return;
         }
 
-        var constraints = template.Children.Where(child => child.Id.Kind == ConstraintKind.KindId).ToList();
+        // PostgreSQL also copies what a partition gets from its table.
+        Element? Find(ElementId id) => context.Find(new(TableKind.RelationScope, id.Name));
+        var constraints = template.Children.Concat(TableInheritance.ChecksOf(template, Find)).Concat(TableInheritance.IndexesOf(template, Find)).Where(child => child.Id.Kind == ConstraintKind.KindId).ToList();
         CopyColumns(table, template, constraints, context);
         foreach (var check in constraints.Where(child => Parts.HasFlag(Part.Constraints) && child.Get(ConstraintKind.Type) == ConstraintKind.Check))
         {
@@ -74,7 +79,7 @@ internal sealed record TableTemplate(int Position, TableTemplate.Part Parts, Qua
         }
 
         // PostgreSQL chooses the names of the new indexes, and so of the constraints that they are for.
-        var indexes = template.Children.Where(child => child.Id.Kind == IndexKind.KindId);
+        var indexes = template.Children.Concat(TableInheritance.IndexesOf(template, Find)).Where(child => child.Id.Kind == IndexKind.KindId);
         foreach (var (number, index) in constraints.Where(child => ConstraintKind.HasIndex(child.Get(ConstraintKind.Type))).Concat(indexes).Where(_ => Parts.HasFlag(Part.Indexes)).Index())
         {
             CopyIndex(table, template, index, string.Create(CultureInfo.InvariantCulture, $"\u0001like {Position:D4} {number:D4}"), context);
@@ -121,7 +126,7 @@ internal sealed record TableTemplate(int Position, TableTemplate.Part Parts, Qua
     {
         foreach (var (position, column, id) in PlaceColumns(table, [.. template.Children.Where(child => child.Id.Kind == ColumnKind.KindId).OrderBy(child => child.Get(ColumnKind.Position))], context))
         {
-            var isInKey = constraints.Exists(child => child.Get(ConstraintKind.Type) == ConstraintKind.PrimaryKey && child.Get(ConstraintKind.Columns).Contains(column.Id));
+            var isInKey = constraints.Exists(child => child.Get(ConstraintKind.Type) == ConstraintKind.PrimaryKey && child.Get(ConstraintKind.Columns).Any(key => key.Name.Name == column.Id.Name.Name));
             var copy = new ElementBuilder(id) { Origin = table.Origin }
                 .Set(ColumnKind.Position, position)
                 .Set(ColumnKind.Type, column.Get(ColumnKind.Type) ?? "text")
@@ -137,12 +142,22 @@ internal sealed record TableTemplate(int Position, TableTemplate.Part Parts, Qua
 
             if (Parts.HasFlag(Part.Generated) && column.Get(ColumnKind.Generated) is { } generated)
             {
-                copy.Set(ColumnKind.Generated, WithoutTable(generated, template)).Set(ColumnKind.IsVirtual, column.Get(ColumnKind.IsVirtual));
+                copy.Set(ColumnKind.Generated, WithoutTable(generated, template.Id.Name)).Set(ColumnKind.IsVirtual, column.Get(ColumnKind.IsVirtual));
             }
 
             if (Parts.HasFlag(Part.Identity))
             {
                 copy.Set(ColumnKind.Identity, column.Get(ColumnKind.Identity)).Set(ColumnKind.IdentityOptions, column.Get(ColumnKind.IdentityOptions));
+            }
+
+            if (Parts.HasFlag(Part.Storage))
+            {
+                copy.Set(ColumnKind.Storage, column.Get(ColumnKind.Storage));
+            }
+
+            if (Parts.HasFlag(Part.Compression))
+            {
+                copy.Set(ColumnKind.Compression, column.Get(ColumnKind.Compression));
             }
 
             table.AddChild(copy);
@@ -165,10 +180,10 @@ internal sealed record TableTemplate(int Position, TableTemplate.Part Parts, Qua
 
         table.AddChild(new ElementBuilder(id) { Origin = table.Origin }
             .Set(ConstraintKind.Type, ConstraintKind.Check)
-            .Set(ConstraintKind.Expression, WithoutTable(check.Get(ConstraintKind.Expression)!, template))
+            .Set(ConstraintKind.Expression, WithoutTable(check.Get(ConstraintKind.Expression)!, check.Id.Name.Qualifier!))
             .Set(ConstraintKind.IsNoInherit, check.Get(ConstraintKind.IsNoInherit))
             .Set(ConstraintKind.IsNotEnforced, check.Get(ConstraintKind.IsNotEnforced)));
-        if (Parts.HasFlag(Part.Comments))
+        if (Parts.HasFlag(Part.Comments) && template.Children.Contains(check))
         {
             context.CopyComment(template, check.Id, id);
         }
@@ -184,21 +199,22 @@ internal sealed record TableTemplate(int Position, TableTemplate.Part Parts, Qua
         copy.Set(ConstraintKind.Columns, ConstraintKind.ColumnsOf(table.Id.Name, index.Get(ConstraintKind.Columns).Select(column => column.Name.Name)))
             .Set(IndexDefinition.Keys, [.. IndexDefinition.KeysOf(index).Select(key => (key with
             {
-                Expression = key.Expression is null ? null : WithoutTable(key.Expression, template),
+                Expression = key.Expression is null ? null : WithoutTable(key.Expression, index.Id.Name.Qualifier!),
 
                 // PostgreSQL forgets it.
                 Collation = key.Collation is "\"default\"" or "pg_catalog.\"default\"" ? null : key.Collation,
             }).ToValue())])
-            .Set(IndexDefinition.Predicate, index.Get(IndexDefinition.Predicate) is { } predicate ? WithoutTable(predicate, template) : null);
+            .Set(IndexDefinition.IsReplicaIdentity, false)
+            .Set(IndexDefinition.Predicate, index.Get(IndexDefinition.Predicate) is { } predicate ? WithoutTable(predicate, index.Id.Name.Qualifier!) : null);
         table.AddChild(copy);
-        if (Parts.HasFlag(Part.Comments) && index.Id.Kind == IndexKind.KindId)
+        if (Parts.HasFlag(Part.Comments) && index.Id.Kind == IndexKind.KindId && template.Children.Contains(index))
         {
             context.CopyComment(template, index.Id, id);
         }
     }
 
     /// <summary>An expression can say <c>b.x</c>, which means nothing in the copy.</summary>
-    private static string WithoutTable(string sql, Element template)
+    internal static string WithoutTable(string sql, QualifiedName template)
     {
         if (SqlTree.ParseNode(sql) is not { } root)
         {
@@ -208,7 +224,7 @@ internal sealed record TableTemplate(int Position, TableTemplate.Part Parts, Qua
         var next = new Stack<IMessage>([root]);
         while (next.TryPop(out var node))
         {
-            if (node is ColumnRef { Fields: { Count: > 1 } fields } && fields[^2].String?.Sval == template.Id.Name.Name)
+            if (node is ColumnRef { Fields: { Count: > 1 } fields } && fields[^2].String?.Sval == template.Name)
             {
                 var name = fields[^1];
                 fields.Clear();

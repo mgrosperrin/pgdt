@@ -103,14 +103,17 @@ internal sealed class ConstraintResolver(ElementBuilder constraint, ResolutionCo
         constraint.Set(ConstraintKind.References, other);
         context.AddDependency(constraint.Id, other, isBreakable: true, location: constraint.Origin);
         var isPeriod = constraint.Get(ConstraintKind.IsPeriod);
-        var keys = context.Symbols.Find(other)!.Children.Where(IsKey)
+        var table = context.Symbols.Find(other)!;
+
+        // A partition also has the keys of its table.
+        var keys = table.Children.Concat(TableInheritance.IndexesOf(table, context.Symbols.Find)).Where(IsKey)
             .OrderBy(child => child.Get(ConstraintKind.Type) switch { ConstraintKind.PrimaryKey => 0, ConstraintKind.Unique => 1, _ => 2 }).ToList();
         var columns = ConstraintKind.ColumnsOf(other.Name, written);
         Element? key;
         if (columns.IsEmpty)
         {
             key = keys.Find(item => item.Get(ConstraintKind.Type) == ConstraintKind.PrimaryKey);
-            columns = key?.Get(ConstraintKind.Columns) ?? [];
+            columns = key is null ? [] : ColumnsOf(key, other);
         }
         else if (CheckColumns(columns, other, DependencyKind.Normal))
         {
@@ -195,7 +198,7 @@ internal sealed class ConstraintResolver(ElementBuilder constraint, ResolutionCo
 
     private static ImmutableArray<ElementId> ColumnsOf(Element key, ElementId table) => key.Id.Kind == IndexKind.KindId
         ? ConstraintKind.ColumnsOf(table.Name, IndexDefinition.KeysOf(key).Select(item => item.Column!.Name.Name))
-        : key.Get(ConstraintKind.Columns);
+        : TableInheritance.Translate(key.Get(ConstraintKind.Columns), table);
 
     private static IEnumerable<string> Names(ImmutableArray<ElementId> columns) => columns.Select(column => column.Name.Name);
 

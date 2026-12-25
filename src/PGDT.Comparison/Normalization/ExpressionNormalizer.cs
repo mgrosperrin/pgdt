@@ -50,6 +50,12 @@ public sealed class ExpressionNormalizer : IPropertyNormalizer
     public static ComparisonResult CompareQueries(IMessage source, ExpressionTypes sourceTypes, IMessage target, ExpressionTypes targetTypes) =>
         Compare(SqlTree.Of(source), SqlTree.Of(target), sourceTypes, targetTypes, areQueries: true);
 
+    /// <summary>The type of an expression, without its length and without what a domain adds.</summary>
+    /// <param name="sql">The expression.</param>
+    /// <param name="types">The types of the columns.</param>
+    /// <returns><see langword="null"/> when it is not certain.</returns>
+    public static string? TypeOf(string sql, ExpressionTypes types) => SqlTree.Parse(sql) is { } tree ? new AddedCasts(types).TypeOf(tree) : null;
+
     private static ComparisonResult Compare(SqlTree left, SqlTree right, ExpressionTypes? sourceTypes, ExpressionTypes? targetTypes, bool areQueries = false)
     {
         // Without the casts that PostgreSQL adds, more is certain. Two texts can also be the same value of a type.

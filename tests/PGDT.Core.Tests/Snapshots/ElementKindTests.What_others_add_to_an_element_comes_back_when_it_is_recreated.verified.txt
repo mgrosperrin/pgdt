@@ -11,5 +11,5 @@ Main Alter: Change the owner of public.a
   ALTER TABLE "public"."a" OWNER TO "alice";
 Main Create: Create the trigger public.a.tr
   CREATE TRIGGER "tr" AFTER INSERT ON "public"."a" EXECUTE FUNCTION public.f();
-Late Create: Create the foreign key public.a.a_y_fkey
+References Create: Create the foreign key public.a.a_y_fkey
   ALTER TABLE "public"."a" ADD CONSTRAINT "a_y_fkey" FOREIGN KEY ("y") REFERENCES "public"."b";

@@ -337,6 +337,12 @@ public sealed partial class RenameEngine
                 && old.Name.Qualifier!.Equals(@new.Name.Qualifier)).Select(@new => (old, @new))).ToList();
             foreach (var (from, to) in copies.Count > 0 ? copies : missing[added.Key].Where(id => IsNamedAfter(expected, id)).Zip(added))
             {
+                // The column of a partition already followed the one of its table.
+                if (expected.Find(from) is null)
+                {
+                    continue;
+                }
+
                 try
                 {
                     expected = ModelRenamer.Rename(_kinds, expected, from, to, out _);

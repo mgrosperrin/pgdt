@@ -1,0 +1,8 @@
+CREATE TABLE a (id int, t text) WITH (fillfactor = 60, autovacuum_vacuum_threshold = 100);
+CREATE TABLE b (id int);
+CREATE UNLOGGED TABLE c (id int, t text);
+ALTER TABLE c ALTER COLUMN t SET STATISTICS 20, ALTER COLUMN id SET STATISTICS 0;
+CREATE TABLE d (id int NOT NULL, k int NOT NULL CONSTRAINT d_k UNIQUE);
+CREATE UNIQUE INDEX d_id ON d (id);
+ALTER TABLE d REPLICA IDENTITY USING INDEX d_id;
+CREATE TABLE e (id int);

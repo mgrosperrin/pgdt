@@ -1,0 +1,3 @@
+CREATE TABLE base (a int CONSTRAINT base_a CHECK (a > 0), CONSTRAINT only_here CHECK (a < 100) NO INHERIT);
+CREATE TABLE child (CONSTRAINT own CHECK (a < 50)) INHERITS (base);
+CREATE TABLE twice (CONSTRAINT base_a CHECK (a > 0)) INHERITS (base);

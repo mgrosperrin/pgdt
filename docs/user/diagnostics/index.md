@@ -85,6 +85,8 @@ Every problem that PGDT reports has a code. The first digit tells what it is abo
 | [PGDT1043](PGDT1043.md) | error | A range type cannot be created |
 | [PGDT1044](PGDT1044.md) | error | A statement is about what comes with something else |
 | [PGDT1045](PGDT1045.md) | error | A view has an option or a value that does not exist |
+| [PGDT1046](PGDT1046.md) | error | A clause that a partitioned table cannot have |
+| [PGDT1047](PGDT1047.md) | error | A clause that a partition cannot have |
 | [PGDT2001](PGDT2001.md) | error | A name is too long |
 | [PGDT2002](PGDT2002.md) | error | An object is defined twice |
 | [PGDT2003](PGDT2003.md) | error | A statement is about an object that is not in the project |
@@ -132,6 +134,18 @@ Every problem that PGDT reports has a code. The first digit tells what it is abo
 | [PGDT2045](PGDT2045.md) | error | A query uses a table that is not after FROM |
 | [PGDT2046](PGDT2046.md) | error | A function does not say which columns it gives |
 | [PGDT2047](PGDT2047.md) | error | A column of a view is a row without a type |
+| [PGDT2048](PGDT2048.md) | error | A table does not have the index of its replica identity |
+| [PGDT2049](PGDT2049.md) | error | An index cannot be a replica identity |
+| [PGDT2050](PGDT2050.md) | error | A bound does not go with the partition key |
+| [PGDT2051](PGDT2051.md) | error | Two partitions have the same rows |
+| [PGDT2052](PGDT2052.md) | error | A key does not have the columns of the partition key |
+| [PGDT2053](PGDT2053.md) | error | A partition of a table that is not partitioned |
+| [PGDT2054](PGDT2054.md) | error | A table cannot inherit from a partitioned table |
+| [PGDT2055](PGDT2055.md) | error | The same column is not the same in two tables |
+| [PGDT2056](PGDT2056.md) | warning | An index that a partition already has |
+| [PGDT2057](PGDT2057.md) | error | Two checks with the same name are different |
+| [PGDT2058](PGDT2058.md) | error | A foreign key to a table that can lose its rows |
+| [PGDT2066](PGDT2066.md) | error | A table inherits from another one twice |
 | [PGDT3001](PGDT3001.md) | error | An extension is not referenced |
 | [PGDT3002](PGDT3002.md) | warning | Another version of an extension |
 | [PGDT3003](PGDT3003.md) | error | An extension needs another |
