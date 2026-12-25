@@ -87,7 +87,7 @@ internal static class Operands
         var array = new A_ArrayExpr();
         array.Elements.AddRange(values.Select(value =>
         {
-            var cast = new TypeCast { Arg = value.Clone(), TypeName = new() { Typemod = -1 } };
+            var cast = new TypeCast { Arg = value, TypeName = new() { Typemod = -1 } };
             cast.TypeName.Names.AddRange(type.Parts.Select(ToNode));
             return new Node { TypeCast = cast };
         }));
@@ -123,7 +123,7 @@ internal static class Operands
 
     private static Node Compare(Node left, string symbol, Node right)
     {
-        var comparison = new A_Expr { Kind = A_Expr_Kind.AexprOp, Lexpr = left.Clone(), Rexpr = right.Clone() };
+        var comparison = new A_Expr { Kind = A_Expr_Kind.AexprOp, Lexpr = left, Rexpr = right };
         comparison.Name.Add(ToNode(symbol));
         return new() { AExpr = comparison };
     }

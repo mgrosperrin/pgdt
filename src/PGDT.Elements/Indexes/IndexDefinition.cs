@@ -119,15 +119,22 @@ internal static class IndexDefinition
             }
         }
 
-        foreach (var name in StatementOptions.Read(options, statement, context).Values.Select(option => option.Defnamespace.Length == 0 ? option.Defname : $"{option.Defnamespace}.{option.Defname}"))
+        CheckStorage(method, options, element, statement, context);
+
+        void Report(DiagnosticDescriptor descriptor, Message message) => context.Diagnostics.Add(new(descriptor, element.Origin, message));
+    }
+
+    /// <summary>Reports the storage parameters that a method does not have.</summary>
+    public static void CheckStorage(string method, IReadOnlyCollection<Node> options, ElementBuilder element, ParsedStatement statement, BindingContext context)
+    {
+        // toast.autovacuum_enabled is not autovacuum_enabled.
+        foreach (var name in options.GroupBy(option => option.DefElem.Defnamespace).SelectMany(group => StatementOptions.Read(group, statement, context).Values).Select(option => option.Defnamespace.Length == 0 ? option.Defname : $"{option.Defnamespace}.{option.Defname}"))
         {
             if (StorageParameters.Has(method, name) == false)
             {
-                Report(UnknownParameter, IndexMessages.PGDT1035(method, name));
+                context.Diagnostics.Add(new(UnknownParameter, element.Origin, IndexMessages.PGDT1035(method, name)));
             }
         }
-
-        void Report(DiagnosticDescriptor descriptor, Message message) => context.Diagnostics.Add(new(descriptor, element.Origin, message));
     }
 
     /// <summary>Writes new names in the keys and in the condition. References already have them.</summary>

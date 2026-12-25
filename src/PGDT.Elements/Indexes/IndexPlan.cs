@@ -3,6 +3,7 @@ using PGDT.Core.Kinds;
 using PGDT.Core.Modeling;
 using PGDT.Elements.Constraints;
 using PGDT.Elements.Tables;
+using PGDT.Elements.Views;
 
 namespace PGDT.Elements.Indexes;
 
@@ -29,7 +30,15 @@ internal sealed class IndexPlan(Difference difference, PlanningContext context)
     /// <summary>The changes of what is after <c>WITH</c> and of the tablespace, which PostgreSQL makes in place.</summary>
     /// <param name="difference">An index, or a constraint that has one.</param>
     /// <param name="index">The name of the index.</param>
-    public static IEnumerable<Operation> AlterOptions(Difference difference, QualifiedName index)
+    public static IEnumerable<Operation> AlterOptions(Difference difference, QualifiedName index) =>
+        AlterOptions(difference, $"ALTER INDEX {index.ToSql()}", IndexMessages.PlanAlterIndexStorage(difference.Id), tablespace => IndexMessages.PlanMoveIndex(difference.Id, tablespace));
+
+    /// <summary>The same for anything that PostgreSQL stores.</summary>
+    /// <param name="difference">The change.</param>
+    /// <param name="statement">The start of the statement, with the name.</param>
+    /// <param name="storage">What the change of the parameters does.</param>
+    /// <param name="move">What the change of the tablespace does.</param>
+    public static IEnumerable<Operation> AlterOptions(Difference difference, string statement, Core.Messages.Message storage, Func<string, Core.Messages.Message> move)
     {
         if (difference.Find(IndexDefinition.Storage) is not null)
         {
@@ -38,21 +47,21 @@ internal sealed class IndexPlan(Difference difference, PlanningContext context)
             var removed = current.Keys.Where(name => !wanted.ContainsKey(name)).ToList();
             if (!changed.IsEmpty)
             {
-                yield return Change($"SET ({StorageParameters.ToSql(changed)})", IndexMessages.PlanAlterIndexStorage(difference.Id));
+                yield return Change($"SET ({StorageParameters.ToSql(changed)})", storage);
             }
 
             if (removed.Count > 0)
             {
-                yield return Change($"RESET ({string.Join(", ", removed.Select(name => new QualifiedName([.. name.Split('.')]).ToSql()))})", IndexMessages.PlanAlterIndexStorage(difference.Id));
+                yield return Change($"RESET ({string.Join(", ", removed.Select(name => new QualifiedName([.. name.Split('.')]).ToSql()))})", storage);
             }
         }
 
         if (difference.Find(IndexDefinition.Tablespace) is not null && difference.Source!.Get(IndexDefinition.Tablespace) is { } tablespace)
         {
-            yield return Change($"SET TABLESPACE {SqlIdentifier.Quote(tablespace)}", IndexMessages.PlanMoveIndex(difference.Id, tablespace)) with { RequiresExclusiveLock = true };
+            yield return Change($"SET TABLESPACE {SqlIdentifier.Quote(tablespace)}", move(tablespace)) with { RequiresExclusiveLock = true };
         }
 
-        Operation Change(string action, Core.Messages.Message description) => new(difference.Id, OperationKind.Alter, $"ALTER INDEX {index.ToSql()} {action}", description);
+        Operation Change(string action, Core.Messages.Message description) => new(difference.Id, OperationKind.Alter, $"{statement} {action}", description);
     }
 
     private bool CanAlter() => difference.Properties.All(item =>
@@ -139,8 +148,8 @@ internal sealed class IndexPlan(Difference difference, PlanningContext context)
     /// <summary>The table before the deployment, or <see langword="null"/> when this deployment creates it.</summary>
     private Element? FindTargetTable()
     {
-        var table = new ElementId(TableKind.KindId, _id.Name.Qualifier!);
-        return context.Target.Elements.FirstOrDefault(element => element.Id.Kind == TableKind.KindId && element.Id.Equals(table));
+        var table = _id.Name.Qualifier!;
+        return context.Target.Find(TableKind.IdOf(table)) ?? context.Target.Find(MaterializedViewKind.IdOf(table));
     }
 
     private Operation Comment(Element index) => new(

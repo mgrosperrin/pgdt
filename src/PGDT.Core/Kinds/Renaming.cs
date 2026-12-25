@@ -100,6 +100,9 @@ public sealed class RenamedNames
     /// <summary>Its new id.</summary>
     public ElementId To { get; }
 
+    /// <summary>Everything as it was before. A query only makes sense with the columns that it reads.</summary>
+    public required Model Before { get; init; }
+
     /// <summary>The new id of an element, or the same one.</summary>
     public ElementId Find(ElementId id) => _ids.GetValueOrDefault(id, id);
 

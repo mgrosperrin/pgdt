@@ -56,6 +56,11 @@
       "default": false,
       "description": "Create the indexes of existing tables without stopping those who write in them."
     },
+    "populateMaterializedViews": {
+      "type": "boolean",
+      "default": true,
+      "description": "Fill the materialized views that the deployment creates. Otherwise, they are empty until REFRESH MATERIALIZED VIEW."
+    },
     "replaceEnums": {
       "type": "boolean",
       "default": false,

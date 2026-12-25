@@ -114,7 +114,9 @@ public sealed class NormalizerTests(PostgresFixture postgres)
     [InlineData("a IN (b, 3)", "(a = b) OR (a = 3)")]
     [InlineData("a IN (3, b, 4)", "(a = ANY (ARRAY[3, 4])) OR (a = b)")]
     [InlineData("a NOT IN (b, 3)", "(a <> b) AND (a <> 3)")]
+    [InlineData("a BETWEEN SYMMETRIC 1 AND b", "(a >= 1 AND a <= b) OR (a >= b AND a <= 1)")]
     [InlineData("(a, b) IN ((1, 2), (3, 4))", "((a = 1) AND (b = 2)) OR ((a = 3) AND (b = 4))")]
+    [InlineData("int4(a)", "a::integer")]
     public void Some_types_have_one_way_to_write_a_value(string left, string right) =>
         ExpressionNormalizer.Compare(left, right).Should().Be(ComparisonResult.Equal);
 
@@ -123,9 +125,7 @@ public sealed class NormalizerTests(PostgresFixture postgres)
     [InlineData("t.a", "a")]
     [InlineData("a > '2020-1-1'", "a > '2020-01-01 00:00:00'::timestamp without time zone")]
     [InlineData("SELECT * FROM t", "SELECT a FROM t")]
-    [InlineData("a BETWEEN SYMMETRIC 1 AND b", "(a >= 1 AND a <= b) OR (a >= b AND a <= 1)")]
     [InlineData("CASE WHEN a THEN 1 END", "CASE WHEN a THEN 1 ELSE NULL::integer END")]
-    [InlineData("int4(a)", "a::integer")]
     [InlineData("t IS NULL", "t.* IS NULL")]
     [InlineData("a NEW SYNTAX", "a")]
     [InlineData("x IN ('a ', 'b')", "x = ANY (ARRAY['a ', 'b'])")]

@@ -11,5 +11,5 @@ JOIN pg_catalog.pg_class t ON t.oid = i.indrelid
 JOIN pg_catalog.pg_database d ON d.datname = pg_catalog.current_database()
 JOIN pg_catalog.pg_tablespace ds ON ds.oid = d.dattablespace
 LEFT JOIN pg_catalog.pg_tablespace s ON s.oid = c.reltablespace
-WHERE t.relkind = 'r' AND NOT t.relispartition AND t.relnamespace = ANY ($1)
+WHERE t.relkind IN ('r', 'm') AND NOT t.relispartition AND t.relnamespace = ANY ($1)
     AND NOT EXISTS (SELECT FROM pg_catalog.pg_constraint k WHERE k.conindid = i.indexrelid AND k.contype IN ('p', 'u', 'x'))

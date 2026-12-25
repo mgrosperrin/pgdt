@@ -15,7 +15,7 @@ CREATE [ UNIQUE ] INDEX [ name ] ON table [ USING method ] (
 COMMENT ON INDEX name IS 'text';
 ```
 
-An index belongs to its table, and can be in any file of the project. PostgreSQL makes the index of a `PRIMARY KEY`, of a `UNIQUE` or of an `EXCLUDE` itself: do not write it. See [constraints](constraints.md).
+An index belongs to its table or its [materialized view](views.md), and can be in any file of the project. PostgreSQL makes the index of a `PRIMARY KEY`, of a `UNIQUE` or of an `EXCLUDE` itself: do not write it. See [constraints](constraints.md).
 
 `CONCURRENTLY`, `IF NOT EXISTS` and `ONLY` are accepted and change nothing: a script says what must exist, and [an option](#without-stopping-writes) says how to create it.
 
@@ -83,7 +83,7 @@ If a deployment stops during the exchange, an index called `name_pgdt` can stay.
 
 ## Not supported yet
 
-- Indexes on materialized views and on partitioned tables.
+- Indexes on partitioned tables.
 - `ALTER INDEX ... ALTER COLUMN ... SET STATISTICS`, `CLUSTER` and `REPLICA IDENTITY USING INDEX`: PGDT does not read them, and creating the index again loses them.
 - `COMMENT ON INDEX` for the index of a constraint is an error in a script, and a warning in a database: put the comment on the constraint.
 - When a function has versions that always give the same result and others that do not, such as `date_trunc`, and PGDT does not know the types of its arguments, it does not check. PostgreSQL then refuses the index when you publish.

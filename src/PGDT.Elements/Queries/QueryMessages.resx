@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <data name="PGDT2035" xml:space="preserve">
+    <value>The column {column} is in several tables of the query. Write the name of its table before it.</value>
+    <comment>column: a name.</comment>
+  </data>
+  <data name="PGDT2036" xml:space="preserve">
+    <value>No table of the query has the column {column}.</value>
+    <comment>column: a name, with the one of its table when the query says it.</comment>
+  </data>
+  <data name="PGDT2037" xml:space="preserve">
+    <value>The query uses the name {table} for several tables. Give another one to each with AS.</value>
+    <comment>table: a name. AS is SQL.</comment>
+  </data>
+  <data name="PGDT2038" xml:space="preserve">
+    <value>Each part must have the same number of columns: one has {first}, and another {second}.</value>
+    <comment>first, second: numbers. The parts are the queries of a UNION, or the rows of a VALUES.</comment>
+  </data>
+  <data name="PGDT2039" xml:space="preserve">
+    <value>{table} has fewer columns ({count}) than the names that follow it ({names}).</value>
+    <comment>table: a name. count, names: numbers.</comment>
+  </data>
+  <data name="PGDT2040" xml:space="preserve">
+    <value>{view} has two columns with the name {column}. Give another name to one of them with AS.</value>
+    <comment>view, column: names. AS is SQL.</comment>
+  </data>
+  <data name="PGDT2041" xml:space="preserve">
+    <value>The aggregate function {function} cannot be in WHERE, nor in the condition of a JOIN. Use HAVING, or another query around this one.</value>
+    <comment>function: a name. WHERE, JOIN and HAVING are SQL.</comment>
+  </data>
+  <data name="PGDT2042" xml:space="preserve">
+    <value>{expression} is not a column of the result of the query.</value>
+    <comment>expression: a number or an expression of the script.</comment>
+  </data>
+  <data name="PGDT2043" xml:space="preserve">
+    <value>SELECT * needs a table.</value>
+    <comment>SELECT * is SQL.</comment>
+  </data>
+  <data name="PGDT2044" xml:space="preserve">
+    <value>{name} changes data, which only a script that runs can do.</value>
+    <comment>name: the name of a part of a query, after WITH.</comment>
+  </data>
+  <data name="PGDT2045" xml:space="preserve">
+    <value>The query does not use any table with the name {table}.</value>
+    <comment>table: a name.</comment>
+  </data>
+  <data name="PGDT2046" xml:space="preserve">
+    <value>The function {function} does not say which columns it gives. Write them after it: AS name (column type, ...).</value>
+    <comment>function: name of a function. AS is an SQL keyword and stays as it is.</comment>
+  </data>
+  <data name="PGDT2047" xml:space="preserve">
+    <value>The column {column} of {view} is a row without a type, which no view can have. Convert it to a composite type, or select its values.</value>
+    <comment>column: name of a column. view: name of a view.</comment>
+  </data>
+</root>

@@ -77,7 +77,7 @@ public static class ConvergenceHarness
 
     /// <summary>Publishes a project, as <c>pgdt publish</c> does, and gives the script that ran.</summary>
     /// <remarks>Everything that only the database has is dropped, and enumerations are replaced. The version of each extension is the default one.</remarks>
-    public static async Task<string> PublishAsync(Model project, PostgresDatabase database, Func<OptionSet, OptionSet>? configure = null, Refactorlog? refactorlog = null)
+    public static async Task<string> PublishAsync(Model project, PostgresDatabase database, Func<OptionSet, OptionSet>? configure = null, Refactorlog? refactorlog = null, string? accepted = null)
     {
         ArgumentNullException.ThrowIfNull(database);
         var token = TestContext.Current.CancellationToken;
@@ -90,7 +90,7 @@ public static class ConvergenceHarness
         var content = new ScriptContent("1.0.0", new("project", database.MajorVersion), new(target.Description, database.MajorVersion));
         var deployment = await PreparedDeployment.CreateAsync(
             ElementKinds.All, ModelComparer.Compare(ElementKinds.All, project, snapshot!.Model, options, refactorlog), content, ProductAssemblies.Messages, connection, isPublish: true, token);
-        problems.AddRange(deployment.Diagnostics.Where(diagnostic => diagnostic.Descriptor != DeploymentPlan.PossibleDataLoss));
+        problems.AddRange(deployment.Diagnostics.Where(diagnostic => diagnostic.Descriptor != DeploymentPlan.PossibleDataLoss && diagnostic.Code != accepted));
         deployment.Script.Should().NotBeNull(ProductAssemblies.Render(problems.ToImmutable()));
 
         // Nothing in a script can rely on the search path.

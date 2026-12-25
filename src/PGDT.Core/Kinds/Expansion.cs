@@ -1,17 +1,22 @@
 using System.Collections.Immutable;
 using PGDT.Core.Diagnostics;
 using PGDT.Core.Modeling;
+using PGDT.Core.Options;
 
 namespace PGDT.Core.Kinds;
 
 /// <summary>
-/// A kind whose definitions can copy parts of another element, as <c>CREATE TABLE a (LIKE b)</c> does. PostgreSQL forgets
+/// A kind whose definitions can copy parts of another element, as <c>CREATE TABLE a (LIKE b)</c> does, or take its columns
+/// from others, as a view does. PostgreSQL forgets
 /// the template once the copy is done, and so does the Model.
 /// </summary>
 public interface ITemplateExpander : IElementKind
 {
     /// <summary>What an element copies, as written. Empty for most.</summary>
     ImmutableArray<ElementTarget> GetTemplates(Element element);
+
+    /// <summary>Whether <see cref="Expand"/> is useful. A view has columns even when it reads no table.</summary>
+    bool MustExpand(Element element) => !GetTemplates(element).IsEmpty;
 
     /// <summary>
     /// Adds the copies. Everything in the project is defined by then, and the templates are complete: they have their own
@@ -24,8 +29,14 @@ public interface ITemplateExpander : IElementKind
 /// <param name="find">Looks a template up.</param>
 /// <param name="copyComment">Copies the comment of a child of a template, once comments are known.</param>
 /// <param name="diagnostics">Where to report problems.</param>
-public sealed class ExpansionContext(Func<ElementTarget, Element?> find, Action<Element, ElementId, ElementId> copyComment, DiagnosticBag diagnostics)
+/// <param name="options">The settings of the project.</param>
+/// <param name="services">What else the phase gives.</param>
+public sealed class ExpansionContext(
+    Func<ElementTarget, Element?> find, Action<Element, ElementId, ElementId> copyComment, DiagnosticBag diagnostics, ProjectOptions options, KindServices? services = null) : KindContext(services)
 {
+    /// <summary>The settings of the project.</summary>
+    public ProjectOptions Options { get; } = options;
+
     /// <summary>Where to report problems.</summary>
     public DiagnosticBag Diagnostics { get; } = diagnostics;
 

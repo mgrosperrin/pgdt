@@ -13,4 +13,4 @@ LEFT JOIN pg_catalog.pg_namespace cn ON cn.oid = co.collnamespace
 LEFT JOIN pg_catalog.pg_depend p ON a.attidentity <> '' AND p.classid = 'pg_catalog.pg_class'::pg_catalog.regclass
     AND p.refclassid = 'pg_catalog.pg_class'::pg_catalog.regclass AND p.refobjid = c.oid AND p.refobjsubid = a.attnum AND p.deptype = 'i'
 LEFT JOIN pg_catalog.pg_sequence s ON s.seqrelid = p.objid
-WHERE c.relkind = 'r' AND NOT c.relispartition AND c.relnamespace = ANY ($1) AND a.attnum > 0 AND NOT a.attisdropped
+WHERE c.relkind IN ('r', 'v', 'm') AND NOT c.relispartition AND c.relnamespace = ANY ($1) AND a.attnum > 0 AND NOT a.attisdropped

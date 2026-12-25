@@ -53,7 +53,7 @@ internal sealed class Assembler(CompilationSettings settings, DiagnosticBag diag
         {
             var element = slot.Build();
             var hasProvisional = AddNames(element, names);
-            if (slot.Provider is null && _kinds.Get(slot.Id.Kind) is ITemplateExpander expander && !expander.GetTemplates(element).IsEmpty)
+            if (slot.Provider is null && _kinds.Get(slot.Id.Kind) is ITemplateExpander expander && expander.MustExpand(element))
             {
                 copies.Add(slot.Id);
             }
@@ -230,7 +230,7 @@ internal sealed class Assembler(CompilationSettings settings, DiagnosticBag diag
             expander.Expand(slot.Builder, new(
                 target => TryFind(target, out var template, out _) ? template.Build() : null,
                 (template, from, to) => _comments.Add((template.Id, from, slot.Id, to)),
-                diagnostics));
+                diagnostics, settings.Options, settings.Services));
             if (AddNames(slot.Build(), names))
             {
                 GenerateNames([slot], names, naming);

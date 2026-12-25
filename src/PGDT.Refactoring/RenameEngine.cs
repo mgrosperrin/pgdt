@@ -311,7 +311,7 @@ public sealed partial class RenameEngine
             var count = _candidates.Count;
             foreach (var (from, to) in generated)
             {
-                AddCandidates(NameChange.Create(_kinds, from, to));
+                AddCandidates(NameChange.Create(_kinds, from, to), from);
             }
 
             if (_candidates.Count == count)
@@ -323,16 +323,19 @@ public sealed partial class RenameEngine
 
     /// <summary>
     /// A name that PostgreSQL makes, such as <c>order_pkey</c>, comes from other names. The scripts now give another one,
-    /// but a database keeps the old one: it is one more rename.
+    /// but a database keeps the old one: it is one more rename. The same is true of the columns of a view.
     /// </summary>
     private (Model Expected, ImmutableArray<(ElementId From, ElementId To)> Generated) FollowGeneratedNames(Model current, Func<string, IEnumerable<TextEdit>> edits)
     {
         var generated = ImmutableArray.CreateBuilder<(ElementId, ElementId)>();
         var expected = _expected;
-        var missing = Generated(expected, current, path => _scripts[path].Source.Text, _ => []).Where(item => IsNamedAfter(expected, item.Id)).ToLookup(item => item.Key, item => item.Id);
+        var missing = Generated(expected, current, path => _scripts[path].Source.Text, _ => []).ToLookup(item => item.Key, item => item.Id);
         foreach (var added in Generated(current, expected, TextNow, edits).GroupBy(item => item.Key, item => item.Id))
         {
-            foreach (var (from, to) in missing[added.Key].Zip(added))
+            // The column of a view has the name of the one that it reads, unless the query gives it another one.
+            var copies = missing[added.Key].SelectMany(old => added.Where(@new => _changes.Any(change => change.From.Kind == old.Kind && change.From.Name.Name == old.Name.Name && change.To.Name.Name == @new.Name.Name)
+                && old.Name.Qualifier!.Equals(@new.Name.Qualifier)).Select(@new => (old, @new))).ToList();
+            foreach (var (from, to) in copies.Count > 0 ? copies : missing[added.Key].Where(id => IsNamedAfter(expected, id)).Zip(added))
             {
                 try
                 {
@@ -480,14 +483,37 @@ public sealed partial class RenameEngine
         };
     }
 
-    private void AddCandidates(NameChange change)
+    /// <summary>Adds what a generated name changes, also in the statements where nothing else does.</summary>
+    private void AddCandidates(NameChange change, ElementId generated)
     {
-        if (!_changes.Add(change))
+        if (_changes.Contains(change))
         {
             return;
         }
 
-        foreach (var group in Relevant.GroupBy(place => place.Path))
+        var model = _original.GetResult(_cancellationToken).Model;
+        HashSet<Place> added = [.. model.Dependencies.DependentsOf(generated).Select(dependency => model.Find(dependency.Dependent) ?? model.Find(model.TopLevelOf(dependency.Dependent)))
+            .OfType<Element>().Where(element => element is { Origin: not null, Provider: null }).Select(element => StatementAt(element.Origin!.Path, element.Origin.Span.Start)).Where(place => !Relevant.Contains(place))];
+        Relevant.UnionWith(added);
+        foreach (var known in _changes)
+        {
+            AddCandidates(known, added);
+        }
+
+        AddCandidates(change);
+    }
+
+    private void AddCandidates(NameChange change)
+    {
+        if (_changes.Add(change))
+        {
+            AddCandidates(change, Relevant);
+        }
+    }
+
+    private void AddCandidates(NameChange change, IEnumerable<Place> places)
+    {
+        foreach (var group in places.GroupBy(place => place.Path))
         {
             var script = _scripts[group.Key];
             foreach (var place in group)

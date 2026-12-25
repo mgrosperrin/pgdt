@@ -14,7 +14,8 @@ namespace PGDT.Elements.Expressions;
 /// <param name="catalog">What is known.</param>
 /// <param name="searchPath">The search path of the scripts.</param>
 /// <param name="typeOfColumn">The type of a column, as the script writes it.</param>
-internal sealed class CallTypes(ICatalog catalog, ImmutableArray<string> searchPath, Func<ColumnRef, string?> typeOfColumn)
+/// <param name="typeOfOther">The type of what only a query can tell, such as another query.</param>
+internal sealed class CallTypes(ICatalog catalog, ImmutableArray<string> searchPath, Func<ColumnRef, string?> typeOfColumn, Func<Node, QualifiedName?>? typeOfOther = null)
 {
     /// <summary>A text between quotes, or NULL: its type comes from where it is.</summary>
     public static readonly QualifiedName Untyped = InSystemSchema("unknown");
@@ -75,9 +76,12 @@ internal sealed class CallTypes(ICatalog catalog, ImmutableArray<string> searchP
 
     /// <summary>The type that values get when they must have the same one (<c>select_common_type</c>).</summary>
     /// <returns><see langword="null"/> when there is none, or when it is not certain.</returns>
-    public QualifiedName? CommonType(IEnumerable<Node> nodes)
+    public QualifiedName? CommonType(IEnumerable<Node> nodes) => CommonType([.. nodes.Select(TypeOf)]);
+
+    /// <summary>The type that values get when they must have the same one.</summary>
+    /// <param name="types">Their types.</param>
+    public QualifiedName? CommonType(ImmutableArray<QualifiedName?> types)
     {
-        ImmutableArray<QualifiedName?> types = [.. nodes.Select(TypeOf)];
         if (types.Distinct().Skip(1).Any())
         {
             types = [.. types.Select(type => type is null ? null : BaseOf(type))];
@@ -106,6 +110,62 @@ internal sealed class CallTypes(ICatalog catalog, ImmutableArray<string> searchP
         : Find(array) is { Category: 'A', Element: { } element } ? element
         : array.Name.StartsWith('_') ? array.Qualifier!.Append(array.Name[1..])
         : null;
+
+    /// <summary>The functions that a call can mean.</summary>
+    public CatalogAnswer<CatalogRoutine> FindRoutines(FuncCall call) =>
+        catalog.ResolveRoutines(new([.. call.Funcname.Select(part => part.String.Sval)]), searchPath, CountOf(call));
+
+    /// <summary>How many arguments a call gives. What is after <c>WITHIN GROUP</c> counts too.</summary>
+    public static int CountOf(FuncCall call) => call.Args.Count + (call.AggWithinGroup ? call.AggOrder.Count : 0);
+
+    /// <summary>Whether something can be called by a name.</summary>
+    public bool IsKnownFunction(string name) => !catalog.ResolveRoutines(new(name), searchPath, 1).IsAbsent;
+
+    /// <summary>The type that a parameter or a result has in a call: <c>anyelement</c> depends on the arguments.</summary>
+    /// <param name="routine">The function.</param>
+    /// <param name="type">One of its types.</param>
+    /// <param name="arguments">What the call gives.</param>
+    /// <returns><see langword="null"/> when it is not certain.</returns>
+    public QualifiedName? Actual(CatalogRoutine routine, QualifiedName type, IReadOnlyList<Node> arguments)
+    {
+        if (!IsAny(type))
+        {
+            return type;
+        }
+
+        var parameters = routine.CallArguments.ToList();
+        QualifiedName? element = null;
+        for (var index = 0; index < arguments.Count && parameters.Count > 0; index++)
+        {
+            var parameter = parameters[Math.Min(index, parameters.Count - 1)];
+            if (!IsAny(parameter.Type) || TypeOf(arguments[index]) is not { } given || given.Equals(Untyped))
+            {
+                continue;
+            }
+
+            if (parameter.Mode != CatalogArgumentMode.Variadic && parameter.Type.Equals(type))
+            {
+                return type.Name is "anyarray" or "anycompatiblearray" ? BaseOf(given) : given;
+            }
+
+            element ??= parameter.Type.Name switch
+            {
+                "anyarray" or "anycompatiblearray" when parameter.Mode != CatalogArgumentMode.Variadic => ElementOf(BaseOf(given)),
+                "anyrange" or "anycompatiblerange" => Find(BaseOf(given))?.Element,
+                "anymultirange" or "anycompatiblemultirange" => Find(BaseOf(given))?.Element is { } range ? type.Name.EndsWith("range", StringComparison.Ordinal) ? range : Find(range)?.Element : null,
+                "any" => null,
+                _ => given,
+            };
+        }
+
+        return element is null ? null : type.Name switch
+        {
+            "anyarray" or "anycompatiblearray" => ArrayOf(element),
+            "anyelement" or "anynonarray" or "anyenum" or "anycompatible" or "anycompatiblenonarray" => element,
+            "anyrange" or "anycompatiblerange" when parameters.Exists(parameter => parameter.Type.Name.EndsWith("multirange", StringComparison.Ordinal)) => element,
+            _ => null,
+        };
+    }
 
     /// <summary>The complete name of a type, or <see langword="null"/> when nobody knows it here.</summary>
     public QualifiedName? Resolve(TypeName type)
@@ -175,7 +235,9 @@ internal sealed class CallTypes(ICatalog catalog, ImmutableArray<string> searchP
         switch (node.NodeCase)
         {
             case Node.NodeOneofCase.ColumnRef:
-                return typeOfColumn(node.ColumnRef) is { } written && Comparison.Normalization.SqlTree.ParseNode($"NULL::{written}") is TypeCast { TypeName: { } type } ? Resolve(type) : null;
+                return typeOfColumn(node.ColumnRef) is { } written
+                    ? Comparison.Normalization.SqlTree.ParseNode($"NULL::{written}") is TypeCast { TypeName: { } type } ? Resolve(type) : null
+                    : typeOfOther?.Invoke(node);
             case Node.NodeOneofCase.TypeCast:
                 return Resolve(node.TypeCast.TypeName);
             case Node.NodeOneofCase.CollateClause:
@@ -188,7 +250,7 @@ internal sealed class CallTypes(ICatalog catalog, ImmutableArray<string> searchP
                     { Isnull: true } or { ValCase: A_Const.ValOneofCase.Sval } => Untyped,
                     { ValCase: A_Const.ValOneofCase.Boolval } => Boolean,
                     { ValCase: A_Const.ValOneofCase.Bsval } => InSystemSchema("bit"),
-                    { ValCase: A_Const.ValOneofCase.Fval, Fval.Fval: var number } => InSystemSchema(long.TryParse(number, CultureInfo.InvariantCulture, out _) ? "int8" : "numeric"),
+                    { ValCase: A_Const.ValOneofCase.Fval, Fval.Fval: var number } => InSystemSchema(int.TryParse(number, CultureInfo.InvariantCulture, out _) ? "int4" : long.TryParse(number, CultureInfo.InvariantCulture, out _) ? "int8" : "numeric"),
                     _ => InSystemSchema("int4"),
                 };
             case Node.NodeOneofCase.CoalesceExpr:
@@ -199,12 +261,19 @@ internal sealed class CallTypes(ICatalog catalog, ImmutableArray<string> searchP
                 var results = node.CaseExpr.Args.Select(when => when.CaseWhen.Result);
                 return CommonType(node.CaseExpr.Defresult is { } other ? results.Prepend(other) : results);
             case Node.NodeOneofCase.AArrayExpr:
-                return CommonType(node.AArrayExpr.Elements) is { } element ? ArrayOf(element) : null;
+                return CommonType(node.AArrayExpr.Elements) is { } element ? ElementOf(element) is null ? ArrayOf(element) : element : null;
             case Node.NodeOneofCase.AIndirection when node.AIndirection.Indirection is [{ AIndices: { IsSlice: false } }]:
                 return ElementOf(TypeOf(node.AIndirection.Arg));
             case Node.NodeOneofCase.FuncCall:
-                var function = new QualifiedName([.. node.FuncCall.Funcname.Select(part => part.String.Sval)]);
-                return Actual(Choose(catalog.ResolveRoutines(function, searchPath, node.FuncCall.Args.Count).Items, node.FuncCall.Args)?.Returns);
+                var candidates = FindRoutines(node.FuncCall);
+                ImmutableArray<Node> arguments = [.. node.FuncCall.Args, .. node.FuncCall.AggWithinGroup ? node.FuncCall.AggOrder.Select(order => order.SortBy.Node) : []];
+                if (Choose(candidates.Items, arguments) is { } routine)
+                {
+                    return routine.Returns is { } returned ? Actual(routine, returned, arguments) : null;
+                }
+
+                // Whatever PostgreSQL chooses, the result can be the same.
+                return candidates.IsComplete && candidates.Items.Select(item => item.Returns).Distinct().ToList() is [{ } always] && !IsAny(always) ? always : null;
             case Node.NodeOneofCase.RowExpr:
                 return InSystemSchema("record");
             case Node.NodeOneofCase.SqlvalueFunction:
@@ -225,15 +294,15 @@ internal sealed class CallTypes(ICatalog catalog, ImmutableArray<string> searchP
                 var chosen = TypeOf(node.AExpr.Rexpr) is { } right && (node.AExpr.Lexpr is null || left is not null) ? Choose(catalog.ResolveOperators(symbol, searchPath).Items, left, right) : null;
 
                 // NULLIF gives its first value, in the type that the operator compares.
-                return node.AExpr.Kind != A_Expr_Kind.AexprNullif ? Actual(chosen?.Result)
+                return node.AExpr.Kind != A_Expr_Kind.AexprNullif ? Known(chosen?.Result)
                     : chosen?.Left is { } compared && IsAny(compared) ? left
                     : chosen?.Left;
             default:
-                return null;
+                return typeOfOther?.Invoke(node);
         }
 
         // A result such as anyelement depends on the arguments.
-        static QualifiedName? Actual(QualifiedName? type) => type is null || IsAny(type) ? null : type;
+        static QualifiedName? Known(QualifiedName? type) => type is null || IsAny(type) ? null : type;
     }
 
     private T? Choose<T>(IEnumerable<T> candidates, Func<T, ImmutableArray<QualifiedName>> signatureOf, ImmutableArray<QualifiedName> types)
@@ -295,7 +364,8 @@ internal sealed class CallTypes(ICatalog catalog, ImmutableArray<string> searchP
         // An array becomes another one when its elements can.
         || (from.Name.StartsWith('_') && to.Name.StartsWith('_') && ElementOf(from) is { } source && ElementOf(to) is { } target && IsImplicit(source, target));
 
-    private QualifiedName ArrayOf(QualifiedName element) => Find(element)?.Array ?? element.Qualifier!.Append("_" + element.Name);
+    /// <summary>The type of an array.</summary>
+    public QualifiedName ArrayOf(QualifiedName element) => Find(element)?.Array ?? element.Qualifier!.Append("_" + element.Name);
 
     private CatalogType? Find(QualifiedName type) => catalog.FindTypes(type).Items.FirstOrDefault();
 

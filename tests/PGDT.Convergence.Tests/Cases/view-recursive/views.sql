@@ -1,0 +1,2 @@
+CREATE RECURSIVE VIEW app.levels (id, level) AS SELECT id, 0 FROM app.people WHERE boss IS NULL UNION ALL SELECT p.id, l.level + 1 FROM app.people p JOIN levels l ON p.boss = l.id;
+CREATE VIEW app.tree AS WITH RECURSIVE t AS (SELECT id, name, 1 AS depth FROM app.people WHERE boss IS NULL UNION ALL SELECT p.id, p.name, t.depth + 1 FROM app.people p JOIN t ON t.id = p.boss) SELECT * FROM t WHERE depth < 5;

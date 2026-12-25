@@ -6,6 +6,7 @@ using PGDT.Comparison.Normalization;
 using PGDT.Core.Diagnostics;
 using PGDT.Core.Kinds;
 using PGDT.Core.Modeling;
+using PGDT.Elements.Queries;
 using PGDT.Elements.Tables;
 using PGDT.Elements.Types;
 using PGDT.Parsing;
@@ -22,7 +23,8 @@ namespace PGDT.Elements.Expressions;
 /// <param name="context">Looks names up.</param>
 /// <param name="mustBeImmutable">Whether PostgreSQL stores the results, and so refuses a function that can give another one tomorrow.</param>
 /// <param name="valueType">In the check of a domain, the type of <c>VALUE</c>.</param>
-internal sealed class ExpressionResolver(ElementBuilder element, ElementId? table, ResolutionContext context, bool mustBeImmutable = false, string? valueType = null)
+/// <param name="query">For what is inside a query, what the names of its columns mean.</param>
+internal sealed class ExpressionResolver(ElementBuilder element, ElementId? table, ResolutionContext context, bool mustBeImmutable = false, string? valueType = null, QueryAnalysis? query = null)
 {
     /// <summary>PGDT2010: a type that does not exist.</summary>
     public static readonly DiagnosticDescriptor UnknownType = new("PGDT2010", DiagnosticSeverity.Error);
@@ -82,7 +84,7 @@ internal sealed class ExpressionResolver(ElementBuilder element, ElementId? tabl
     public const string Value = "value";
 
     private readonly ProjectCatalog _catalog = new(element, context);
-    private readonly CallTypes _calls = new(new ProjectCatalog(element, context), context.Options.SearchPath, column => valueType is not null && IsValue(column) ? valueType : FindType(column, table, context));
+    private readonly CallTypes _calls = query?.Calls ?? new(new ProjectCatalog(element, context), context.Options.SearchPath, column => valueType is not null && IsValue(column) ? valueType : FindType(column, table, context));
 
     /// <summary>The expression with complete names.</summary>
     public string Resolve(string sql)
@@ -103,6 +105,9 @@ internal sealed class ExpressionResolver(ElementBuilder element, ElementId? tabl
         Visit(root);
         return PostgresSqlParser.Instance.Deparse(root is Node holder ? holder.Unwrap()! : root);
     }
+
+    /// <summary>Gives complete names to a whole query, except to its columns.</summary>
+    public void Resolve(SelectStmt statement) => Visit(statement);
 
     /// <summary>A default value with complete names.</summary>
     /// <param name="sql">The expression.</param>
@@ -259,6 +264,8 @@ internal sealed class ExpressionResolver(ElementBuilder element, ElementId? tabl
             case TypeName type:
                 Resolve(type);
                 return;
+            case ColumnRef when query is not null:
+                return;
             case ColumnRef column:
                 Resolve(column);
                 return;
@@ -282,7 +289,10 @@ internal sealed class ExpressionResolver(ElementBuilder element, ElementId? tabl
                 }
 
                 break;
-            case SubLink:
+            case RangeVar relation when query is not null:
+                Resolve(relation);
+                return;
+            case SubLink when query is null:
                 Report(QueryInside, ExpressionMessages.PGDT2024(element.Id));
                 return;
             case TypeCast conversion when mustBeImmutable && _calls.VolatilityOf(conversion) is not (null or CatalogVolatility.Immutable):
@@ -293,6 +303,14 @@ internal sealed class ExpressionResolver(ElementBuilder element, ElementId? tabl
                 break;
             case TypeCast { Arg.AConst: { ValCase: A_Const.ValOneofCase.Sval } constant } cast when cast.TypeName.Names[^1].String.Sval == "regclass" && cast.TypeName.ArrayBounds.Count == 0:
                 ResolveRelation(constant);
+                break;
+            case TypeCast { Arg.AConst: { ValCase: A_Const.ValOneofCase.Sval } constant } cast when cast.TypeName.Names[^1].String.Sval == "regtype" && cast.TypeName.ArrayBounds.Count == 0:
+                if (TypeNames.Parse(constant.Sval.Sval) is { } written)
+                {
+                    Resolve(written);
+                    constant.Sval.Sval = CallTypes.IsOwn(NameOf(written.Names)) ? SqlTree.NameOf(written) : constant.Sval.Sval;
+                }
+
                 break;
             case TypeCast { TypeName.ArrayBounds.Count: > 0 } cast:
                 var item = cast.TypeName.Clone();
@@ -365,6 +383,17 @@ internal sealed class ExpressionResolver(ElementBuilder element, ElementId? tabl
 
     private void Resolve(FuncCall function)
     {
+        if (query is not null && function is { Funcname: [.., { String.Sval: "unnest" }], Args.Count: > 1 })
+        {
+            // Only after FROM: one call for each array, side by side.
+            foreach (var argument in function.Args)
+            {
+                Resolve(new FuncCall { Funcname = { function.Funcname }, Args = { argument } });
+            }
+
+            return;
+        }
+
         var name = NameOf(function.Funcname);
 
         // EXTRACT and the like are not names that a script can hide.
@@ -379,7 +408,7 @@ internal sealed class ExpressionResolver(ElementBuilder element, ElementId? tabl
             ResolveRelation(sequence);
         }
 
-        var answer = _catalog.ResolveRoutines(name, context.Options.SearchPath, function.Args.Count);
+        var answer = _catalog.ResolveRoutines(name, context.Options.SearchPath, CallTypes.CountOf(function));
         if (answer.IsFound)
         {
             var routine = Choose(answer.Items, function);
@@ -391,7 +420,7 @@ internal sealed class ExpressionResolver(ElementBuilder element, ElementId? tabl
                 context.AddDependency(element.Id, range.Id, location: element.Origin);
             }
 
-            if (answer.Items.All(item => item.Kind is CatalogRoutineKind.Aggregate or CatalogRoutineKind.Window))
+            if (query is null && answer.Items.All(item => item.Kind is CatalogRoutineKind.Aggregate or CatalogRoutineKind.Window))
             {
                 Report(AggregateInside, ExpressionMessages.PGDT2031(name));
             }
@@ -626,6 +655,16 @@ internal sealed class ExpressionResolver(ElementBuilder element, ElementId? tabl
         else
         {
             Report(UnknownColumn, ExpressionMessages.PGDT2012(name, table));
+        }
+    }
+
+    private void Resolve(RangeVar relation)
+    {
+        // The names of WITH have no schema.
+        if (query!.Items.GetValueOrDefault(relation)?.Relation is { } found)
+        {
+            relation.Schemaname = found.Name.Qualifier!.Name;
+            _catalog.Use(_catalog.FindRelations(found.Name));
         }
     }
 

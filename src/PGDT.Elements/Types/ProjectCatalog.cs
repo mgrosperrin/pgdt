@@ -10,14 +10,34 @@ namespace PGDT.Elements.Types;
 /// What exists for one element that is resolved: the types of the project, then what the catalogs know. It asks the
 /// <see cref="SymbolTable"/>, which remembers the questions, so an element is only resolved again when an answer changes.
 /// </summary>
-/// <param name="element">The element, or the part of one.</param>
-/// <param name="context">What the resolution gives.</param>
-internal sealed class ProjectCatalog(ElementBuilder element, ResolutionContext context) : ICatalog
+/// <param name="catalog">What PostgreSQL and the extensions have.</param>
+/// <param name="find">What a complete name means in a set of names of the project, or of a Model.</param>
+/// <param name="searchPath">The search path of the scripts.</param>
+/// <param name="use">Called with the extensions that something comes from.</param>
+internal sealed class ProjectCatalog(ICatalog catalog, Func<string, QualifiedName, Element?> find, ImmutableArray<string> searchPath, Action<string>? use = null) : ICatalog
 {
     private const int MaximumDepth = 100;
 
-    private readonly ICatalog _catalog = context.Services.Get<ICatalog>();
+    private readonly ICatalog _catalog = catalog;
     private int _depth;
+
+    /// <summary>For the resolution of an element.</summary>
+    /// <param name="element">The element, or the part of one.</param>
+    /// <param name="context">What the resolution gives.</param>
+    public ProjectCatalog(ElementBuilder element, ResolutionContext context)
+        : this(
+            context.Services.Get<ICatalog>(),
+            (scope, name) => context.Symbols.Find(scope, name).Select(context.Symbols.Find).FirstOrDefault(found => found is not null),
+            context.Options.SearchPath,
+            extension =>
+            {
+                if (ExtensionKind.IdOf(extension) is var id && context.Symbols.Find(id) is not null)
+                {
+                    context.AddDependency(element.Id, id, location: element.Origin);
+                }
+            })
+    {
+    }
 
     /// <summary>The element that defines a type: itself, the range of a multirange, the table of a row, the element of an array.</summary>
     /// <param name="type">The name in <c>pg_type</c>.</param>
@@ -29,9 +49,9 @@ internal sealed class ProjectCatalog(ElementBuilder element, ResolutionContext c
     /// </summary>
     public void Use<T>(CatalogAnswer<T> answer)
     {
-        foreach (var extension in answer.Extensions.Select(ExtensionKind.IdOf).Where(id => context.Symbols.Find(id) is not null))
+        foreach (var extension in answer.Extensions)
         {
-            context.AddDependency(element.Id, extension, location: element.Origin);
+            use?.Invoke(extension);
         }
     }
 
@@ -49,7 +69,7 @@ internal sealed class ProjectCatalog(ElementBuilder element, ResolutionContext c
     {
         ArgumentNullException.ThrowIfNull(name);
         var known = _catalog.FindRoutines(name);
-        if (name.Parts.Length != 2 || context.Symbols.Find(RangeTypeKind.ConstructorScope, name).Select(context.Symbols.Find).FirstOrDefault(found => found is not null) is not { } range)
+        if (name.Parts.Length != 2 || find(RangeTypeKind.ConstructorScope, name) is not { } range)
         {
             return known;
         }
@@ -94,7 +114,7 @@ internal sealed class ProjectCatalog(ElementBuilder element, ResolutionContext c
     public static QualifiedName ArrayOf(QualifiedName element) => element.Qualifier!.Append("_" + element.Name);
 
     private Element? FindElement(QualifiedName name) => name is not { Parts.Length: 2 } || name.Parts[0] == CatalogPack.SystemSchema ? null
-        : context.Symbols.Find(TypeNames.Scope, name).Select(context.Symbols.Find).FirstOrDefault(found => found is not null);
+        : find(TypeNames.Scope, name);
 
     private static QualifiedName? ElementNameOf(QualifiedName type) => type is { Parts.Length: 2, Name: ['_', _, ..] } ? type.Qualifier!.Append(type.Name[1..]) : null;
 
@@ -128,7 +148,7 @@ internal sealed class ProjectCatalog(ElementBuilder element, ResolutionContext c
         _depth++;
         try
         {
-            var type = this.ResolveType(name, context.Options.SearchPath).Items.FirstOrDefault();
+            var type = this.ResolveType(name, searchPath).Items.FirstOrDefault();
             return type is null || !isArray ? type : FindTypes(type.Array ?? ArrayOf(type.Name)).Items.FirstOrDefault() ?? type with { Name = ArrayOf(type.Name), Category = 'A', Kind = CatalogTypeKind.Array, Element = type.Name };
         }
         finally

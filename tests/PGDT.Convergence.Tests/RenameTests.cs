@@ -45,6 +45,14 @@ public class RenameTests(PostgresFixture postgres)
         COMMENT ON CONSTRAINT inside ON app.child IS 'c';
         COMMENT ON INDEX app.by_n IS 'i';
         COMMENT ON TYPE app.mood IS 'mood';
+        CREATE VIEW app.people AS SELECT * FROM app.parent WHERE mood = 'fine';
+        CREATE VIEW app.pairs AS SELECT c.n AS number, parent.id, (parent.pair).a AS a, positive, nextval('app.numbers') AS next FROM app.child c JOIN app.parent ON c.parent = parent.id;
+        CREATE VIEW app.same (first, second) AS SELECT people.id, app.people.code FROM app.people JOIN app.child ON people.id = child.id WHERE app.people.mood <> 'fine'::app.mood;
+        CREATE MATERIALIZED VIEW app.stored AS SELECT id, count(*) AS total FROM app.pairs GROUP BY id;
+        CREATE UNIQUE INDEX stored_id ON app.stored (id);
+        CREATE VIEW app.last AS SELECT s.total, span FROM app.stored s, (SELECT span FROM app.child) x;
+        COMMENT ON VIEW app.people IS 'v';
+        COMMENT ON COLUMN app.people.code IS 'vc';
         """;
 
     private static CancellationToken Token => TestContext.Current.CancellationToken;
@@ -76,6 +84,11 @@ public class RenameTests(PostgresFixture postgres)
             ("domain-constraint:app.positive.above", "domain-constraint:app.positive.new"),
             ("range-type:app.span", "range-type:app.new"),
             ("range-type:app.span", "range-type:other.span"),
+            ("view:app.people", "view:app.new"),
+            ("view:app.people", "view:other.people"),
+            ("materialized-view:app.stored", "materialized-view:app.new"),
+            ("materialized-view:app.stored", "materialized-view:other.stored"),
+            ("index:app.stored.stored_id", "index:app.stored.new"),
         ]
         from version in PostgresVersions.Selected
         select new TheoryDataRow<string, string, int>(rename.From, rename.To, version);
