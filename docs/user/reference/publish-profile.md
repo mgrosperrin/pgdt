@@ -18,7 +18,7 @@ A profile has no secret, so it can be in your repository. An option of the comma
 
 | Name | Meaning |
 |---|---|
-| `connection` | The name of the environment variable that has the connection string of the target. Used when there is no `--target` |
+| `connection` | The name of the environment variable that has the connection string of the target. Used when there is no `--target`. [In VS Code](../ide/vscode.md#publish), it can be the name of a saved connection |
 | `variables` | The values of [`${Name}`](../guides/deploying.md#variables) in the pre- and post-deployment scripts. `--var` adds others or replaces them. Give secrets with `--var`, not here |
 
 ## Options of the deployment
@@ -52,3 +52,7 @@ They are the same as for [`pgdt compare`](../guides/comparing.md#choose-what-to-
 | `dropPrivilegesNotInSource` | `false` | Take back the [privileges](../objects/security.md#what-a-project-does-not-say-stays) that the project does not give | `true` |
 | `ignoreOwner` | `false` | Not the owners | `true` |
 | `ignorePrivileges` | `false` | Not the privileges, nor the default privileges | `true` |
+
+## In an editor
+
+The extension of [VS Code](../ide/vscode.md) checks `*.publish.json` files and completes them. In another editor, name the schema `docs/schemas/publish-profile.schema.json` for these files.

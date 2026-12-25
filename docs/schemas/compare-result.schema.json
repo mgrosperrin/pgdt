@@ -297,6 +297,28 @@
             "$ref": "#/definitions/difference"
           },
           "description": "The differences of what the object contains."
+        },
+        "scripts": {
+          "type": "object",
+          "required": [
+            "before",
+            "after"
+          ],
+          "description": "With --with-scripts, for an object and not for its parts: how each side defines it. null: this side does not have it.",
+          "properties": {
+            "before": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "after": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
         }
       }
     },

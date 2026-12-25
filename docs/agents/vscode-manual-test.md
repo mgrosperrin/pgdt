@@ -11,3 +11,8 @@ Before a release, on Windows, macOS and Linux, with the installed `.vsix` and a 
 7. Open a folder without trusting it: the extension says why it does nothing.
 8. Rename a table used in a PL/pgSQL body: the list of places that nobody changed opens.
 9. Open a project through Remote SSH, WSL or a dev container.
+10. Add a connection, close VS Code, open it again: a comparison does not ask for the password. Look in the settings folder of VS Code: the password is not there.
+11. Compare a project and a database with the keyboard only, then with a screen reader: each line says its action, its object and whether it is selected. Look at the page in a light, a dark and a high contrast theme, and with a zoom of 200%.
+12. Publish, and cancel during the deployment. The database has what was committed before, and nothing half done.
+13. Compare and publish with Microsoft Entra ID on Azure Database for PostgreSQL.
+14. Write a `*.publish.json` file: its options are completed and checked.

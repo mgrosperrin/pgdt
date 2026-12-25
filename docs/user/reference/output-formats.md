@@ -94,6 +94,7 @@ The schema is [compare-result.schema.json](../../schemas/compare-result.schema.j
 - **`id`** is stable. The same change of the same object has the same id in another run, on another machine, and whatever else changed.
 - **`before`** is what the target has, **`after`** what the source has. `null`: nothing, or the default value. `value` is the value as PGDT keeps it, and `text` the same one written in the usual way.
 - **`children`** are the differences of the parts of an object, such as the columns of a table. The summary does not count them.
+- **`scripts`**, with `--with-scripts`, is how each side defines the object: `before` in the target, and `after` in the source. `null`: this side does not have it.
 - **`providedByReference`** has the objects of the packages that the source or the target refers to. They are never differences: their own package deploys them.
 - **`references`**, in `source` and `target`, has the packages that a side refers to, with their versions. It is not there for a database, which has no references.
 - **`unverifiable`** has what PGDT [cannot compare](../guides/comparing.md#what-pgdt-cannot-tell).

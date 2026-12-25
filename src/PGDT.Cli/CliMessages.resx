@@ -438,4 +438,8 @@
     <value>The project does not have the new file {path}. Add it to the project file.</value>
     <comment>path: a file.</comment>
   </data>
+  <data name="help.option.withScripts" xml:space="preserve">
+    <value>With json, also writes how each object that differs is defined on both sides.</value>
+    <comment>json: a value of --output, keep it.</comment>
+  </data>
 </root>

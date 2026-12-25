@@ -99,7 +99,7 @@ internal sealed partial class CommandLineTool
             new("extract", CliMessages.HelpCommandExtract(), [Package, Connection, Authentication, PasswordFromInput, Schemas, ExcludedSchemas], [Package], Extract),
             new("import", CliMessages.HelpCommandImport(), [Folder, Connection, Authentication, PasswordFromInput, ProjectName, Layout, Schemas, ExcludedSchemas, .. ImportFlags], [Folder], Import),
             new("update-project", CliMessages.HelpCommandUpdateProject(), [Project, Source, Include, Exclude, SelectionFile, PreviewOnly, Yes, Authentication, PasswordFromInput, .. FlagsOf(OptionScope.Comparison)], [Project, Source], UpdateProject),
-            new("compare", CliMessages.HelpCommandCompare(), [Source, Target, Report, FailOnDifferences, Authentication, PasswordsFromInput, .. FlagsOf(OptionScope.Comparison)], [Source, Target], Compare) { HasMarkdown = true },
+            new("compare", CliMessages.HelpCommandCompare(), [Source, Target, Report, FailOnDifferences, WithScripts, Authentication, PasswordsFromInput, .. FlagsOf(OptionScope.Comparison)], [Source, Target], Compare) { HasMarkdown = true },
             new("script", CliMessages.HelpCommandScript(), [ScriptOutput, .. DeploymentCommandOptions], [Source], Script),
             new("report", CliMessages.HelpCommandReport(), [Report, .. DeploymentCommandOptions], [Source], ReportDeployment) { HasMarkdown = true },
             new("publish", CliMessages.HelpCommandPublish(), [DryRun, .. DeploymentCommandOptions], [Source], Publish),

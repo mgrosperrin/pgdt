@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using PGDT.Core.Modeling;
 using PGDT.Elements.Schemas;
 using PGDT.Package;
@@ -37,6 +38,12 @@ public sealed class CompareCommandTests(PostgresFixture postgres) : IDisposable
         (code, output).Should().Be((ExitCode.DifferencesFound, ""));
         File.ReadAllText(Path.Combine(_directory, "out", "report.md")).Should().StartWith("# \\[").And.Contain("new").And.NotContain(" old ");
         Run("", "compare", "--source=Shop.pgpac", "--target=Old.pgpac", "--fail-on-diff", "--exclude-object-types", "schema,extension").Code.Should().Be(ExitCode.Success);
+
+        // An editor shows both sides.
+        (_, output, _) = Run("", "compare", "--source=Shop.pgpac", "--target=Old.pgpac", "--with-scripts", "--output=json");
+        JsonNode.Parse(output)!["differences"]!.AsArray().Select(difference => $"{difference!["element"]} {difference["scripts"]!.ToJsonString()}").Should().Equal(
+            """schema:new {"before":null,"after":"CREATE SCHEMA new;\n"}""",
+            """schema:old {"before":"CREATE SCHEMA old;\n","after":null}""");
     }
 
     [Theory, PostgresVersionData, IntegrationTest]

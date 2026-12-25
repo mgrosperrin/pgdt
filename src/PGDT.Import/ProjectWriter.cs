@@ -77,6 +77,13 @@ public static class ProjectWriter
     /// <summary>The statements that define one element in a project.</summary>
     public static string ScriptOf(Model model, Element element, int postgresVersion) => ScriptOf(element, CreateContext(model, postgresVersion), ImmutableSortedSet.CreateBuilder<string>());
 
+    /// <summary>The same for many elements of one Model.</summary>
+    public static Func<Element, string> ScriptsOf(Model model, int postgresVersion)
+    {
+        var context = CreateContext(model, postgresVersion);
+        return element => ScriptOf(element, context, ImmutableSortedSet.CreateBuilder<string>());
+    }
+
     /// <summary>The element whose script has an element too: the table of an index, the column of a sequence.</summary>
     public static ElementId HomeOf(Model model, ElementId id)
     {

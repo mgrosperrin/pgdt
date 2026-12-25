@@ -33,5 +33,15 @@
   "walkthrough.project.title": "Create or open a project",
   "walkthrough.project.description": "A project is a folder of SQL scripts with a `.pgproj` file.\n[Create a Project](command:pgdt.newProject)\n[Open a Folder](command:vscode.openFolder)",
   "walkthrough.build.title": "Build it",
-  "walkthrough.build.description": "A build checks all the scripts and makes a package, which `pgdt` deploys.\n[Build](command:pgdt.build)"
+  "walkthrough.build.description": "A build checks all the scripts and makes a package, which `pgdt` deploys.\n[Build](command:pgdt.build)",
+  "setting.cli.path": "The `pgdt` to run instead of the one of the extension, for someone who develops PGDT. Empty: the one of the extension.",
+  "view.connections": "Connections",
+  "welcome.connections": "Compare and publish to a PostgreSQL database.\n[Add a Connection](command:pgdt.addConnection)",
+  "command.compare": "Schema Compare...",
+  "command.openCompare": "Open a Comparison...",
+  "command.publish": "Publish...",
+  "command.import": "Import a Database...",
+  "command.addConnection": "Add a Connection...",
+  "command.editConnection": "Edit...",
+  "command.deleteConnection": "Delete..."
 }
