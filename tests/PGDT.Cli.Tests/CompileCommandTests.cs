@@ -277,8 +277,6 @@ public sealed class CompileCommandTests : IDisposable
     [InlineData("""{ "schemaVersion": 1, "output": "o", "properties": { "searchPath": ["pg_catalog"] } }""", "properties.searchPath cannot be pg_catalog.")]
     [InlineData("""{ "schemaVersion": 1, "output": "o", "properties": { "searchPath": [null] } }""", "properties.searchPath cannot be null.")]
     [InlineData("""{ "schemaVersion": 1, "output": "o", "items": [{ "kind": "build", "path": "" }] }""", "items[0].path is missing.")]
-    [InlineData("""{ "schemaVersion": 1, "output": "o", "items": [{ "kind": "refactorlog", "path": "a" }] }""",
-        "This version of PGDT does not support the value refactorlog of items[0].kind yet.")]
     [InlineData("""{ "schemaVersion": 1, "output": "o", "references": [{ "kind": "package", "name": "a", "mode": "merge" }] }""", "references[0].path is missing.")]
     [InlineData("""{ "schemaVersion": 1, "output": "o", "name": "" }""", "name is missing.")]
     [InlineData("""{ "schemaVersion": 1, "output": "o", "version": "" }""", "version is missing.")]

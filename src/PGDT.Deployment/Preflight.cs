@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Globalization;
 using Npgsql;
 using NpgsqlTypes;
 using PGDT.Core.Diagnostics;
@@ -113,18 +114,52 @@ public sealed class DataLossCheck : IPreflightCheck
             return;
         }
 
-        foreach (var operation in context.Plan.Operations.Where(operation => operation.DataLoss is not null))
+        // A pre-deployment script can save the data: the deployment looks once it has run.
+        var operations = context.Plan.Operations.Where(operation => operation.DataLoss is not null && (operation.DataLossCondition is null || !context.HasPreDeploymentScripts)).ToList();
+        await using var renames = context.Connection is null || context.Plan.Renames.IsEmpty || operations.TrueForAll(operation => operation.DataLossCondition is null) ? null
+            : await context.Connection.BeginTransactionAsync(cancellationToken);
+        if (renames is not null && !await TryRenamesAsync(context.Plan, renames, diagnostics, cancellationToken))
         {
-            // A pre-deployment script can save the data: the deployment looks once it has run.
-            if (operation.DataLossCondition is not null && context.HasPreDeploymentScripts)
-            {
-                continue;
-            }
+            return;
+        }
 
+        foreach (var operation in operations)
+        {
             if (operation.DataLossCondition is null || context.Connection is null || await IsTrueAsync(operation, context.Connection, cancellationToken))
             {
                 diagnostics.Add(new(DeploymentPlan.DataLoss, null, DeploymentMessages.PGDT4002(operation.Description, operation.DataLoss!, DeploymentMessages.ResultNothing())));
             }
+        }
+    }
+
+    /// <summary>The conditions use the new names, so everything must have them for a moment.</summary>
+    /// <returns><see langword="false"/> after a Diagnostic: the deployment would fail there too.</returns>
+    private static async Task<bool> TryRenamesAsync(DeploymentPlan plan, NpgsqlTransaction transaction, DiagnosticBag diagnostics, CancellationToken cancellationToken)
+    {
+        if (plan.Comparison.Context.Options.Get(DeploymentOptions.LockTimeout) is > 0 and var wait)
+        {
+            await ExecuteAsync(string.Create(CultureInfo.InvariantCulture, $"SET LOCAL lock_timeout = '{wait}s'"));
+        }
+
+        foreach (var operation in plan.Renames)
+        {
+            try
+            {
+                await ExecuteAsync(operation.Sql);
+            }
+            catch (PostgresException exception)
+            {
+                diagnostics.Add(new(DeploymentExecutor.StepFailed, null, DeploymentMessages.PGDT4010(operation.Description, exception.MessageText, DeploymentMessages.ResultNothing())));
+                return false;
+            }
+        }
+
+        return true;
+
+        async Task ExecuteAsync(string sql)
+        {
+            await using var command = new NpgsqlCommand(sql, transaction.Connection, transaction);
+            await command.ExecuteNonQueryAsync(cancellationToken);
         }
     }
 

@@ -243,6 +243,42 @@ public partial class SdkTests(SdkFixture sdk)
     }
 
     [Fact]
+    public async Task A_project_remembers_its_renames()
+    {
+        var workspace = new Workspace(sdk)
+            .Project("Shop/Shop.pgproj").File("Shop/a.sql", "CREATE TABLE a (id int); -- a\n")
+            .Project("Old/Old.pgproj").File("Old/a.sql", "CREATE TABLE a (id int);");
+        await workspace.BuildAsync("Old/Old.pgproj");
+        await workspace.BuildAsync("Shop/Shop.pgproj");
+
+        await RunAsync(0, "refactor", "rename", "--project", "Shop/Shop.pgproj", "--element", "a", "--to", "b");
+        File.ReadAllText(workspace["Shop/a.sql"]).Should().Be("CREATE TABLE b (id int); -- a\n");
+        (await RunAsync(0, "refactor", "list", "--project", "Shop/Shop.pgproj")).Should().Contain("public.a").And.Contain("public.b");
+
+        // The new file is part of the project, and the package has what it says.
+        (await RunAsync(2, "compare", "--source", "Shop/Shop.pgproj", "--target", "Old/Old.pgproj", "--fail-on-diff")).Should().Contain("The table public.a has the new name public.b.");
+        using (var package = workspace.Package("Shop/bin/Debug/Shop.pgpac"))
+        {
+            package.ReadRefactorlog(new()).Operations.Should().ContainSingle();
+        }
+
+        await RunAsync(0, "refactor", "prune", "--project", "Shop/Shop.pgproj", "--all", "--yes");
+        await workspace.BuildAsync("Shop/Shop.pgproj");
+        using (var package = workspace.Package("Shop/bin/Debug/Shop.pgpac"))
+        {
+            package.ReadRefactorlog(new()).Operations.Should().BeEmpty();
+        }
+
+        async Task<string> RunAsync(int expected, params string[] arguments)
+        {
+            var tool = Path.Combine(sdk.PackagesFolder, "pgdt.sdk", sdk.Version, "tools", "compiler", "PGDT.Cli.dll");
+            var (exitCode, output) = await sdk.RunAsync(workspace.Directory, [tool, .. arguments]);
+            exitCode.Should().Be(expected, output);
+            return output;
+        }
+    }
+
+    [Fact]
     public async Task A_machine_without_the_runtime_gets_one_clear_error()
     {
         // The same program, in a folder where no runtime is installed.

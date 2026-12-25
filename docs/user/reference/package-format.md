@@ -9,7 +9,7 @@ A package is a zip file:
 | `manifest.json` | Name, version, PostgreSQL version, and the hash of every other entry | [package-manifest](../../schemas/package-manifest.schema.json) |
 | `model.json` | The model: every object, its properties and what it needs | [model](../../schemas/model.schema.json) |
 | `references.json` | The extensions and the packages that the project references | [package-references](../../schemas/package-references.schema.json) |
-| `refactorlog.json` | The renames. Always empty for now | |
+| `refactorlog.json` | The [renamed objects](refactorlog.md) of the project, from all its files | |
 | `scripts/` | The definition scripts, as they are in the project | |
 | `predeploy/`, `postdeploy/` | The scripts to run before and after a deployment. Their order is in `manifest.json` | |
 

@@ -102,7 +102,7 @@ internal static partial class SqlScanner
     /// <summary>Adds the tokens of a text to the list, or returns the error and adds nothing.</summary>
     private static Error? Tokenize(string text, int position, List<SqlToken> tokens)
     {
-        if (!Parser.Tokenize(text).TryGetValue(out var scanned, out var error))
+        if (!NativeThreads.Run(() => Parser.Tokenize(text)).TryGetValue(out var scanned, out var error))
         {
             return error;
         }

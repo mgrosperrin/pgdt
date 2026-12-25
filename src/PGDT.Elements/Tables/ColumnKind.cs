@@ -15,7 +15,7 @@ using PgSqlParser;
 namespace PGDT.Elements.Tables;
 
 /// <summary>A column of a table.</summary>
-public sealed class ColumnKind : IElementKind, IStatementBinder, IReferenceResolver, ICatalogReader, IPropertyComparer, IElementPlanner
+public sealed class ColumnKind : IElementKind, IStatementBinder, IReferenceResolver, ICatalogReader, IPropertyComparer, IElementPlanner, IElementRenamer, INameRewriter
 {
     /// <summary>The id of the kind.</summary>
     public const string KindId = "column";
@@ -420,7 +420,7 @@ public sealed class ColumnKind : IElementKind, IStatementBinder, IReferenceResol
         }
 
         // The length counts for nothing in the casts.
-        var types = previous.Children.Where(child => child.Id.Kind == KindId).ToDictionary(column => context.ToSource(column.Id), column => TypeOf(column, context.Target));
+        var types = previous.Children.Where(child => child.Id.Kind == KindId).ToDictionary(column => column.Id, column => TypeOf(column, context.Target));
         return SqlTree.Parse(expression)?.Columns().Select(column => table.Children.FirstOrDefault(child => child.Id.Equals(IdOf(table.Id.Name, column.Name)))).OfType<Element>()
             .Any(column => types.TryGetValue(column.Id, out var type) && type != TypeOf(column, context.Source)) == true;
 
@@ -471,6 +471,42 @@ public sealed class ColumnKind : IElementKind, IStatementBinder, IReferenceResol
     {
         ArgumentNullException.ThrowIfNull(child);
         return child.Comment is null ? [] : [PlanComment(child)];
+    }
+
+    /// <summary>
+    /// The constraint that refuses NULL keeps its name, which then is not the usual one. Before PostgreSQL 18, there is no
+    /// such name, and none in the Source either: nothing sees it.
+    /// </summary>
+    public void KeepNames(ElementBuilder renamed, Element before)
+    {
+        ArgumentNullException.ThrowIfNull(renamed);
+        ArgumentNullException.ThrowIfNull(before);
+        if (NotNullNames.Of(before) is { } name)
+        {
+            var isUsual = name == NotNullNames.Usual(renamed.Id);
+            var isNumbered = !isUsual && NotNullNames.IsUsual(renamed.Id, name);
+            renamed.Set(NotNullName, isUsual || isNumbered ? null : name).Set(NumberedNotNullName, isNumbered ? name : null);
+        }
+    }
+
+    /// <inheritdoc />
+    public void RewriteNames(ElementBuilder element, Element before, RenamedNames names)
+    {
+        ArgumentNullException.ThrowIfNull(element);
+        ArgumentNullException.ThrowIfNull(before);
+        var sql = new SqlNames(names, before.Id.Name.Qualifier);
+        element.Set(Default, sql.InExpression(element.Get(Default), before.Get(Type)))
+            .Set(Generated, sql.InExpression(element.Get(Generated), before.Get(Type)))
+            .Set(Type, sql.InType(element.Get(Type)))
+            .Set(Collation, sql.InName("collation", element.Get(Collation)));
+    }
+
+    /// <inheritdoc />
+    public IEnumerable<Operation> Rename(Element element, ElementId newId)
+    {
+        ArgumentNullException.ThrowIfNull(element);
+        ArgumentNullException.ThrowIfNull(newId);
+        return [new(newId, OperationKind.Rename, $"ALTER TABLE {element.Id.Name.Qualifier!.ToSql()} RENAME COLUMN {SqlIdentifier.Quote(element.Id.Name.Name)} TO {SqlIdentifier.Quote(newId.Name.Name)}", TableMessages.PlanRenameColumn(element.Id, newId))];
     }
 
     /// <inheritdoc />

@@ -10,11 +10,13 @@ PGDT is in early development: no version is released yet. The pages below are ad
   - [Connect to a database](guides/connecting.md)
   - [Compare two structures](guides/comparing.md)
   - [Deploy to a database](guides/deploying.md)
+  - [Rename an object](guides/renaming.md)
   - [Build problems](guides/build-problems.md)
 - **Reference**
   - [Command line](reference/cli.md)
   - [Publish profile](reference/publish-profile.md)
   - [Project file](reference/project-file.md)
+  - [Refactorlog](reference/refactorlog.md)
   - [Package format](reference/package-format.md)
   - [Output formats](reference/output-formats.md)
 - **Database objects**: supported syntax for each object, how changes are applied, what can lose data

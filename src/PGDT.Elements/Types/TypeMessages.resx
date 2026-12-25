@@ -228,4 +228,20 @@
     <value>The function of SUBTYPE_DIFF must return double precision.</value>
     <comment>SUBTYPE_DIFF and double precision: do not translate.</comment>
   </data>
+  <data name="plan.moveType" xml:space="preserve">
+    <value>Move the type {previous} to {type}</value>
+    <comment>previous, type: names, with different schemas.</comment>
+  </data>
+  <data name="plan.moveMultirange" xml:space="preserve">
+    <value>Move the multirange type {previous} to {type}</value>
+    <comment>previous, type: names, with different schemas.</comment>
+  </data>
+  <data name="plan.moveConstructors" xml:space="preserve">
+    <value>Move the functions that make a value of the type {previous} to the schema of {type}</value>
+    <comment>previous, type: names. The functions have the name of the type.</comment>
+  </data>
+  <data name="plan.renameLabel" xml:space="preserve">
+    <value>Rename the value {previous} of {type} to {label}</value>
+    <comment>previous, label: values of an enumeration. type: a name.</comment>
+  </data>
 </root>

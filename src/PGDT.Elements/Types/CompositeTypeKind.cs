@@ -10,7 +10,7 @@ using PgSqlParser;
 namespace PGDT.Elements.Types;
 
 /// <summary>A type with attributes, which are its children, as the columns of a table.</summary>
-public sealed class CompositeTypeKind : IElementKind, IStatementBinder, ICatalogReader, IElementPlanner, IComparisonGuard
+public sealed class CompositeTypeKind : IElementKind, IStatementBinder, ICatalogReader, IElementPlanner, IElementRenamer, IComparisonGuard
 {
     /// <summary>The id of the kind.</summary>
     public const string KindId = "composite-type";
@@ -136,6 +136,25 @@ public sealed class CompositeTypeKind : IElementKind, IStatementBinder, ICatalog
     }
 
     /// <inheritdoc />
+    public bool CanMove(Element element) => true;
+
+    /// <inheritdoc />
+    public IEnumerable<Operation> Rename(Element element, ElementId newId)
+    {
+        ArgumentNullException.ThrowIfNull(element);
+        ArgumentNullException.ThrowIfNull(newId);
+        return [TypeOperations.Rename(element, newId, "TYPE")];
+    }
+
+    /// <inheritdoc />
+    public IEnumerable<Operation> Move(Element element, ElementId newId)
+    {
+        ArgumentNullException.ThrowIfNull(element);
+        ArgumentNullException.ThrowIfNull(newId);
+        return [TypeOperations.Move(element, newId, "TYPE")];
+    }
+
+    /// <inheritdoc />
     public IEnumerable<Operation> Plan(Difference difference, PlanningContext context)
     {
         ArgumentNullException.ThrowIfNull(difference);
@@ -147,10 +166,10 @@ public sealed class CompositeTypeKind : IElementKind, IStatementBinder, ICatalog
                 return [new(id, OperationKind.Drop, $"DROP TYPE {difference.Target!.Id.Name.ToSql()}", TypeMessages.PlanDropType(id))];
             case DifferenceKind.Create:
                 var attributes = AttributeKind.Of(difference.Source!).Select(attribute => $"\n    {AttributeKind.Definition(attribute)}");
-                return TypeOperations.RenameAndComment(difference, "TYPE").Prepend(
+                return TypeOperations.Comment(difference, "TYPE").Prepend(
                     new(id, OperationKind.Create, $"CREATE TYPE {id.Name.ToSql()} AS ({string.Join(',', attributes)}\n)", TypeMessages.PlanCreateType(id)));
             default:
-                return TypeOperations.RenameAndComment(difference, "TYPE");
+                return TypeOperations.Comment(difference, "TYPE");
         }
     }
 }

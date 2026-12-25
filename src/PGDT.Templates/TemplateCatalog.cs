@@ -12,13 +12,16 @@ namespace PGDT.Templates;
 /// </summary>
 /// <param name="Name">What users see in a list.</param>
 /// <param name="Description">What it creates, in a sentence.</param>
-/// <param name="Kind">The kind of element that it defines, to group templates, or <see cref="ProjectKind"/>.</param>
+/// <param name="Kind">The kind of element that it defines, to group templates, or <see cref="ProjectKind"/> or <see cref="RefactorlogKind"/>.</param>
 /// <param name="DefaultName">The name when the user gives none.</param>
 /// <param name="Parameters">What the user can choose, besides the name.</param>
 public sealed record Template(string Name, string Description, string Kind, string DefaultName, ImmutableArray<TemplateParameter> Parameters)
 {
     /// <summary>The kind of a template that creates a project.</summary>
     public const string ProjectKind = "project";
+
+    /// <summary>The kind of a template that creates a Refactorlog.</summary>
+    public const string RefactorlogKind = "refactorlog";
 
     /// <summary>The name of its folder in the catalog.</summary>
     [JsonIgnore]

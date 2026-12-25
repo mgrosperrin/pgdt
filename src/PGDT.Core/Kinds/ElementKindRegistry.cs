@@ -95,6 +95,25 @@ public sealed class ElementKindRegistry
     /// <exception cref="KeyNotFoundException">There is no such kind.</exception>
     public ImmutableArray<IElementPart> PartsOf(string kindId) => _parts[Get(kindId).Id];
 
+    /// <summary>What renames the elements of a kind, or <see langword="null"/> when nothing can.</summary>
+    public IElementRenamer? FindRenamer(string kindId) => _byId.GetValueOrDefault(kindId) as IElementRenamer;
+
+    /// <summary>What renames parts that are not elements, such as the values of an enumeration.</summary>
+    /// <param name="partKind">See <see cref="IPartRenamer.PartKind"/>.</param>
+    public IPartRenamer? FindPart(string partKind) => _byId.ContainsKey(partKind) ? null : Kinds.OfType<IPartRenamer>().FirstOrDefault(kind => kind.PartKind == partKind);
+
+    /// <summary>The element that has a part, or <see langword="null"/> when the id is not the one of a part.</summary>
+    public ElementId? OwnerOf(ElementId part)
+    {
+        ArgumentNullException.ThrowIfNull(part);
+        return FindPart(part.Kind) is IElementKind kind && part.Name.Qualifier is { } owner ? new(kind.Id, owner) : null;
+    }
+
+    /// <summary>How many elements contain an element of a kind, or a part of one.</summary>
+    public int DepthOf(string kindId) => _byId.TryGetValue(kindId, out var kind) ? kind.ParentKinds.Select(parent => DepthOf(parent) + 1).DefaultIfEmpty(0).Max()
+        : FindPart(kindId) is IElementKind owner ? DepthOf(owner.Id) + 1
+        : 0;
+
     /// <summary>All kinds, then all facets, that can do something.</summary>
     public IEnumerable<T> OfType<T>()
         where T : IElementPart => Kinds.Concat<IElementPart>(Facets).OfType<T>();

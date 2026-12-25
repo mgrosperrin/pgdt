@@ -3,6 +3,7 @@ using PGDT.Comparison.Normalization;
 using PGDT.Core.Kinds;
 using PGDT.Core.Messages;
 using PGDT.Core.Modeling;
+using PGDT.Elements.Expressions;
 using PGDT.Elements.Indexes;
 using PGDT.Elements.Tables;
 using PGDT.Parsing;
@@ -13,7 +14,7 @@ namespace PGDT.Elements.Constraints;
 
 /// <summary>A constraint of a table: a primary key, a unique constraint, an exclusion constraint, a check or a foreign key.</summary>
 /// <remarks><c>NOT NULL</c> is a property of the column, although PostgreSQL 18 makes it a constraint.</remarks>
-public sealed class ConstraintKind : IStatementBinder, INameGenerator, IReferenceResolver, ICatalogReader, IPropertyComparer, IElementPlanner
+public sealed class ConstraintKind : IStatementBinder, INameGenerator, IReferenceResolver, ICatalogReader, IPropertyComparer, IElementPlanner, IElementRenamer, INameRewriter
 {
     /// <summary>The id of the kind.</summary>
     public const string KindId = "constraint";
@@ -251,6 +252,23 @@ public sealed class ConstraintKind : IStatementBinder, INameGenerator, IReferenc
     {
         ArgumentNullException.ThrowIfNull(child);
         return child.Comment is null ? [] : [ConstraintPlan.Comment(child)];
+    }
+
+    /// <inheritdoc />
+    public void RewriteNames(ElementBuilder element, Element before, RenamedNames names)
+    {
+        ArgumentNullException.ThrowIfNull(element);
+        ArgumentNullException.ThrowIfNull(before);
+        IndexDefinition.RewriteNames(element, before.Id.Name.Qualifier!, names);
+        element.Set(Expression, new SqlNames(names, before.Id.Name.Qualifier).InExpression(element.Get(Expression)));
+    }
+
+    /// <inheritdoc />
+    public IEnumerable<Operation> Rename(Element element, ElementId newId)
+    {
+        ArgumentNullException.ThrowIfNull(element);
+        ArgumentNullException.ThrowIfNull(newId);
+        return [new(newId, OperationKind.Rename, $"ALTER TABLE {element.Id.Name.Qualifier!.ToSql()} RENAME CONSTRAINT {SqlIdentifier.Quote(element.Id.Name.Name)} TO {SqlIdentifier.Quote(newId.Name.Name)}", ConstraintMessages.PlanRenameConstraint(element.Id, newId))];
     }
 
     /// <inheritdoc />

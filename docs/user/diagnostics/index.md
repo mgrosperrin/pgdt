@@ -34,6 +34,11 @@ Every problem that PGDT reports has a code. The first digit tells what it is abo
 | [PGDT0017](PGDT0017.md) | error | A publish profile that cannot be used |
 | [PGDT0018](PGDT0018.md) | warning | A table that the result does not describe completely |
 | [PGDT0019](PGDT0019.md) | warning | An index of the database is not valid |
+| [PGDT0020](PGDT0020.md) | error | A file is not a refactorlog |
+| [PGDT0021](PGDT0021.md) | warning | A refactorlog has an unknown operation |
+| [PGDT0022](PGDT0022.md) | warning | A refactorlog renames something that PGDT cannot rename |
+| [PGDT0023](PGDT0023.md) | error | A project cannot be used |
+| [PGDT0024](PGDT0024.md) | error | New names are in a file that the project does not have |
 | [PGDT1001](PGDT1001.md) | error | A syntax error |
 | [PGDT1002](PGDT1002.md) | error | A NUL character in a script |
 | [PGDT1003](PGDT1003.md) | error | A statement is nested too deeply |
@@ -128,6 +133,8 @@ Every problem that PGDT reports has a code. The first digit tells what it is abo
 | [PGDT3014](PGDT3014.md) | error | A referenced package is for a newer PostgreSQL |
 | [PGDT3015](PGDT3015.md) | warning | A referenced package needs an unknown extension |
 | [PGDT3016](PGDT3016.md) | warning | A catalog pack is for another version of an extension |
+| [PGDT3017](PGDT3017.md) | error | Something cannot be renamed |
+| [PGDT3018](PGDT3018.md) | info | A text has the old name of something |
 | [PGDT4001](PGDT4001.md) | warning | A step can destroy data |
 | [PGDT4002](PGDT4002.md) | error | Data would be destroyed |
 | [PGDT4003](PGDT4003.md) | error | An object that stays needs one that goes |
@@ -145,3 +152,6 @@ Every problem that PGDT reports has a code. The first digit tells what it is abo
 | [PGDT4015](PGDT4015.md) | warning | The trial of a deployment stopped before the end |
 | [PGDT5001](PGDT5001.md) | warning | A property may be the same on both sides, or not |
 | [PGDT5002](PGDT5002.md) | error | An expression gives values to the wrong places |
+| [PGDT5003](PGDT5003.md) | warning | A rename is ignored |
+| [PGDT5004](PGDT5004.md) | error | The new name is taken by something else |
+| [PGDT5005](PGDT5005.md) | error | A deployment stopped in the middle of a rename |

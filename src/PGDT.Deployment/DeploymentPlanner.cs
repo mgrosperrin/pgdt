@@ -4,6 +4,7 @@ using PGDT.Core.Diagnostics;
 using PGDT.Core.Kinds;
 using PGDT.Core.Messages;
 using PGDT.Core.Modeling;
+using PGDT.Core.Refactoring;
 
 namespace PGDT.Deployment;
 
@@ -40,9 +41,6 @@ public static class DeploymentPlanner
         private readonly SortedDictionary<ElementId, Difference> _differences = [];
         private readonly Dictionary<ElementId, ImmutableArray<Operation>> _operations = [];
 
-        // From the name that an element has in operations to the one it has in the Target.
-        private readonly Dictionary<ElementId, ElementId> _targetIds = [];
-
         public Planning(ElementKindRegistry kinds, ModelComparison comparison, int postgresVersion)
         {
             (_kinds, _comparison) = (kinds, comparison);
@@ -53,11 +51,6 @@ public static class DeploymentPlanner
             foreach (var item in comparison.Differences.Where(item => drops || item.Difference.Kind != DifferenceKind.Drop))
             {
                 Set(item.Difference);
-            }
-
-            foreach (var element in Target.Elements.SelectMany(element => element.SelfAndDescendants()))
-            {
-                _targetIds.TryAdd(_context.ToSource(element.Id), element.Id);
             }
 
             _setAgain = comparison.Context.Options.Get(DeploymentOptions.OnUnverifiable) == UnverifiableAction.Warn
@@ -84,8 +77,15 @@ public static class DeploymentPlanner
             ForgetCarried();
             CheckNames();
             CheckUnverifiable();
-            var ordering = new OperationOrdering(_kinds, _context, [.. _operations.OrderBy(item => item.Key).SelectMany(item => item.Value)], ToTarget);
+            // All or nothing: a refactorlog only knows the names before and after, and not those of the middle.
+            ImmutableArray<Operation> renames = [.. PlanRenames()];
+            renames = [.. renames.Select((operation, place) => operation with { JoinsNext = place < renames.Length - 1 })];
+            var early = renames.Where(operation => operation.Kind == OperationKind.Create).Select(operation => operation.Element).ToHashSet();
+            var ordering = new OperationOrdering(_kinds, _context, [.. _operations.OrderBy(item => item.Key).SelectMany(item => item.Value).Where(operation => operation.Kind != OperationKind.Create || !early.Contains(operation.Element))]);
             var operations = Join(ordering.Order(out var cycle), ordering.Replaced);
+
+            // Their order is the one of the names, and nothing else has to be ready.
+            operations = operations.InsertRange(operations.Count(operation => operation.Phase < OperationPhase.Rename), renames);
             if (!cycle.IsEmpty)
             {
                 _diagnostics.Add(new(DeploymentPlan.NoOrder, null, DeploymentMessages.PGDT4004(string.Join(", ", cycle.Select(id => id.ToDisplay())))));
@@ -122,7 +122,32 @@ public static class DeploymentPlanner
             _operations[difference.Id] = _context.Plan(difference);
         }
 
-        private ElementId? ToTarget(ElementId id) => _targetIds.GetValueOrDefault(id) ?? Target.Find(id)?.Id;
+        /// <summary>The operations that rename, after the creation of the schemas that they need.</summary>
+        private IEnumerable<Operation> PlanRenames()
+        {
+            var created = new HashSet<ElementId>();
+            foreach (var step in _context.Renames.Steps)
+            {
+                if (step.Kind == RefactorOperationKind.MoveSchema)
+                {
+                    foreach (var place in _operations.Values.SelectMany(operations => operations).Where(operation => operation.Kind == OperationKind.Create && operation.Element.Name.Parts is [var schema] && schema == step.To.Name.Parts[0]
+                        && _kinds.FindRenamer(operation.Element.Kind)?.IsNamespace == true).ToList())
+                    {
+                        if (created.Add(place.Element))
+                        {
+                            yield return place with { Phase = OperationPhase.Rename };
+                        }
+                    }
+                }
+
+                foreach (var operation in _kinds.FindPart(step.From.Kind) is { } part ? [part.RenamePart(step.Element, step.From.Name.Name, step.To.Name.Name)]
+                    : step.Kind == RefactorOperationKind.Rename ? _kinds.FindRenamer(step.From.Kind)!.Rename(step.Element, step.To)
+                    : _kinds.FindRenamer(step.From.Kind)!.Move(step.Element, step.To))
+                {
+                    yield return operation with { Phase = OperationPhase.Rename };
+                }
+            }
+        }
 
         /// <summary>
         /// PostgreSQL refuses to drop what something else needs. What stays is then dropped before and created again
@@ -146,7 +171,7 @@ public static class DeploymentPlanner
                 // What belongs to an element goes with it, and does not mind a change.
                 var carried = new HashSet<(ElementId, ElementId)>(Target.Dependencies.Dependencies
                     .Where(dependency => dependency.Kind == DependencyKind.Automatic).Select(dependency => (dependency.Dependent, dependency.DependsOn)));
-                var broken = operations.Where(operation => operation.BreaksDependents).Select(operation => ToTarget(operation.Element)).OfType<ElementId>()
+                var broken = operations.Where(operation => operation.BreaksDependents).Select(operation => operation.Element).Where(id => Target.Find(id) is not null)
                     .Concat(dropped).Distinct()
 
                     // What is around says more than its parts.
@@ -161,7 +186,7 @@ public static class DeploymentPlanner
                             continue;
                         }
 
-                        var id = _context.ToSource(dependent);
+                        var id = dependent;
                         var wanted = Source.Find(id);
                         if (wanted is not null && changed.Contains(id) && !Needs(id, needed))
                         {
@@ -233,7 +258,7 @@ public static class DeploymentPlanner
 
         /// <summary>The elements of the Target that some operations drop, with all that they contain.</summary>
         private HashSet<ElementId> DroppedBy(IEnumerable<Operation> operations) =>
-            [.. operations.Where(operation => operation.Kind == OperationKind.Drop).Select(operation => ToTarget(operation.Element)).OfType<ElementId>()
+            [.. operations.Where(operation => operation.Kind == OperationKind.Drop).Select(operation => operation.Element).Where(id => Target.Find(id) is not null)
                 .SelectMany(id => Target.Find(id)!.SelfAndDescendants()).Select(element => element.Id)];
 
         /// <summary>Adds what PostgreSQL drops with something else, and says what was added.</summary>
@@ -241,7 +266,7 @@ public static class DeploymentPlanner
         {
             var carried = new HashSet<ElementId>();
             while (Target.Dependencies.Dependencies.Where(dependency => dependency.Kind == DependencyKind.Automatic && dropped.Contains(dependency.DependsOn)
-                && !carried.Contains(dependency.Dependent) && Source.Find(_context.ToSource(dependency.Dependent)) is null).Select(dependency => dependency.Dependent).ToList() is { Count: > 0 } found)
+                && !carried.Contains(dependency.Dependent) && Source.Find(dependency.Dependent) is null).Select(dependency => dependency.Dependent).ToList() is { Count: > 0 } found)
             {
                 carried.UnionWith(found);
                 dropped.UnionWith(found.SelectMany(id => Target.Find(id)?.SelfAndDescendants() ?? []).Select(element => element.Id));
@@ -280,7 +305,7 @@ public static class DeploymentPlanner
         /// <summary>Whether the old version of an element is still there when the new one is made.</summary>
         private bool IsReplacedBeside(ElementId target)
         {
-            var id = _context.ToSource(Target.TopLevelOf(target));
+            var id = Target.TopLevelOf(target);
             var kinds = _operations.GetValueOrDefault(id, []).Where(operation => operation.Element.Equals(id)).Select(operation => operation.Kind).ToList();
             return kinds.IndexOf(OperationKind.Create) is >= 0 and var created && kinds.LastIndexOf(OperationKind.Drop) > created;
         }
@@ -308,9 +333,8 @@ public static class DeploymentPlanner
         /// at the same level: one can know the column, and the other one only the table. It can also need something that
         /// needs it, such as a new view on a table that changes.
         /// </summary>
-        private bool Needs(ElementId dependent, ElementId target)
+        private bool Needs(ElementId dependent, ElementId needed)
         {
-            var needed = _context.ToSource(target);
             if (Source.Find(needed) is null)
             {
                 return false;
@@ -357,7 +381,7 @@ public static class DeploymentPlanner
 
             Difference With(Difference? known, ElementId id, Stack<ElementId> path)
             {
-                known ??= new(DifferenceKind.Alter, Source.Find(id), Target.Find(ToTarget(id)!), [], []);
+                known ??= new(DifferenceKind.Alter, Source.Find(id), Target.Find(id), [], []);
                 if (!path.TryPop(out _))
                 {
                     return change(known);
@@ -373,23 +397,30 @@ public static class DeploymentPlanner
         private void CheckNames()
         {
             var operations = _operations.OrderBy(item => item.Key).SelectMany(item => item.Value).ToList();
-            var renamed = operations.Where(operation => operation.Kind == OperationKind.Rename).Select(operation => ToTarget(operation.Element)).OfType<ElementId>().ToHashSet();
             var gone = DroppedBy(operations);
             AddCarried(gone);
             var kept = Target.Elements.SelectMany(element => element.SelfAndDescendants())
 
-                // The parts of an element that gets another name keep theirs.
-                .Where(element => !gone.Contains(element.Id) && !renamed.Contains(element.Id)).SelectMany(element => OwnNamesOf(_kinds, element)).ToLookup(item => item.Name, item => item.Id);
-            foreach (var operation in operations.Where(operation => operation.Kind is OperationKind.Create or OperationKind.Rename))
+                .Where(element => !gone.Contains(element.Id)).SelectMany(element => OwnNamesOf(_kinds, element)).ToLookup(item => item.Name, item => item.Id);
+            foreach (var operation in operations.Where(operation => operation.Kind == OperationKind.Create))
             {
-                var isNew = operation.Kind == OperationKind.Create;
-                var created = Source.Find(operation.Element);
-                foreach (var (name, id) in created is null ? [] : isNew ? NamesOf(_kinds, created) : OwnNamesOf(_kinds, created))
+                foreach (var (name, id) in Source.Find(operation.Element) is { } created ? NamesOf(_kinds, created) : [])
                 {
-                    if (kept[name].FirstOrDefault(other => !other.Equals(ToTarget(id))) is { } other)
+                    if (kept[name].FirstOrDefault(other => !other.Equals(id)) is { } other)
                     {
                         _diagnostics.Add(new(DeploymentPlan.NameTaken, null, DeploymentMessages.PGDT4005(id, DisplayName(id), DisplayName(other))));
                     }
+                }
+            }
+
+            // What is renamed cannot wait until something else goes.
+            foreach (var step in _context.Renames.Steps.Where(step => _kinds.Contains(step.To.Kind)))
+            {
+                var names = OwnNamesOf(_kinds, _context.Target.Find(step.To) ?? step.Element).Select(item => item.Name).ToHashSet();
+                if (_context.Target.Find(step.To) is not null && Target.Elements.SelectMany(element => element.SelfAndDescendants()).SelectMany(element => OwnNamesOf(_kinds, element))
+                    .FirstOrDefault(item => names.Contains(item.Name) && !item.Id.Equals(step.To)) is { Id: { } other })
+                {
+                    _diagnostics.Add(new(DeploymentPlan.NameTaken, null, DeploymentMessages.PGDT4005(step.To, DisplayName(step.To), DisplayName(other))));
                 }
             }
         }

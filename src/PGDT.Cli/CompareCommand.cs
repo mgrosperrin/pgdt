@@ -162,7 +162,7 @@ internal sealed partial class CommandLineTool
     private sealed record LoadedSides(LoadedSide Source, LoadedSide Target) : IAsyncDisposable
     {
         public ModelComparison Compare(OptionSet options) => ModelComparer.Compare(
-            ElementKinds.All, Source.Model, Target.Model, options, isSourceDatabase: Source.Database is not null, isTargetDatabase: Target.Database is not null);
+            ElementKinds.All, Source.Model, Target.Model, options, Source.Refactorlog, isSourceDatabase: Source.Database is not null, isTargetDatabase: Target.Database is not null);
 
         public async ValueTask DisposeAsync()
         {

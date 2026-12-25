@@ -41,7 +41,7 @@ A database project is a `.pgproj` file, built by MSBuild with the SDK `PGDT.Sdk`
 | `Build` | `**/*.sql` | The [definition scripts](../guides/writing-definition-scripts.md). Their order does not count |
 | `PreDeploy` | | Scripts to run before each deployment, in the order of the project file. They are not definition scripts |
 | `PostDeploy` | | Scripts to run after each deployment, in the same way |
-| `Refactorlog` | `**/*.refactorlog.json` | Reserved for the history of renamed objects. *Not used yet* |
+| `Refactorlog` | `**/*.refactorlog.json` | The [renamed objects](refactorlog.md) |
 | `ExtensionReference` | | An extension of PostgreSQL that the project uses |
 | `ProjectReference` | | Another database project. It is built first |
 | `ArtifactReference` | | A `.pgpac` file |

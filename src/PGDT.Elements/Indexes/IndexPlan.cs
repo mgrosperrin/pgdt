@@ -60,11 +60,6 @@ internal sealed class IndexPlan(Difference difference, PlanningContext context)
 
     private IEnumerable<Operation> Alter(Element wanted, Element current)
     {
-        if (difference.RenamedFrom is { } previous && !previous.Name.Name.Equals(_id.Name.Name, StringComparison.Ordinal))
-        {
-            yield return new(_id, OperationKind.Rename, $"ALTER INDEX {_schema.Append(current.Id.Name.Name).ToSql()} RENAME TO {SqlIdentifier.Quote(_id.Name.Name)}", IndexMessages.PlanRenameIndex(previous, _id));
-        }
-
         foreach (var operation in AlterOptions(difference, IndexKind.NameInSchema(_id)))
         {
             yield return operation;
@@ -109,14 +104,14 @@ internal sealed class IndexPlan(Difference difference, PlanningContext context)
     /// <summary>Whether the new index can be built while the old one is in use.</summary>
     private bool CanSwap(Element current)
     {
-        if (!context.Options.Get(IndexKind.CreateConcurrently) || FindTargetTable() is null || IsNeeded() || difference.RenamedFrom is not null)
+        if (!context.Options.Get(IndexKind.CreateConcurrently) || FindTargetTable() is null || IsNeeded())
         {
             return false;
         }
 
         // An index that PostgreSQL does not use is only in the way. The old one stays until everything else is done, so what it uses must stay too.
         return !current.Get(IndexKind.IsInvalid) && context.Target.Dependencies.DependenciesOf(current.Id).All(dependency =>
-            context.Source.Find(context.ToSource(dependency.DependsOn)) is { } wanted && context.Target.Find(dependency.DependsOn) is { } used
+            context.Source.Find(dependency.DependsOn) is { } wanted && context.Target.Find(dependency.DependsOn) is { } used
             && (used.Id.Kind != ColumnKind.KindId || ColumnProperties.All(property => Equals(wanted.ValueOf(property), used.ValueOf(property)))));
     }
 
@@ -145,7 +140,7 @@ internal sealed class IndexPlan(Difference difference, PlanningContext context)
     private Element? FindTargetTable()
     {
         var table = new ElementId(TableKind.KindId, _id.Name.Qualifier!);
-        return context.Target.Elements.FirstOrDefault(element => element.Id.Kind == TableKind.KindId && context.ToSource(element.Id).Equals(table));
+        return context.Target.Elements.FirstOrDefault(element => element.Id.Kind == TableKind.KindId && element.Id.Equals(table));
     }
 
     private Operation Comment(Element index) => new(

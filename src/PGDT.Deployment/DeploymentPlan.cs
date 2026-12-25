@@ -40,6 +40,9 @@ public sealed record DeploymentPlan(
     /// <summary>The number of operations that come before everything, the scripts of the project included, and are committed.</summary>
     public int FirstCount => Operations.TakeWhile(operation => operation.Phase == OperationPhase.First).Count();
 
+    /// <summary>The operations that come next, and give everything its new name. The rest of the plan only knows these names.</summary>
+    public ImmutableArray<Operation> Renames => [.. Operations.Skip(FirstCount).TakeWhile(operation => operation.Phase == OperationPhase.Rename)];
+
     /// <summary>Whether something makes the plan impossible.</summary>
     public bool HasErrors => Diagnostics.Any(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error);
 }

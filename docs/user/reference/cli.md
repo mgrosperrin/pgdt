@@ -100,3 +100,26 @@ pgdt publish --source <side> [--target <side>] [--profile <path>] [--dry-run] [o
 | `--dry-run` | `publish` | Runs everything in a transaction, then cancels it |
 
 Every option of the [publish profile](publish-profile.md) is also an option of the three commands: `lockTimeout` is `--lock-timeout`.
+
+## refactor
+
+```
+pgdt refactor rename --project <path> --element <name> --to <name> [--no-propagate] [--log <path>]
+pgdt refactor list   --project <path>
+pgdt refactor prune  --project <path> (--before <yyyy-MM-dd> | --all) [--yes]
+```
+
+`rename` changes a name in the scripts of a project and records it in the [refactorlog](refactorlog.md). `list` shows what is recorded, and `prune` removes it: see [Rename an object](../guides/renaming.md).
+
+| Option | Commands | Meaning |
+|---|---|---|
+| `--project <path>` | all | The `.pgproj` file, or a build manifest |
+| `--element <name>` | `rename` | What to rename: `app.orders`, `app.orders.total`, or with its [kind](refactorlog.md#kinds), `table:app.orders` |
+| `--to <name>` | `rename` | The new name, or the new schema and the same name |
+| `--no-propagate` | `rename` | Only records the rename |
+| `--log <path>` | `rename` | The file to record it in. Needed when the project has several. Without any: `<name of the package>.refactorlog.json`, next to the project |
+| `--before <yyyy-MM-dd>` | `prune` | Removes what was recorded before this day, in UTC |
+| `--all` | `prune` | Removes everything |
+| `--yes` | `prune` | Does not ask |
+
+`rename` writes all files or none. When it cannot rename, the exit code is 1.

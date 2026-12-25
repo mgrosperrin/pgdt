@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <ProjectReference Include="../../src/PGDT.Comparison/PGDT.Comparison.csproj" />
+    <ProjectReference Include="../../src/PGDT.Elements/PGDT.Elements.csproj" />
+    <ProjectReference Include="../../src/PGDT.Refactoring/PGDT.Refactoring.csproj" />
+  </ItemGroup>
+
+</Project>

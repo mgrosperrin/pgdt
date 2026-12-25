@@ -73,7 +73,7 @@ public sealed class ComparisonReportTests
             CREATE TABLE shell.b (id int)
             """);
         return Report(
-            ModelComparer.Compare(ToyProject.Kinds, source, target, renames: [KeyValuePair.Create(Toy.Table("app", "previous"), Toy.Table("app", "renamed"))]), culture);
+            ModelComparer.Compare(ToyProject.Kinds, source, target, refactorlog: Renames.Log((Toy.Table("app", "previous"), Toy.Table("app", "renamed")))), culture);
     }
 
     private static ComparisonReport Report(ModelComparison comparison, CultureInfo? culture = null) => new(

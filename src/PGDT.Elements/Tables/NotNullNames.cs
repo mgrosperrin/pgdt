@@ -25,7 +25,7 @@ internal static class NotNullNames
     /// <param name="column">A column of the Target.</param>
     /// <param name="context">What the plan can see.</param>
     public static string After(Element column, PlanningContext context) =>
-        Of(column) is { } name && WantedNames(context.ToSource(column.Id).Name.Qualifier!, except: context.ToSource(column.Id), context).Contains(name)
+        Of(column) is { } name && WantedNames(column.Id.Name.Qualifier!, except: column.Id, context).Contains(name)
             ? NewName(column, context)
             : Of(column) ?? Usual(column.Id);
 
@@ -36,23 +36,23 @@ internal static class NotNullNames
     public static IEnumerable<Operation> Release(ElementId id, string name, PlanningContext context)
     {
         var table = context.PostgresVersion < 18 ? null : FindTable(id.Name.Qualifier!, context);
-        var holder = table?.Children.FirstOrDefault(child => child.Id.Kind == ColumnKind.KindId && Of(child) == name && !context.ToSource(child.Id).Equals(id));
+        var holder = table?.Children.FirstOrDefault(child => child.Id.Kind == ColumnKind.KindId && Of(child) == name && !child.Id.Equals(id));
         if (holder is not null)
         {
-            // Nothing has its new name yet in the phase Early.
             yield return new(
                 id, OperationKind.Alter, $"ALTER TABLE {table!.Id.Name.ToSql()} RENAME CONSTRAINT {SqlIdentifier.Quote(name)} TO {SqlIdentifier.Quote(NewName(holder, context))}",
-                TableMessages.PlanRenameNotNull(context.ToSource(holder.Id)))
+                TableMessages.PlanRenameNotNull(holder.Id))
             { Phase = OperationPhase.Early };
         }
     }
 
-    private static string? Of(Element column) => !column.Get(ColumnKind.IsNotNull) ? null : column.Get(ColumnKind.NotNullName) ?? column.Get(ColumnKind.NumberedNotNullName) ?? Usual(column.Id);
+    /// <summary>The name of the constraint of a column, or <see langword="null"/> when the column accepts NULL.</summary>
+    public static string? Of(Element column) => !column.Get(ColumnKind.IsNotNull) ? null : column.Get(ColumnKind.NotNullName) ?? column.Get(ColumnKind.NumberedNotNullName) ?? Usual(column.Id);
 
     /// <summary>One that PostgreSQL could have given, so that it can stay.</summary>
     private static string NewName(Element column, PlanningContext context)
     {
-        var wanted = WantedNames(context.ToSource(column.Id).Name.Qualifier!, except: null, context);
+        var wanted = WantedNames(column.Id.Name.Qualifier!, except: null, context);
         var table = context.Target.ParentOf(column.Id)!;
         var used = table.Children.Select(child => child.Id.Kind == ColumnKind.KindId ? Of(child) : child.Id.Name.Name).ToHashSet(StringComparer.Ordinal);
 
@@ -78,5 +78,5 @@ internal static class NotNullNames
     ];
 
     private static Element? FindTable(QualifiedName name, PlanningContext context) =>
-        context.Target.Elements.FirstOrDefault(element => element.Id.Kind == TableKind.KindId && context.ToSource(element.Id).Name.Equals(name));
+        context.Target.Elements.FirstOrDefault(element => element.Id.Kind == TableKind.KindId && element.Id.Name.Equals(name));
 }

@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using PGDT.Core.Refactoring;
 using PGDT.Package;
 
 namespace PGDT.Compilation;
@@ -19,11 +20,16 @@ public sealed class LoadedProject
 
     internal ImmutableArray<PackageFile> Scripts { get; init; } = [];
 
-    internal ImmutableArray<PackageFile> PreDeploymentScripts { get; init; } = [];
+    /// <summary>What runs before a deployment.</summary>
+    public ImmutableArray<PackageFile> PreDeploymentScripts { get; internal init; } = [];
 
-    internal ImmutableArray<PackageFile> PostDeploymentScripts { get; init; } = [];
+    /// <summary>What runs after a deployment.</summary>
+    public ImmutableArray<PackageFile> PostDeploymentScripts { get; internal init; } = [];
 
     internal ImmutableArray<PackageReference> References { get; init; } = [];
+
+    /// <summary>The names that the elements had, from all the files of the project.</summary>
+    public Refactorlog Refactorlog { get; internal init; } = Refactorlog.Empty;
 
     /// <summary>What to put in the Package.</summary>
     /// <param name="result">Of <see cref="Compilation"/>, without errors.</param>
@@ -41,6 +47,7 @@ public sealed class LoadedProject
             PreDeploymentScripts = PreDeploymentScripts,
             PostDeploymentScripts = PostDeploymentScripts,
             References = References,
+            Refactorlog = Refactorlog,
         };
     }
 }

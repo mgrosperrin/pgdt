@@ -73,6 +73,10 @@
     <value>Usage: {command}</value>
     <comment>command: what to type, never translated.</comment>
   </data>
+  <data name="PGDT0024" xml:space="preserve">
+    <value>The project does not have the file {path}, so no deployment would know the new names in it. Add it to the project: a Refactorlog item in a project file, or an item of the kind refactorlog in a build manifest.</value>
+    <comment>path: a file. Refactorlog and refactorlog are what to type.</comment>
+  </data>
   <data name="usage.command" xml:space="preserve">
     <value>{command} is not a command.</value>
     <comment>command: a word that the user typed.</comment>
@@ -193,5 +197,97 @@
   </data>
   <data name="publish.nothing" xml:space="preserve">
     <value>There is nothing to do.</value>
+  </data>
+  <data name="PGDT0023" xml:space="preserve">
+    <value>PGDT cannot use the project {project}: {reason}</value>
+    <comment>project: what the user typed, such as a path. reason: a whole sentence.</comment>
+  </data>
+  <data name="project.missing" xml:space="preserve">
+    <value>There is no such file. Give a project (.pgproj) or a build manifest (.json).</value>
+    <comment>.pgproj, .json: do not translate.</comment>
+  </data>
+  <data name="project.noDotnet" xml:space="preserve">
+    <value>The .NET SDK is needed to read a project. Install it.</value>
+  </data>
+  <data name="help.command.refactorRename" xml:space="preserve">
+    <value>Gives something another name or another schema: changes the scripts, and records it so that a deployment keeps the data.</value>
+    <comment>Description of the command refactor rename.</comment>
+  </data>
+  <data name="help.command.refactorList" xml:space="preserve">
+    <value>Shows the renames that the project has recorded.</value>
+    <comment>Description of the command refactor list.</comment>
+  </data>
+  <data name="help.command.refactorPrune" xml:space="preserve">
+    <value>Removes recorded renames that all databases have.</value>
+    <comment>Description of the command refactor prune.</comment>
+  </data>
+  <data name="help.option.project" xml:space="preserve">
+    <value>The project: a .pgproj file or a build manifest.</value>
+    <comment>.pgproj: do not translate.</comment>
+  </data>
+  <data name="help.option.element" xml:space="preserve">
+    <value>What to rename, such as app.orders, app.orders.total or table:app.orders.</value>
+    <comment>The names are examples.</comment>
+  </data>
+  <data name="help.option.to" xml:space="preserve">
+    <value>The new name, or the new schema and the same name, such as sales.orders.</value>
+    <comment>sales.orders is an example.</comment>
+  </data>
+  <data name="help.option.noPropagate" xml:space="preserve">
+    <value>Only records the rename. The scripts have the new name already, or you change them.</value>
+  </data>
+  <data name="help.option.log" xml:space="preserve">
+    <value>The file to record the rename in, when the project has several.</value>
+  </data>
+  <data name="help.option.before" xml:space="preserve">
+    <value>Removes what was recorded before this day (UTC).</value>
+  </data>
+  <data name="help.option.all" xml:space="preserve">
+    <value>Removes everything.</value>
+  </data>
+  <data name="help.option.yes" xml:space="preserve">
+    <value>Does not ask.</value>
+  </data>
+  <data name="usage.to" xml:space="preserve">
+    <value>--to must be another name, or the same name in another schema. For both, do one after the other.</value>
+    <comment>--to: do not translate.</comment>
+  </data>
+  <data name="usage.element" xml:space="preserve">
+    <value>The project does not have {element}, or PGDT cannot rename it.</value>
+    <comment>element: a name that the user typed.</comment>
+  </data>
+  <data name="usage.elementKinds" xml:space="preserve">
+    <value>{element} can be several things. Write one of: {elements}.</value>
+    <comment>element: a name that the user typed. elements: a list such as table:app.a, enum:app.a.</comment>
+  </data>
+  <data name="usage.log" xml:space="preserve">
+    <value>The project has several files of renames. Say which one with --log.</value>
+    <comment>--log: do not translate.</comment>
+  </data>
+  <data name="usage.prune" xml:space="preserve">
+    <value>Say what to remove: --before or --all.</value>
+    <comment>--before, --all: do not translate.</comment>
+  </data>
+  <data name="refactor.changed" xml:space="preserve">
+    <value>{path}: changes: {count}.</value>
+    <comment>path: a file. count: a number, which can be 1.</comment>
+  </data>
+  <data name="refactor.recorded" xml:space="preserve">
+    <value>Recorded in {path}:</value>
+    <comment>path: a file. Above a list.</comment>
+  </data>
+  <data name="refactor.confirm" xml:space="preserve">
+    <value>A database that does not have these new names yet loses the data of what was renamed. Remove from the project: {count}? Type y for yes.</value>
+    <comment>count: a number of renames. y: do not translate.</comment>
+  </data>
+  <data name="refactor.unchanged" xml:space="preserve">
+    <value>Nothing was changed.</value>
+  </data>
+  <data name="refactor.nothing" xml:space="preserve">
+    <value>There is nothing to remove.</value>
+  </data>
+  <data name="refactor.removed" xml:space="preserve">
+    <value>Removed: {count}.</value>
+    <comment>count: a number of renames.</comment>
   </data>
 </root>

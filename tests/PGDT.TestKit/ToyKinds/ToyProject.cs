@@ -5,6 +5,7 @@ using PGDT.Core.Diagnostics;
 using PGDT.Core.Kinds;
 using PGDT.Core.Modeling;
 using PGDT.Core.Options;
+using PGDT.Core.Refactoring;
 using PGDT.Text;
 
 namespace PGDT.TestKit.ToyKinds;
@@ -39,7 +40,7 @@ public static class ToyProject
         ProjectCompilation.Create(Kinds, options).WithAddedFiles(scripts.Select((script, index) =>
             KeyValuePair.Create(string.Create(CultureInfo.InvariantCulture, $"{index + 1}.sql"), SourceText.From(script))));
 
-    /// <summary>Compares two Models. The names in <paramref name="renames"/> go from the Target to the Source.</summary>
+    /// <summary>Compares two Models, once the renames are done, one after the other, in the Target.</summary>
     public static ImmutableArray<Difference> Compare(Model source, Model target, params (ElementId From, ElementId To)[] renames) =>
         Compare(Context(source, target, null, renames));
 
@@ -54,6 +55,7 @@ public static class ToyProject
         var removal = target.CreationOrder().Order.Reverse().ToList();
         return
         [
+            .. comparison.Renames.Steps.SelectMany(step => Kinds.FindRenamer(step.From.Kind)!.Rename(step.Element, step.To)),
             .. Compare(comparison)
                 .OrderBy(difference => difference.Kind == DifferenceKind.Drop
                     ? removal.IndexOf(difference.Target!.Id) - removal.Count
@@ -64,11 +66,11 @@ public static class ToyProject
     }
 
     private static ComparisonContext Context(Model source, Model target, OptionSet? options, (ElementId From, ElementId To)[] renames) =>
-        new(source, target, options, renames.Select(rename => KeyValuePair.Create(rename.From, rename.To)));
+        new(source, renames.Aggregate(TargetRenames.None(target), (done, rename) => done.Then(Kinds, rename.From, rename.To)), options);
 
     private static ImmutableArray<Difference> Compare(ComparisonContext context)
     {
-        var targets = context.Target.Elements.Where(element => element.IsDeployed).ToDictionary(element => context.ToSource(element.Id));
+        var targets = context.Target.Elements.Where(element => element.IsDeployed).ToDictionary(element => element.Id);
         var comparer = new ElementComparer(Kinds, context);
         var differences = context.Source.Elements.Where(element => element.IsDeployed)
             .Select(element => comparer.Compare(element, targets.Remove(element.Id, out var match) ? match : null))

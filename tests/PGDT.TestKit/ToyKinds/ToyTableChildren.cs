@@ -8,7 +8,7 @@ using PgSqlParser;
 namespace PGDT.TestKit.ToyKinds;
 
 /// <summary>A child kind with its own reader, comparison and planner.</summary>
-public sealed class ToyColumnKind : IElementKind, IStatementBinder, IReferenceResolver, ICatalogReader, IPropertyComparer, IElementPlanner
+public sealed class ToyColumnKind : IElementKind, IStatementBinder, IReferenceResolver, ICatalogReader, IPropertyComparer, IElementPlanner, IElementRenamer
 {
     /// <summary>The id of the kind.</summary>
     public const string KindId = "toy-column";
@@ -83,6 +83,10 @@ public sealed class ToyColumnKind : IElementKind, IStatementBinder, IReferenceRe
     /// <inheritdoc />
     public IEnumerable<Operation> PlanCreatedWithParent(Element child, PlanningContext context) =>
         child.Comment is null ? [] : [PlanComment(child)];
+
+    /// <inheritdoc />
+    public IEnumerable<Operation> Rename(Element element, ElementId newId) =>
+        [new(newId, OperationKind.Rename, $"ALTER TABLE {element.Id.Name.Qualifier!.ToSql()} RENAME COLUMN {SqlIdentifier.Quote(element.Id.Name.Name)} TO {SqlIdentifier.Quote(newId.Name.Name)}", ToyMessages.ToyPlanRename(DisplayName, element.Id, newId))];
 
     /// <inheritdoc />
     public ComparisonResult? Compare(ElementProperty definition, Element source, Element target, ComparisonContext context) =>

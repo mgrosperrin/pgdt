@@ -3,6 +3,7 @@ using PGDT.Core.Diagnostics;
 using PGDT.Core.Messages;
 using PGDT.Core.Modeling;
 using PGDT.Core.Options;
+using PGDT.Core.Refactoring;
 
 namespace PGDT.Core.Kinds;
 
@@ -33,6 +34,12 @@ public enum OperationPhase
     /// for a new value of an enumeration. It must do no harm when the deployment then fails.
     /// </summary>
     First,
+
+    /// <summary>
+    /// New names, in the order of the Refactorlog. Before, everything has the names of the database; after, those of the
+    /// Source. Only <see cref="IElementRenamer"/> and <see cref="IPartRenamer"/> give such operations.
+    /// </summary>
+    Rename,
 
     /// <summary>Before any structural change, such as dropping a foreign key.</summary>
     Early,
@@ -68,12 +75,13 @@ public sealed record Operation(ElementId Element, OperationKind Kind, string Sql
 
     /// <summary>
     /// The SQL condition that tells whether there is data to destroy, such as <c>EXISTS (SELECT FROM "app"."t")</c>. It
-    /// runs before any other operation, so it uses the names of the Target. Without it, the data is supposed to be there.
+    /// runs before any other change, once everything has its new name (<see cref="OperationPhase.Rename"/>). Without it,
+    /// the data is supposed to be there.
     /// </summary>
     public string? DataLossCondition { get; init; }
 
     /// <summary>
-    /// The tables that <see cref="DataLossCondition"/> reads, with their names in the Target. The deployment locks them
+    /// The tables that <see cref="DataLossCondition"/> reads, by the names that they then have. The deployment locks them
     /// before it looks, so that nobody adds data before the change.
     /// </summary>
     public ImmutableArray<QualifiedName> DataLossTables { get; init; } = [];
@@ -113,8 +121,8 @@ public sealed record Operation(ElementId Element, OperationKind Kind, string Sql
 public interface IElementPlanner : IElementPart
 {
     /// <summary>
-    /// The operations for one Difference, in order. <see cref="PlanningContext"/> calls it when the element is created,
-    /// dropped or renamed, or when a property of this part differs; the children are planned separately.
+    /// The operations for one Difference, in order. <see cref="PlanningContext"/> calls it when the element is created
+    /// or dropped, or when a property of this part differs; the children are planned separately.
     /// </summary>
     /// <remarks>
     /// A kind that cannot change an element in place gives a <see cref="OperationKind.Drop"/> and a
@@ -204,8 +212,14 @@ public sealed class PlanningContext(ElementKindRegistry kinds, ComparisonContext
     /// <summary>The options of the deployment.</summary>
     public OptionSet Options => comparison.Options;
 
-    /// <summary>The id that an element of the Target has once everything is renamed.</summary>
-    public ElementId ToSource(ElementId targetId) => comparison.ToSource(targetId);
+    /// <summary>
+    /// What an element is called until the renames, in <see cref="OperationPhase.First"/> and in the scripts of the user
+    /// that run before.
+    /// </summary>
+    public ElementId ToDatabase(ElementId id) => comparison.Renames.ToDatabase(id);
+
+    /// <summary>What the deployment renames before anything else.</summary>
+    public TargetRenames Renames => comparison.Renames;
 
     /// <summary>The operations for a Difference, from its kind, the facets of the kind, and its children.</summary>
     /// <exception cref="InvalidOperationException">Something differs that nothing can plan.</exception>
@@ -232,11 +246,9 @@ public sealed class PlanningContext(ElementKindRegistry kinds, ComparisonContext
 
         if (mustReplace && difference is { Source: { } created, Target: { } replaced })
         {
-            // An element that has another name too is dropped with the old one: nothing renames it before.
-            var droppedId = difference.IsRenamed ? replaced.Id : ToSource(replaced.Id);
             return
             [
-                .. Plan(new(DifferenceKind.Drop, null, replaced, [], []) { Id = droppedId })
+                .. Plan(new(DifferenceKind.Drop, null, replaced, [], []))
                     .Concat(Plan(new(DifferenceKind.Create, created, null, [], [])))
                     .Select(operation => operation with { Reason = operation.Reason ?? difference.Recreation }),
             ];
@@ -261,7 +273,7 @@ public sealed class PlanningContext(ElementKindRegistry kinds, ComparisonContext
         ];
 
         bool IsFor(IElementPart part, bool isKind) =>
-            (isKind && (difference.Kind != DifferenceKind.Alter || difference.IsRenamed || difference.Find(ElementProperty.Comment) is not null))
+            (isKind && (difference.Kind != DifferenceKind.Alter || difference.Find(ElementProperty.Comment) is not null))
             || part.Properties.Any(property => difference.Find(property) is not null);
     }
 
@@ -283,7 +295,7 @@ public sealed class PlanningContext(ElementKindRegistry kinds, ComparisonContext
         foreach (var property in kinds.PartsOf(target.Id.Kind).SelectMany(part => part.Properties))
         {
             if (property.Absence == PropertyAbsence.Unmanaged && !source.Values.ContainsKey(property.Name)
-                && comparison.ToSource(target.ValueOf(property)) is { } value)
+                && target.ValueOf(property) is { } value)
             {
                 source.Values.Add(property.Name, value);
             }
@@ -292,7 +304,7 @@ public sealed class PlanningContext(ElementKindRegistry kinds, ComparisonContext
         var children = source.Children.ToDictionary(child => child.Id);
         foreach (var child in target.Children)
         {
-            if (children.TryGetValue(comparison.ToSource(child.Id), out var match))
+            if (children.TryGetValue(child.Id, out var match))
             {
                 KeepUnmanaged(match, child);
             }

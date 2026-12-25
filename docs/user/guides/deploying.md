@@ -64,7 +64,7 @@ If you accept the loss, use `--block-on-possible-data-loss=false`. Do not put it
 | `transactionMode` | Effect | If a step fails |
 |---|---|---|
 | `single` (default) | One transaction for everything | Nothing has changed, except new values of enumerations |
-| `perBatch` | One transaction for each step, or for all the steps of a type that is [replaced](../objects/types.md#types-that-are-replaced). Locks are held for less time | The steps before stay applied |
+| `perBatch` | One transaction for each step. All the [renames](renaming.md) share one, and so do the steps of a type that is [replaced](../objects/types.md#types-that-are-replaced). Locks are held for less time | The steps before stay applied |
 | `none` | No transaction | Everything that ran stays applied, even a part of a step |
 
 PostgreSQL cannot run some statements in a transaction. With `single`, PGDT commits what comes before such a step, runs it alone, and starts another transaction. The report and the script say so.

@@ -176,10 +176,6 @@
     <value>Its JSON is not right near {member}, line {line}.</value>
     <comment>Follows: The build manifest cannot be used. member: a JSON path, such as $.items[0].</comment>
   </data>
-  <data name="manifest.later" xml:space="preserve">
-    <value>This version of PGDT does not support the value {value} of {member} yet.</value>
-    <comment>Follows: The build manifest cannot be used. member: a place in the JSON file.</comment>
-  </data>
   <data name="manifest.missing" xml:space="preserve">
     <value>{member} is missing.</value>
     <comment>Follows: The build manifest cannot be used. member: a place in the JSON file.</comment>

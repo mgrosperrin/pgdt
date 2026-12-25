@@ -11,10 +11,13 @@ using PgSqlParser;
 namespace PGDT.Elements.Types;
 
 /// <summary>An enumeration: a type with a list of values.</summary>
-public sealed class EnumKind : IElementKind, IStatementBinder, ICatalogReader, IElementPlanner
+public sealed class EnumKind : IElementKind, IStatementBinder, ICatalogReader, IElementPlanner, IElementRenamer, IPartRenamer
 {
     /// <summary>The id of the kind.</summary>
     public const string KindId = "enum";
+
+    /// <summary>The kind of a value in the id that a Refactorlog gives it. It is not an element.</summary>
+    public const string LabelKind = "enum-value";
 
     /// <summary>The values, in the order that comparisons use.</summary>
     public static readonly ElementProperty<ImmutableArray<string>> Labels = ElementProperty.TextList("labels", TypeMessages.EnumPropertyLabels());
@@ -85,11 +88,41 @@ public sealed class EnumKind : IElementKind, IStatementBinder, ICatalogReader, I
         type.Set(Labels, labels);
     }
 
-    /// <summary>PostgreSQL can only add values.</summary>
+    /// <inheritdoc />
+    public string PartKind => LabelKind;
+
+    /// <inheritdoc />
+    public ImmutableArray<string> GetPartNames(Element element)
+    {
+        ArgumentNullException.ThrowIfNull(element);
+        return element.Get(Labels);
+    }
+
+    /// <inheritdoc />
+    public Operation RenamePart(Element element, string oldName, string newName)
+    {
+        ArgumentNullException.ThrowIfNull(element);
+        return new(
+            element.Id, OperationKind.Rename, $"ALTER TYPE {element.Id.Name.ToSql()} RENAME VALUE {SqlLiteral.Quote(oldName)} TO {SqlLiteral.Quote(newName)}",
+            TypeMessages.PlanRenameLabel(oldName, element.Id, newName));
+    }
+
+    /// <inheritdoc />
+    public void RenamePart(ElementBuilder element, string oldName, string newName)
+    {
+        ArgumentNullException.ThrowIfNull(element);
+        element.Set(Labels, [.. element.Get(Labels).Select(label => label == oldName ? newName : label)]);
+    }
+
+    /// <summary>
+    /// PostgreSQL can only add values, and only before any other change (<see cref="OperationPhase.First"/>): one that
+    /// takes the old name of another one comes too soon.
+    /// </summary>
     public bool MustReplace(Difference difference, PlanningContext context)
     {
         ArgumentNullException.ThrowIfNull(difference);
-        return difference.Find(Labels) is not null && !IsExtended(difference);
+        return difference.Find(Labels) is not null
+            && (!IsExtended(difference) || difference.RenamedParts.Any(part => difference.Source!.Get(Labels).Contains(part.From.Name.Name) && !difference.Target!.Get(Labels).Contains(part.From.Name.Name)));
     }
 
     /// <inheritdoc />
@@ -100,6 +133,25 @@ public sealed class EnumKind : IElementKind, IStatementBinder, ICatalogReader, I
         var replaced = TypeNames.SetAside(difference, "TYPE", context);
         return difference.Find(Labels) is null || IsExtended(difference) || context.Options.Get(ReplaceEnums) ? replaced
             : replaced with { Operations = [.. replaced.Operations.Select(operation => operation with { Refusal = new(CannotRemoveLabels, null, TypeMessages.PGDT4014(difference.Id, ReplaceEnums.Name)) })] };
+    }
+
+    /// <inheritdoc />
+    public bool CanMove(Element element) => true;
+
+    /// <inheritdoc />
+    public IEnumerable<Operation> Rename(Element element, ElementId newId)
+    {
+        ArgumentNullException.ThrowIfNull(element);
+        ArgumentNullException.ThrowIfNull(newId);
+        return [TypeOperations.Rename(element, newId, "TYPE")];
+    }
+
+    /// <inheritdoc />
+    public IEnumerable<Operation> Move(Element element, ElementId newId)
+    {
+        ArgumentNullException.ThrowIfNull(element);
+        ArgumentNullException.ThrowIfNull(newId);
+        return [TypeOperations.Move(element, newId, "TYPE")];
     }
 
     /// <inheritdoc />
@@ -123,13 +175,14 @@ public sealed class EnumKind : IElementKind, IStatementBinder, ICatalogReader, I
         else if (difference.Find(Labels) is not null)
         {
             var known = difference.Target!.Get(Labels).ToHashSet(StringComparer.Ordinal);
+            var database = context.ToDatabase(id).Name.ToSql();
             for (var index = 0; index < labels.Length; index++)
             {
                 if (known.Add(labels[index]))
                 {
-                    // The one before is there already: it was, or it was just added.
-                    var place = index > 0 ? $" AFTER {SqlLiteral.Quote(labels[index - 1])}" : known.Count > 1 ? $" BEFORE {SqlLiteral.Quote(difference.Target.Get(Labels)[0])}" : "";
-                    yield return new(id, OperationKind.Alter, $"ALTER TYPE {difference.Target.Id.Name.ToSql()} ADD VALUE {SqlLiteral.Quote(labels[index])}{place}", TypeMessages.PlanAddLabel(labels[index], id))
+                    // The one before is there already: it was, or it was just added. Nothing has its new name yet.
+                    var place = index > 0 ? $" AFTER {OldLabel(labels[index - 1])}" : known.Count > 1 ? $" BEFORE {OldLabel(difference.Target.Get(Labels)[0])}" : "";
+                    yield return new(id, OperationKind.Alter, $"ALTER TYPE {database} ADD VALUE {SqlLiteral.Quote(labels[index])}{place}", TypeMessages.PlanAddLabel(labels[index], id))
                     {
                         // PostgreSQL refuses to use the value before it is committed.
                         Phase = OperationPhase.First,
@@ -138,10 +191,12 @@ public sealed class EnumKind : IElementKind, IStatementBinder, ICatalogReader, I
             }
         }
 
-        foreach (var operation in TypeOperations.RenameAndComment(difference, "TYPE"))
+        foreach (var operation in TypeOperations.Comment(difference, "TYPE"))
         {
             yield return operation;
         }
+
+        string OldLabel(string label) => SqlLiteral.Quote(difference.RenamedParts.Where(part => part.To.Name.Name == label).Select(part => part.From.Name.Name).FirstOrDefault(label));
     }
 
     /// <summary>Whether the values of the Target are still there, in the same order.</summary>

@@ -87,6 +87,8 @@ public class TypeOracleTests(PostgresFixture postgres)
         ("CREATE TYPE e AS ENUM ('a'); CREATE TABLE t (a e, CHECK (a IN ('a', 'b')))", "PGDT2034", PostgresErrorCodes.InvalidTextRepresentation),
         ("CREATE TYPE e AS ENUM ('a'); CREATE TABLE t (a e, b e[], CHECK ('b' = ANY (b)))", "PGDT2034", PostgresErrorCodes.InvalidTextRepresentation),
         ("CREATE TYPE e AS ENUM ('a'); CREATE TABLE t (a e, CHECK (CASE a WHEN 'b' THEN true END))", "PGDT2034", PostgresErrorCodes.InvalidTextRepresentation),
+        ("CREATE TYPE e AS ENUM ('a'); CREATE TABLE t (a e, CHECK (a = ANY (ARRAY['a', 'b']::e[])))", "PGDT2034", PostgresErrorCodes.InvalidTextRepresentation),
+        ("CREATE TYPE e AS ENUM ('a'); CREATE TABLE t (a e[] DEFAULT '{a, b}'::e[])", "PGDT2034", PostgresErrorCodes.InvalidTextRepresentation),
         ("CREATE TYPE e AS ENUM ('a'); CREATE DOMAIN d AS e DEFAULT 'b'", "PGDT2034", PostgresErrorCodes.InvalidTextRepresentation),
         ("CREATE DOMAIN d AS nothing", "PGDT2010", PostgresErrorCodes.UndefinedObject),
         ("CREATE DOMAIN d AS d", "PGDT2010", PostgresErrorCodes.UndefinedObject),

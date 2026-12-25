@@ -46,8 +46,8 @@ As in PostgreSQL, names without quotes are in lowercase: `Customer` is `customer
 |---|---|
 | `DROP` | Remove the `CREATE` statement |
 | `ALTER TABLE ... ADD`, `ALTER TYPE`, `ALTER VIEW`... | Change the `CREATE` statement |
-| `RENAME`, `SET SCHEMA` | Write the new name in `CREATE`, and record the rename in the refactorlog (*not available yet*) |
-| `INSERT`, `UPDATE`, `DELETE`, `COPY`, `SELECT`, `CALL`, `DO` | A script that runs before or after the deployment (*not available yet*) |
+| `RENAME`, `SET SCHEMA` | Use [`pgdt refactor rename`](renaming.md): it changes the scripts and records the rename |
+| `INSERT`, `UPDATE`, `DELETE`, `COPY`, `SELECT`, `CALL`, `DO` | A script that runs before or after the deployment |
 | `CREATE TABLE ... AS`, `SELECT INTO` | `CREATE TABLE` with its columns |
 | `CREATE ROLE`, `CREATE DATABASE`, `CREATE TABLESPACE` | Outside the project: they belong to the server |
 | `BEGIN`, `COMMIT` | Remove them: the deployment chooses its transactions |

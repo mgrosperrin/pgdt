@@ -13,7 +13,7 @@ namespace PGDT.Elements.Indexes;
 
 /// <summary>An index of a table. The one of a primary key, or of another constraint, is a part of the constraint.</summary>
 /// <remarks>It is a child of its table, which decides its schema: <c>app.t.i</c> is the index <c>app.i</c> of <c>app.t</c>.</remarks>
-public sealed class IndexKind : IStatementBinder, INameGenerator, IReferenceResolver, ICatalogReader, IPropertyComparer, IElementPlanner
+public sealed class IndexKind : IStatementBinder, INameGenerator, IReferenceResolver, ICatalogReader, IPropertyComparer, IElementPlanner, IElementRenamer, INameRewriter
 {
     /// <summary>The id of the kind.</summary>
     public const string KindId = "index";
@@ -149,6 +149,22 @@ public sealed class IndexKind : IStatementBinder, INameGenerator, IReferenceReso
     /// <summary>PostgreSQL adds casts to expressions, and leaves out what is usual.</summary>
     public ComparisonResult? Compare(ElementProperty definition, Element source, Element target, ComparisonContext context) =>
         IndexComparison.Compare(definition, source, target, context);
+
+    /// <inheritdoc />
+    public void RewriteNames(ElementBuilder element, Element before, RenamedNames names)
+    {
+        ArgumentNullException.ThrowIfNull(element);
+        ArgumentNullException.ThrowIfNull(before);
+        IndexDefinition.RewriteNames(element, before.Id.Name.Qualifier!, names);
+    }
+
+    /// <inheritdoc />
+    public IEnumerable<Operation> Rename(Element element, ElementId newId)
+    {
+        ArgumentNullException.ThrowIfNull(element);
+        ArgumentNullException.ThrowIfNull(newId);
+        return [new(newId, OperationKind.Rename, $"ALTER INDEX {NameInSchema(element.Id).ToSql()} RENAME TO {SqlIdentifier.Quote(newId.Name.Name)}", IndexMessages.PlanRenameIndex(element.Id, newId))];
+    }
 
     /// <inheritdoc />
     public IEnumerable<Operation> Plan(Difference difference, PlanningContext context)

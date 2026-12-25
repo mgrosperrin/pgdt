@@ -1,11 +1,10 @@
 using System.Collections.Immutable;
-using System.ComponentModel;
-using System.Diagnostics;
 using System.Globalization;
 using PGDT.Comparison;
 using PGDT.Core.Diagnostics;
 using PGDT.Core.Messages;
 using PGDT.Core.Modeling;
+using PGDT.Core.Refactoring;
 using PGDT.Database;
 using PGDT.Elements;
 using PGDT.Package;
@@ -20,6 +19,9 @@ internal sealed record LoadedSide(Model Model, ComparisonSide Side) : IAsyncDisp
 
     /// <summary>The scripts to run before a deployment.</summary>
     public ImmutableArray<PackageFile> PreDeploymentScripts { get; init; } = [];
+
+    /// <summary>The names that the elements had.</summary>
+    public Refactorlog Refactorlog { get; init; } = Refactorlog.Empty;
 
     /// <summary>The scripts to run after a deployment.</summary>
     public ImmutableArray<PackageFile> PostDeploymentScripts { get; init; } = [];
@@ -73,6 +75,7 @@ internal sealed class SideLoader(
                 {
                     PreDeploymentScripts = package.ReadPreDeploymentScripts(),
                     PostDeploymentScripts = package.ReadPostDeploymentScripts(),
+                    Refactorlog = package.ReadRefactorlog(problems),
                 };
             }
             catch (InvalidPackageException exception)
@@ -116,48 +119,12 @@ internal sealed class SideLoader(
         }
     }
 
-    /// <summary>Builds a project with the .NET SDK, as the user would.</summary>
+    /// <summary>Builds a project.</summary>
     /// <returns>The path of the Package, or an empty one and the reason.</returns>
     private async Task<(string Path, Message Problem)> BuildAsync(string project)
     {
-        // DOTNET_HOST_PATH is there when a command of the .NET SDK runs this one.
-        var start = new ProcessStartInfo(environment("DOTNET_HOST_PATH") ?? "dotnet", ["build", project, "-nologo", "-t:Build", "-getProperty:TargetPath", .. culture.Name.Length > 0 ? [$"-p:PreferredUILang={culture.Name}"] : Array.Empty<string>()])
-        {
-            // The place of the project decides which SDK and which package sources there are.
-            WorkingDirectory = Path.GetDirectoryName(project),
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-        };
-        using var process = new Process { StartInfo = start };
-        try
-        {
-            process.Start();
-        }
-        catch (Win32Exception)
-        {
-            return ("", CliMessages.SideNoDotnet());
-        }
-
-        try
-        {
-            var (output, errors) = (process.StandardOutput.ReadToEndAsync(cancellationToken), process.StandardError.ReadToEndAsync(cancellationToken));
-            await process.WaitForExitAsync(cancellationToken);
-            var lines = (await output).Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-            var package = process.ExitCode == 0 && lines is [.., var last] && Path.IsPathFullyQualified(last) ? last : "";
-
-            // Errors and warnings of the project.
-            HasProjectErrors = package.Length == 0;
-            foreach (var line in (await errors).Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Concat(lines.Where(line => !Path.IsPathFullyQualified(line))))
-            {
-                await error.WriteLineAsync(line);
-            }
-
-            return (package, CliMessages.SideProject());
-        }
-        catch (OperationCanceledException)
-        {
-            process.Kill(entireProcessTree: true);
-            throw;
-        }
+        var (outcome, path) = await new ProjectBuilder(environment, culture, error, cancellationToken).RunAsync(project, "Build", "TargetPath");
+        HasProjectErrors = outcome == BuildOutcome.ProjectErrors;
+        return (path, outcome == BuildOutcome.NoDotNet ? CliMessages.SideNoDotnet() : CliMessages.SideProject());
     }
 }

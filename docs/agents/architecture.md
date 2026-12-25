@@ -15,6 +15,7 @@ What exists today. The target layout and the reasons behind it are in `docs/plan
 | `src/PGDT.Database` | Connects to PostgreSQL and reads a database into a Model ([database-reader.md](database-reader.md)) |
 | `src/PGDT.Comparison` | Compares two Models, and writes the result ([comparison.md](comparison.md)) |
 | `src/PGDT.Deployment` | Plans, writes, checks and runs a deployment ([deployment.md](deployment.md)) |
+| `src/PGDT.Refactoring` | Changes a name in the scripts of a project ([compiler.md](compiler.md#the-edit-engine)) |
 | `src/PGDT.Elements` | The element kinds, one folder per family ([element-kinds/](element-kinds/)) |
 | `src/PGDT.Cli` | The program `pgdt`, the only one that writes to the console |
 | `src/PGDT.Messages.Generator` | Source generator: one method per entry of the `*Messages.resx` catalogs ([localization.md](localization.md)) |

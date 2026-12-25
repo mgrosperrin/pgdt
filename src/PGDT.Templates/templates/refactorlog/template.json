@@ -1,0 +1,8 @@
+{
+  "$schema": "../../../../docs/schemas/template.schema.json",
+  "name": "PostgreSQL Refactorlog",
+  "description": "A file that remembers the names that objects had, so that a deployment renames them.",
+  "kind": "refactorlog",
+  "defaultName": "renames",
+  "parameters": []
+}

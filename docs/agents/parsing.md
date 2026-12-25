@@ -33,6 +33,7 @@ Use the node types of `PgSqlParser` anywhere, with their tree helpers (`Walk`, `
 - **psql commands** such as `\connect` are syntax errors. They end with their line, so the SQL of the next line is read.
 - **`Walk` and `Descendants`** leave out the node they start from.
 - **Too deep.** Several thousand nested expressions, or `a || b || ...` terms, give an error of kind `TooComplex`, not a crash. The parser accepts about 2,000 levels on Linux, fewer on Windows, and a thread of .NET has a stack of 1.5 MB, which the code of protobuf fills with 200 levels on Windows. Code that calls itself for each level must therefore check `DeepRecursion.HasRoom`, and continue with `DeepRecursion.Run` when there is none. A stack that overflows ends the process: the CI log then only says that the test process did not respond.
+- **Native threads.** libpg_query takes a key of the system for each thread that runs it, and never gives it back. After about a thousand threads, other libraries of the process fail, with errors that do not name the cause. All its calls therefore go through `NativeThreads`, which has a few threads with a large stack.
 - **Deparse** gives SQL with the same meaning, not the same layout, and loses comments. The library writes some names without quotes; `Deparser` corrects those in the corpus file `names-that-need-quotes.sql`. When you deparse a new kind of statement, add it there with names that need quotes. `GRANT ... ON PARAMETER` and a routine body that ends with `$` are refused with an `ArgumentException`.
 
 ## PL/pgSQL

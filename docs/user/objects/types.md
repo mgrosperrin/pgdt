@@ -100,7 +100,7 @@ pgdt publish --source Shop.pgpac --target "$CONNECTION" --replace-enums
 
 - Base types, which need functions written in C ([PGDT1038](../diagnostics/PGDT1038.md)), and the option `CANONICAL` of a range, which needs one of them. Types of extensions work.
 - A new version of a composite type, and in the same deployment a default value or a condition with its new attributes in a domain on this type: PostgreSQL refuses it, and nothing changes. Deploy the type first, then the domain.
-- Renames: a value, an attribute or a type with another name is a new one, and the old one goes.
+- A text inside a row, such as `ROW(1, 'paid')::app.payment`, when a value of an enumeration is renamed. Write `'paid'::app.status` there: `pgdt refactor rename` then changes it.
 - A table whose rows are the type of a column in another table: PostgreSQL then refuses to change the type of its columns, and the deployment fails without changing anything.
 - Comments on a multirange or on the type of the rows of a table ([PGDT1044](../diagnostics/PGDT1044.md)).
 - In a database, the comment of a multirange and the name of a `NOT NULL` of a domain: PGDT does not read them.

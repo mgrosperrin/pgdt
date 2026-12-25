@@ -17,8 +17,11 @@ ALTER TYPE "app"."added" ADD VALUE 'first' BEFORE 'a';
 ALTER TYPE "app"."added" ADD VALUE 'it''s' AFTER 'b';
 COMMIT;
 
--- pgdt: Stop if step 28 would destroy data
+-- pgdt: step 3/40: Rename the type app.old_name to app.new_name
 BEGIN;
+ALTER DOMAIN "app"."old_name" RENAME TO "new_name";
+
+-- pgdt: Stop if step 28 would destroy data
 LOCK TABLE "app"."t" IN ACCESS EXCLUSIVE MODE;
 DO $pgdt$
 BEGIN
@@ -51,45 +54,42 @@ BEGIN
 END
 $pgdt$;
 
--- pgdt: step 3/40: Drop the constraint app.t.not_c
+-- pgdt: step 4/40: Drop the constraint app.t.not_c
 -- It needs the enumeration app.replaced, which is dropped or changed.
 ALTER TABLE "app"."t" DROP CONSTRAINT "not_c";
 
--- pgdt: step 4/40: Drop the type app.dropped
+-- pgdt: step 5/40: Drop the type app.dropped
 DROP TYPE "app"."dropped";
 
--- pgdt: step 5/40: Drop the constraint app.positive.above
+-- pgdt: step 6/40: Drop the constraint app.positive.above
 ALTER DOMAIN "app"."positive" DROP CONSTRAINT "above";
 
--- pgdt: step 6/40: Drop the attribute app.address.number
+-- pgdt: step 7/40: Drop the attribute app.address.number
 ALTER TYPE "app"."address" DROP ATTRIBUTE "number";
 
--- pgdt: step 7/40: Add the attribute app.address.city
+-- pgdt: step 8/40: Add the attribute app.address.city
 ALTER TYPE "app"."address" ADD ATTRIBUTE "city" character varying(20) COLLATE "pg_catalog"."C";
 
--- pgdt: step 8/40: Set the comment of the attribute app.address.city
+-- pgdt: step 9/40: Set the comment of the attribute app.address.city
 COMMENT ON COLUMN "app"."address"."city" IS 'x';
 
--- pgdt: step 9/40: Rename the old version of the type app.sized to app.sized_pgdt, until nothing uses it
+-- pgdt: step 10/40: Rename the old version of the type app.sized to app.sized_pgdt, until nothing uses it
 -- PostgreSQL cannot change this about a type in place
 ALTER TYPE "app"."sized" RENAME TO "sized_pgdt";
 
--- pgdt: step 10/40: Create the type app.sized
+-- pgdt: step 11/40: Create the type app.sized
 CREATE TYPE "app"."sized" AS (
     "b" text,
     "a" bigint
 );
 
--- pgdt: step 11/40: Rename the old version of the type app.amount to app.amount_pgdt, until nothing uses it
+-- pgdt: step 12/40: Rename the old version of the type app.amount to app.amount_pgdt, until nothing uses it
 -- PostgreSQL cannot change this about a type in place
 ALTER DOMAIN "app"."amount" RENAME TO "amount_pgdt";
 
--- pgdt: step 12/40: Create the type app.amount
+-- pgdt: step 13/40: Create the type app.amount
 CREATE DOMAIN "app"."amount" AS numeric(9,2)
     CONSTRAINT "sign" CHECK (value >= 0);
-
--- pgdt: step 13/40: Rename the type app.old_name to app.new_name
-ALTER DOMAIN "app"."old_name" RENAME TO "new_name";
 
 -- pgdt: step 14/40: Set the default value of the domain app.positive
 ALTER DOMAIN "app"."positive" SET DEFAULT 2;

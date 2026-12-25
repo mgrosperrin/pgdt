@@ -1,3 +1,5 @@
+Main Rename: Rename the table app.old to app.new
+  ALTER TABLE "app"."old" RENAME TO "new";
 Early Drop: Drop the foreign key app.a.a_b_id_fkey
   ALTER TABLE "app"."a" DROP CONSTRAINT "a_b_id_fkey";
 Main Replace: Change the routine app.f()
@@ -26,7 +28,5 @@ Main Drop: Drop the table app.b
 Main Create: Create the table app.b
   reason: PostgreSQL cannot change the partition key of an existing table.
   CREATE TABLE "app"."b" ("x" integer);
-Main Rename: Rename the table app.old to app.new
-  ALTER TABLE "app"."old" RENAME TO "new";
 Main Create: Create the column app.new.y
   ALTER TABLE "app"."new" ADD COLUMN "y" integer;

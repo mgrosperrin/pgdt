@@ -13,7 +13,7 @@ namespace PGDT.Elements.Schemas;
 /// <c>public</c> is a schema like any other: a project that does not define it leaves it alone. References to it are
 /// valid in both cases, because a new database has it.
 /// </remarks>
-public sealed class SchemaKind : IElementKind, IStatementBinder, IElementValidator, ICatalogReader, IPropertyComparer, IElementPlanner
+public sealed class SchemaKind : IElementKind, IStatementBinder, IElementValidator, ICatalogReader, IPropertyComparer, IElementPlanner, IElementRenamer
 {
     /// <summary>The id of the kind.</summary>
     public const string KindId = "schema";
@@ -93,6 +93,17 @@ public sealed class SchemaKind : IElementKind, IStatementBinder, IElementValidat
         ReferenceEquals(definition, ElementProperty.Comment) && !source.Get(HasOwnComment) && !target.Get(HasOwnComment) ? ComparisonResult.Equal : null;
 
     /// <inheritdoc />
+    public bool IsNamespace => true;
+
+    /// <inheritdoc />
+    public IEnumerable<Operation> Rename(Element element, ElementId newId)
+    {
+        ArgumentNullException.ThrowIfNull(element);
+        ArgumentNullException.ThrowIfNull(newId);
+        return [new(newId, OperationKind.Rename, $"ALTER SCHEMA {element.Id.Name.ToSql()} RENAME TO {SqlIdentifier.Quote(newId.Name.Name)}", SchemaMessages.PlanRenameSchema(element.Id, newId))];
+    }
+
+    /// <inheritdoc />
     public IEnumerable<Operation> Plan(Difference difference, PlanningContext context)
     {
         ArgumentNullException.ThrowIfNull(difference);
@@ -111,11 +122,6 @@ public sealed class SchemaKind : IElementKind, IStatementBinder, IElementValidat
             {
                 Roles = owner is null ? [] : [owner],
             };
-        }
-
-        if (difference.RenamedFrom is { } previous)
-        {
-            yield return new(difference.Id, OperationKind.Rename, $"ALTER SCHEMA {SqlIdentifier.Quote(previous.Name.Name)} RENAME TO {name}", SchemaMessages.PlanRenameSchema(previous, difference.Id));
         }
 
         var isDefault = difference.Id.Name.Name == "public" && !schema.Get(HasOwnComment);

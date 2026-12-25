@@ -93,7 +93,7 @@ public sealed class ElementKindScriptTests
             CREATE TABLE app.previous (old_name int); CREATE TABLE app.dropped (id serial);
             """,
             (TableKind.IdOf(new("app", "previous")), TableKind.IdOf(new("app", "renamed"))),
-            (ColumnKind.IdOf(new("app", "previous"), "old_name"), ColumnKind.IdOf(new("app", "renamed"), "new_name"))));
+            (ColumnKind.IdOf(new("app", "renamed"), "old_name"), ColumnKind.IdOf(new("app", "renamed"), "new_name"))));
     }
 
     /// <summary>Two tables that reference each other: the foreign keys that go come first, and the new ones come last.</summary>
@@ -191,7 +191,7 @@ public sealed class ElementKindScriptTests
     {
         var options = configure(OptionSet.Default.With(DeploymentOptions.DropObjectsNotInSource, true));
         var plan = DeploymentPlanner.Plan(
-            ElementKinds.All, ModelComparer.Compare(ElementKinds.All, Compile(source), Compile(target), options, renames.Select(rename => KeyValuePair.Create(rename.From, rename.To))), 18);
+            ElementKinds.All, ModelComparer.Compare(ElementKinds.All, Compile(source), Compile(target), options, Renames.Log(renames)), 18);
         var diagnostics = new DiagnosticBag();
         var script = DeploymentScript.Create(plan, new("1.0.0", new("Shop", 18, "1.0.0"), new("db", 18)), ProductAssemblies.Messages, diagnostics);
         plan.HasErrors.Should().BeFalse(ProductAssemblies.Render(plan.Diagnostics));

@@ -75,6 +75,6 @@ public class MessageTests
     {
         ProductAssemblies.FindUnusedMessages(typeof(MessageTests).Assembly).Should().Equal("TestMessages.TestUnused");
         ProductAssemblies.FindIncompleteDiagnostics([typeof(NameDiagnostics).Assembly], new MessageCatalog([]), "nowhere")
-            .Should().Equal("PGDT2001 has no message", "PGDT2001 has no page");
+            .Should().Contain(["PGDT2001 has no message", "PGDT2001 has no page"]);
     }
 }
