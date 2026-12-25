@@ -1,0 +1,87 @@
+# Makes the packages of the command line: the .NET tool, and one file for each platform that needs no .NET.
+# It publishes nothing. A release calls it and takes its artifacts.
+name: Distribution
+
+on:
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+
+jobs:
+  build:
+    name: Build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-dotnet@v5
+        with:
+          global-json-file: global.json
+      - run: dotnet pack src/PGDT.Cli --configuration Release
+      - run: eng/build.sh dist win-x64 win-arm64 linux-x64 linux-arm64 linux-musl-x64 osx-x64 osx-arm64
+      - run: cd artifacts/dist && sha256sum *.tar.gz > SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pgdt-dist
+          path: |
+            artifacts/dist/*.tar.gz
+            artifacts/dist/SHA256SUMS
+          compression-level: 0
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pgdt-tool
+          path: artifacts/local-feed/PGDT.Tool.*.nupkg
+
+  smoke:
+    name: Try ${{ matrix.runtime }}
+    needs: build
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { runtime: win-x64, os: windows-latest }
+          - { runtime: win-arm64, os: windows-11-arm }
+          - { runtime: linux-x64, os: ubuntu-latest }
+          - { runtime: linux-arm64, os: ubuntu-24.04-arm }
+          - { runtime: linux-musl-x64, os: ubuntu-latest }
+          - { runtime: osx-x64, os: macos-15-intel }
+          - { runtime: osx-arm64, os: macos-latest }
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v5
+        with:
+          name: pgdt-dist
+          path: dist
+      - run: mkdir pgdt && tar -xzf dist/pgdt-${{ matrix.runtime }}.tar.gz -C pgdt
+      - if: matrix.runtime != 'linux-musl-x64'
+        run: eng/smoke.sh pgdt/pgdt
+      - if: matrix.runtime == 'linux-musl-x64'
+        run: docker run --rm -v "$PWD:/work:ro" mcr.microsoft.com/dotnet/runtime-deps:11.0-alpine /work/eng/smoke.sh /work/pgdt/pgdt
+
+  tool:
+    name: Try the .NET tool
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-dotnet@v5
+        with:
+          global-json-file: global.json
+      - uses: actions/download-artifact@v5
+        with:
+          name: pgdt-tool
+          path: feed
+      - run: dotnet tool install PGDT.Tool --tool-path tool --prerelease --source feed
+      - run: eng/smoke.sh tool/pgdt

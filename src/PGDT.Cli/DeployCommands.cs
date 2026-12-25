@@ -1,6 +1,8 @@
 using System.Collections.Immutable;
 using System.Reflection;
+using System.Text.Json;
 using Npgsql;
+using PGDT.Comparison;
 using PGDT.Core.Diagnostics;
 using PGDT.Core.Options;
 using PGDT.Database;
@@ -17,82 +19,129 @@ internal sealed partial class CommandLineTool
     private static readonly CommandOption ScriptOutput = Report with { Description = CliMessages.HelpOptionScript() };
     private static readonly CommandOption DryRun = new("--dry-run", null, CliMessages.HelpOptionDryRun());
 
+    private static readonly CommandOption Include = new("--include", "<id>", CliMessages.HelpOptionInclude()) { IsRepeatable = true };
+    private static readonly CommandOption Exclude = new("--exclude", "<id>", CliMessages.HelpOptionExclude()) { IsRepeatable = true };
+    private static readonly CommandOption SelectionFile = new("--selection-file", "<path>", CliMessages.HelpOptionSelectionFile());
+
+    /// <summary>PGDT0028: a selection file that cannot be used.</summary>
+    public static readonly DiagnosticDescriptor UnusableSelection = new("PGDT0028", DiagnosticSeverity.Error);
+
     /// <summary>The options that the three commands have.</summary>
     private static readonly ImmutableArray<CommandOption> DeploymentCommandOptions =
-        [Source, Target, Profile, Variable, PasswordsFromInput, .. FlagsOf(OptionScope.Deployment), .. FlagsOf(OptionScope.Comparison)];
+        [Source, Target, Profile, Variable, Include, Exclude, SelectionFile, Authentication, PasswordsFromInput, .. FlagsOf(OptionScope.Deployment), .. FlagsOf(OptionScope.Comparison)];
 
-    private static string ToolVersion =>
+    internal static string ToolVersion =>
         typeof(CommandLineTool).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()!.InformationalVersion.Split('+')[0];
 
-    private ExitCode Script(Invocation invocation, out ImmutableArray<Diagnostic> diagnostics) => Deploy(invocation, isPublish: false, out diagnostics, (deployment, _, problems) =>
-        Task.FromResult(deployment.Script is null ? ExitCode.ToolFailure : WriteResult(invocation.Values, problems, deployment.Script.ToString())));
+    private ExitCode Script(Invocation invocation, out ImmutableArray<Diagnostic> diagnostics) => Deploy(invocation, isPublish: false, out diagnostics, (deployment, context, problems) =>
+    {
+        if (deployment.Script is not { } script)
+        {
+            return Task.FromResult(ExitCode.ToolFailure);
+        }
+
+        invocation.Result.Text = script.ToString;
+        WriteDeployment(invocation, context, writer =>
+        {
+            writer.WriteNumber("steps", script.Count);
+            writer.WriteString("script", script.ToString());
+        });
+        return Task.FromResult(ExitCode.Success);
+    });
 
     private ExitCode ReportDeployment(Invocation invocation, out ImmutableArray<Diagnostic> diagnostics) => Deploy(invocation, isPublish: false, out diagnostics, (deployment, context, problems) =>
     {
         var report = new DeploymentReport(_catalog, invocation.Culture, context.Content, deployment);
-        var result = WriteResult(invocation.Values, problems, invocation.Values.GetValueOrDefault(Format) switch
-        {
-            "json" => report.ToJson(),
-            "markdown" => report.ToMarkdown(),
-            _ => report.ToText(),
-        });
-        return Task.FromResult(result == ExitCode.Success && deployment.Script is null ? ExitCode.ToolFailure : result);
+        (invocation.Result.Text, invocation.Result.Markdown, invocation.Result.Json) = (report.ToText, report.ToMarkdown, report.WriteJson);
+        return Task.FromResult(deployment.Script is null ? ExitCode.ToolFailure : ExitCode.Success);
     });
 
     private ExitCode Publish(Invocation invocation, out ImmutableArray<Diagnostic> diagnostics) => Deploy(invocation, isPublish: true, out diagnostics, async (deployment, context, problems) =>
     {
+        var script = deployment.Script;
+        var isTrial = context.Content.IsTrial;
+        var (outcome, lastStep) = (PublishOutcome.Failed, 0);
+        WriteDeployment(invocation, context, writer =>
+        {
+            writer.WriteString("outcome", JsonNamingPolicy.CamelCase.ConvertName(outcome.ToString()));
+            writer.WriteBoolean("dryRun", isTrial);
+            writer.WriteNumber("steps", script?.Count ?? 0);
+            writer.WriteNumber("lastStep", lastStep);
+        });
         if (deployment.Diagnostics.Any(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error))
         {
-            return deployment.IsBlockedByDataLoss ? ExitCode.DataLossBlocked : ExitCode.ToolFailure;
+            outcome = deployment.IsBlockedByDataLoss ? PublishOutcome.Blocked : outcome;
         }
-
-        var script = deployment.Script!;
-        if (script.Count == 0)
+        else if (script!.Count == 0)
         {
-            Say(CliMessages.PublishNothing());
-            return ExitCode.Success;
+            outcome = PublishOutcome.NothingToDo;
+            Say(invocation, CliMessages.PublishNothing());
         }
-
-        var isTrial = context.Content.IsTrial;
-        if (!await DeploymentExecutor.RunAsync(context.Database!, context.Connection!, script, context.Options, isTrial, Show, problems, invocation.CancellationToken))
+        else if (await DeploymentExecutor.RunAsync(context.Database!, context.Connection!, script, context.Options, isTrial, Show, problems, invocation.CancellationToken))
         {
-            return problems.ToImmutable().Any(diagnostic => diagnostic.Descriptor == DeploymentPlan.DataLoss) ? ExitCode.DataLossBlocked : ExitCode.ToolFailure;
+            outcome = isTrial ? PublishOutcome.Tried : PublishOutcome.Published;
+            Say(invocation, isTrial ? CliMessages.PublishTried(script.Count) : CliMessages.PublishDone(script.Count));
+        }
+        else if (problems.ToImmutable().Any(diagnostic => diagnostic.Descriptor == DeploymentPlan.DataLoss))
+        {
+            outcome = PublishOutcome.Blocked;
         }
 
-        Say(isTrial ? CliMessages.PublishTried(script.Count) : CliMessages.PublishDone(script.Count));
-        return ExitCode.Success;
+        return outcome switch
+        {
+            PublishOutcome.Failed => ExitCode.ToolFailure,
+            PublishOutcome.Blocked => ExitCode.DataLossBlocked,
+            _ => ExitCode.Success,
+        };
 
         // The preparation is not something to follow.
         void Show(DeploymentProgress progress)
         {
             if (progress.Step.Number > 0)
             {
-                Say(progress.IsSkipped
+                lastStep = progress.Step.Number;
+                Say(invocation, progress.IsSkipped
                     ? CliMessages.PublishSkipped(progress.Step.Number, progress.Count, progress.Step.Description)
                     : CliMessages.PublishStep(progress.Step.Number, progress.Count, progress.Step.Description));
             }
-        }
 
-        void Say(Core.Messages.Message message) => _output.WriteLine(_catalog.Render(message, invocation.Culture));
+            // Not the one of a script of the project: a variable in it can be a secret.
+            if (invocation.Verbosity == Verbosity.Detailed && progress.Step.Operation is { } operation)
+            {
+                foreach (var line in operation.Sql.Split('\n'))
+                {
+                    WriterFor(invocation).WriteLine($"    {line.TrimEnd('\r')}");
+                }
+            }
+        }
     });
+
+    /// <summary>The JSON of a command that prepares a deployment.</summary>
+    private void WriteDeployment(Invocation invocation, DeploymentInput context, Action<Utf8JsonWriter> writeRest) => invocation.Result.Json = writer =>
+    {
+        ReportRenderer.WriteSide(writer, "source", context.Content.Source);
+        ReportRenderer.WriteSide(writer, "target", context.Content.Target);
+        new ReportRenderer(_catalog, invocation.Culture).WriteSelection(writer, context.Content.Selection);
+        writeRest(writer);
+    };
 
     /// <summary>Does what the three commands have in common.</summary>
     private ExitCode Deploy(
         Invocation invocation, bool isPublish, out ImmutableArray<Diagnostic> diagnostics, Func<PreparedDeployment, DeploymentInput, DiagnosticBag, Task<ExitCode>> finish)
     {
         var problems = new DiagnosticBag();
-        var result = CheckFormat(invocation.Values, problems)
-            && ReadProfile(invocation.Values, problems) is { } profile
+        var result = ReadProfile(invocation.Values, problems) is { } profile
             && ReadOptions(invocation.Values, profile.Options, problems) is { } options
             && ReadVariables(invocation.Values, profile.Variables, problems) is { } variables
-                ? DeployAsync(invocation, isPublish, profile with { Options = options, Variables = variables }, problems, finish).GetAwaiter().GetResult()
+            && ReadSelection(invocation.Values, problems) is { } selection
+                ? DeployAsync(invocation, isPublish, profile with { Options = options, Variables = variables }, selection, problems, finish).GetAwaiter().GetResult()
                 : ExitCode.ToolFailure;
         diagnostics = problems.ToImmutable();
         return result;
     }
 
     private async Task<ExitCode> DeployAsync(
-        Invocation invocation, bool isPublish, PublishProfile profile, DiagnosticBag problems, Func<PreparedDeployment, DeploymentInput, DiagnosticBag, Task<ExitCode>> finish)
+        Invocation invocation, bool isPublish, PublishProfile profile, DifferenceSelection selection, DiagnosticBag problems, Func<PreparedDeployment, DeploymentInput, DiagnosticBag, Task<ExitCode>> finish)
     {
         var loader = CreateLoader(invocation, problems);
         if (FindTarget(invocation.Values, profile, loader, problems) is not { } target)
@@ -112,6 +161,13 @@ internal sealed partial class CommandLineTool
             return loader.HasProjectErrors ? ExitCode.ProjectErrors : ExitCode.ToolFailure;
         }
 
+        var selected = selection.Apply(ElementKinds.All, sides.Compare(profile.Options), sides.Target.Side.PostgresVersion);
+        problems.AddRange(selected.Diagnostics);
+        if (selected.Diagnostics.Any(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error))
+        {
+            return ExitCode.ToolFailure;
+        }
+
         var database = sides.Target.Database;
         await using var connection = database is null ? null : await database.OpenAsync(problems, invocation.CancellationToken);
         if (database is not null && connection is null)
@@ -124,11 +180,12 @@ internal sealed partial class CommandLineTool
             PreDeploymentScripts = sides.Source.PreDeploymentScripts,
             PostDeploymentScripts = sides.Source.PostDeploymentScripts,
             Variables = profile.Variables,
+            Selection = selection.IsAll ? null : selected,
             IsTrial = invocation.Values.ContainsKey(DryRun),
         };
         try
         {
-            var deployment = await PreparedDeployment.CreateAsync(ElementKinds.All, sides.Compare(profile.Options), content, _catalog, connection, isPublish, invocation.CancellationToken);
+            var deployment = await PreparedDeployment.CreateAsync(ElementKinds.All, selected.Comparison, content, _catalog, connection, isPublish, invocation.CancellationToken);
             problems.AddRange(deployment.Diagnostics);
             return await finish(deployment, new(content, profile.Options, database, connection), problems);
         }
@@ -197,6 +254,73 @@ internal sealed partial class CommandLineTool
         }
 
         return variables;
+    }
+
+    /// <summary>The Differences that the user chose.</summary>
+    private DifferenceSelection? ReadSelection(IReadOnlyDictionary<CommandOption, string> values, DiagnosticBag problems)
+    {
+        var (include, exclude) = (Ids(Include), Ids(Exclude));
+        if (!values.TryGetValue(SelectionFile, out var path))
+        {
+            return new(include, exclude);
+        }
+
+        try
+        {
+            using var document = JsonDocument.Parse(File.ReadAllBytes(Path.GetFullPath(path, _currentDirectory)));
+            var root = document.RootElement;
+            if (root.ValueKind == JsonValueKind.Object && root.TryGetProperty("schemaVersion", out var version) && version.ValueKind == JsonValueKind.Number && version.TryGetInt32(out var number) && number == 1
+                && Read(root, "include") is { } included && Read(root, "exclude") is { } excluded
+                && root.EnumerateObject().All(property => property.Name is "schemaVersion" or "include" or "exclude" or "$schema"))
+            {
+                // An empty list of a file means nothing at all, and not everything as without a list.
+                if (root.TryGetProperty("include", out _) && included.IsEmpty && include.IsEmpty)
+                {
+                    problems.Add(new(UnusableSelection, null, CliMessages.PGDT0028(path, CliMessages.SelectionEmpty())));
+                    return null;
+                }
+
+                return new([.. include, .. included], [.. exclude, .. excluded]);
+            }
+
+            problems.Add(new(UnusableSelection, null, CliMessages.PGDT0028(path, CliMessages.SelectionContent())));
+        }
+        catch (JsonException)
+        {
+            problems.Add(new(UnusableSelection, null, CliMessages.PGDT0028(path, CliMessages.SelectionContent())));
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            problems.Add(new(UnusableSelection, null, CliMessages.PGDT0028(path, CliMessages.SideUnreadable())));
+        }
+
+        return null;
+
+        ImmutableArray<string> Ids(CommandOption option) => values.TryGetValue(option, out var all) ? [.. all.Split(CommandArguments.Separator)] : [];
+
+        static ImmutableArray<string>? Read(JsonElement root, string name) =>
+            !root.TryGetProperty(name, out var list) ? []
+            : list.ValueKind == JsonValueKind.Array && list.EnumerateArray().All(item => item.ValueKind == JsonValueKind.String) ? [.. list.EnumerateArray().Select(item => item.GetString()!)]
+            : null;
+    }
+
+    /// <summary>How <c>pgdt publish</c> ended, for programs.</summary>
+    private enum PublishOutcome
+    {
+        /// <summary>Something went wrong: the Diagnostics say what.</summary>
+        Failed,
+
+        /// <summary>The target has the structure of the source.</summary>
+        Published,
+
+        /// <summary>A trial went well, and nothing was changed.</summary>
+        Tried,
+
+        /// <summary>The target already has the structure of the source.</summary>
+        NothingToDo,
+
+        /// <summary>Data would be destroyed, and nothing was changed.</summary>
+        Blocked,
     }
 
     /// <summary>What a deployment works with.</summary>

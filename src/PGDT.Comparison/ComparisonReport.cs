@@ -27,9 +27,6 @@ public sealed record ComparisonSide(string Name, int PostgresVersion, string? Ve
 /// <summary>Writes a comparison for people or for programs, in the language the entry point was asked for.</summary>
 public sealed class ComparisonReport(IMessageCatalog catalog, CultureInfo culture, ComparisonSide source, ComparisonSide target, ModelComparison comparison)
 {
-    /// <summary>The version of <see cref="ToJson"/>. It changes when a reader of the previous version would be wrong.</summary>
-    public const int JsonSchemaVersion = 1;
-
     private readonly ReportRenderer _renderer = new(catalog, culture);
 
     private Message[] Sides => [ComparisonMessages.ReportSource(source.Description), ComparisonMessages.ReportTarget(target.Description)];
@@ -40,10 +37,13 @@ public sealed class ComparisonReport(IMessageCatalog catalog, CultureInfo cultur
     /// <summary>For a comment on a pull request or a report of a build.</summary>
     public string ToMarkdown() => _renderer.ToMarkdown(ComparisonMessages.ReportTitle(), Sides, [Summary], Sections());
 
-    /// <summary>For programs: <c>docs/schemas/compare-result.schema.json</c>. Only the texts depend on the culture.</summary>
-    public string ToJson() => ReportRenderer.ToJson(writer =>
+    /// <summary>
+    /// For programs, as properties of the current object: <c>docs/schemas/compare-result.schema.json</c>. Only the texts
+    /// depend on the culture.
+    /// </summary>
+    public void WriteJson(Utf8JsonWriter writer)
     {
-        writer.WriteNumber("schemaVersion", JsonSchemaVersion);
+        ArgumentNullException.ThrowIfNull(writer);
         ReportRenderer.WriteSide(writer, "source", source);
         ReportRenderer.WriteSide(writer, "target", target);
         writer.WriteStartObject("summary");
@@ -83,7 +83,7 @@ public sealed class ComparisonReport(IMessageCatalog catalog, CultureInfo cultur
         }
 
         writer.WriteEndArray();
-    });
+    }
 
     private int Renamed => comparison.Differences.Count(item => item.Difference.RenamedFrom is not null);
 

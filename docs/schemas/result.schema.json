@@ -1,0 +1,332 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://raw.githubusercontent.com/mgrosperrin/pgdt/main/docs/schemas/result.schema.json",
+  "title": "What every command writes with --output json",
+  "description": "A command that cannot do its work writes only this. The other files of this folder say what each command adds when it does.",
+  "type": "object",
+  "required": [
+    "schemaVersion",
+    "diagnostics"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "enum": [
+        1
+      ],
+      "description": "Changes when a reader of the previous version would be wrong. New members can appear without it."
+    },
+    "diagnostics": {
+      "$ref": "#/definitions/diagnostics"
+    }
+  },
+  "definitions": {
+    "message": {
+      "type": "object",
+      "required": [
+        "messageId",
+        "arguments",
+        "message"
+      ],
+      "properties": {
+        "messageId": {
+          "type": "string",
+          "description": "The stable id of the text."
+        },
+        "arguments": {
+          "type": "object",
+          "description": "What the text is about, by name. A value can be a text, a number, or another message.",
+          "additionalProperties": true
+        },
+        "message": {
+          "type": "string",
+          "description": "The text for people, in the language of the command. Do not read it in a program."
+        }
+      }
+    },
+    "location": {
+      "type": "object",
+      "description": "Where the problem is, when it is in a file.",
+      "required": [
+        "path",
+        "offset",
+        "length",
+        "line",
+        "column",
+        "endLine",
+        "endColumn"
+      ],
+      "properties": {
+        "path": {
+          "type": "string",
+          "description": "The file, from the folder of the project."
+        },
+        "offset": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "The first character, from 0."
+        },
+        "length": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "The number of characters."
+        },
+        "line": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "column": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "endLine": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "endColumn": {
+          "type": "integer",
+          "minimum": 1
+        }
+      }
+    },
+    "diagnostic": {
+      "type": "object",
+      "required": [
+        "code",
+        "severity",
+        "messageId",
+        "arguments",
+        "message",
+        "helpLink"
+      ],
+      "properties": {
+        "code": {
+          "type": "string",
+          "pattern": "^PGDT[0-9]{4}$"
+        },
+        "severity": {
+          "enum": [
+            "info",
+            "warning",
+            "error"
+          ]
+        },
+        "location": {
+          "$ref": "#/definitions/location"
+        },
+        "messageId": {
+          "type": "string",
+          "description": "The stable id of the text."
+        },
+        "arguments": {
+          "type": "object",
+          "description": "What the text is about, by name. A value can be a text, a number, or another message.",
+          "additionalProperties": true
+        },
+        "message": {
+          "type": "string",
+          "description": "The text for people, in the language of the command. Do not read it in a program."
+        },
+        "helpLink": {
+          "type": "string",
+          "description": "The page that explains it."
+        }
+      }
+    },
+    "diagnostics": {
+      "type": "array",
+      "description": "Everything that is wrong, or good to know.",
+      "items": {
+        "$ref": "#/definitions/diagnostic"
+      }
+    },
+    "side": {
+      "type": "object",
+      "required": [
+        "type",
+        "name",
+        "postgresVersion"
+      ],
+      "properties": {
+        "type": {
+          "enum": [
+            "package",
+            "database"
+          ]
+        },
+        "name": {
+          "type": "string",
+          "description": "The name of the package, or server:port/database."
+        },
+        "version": {
+          "type": "string",
+          "description": "The version of the package."
+        },
+        "postgresVersion": {
+          "type": "integer",
+          "description": "The major version of PostgreSQL."
+        },
+        "serverVersion": {
+          "type": "string",
+          "description": "The version of the server."
+        },
+        "references": {
+          "type": "array",
+          "description": "What the package needs, as in the file references.json of a package. Absent for a database.",
+          "items": {
+            "type": "object",
+            "required": [
+              "kind",
+              "name",
+              "mode"
+            ],
+            "properties": {
+              "kind": {
+                "enum": [
+                  "extension",
+                  "package"
+                ]
+              },
+              "name": {
+                "type": "string"
+              },
+              "version": {
+                "type": "string"
+              },
+              "mode": {
+                "enum": [
+                  "external",
+                  "merge"
+                ]
+              },
+              "nuGetId": {
+                "type": "string",
+                "description": "The id of the NuGet package that has it, when it comes from one."
+              },
+              "requiredBy": {
+                "type": "string",
+                "description": "The name of the package that references it, when the project itself does not."
+              }
+            }
+          }
+        }
+      }
+    },
+    "package": {
+      "type": "object",
+      "required": [
+        "path",
+        "name",
+        "version",
+        "postgresVersion"
+      ],
+      "properties": {
+        "path": {
+          "type": "string",
+          "description": "The file, from the current folder."
+        },
+        "name": {
+          "type": "string"
+        },
+        "version": {
+          "type": "string"
+        },
+        "postgresVersion": {
+          "type": "integer",
+          "description": "The major version of PostgreSQL."
+        },
+        "serverVersion": {
+          "type": "string",
+          "description": "The version of the server, for a package that comes from a database."
+        }
+      }
+    },
+    "selected": {
+      "type": "object",
+      "required": [
+        "difference",
+        "element",
+        "messageId",
+        "arguments",
+        "message"
+      ],
+      "properties": {
+        "difference": {
+          "type": "string",
+          "description": "The id of the difference.",
+          "pattern": "^[0-9a-f]{16}$"
+        },
+        "element": {
+          "type": "string",
+          "description": "The id of the object, such as schema:app."
+        },
+        "messageId": {
+          "type": "string",
+          "description": "The stable id of the text."
+        },
+        "arguments": {
+          "type": "object",
+          "description": "What the text is about, by name. A value can be a text, a number, or another message.",
+          "additionalProperties": true
+        },
+        "message": {
+          "type": "string",
+          "description": "The text for people, in the language of the command. Do not read it in a program."
+        }
+      }
+    },
+    "selection": {
+      "type": "object",
+      "description": "Only there with --include, --exclude or --selection-file.",
+      "required": [
+        "added",
+        "leftOut"
+      ],
+      "properties": {
+        "added": {
+          "type": "array",
+          "description": "What nobody chose, but that something chosen needs.",
+          "items": {
+            "$ref": "#/definitions/selected"
+          }
+        },
+        "leftOut": {
+          "type": "array",
+          "description": "What was chosen, but needs something excluded.",
+          "items": {
+            "$ref": "#/definitions/selected"
+          }
+        }
+      }
+    },
+    "renames": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "time",
+          "from",
+          "to"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The id of the operation in the refactorlog."
+          },
+          "time": {
+            "type": "string",
+            "description": "When it was recorded, in UTC."
+          },
+          "from": {
+            "type": "string",
+            "description": "The id that the object had, such as table:app.a."
+          },
+          "to": {
+            "type": "string",
+            "description": "The id that it has."
+          }
+        }
+      }
+    }
+  }
+}

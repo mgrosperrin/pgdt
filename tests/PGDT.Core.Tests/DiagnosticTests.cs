@@ -1,4 +1,7 @@
 using System.Globalization;
+using System.Text;
+using System.Text.Encodings.Web;
+using System.Text.Json;
 using PGDT.Core.Diagnostics;
 using PGDT.Core.Messages;
 using PGDT.Core.Modeling;
@@ -30,8 +33,22 @@ public class DiagnosticTests
         var diagnostics = new[] { At(4, "a.sql"), new Diagnostic(Toy.EmptyTable, null, new Message("PGDT9001",
             new MessageArgument("table", new Message("toy.table.displayName")))) };
 
-        AmbientCulture.ForEach(() => Formatter.ToJson(diagnostics)).Distinct().Should().ContainSingle();
-        Snapshot.Json(Formatter.ToJson(diagnostics));
+        AmbientCulture.ForEach(() => ToJson(Formatter)).Distinct().Should().ContainSingle();
+        Snapshot.Json(ToJson(Formatter));
+
+        string ToJson(DiagnosticFormatter formatter)
+        {
+            using var stream = new MemoryStream();
+            using (var writer = new Utf8JsonWriter(stream, new() { Indented = true, NewLine = "\n", Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping }))
+            {
+                writer.WriteStartObject();
+                writer.WriteNumber("schemaVersion", 1);
+                formatter.WriteJson(writer, diagnostics);
+                writer.WriteEndObject();
+            }
+
+            return Encoding.UTF8.GetString(stream.ToArray()) + "\n";
+        }
     }
 
     [Fact]

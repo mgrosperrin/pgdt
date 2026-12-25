@@ -18,6 +18,8 @@ Migration scripts say how a database changed, not what it should be. With PGDT t
 | Reading a live database into a package (`pgdt extract`) | schemas, extensions, types, collations, sequences, tables, partitions, indexes, extended statistics, views, functions, procedures, aggregates, triggers, event triggers, owners, privileges and policies |
 | Comparison of a package with a live database (`pgdt compare`) | schemas, extensions, types, collations, sequences, tables, partitions, indexes, extended statistics, views, functions, procedures, aggregates, triggers, event triggers, owners, privileges and policies |
 | Deployment script, report and publish (`pgdt script`, `pgdt report`, `pgdt publish`) | schemas, extensions, types, collations, sequences, tables, partitions, indexes, extended statistics, views, functions, procedures, aggregates, triggers, event triggers, owners, privileges and policies |
+| Command line for people and for programs (`json`, `sarif`), as a .NET tool or one program without .NET | available |
+| Deployment of a part of the differences | available |
 | Packages shared through NuGet, for an application shell and its plugins | available |
 | Import of an existing database into a project | planned |
 | Visual Studio 2026 extension | planned |

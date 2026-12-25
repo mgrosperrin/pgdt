@@ -1,0 +1,15 @@
+Usage: pgdt refactor rename --project <path> --element <name> --to <name>
+
+Gives something another name or another schema: changes the scripts, and records it so that a deployment keeps the data.
+
+Options:
+  --project <path>                            The project: a .pgproj file or a build manifest.
+  --element <name>                            What to rename, such as app.orders, app.orders.total or table:app.orders.
+  --to <name>                                 The new name, or the new schema and the same name, such as sales.orders.
+  --no-propagate                              Only records the rename. The scripts have the new name already, or you change them.
+  --log <path>                                The file to record the rename in, when the project has several.
+  --output text|json|sarif                    How to write the result. Without it: text. json is for programs, and sarif for code scanning.
+  --verbosity quiet|normal|detailed           How much to say besides the result: quiet (only errors), normal, or detailed (also the SQL that publish runs).
+  --no-color                                  Never uses colors. Also: the environment variable NO_COLOR.
+  --locale <tag>                              The language of the messages, such as en or fr. Also: the environment variable PGDT_UI_LANGUAGE.
+  --help                                      Shows this help.

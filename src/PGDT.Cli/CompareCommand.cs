@@ -1,5 +1,4 @@
 using System.Collections.Immutable;
-using System.Text;
 using PGDT.Comparison;
 using PGDT.Core.Diagnostics;
 using PGDT.Core.Options;
@@ -10,10 +9,9 @@ namespace PGDT.Cli;
 /// <summary><c>pgdt compare</c>.</summary>
 internal sealed partial class CommandLineTool
 {
-    private static readonly CommandOption Source = new("--source", "<side>", CliMessages.HelpOptionSource());
+    private static readonly CommandOption Source = new("--source", "<side>", CliMessages.HelpOptionSource()) { IsSubject = true };
     private static readonly CommandOption Target = new("--target", "<side>", CliMessages.HelpOptionTarget());
-    private static readonly CommandOption Format = new("--format", "text|json|markdown", CliMessages.HelpOptionFormat());
-    private static readonly CommandOption Report = new("--output", "<path>", CliMessages.HelpOptionReport());
+    private static readonly CommandOption Report = new("--output-file", "<path>", CliMessages.HelpOptionReport()) { HasResult = true };
     private static readonly CommandOption FailOnDifferences = new("--fail-on-diff", null, CliMessages.HelpOptionFailOnDiff());
     private static readonly CommandOption PasswordsFromInput = new("--password-stdin", null, CliMessages.HelpOptionPasswordsStdin());
 
@@ -37,7 +35,7 @@ internal sealed partial class CommandLineTool
     {
         var values = invocation.Values;
         var problems = new DiagnosticBag();
-        var result = ReadOptions(values, OptionSet.Default, problems) is { } options && CheckFormat(values, problems)
+        var result = ReadOptions(values, OptionSet.Default, problems) is { } options
             ? CompareAsync(invocation, options, problems).GetAwaiter().GetResult()
             : ExitCode.ToolFailure;
         diagnostics = problems.ToImmutable();
@@ -47,6 +45,7 @@ internal sealed partial class CommandLineTool
     private async Task<ExitCode> CompareAsync(Invocation invocation, OptionSet options, DiagnosticBag problems)
     {
         var (values, culture, _) = invocation;
+        var result = invocation.Result;
         var loader = CreateLoader(invocation, problems);
         var target = new SideRequest(values[Target], loader.IsDatabase(values[Target]));
         await using var sides = await LoadAsync(invocation, loader, target);
@@ -58,17 +57,12 @@ internal sealed partial class CommandLineTool
         var comparison = sides.Compare(options);
         problems.AddRange(comparison.Diagnostics);
         var report = new ComparisonReport(_catalog, culture, sides.Source.Side, sides.Target.Side, comparison);
-        var result = WriteResult(values, problems, values.GetValueOrDefault(Format) switch
-        {
-            "json" => report.ToJson(),
-            "markdown" => report.ToMarkdown(),
-            _ => report.ToText(),
-        });
-        return result == ExitCode.Success && values.ContainsKey(FailOnDifferences) && !comparison.Differences.IsEmpty ? ExitCode.DifferencesFound : result;
+        (result.Text, result.Markdown, result.Json) = (report.ToText, report.ToMarkdown, report.WriteJson);
+        return values.ContainsKey(FailOnDifferences) && !comparison.Differences.IsEmpty ? ExitCode.DifferencesFound : ExitCode.Success;
     }
 
     private SideLoader CreateLoader(Invocation invocation, DiagnosticBag problems) =>
-        new(_currentDirectory, _environment, invocation.Culture, _error, problems, invocation.CancellationToken);
+        new(_currentDirectory, _environment, invocation.Culture, _error, problems, UsesTokens(invocation.Values), invocation.CancellationToken);
 
     /// <summary>Reads both sides.</summary>
     /// <returns><see langword="null"/> after a Diagnostic.</returns>
@@ -76,9 +70,14 @@ internal sealed partial class CommandLineTool
     {
         // Passwords first: a command that waits for one after a long build looks blocked.
         var source = invocation.Values[Source];
-        var hasPasswords = invocation.Values.ContainsKey(PasswordsFromInput);
-        var sourcePassword = hasPasswords && loader.IsDatabase(source) ? _input.ReadLine() ?? "" : null;
-        var targetPassword = hasPasswords && target.IsDatabase ? _input.ReadLine() ?? "" : null;
+        var isSourceDatabase = loader.IsDatabase(source);
+        if (!TryReadPasswords(invocation, loader.Problems, (isSourceDatabase ? 1 : 0) + (target.IsDatabase ? 1 : 0), out var passwords))
+        {
+            return null;
+        }
+
+        var sourcePassword = isSourceDatabase ? passwords[0] : null;
+        var targetPassword = target.IsDatabase ? passwords[^1] : null;
         if (await loader.LoadAsync(source, sourcePassword) is not { } loadedSource)
         {
             return null;
@@ -125,32 +124,6 @@ internal sealed partial class CommandLineTool
         }
 
         return options;
-    }
-
-    private static bool CheckFormat(IReadOnlyDictionary<CommandOption, string> values, DiagnosticBag problems)
-    {
-        if (values.GetValueOrDefault(Format, "text") is not ("text" or "json" or "markdown") and var format)
-        {
-            problems.Add(new(WrongArguments, null, CliMessages.PGDT0004(CliMessages.UsageValue(Format.Name, format))));
-            return false;
-        }
-
-        return true;
-    }
-
-    /// <summary>Writes what a command gives, to a file or to the screen.</summary>
-    private ExitCode WriteResult(IReadOnlyDictionary<CommandOption, string> values, DiagnosticBag problems, string result)
-    {
-        if (!values.TryGetValue(Report, out var path))
-        {
-            _output.Write(result);
-            return ExitCode.Success;
-        }
-
-        var written = ImmutableArray<Diagnostic>.Empty;
-        var exitCode = WriteFile(Encoding.UTF8.GetBytes(result), Path.GetFullPath(path, _currentDirectory), ref written);
-        problems.AddRange(written);
-        return exitCode;
     }
 
     /// <summary>A side to read.</summary>

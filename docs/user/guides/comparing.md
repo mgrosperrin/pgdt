@@ -63,9 +63,9 @@ PostgreSQL does not keep the expressions that you write: it keeps what it unders
 With `--fail-on-diff`, the exit code is 2 when there are differences. For example, this fails when a database is no longer the one of its package:
 
 ```
-pgdt compare --source "$DATABASE" --target Shop.pgpac --fail-on-diff --format markdown --output drift.md
+pgdt compare --source "$DATABASE" --target Shop.pgpac --fail-on-diff --output markdown --output-file drift.md
 ```
 
-`--format json` is for programs: see [the output formats](../reference/output-formats.md).
+`--output json` is for programs: see [the output formats](../reference/output-formats.md).
 
 If both sides are databases with different passwords, `--password-stdin` reads one line for each, the source first.

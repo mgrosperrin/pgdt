@@ -1,5 +1,6 @@
 #!/usr/bin/env pwsh
 # Usage: eng/build.ps1 [build|unit|integration|sdk|local-feed|format|all]   (default: build then unit)
+# The builds that need no .NET come from eng/build.sh dist, on Linux or with Git Bash.
 param(
     [ValidateSet('default', 'build', 'unit', 'integration', 'sdk', 'local-feed', 'format', 'all')]
     [string] $Target = 'default'
@@ -16,10 +17,11 @@ function Build { Invoke-DotNet build PGDT.slnx --configuration Release }
 function Test([string] $Category) {
     Invoke-DotNet test PGDT.slnx --configuration Release --no-build --filter "Category=$Category"
 }
-# Puts PGDT.Sdk and PGDT.Templates in artifacts/local-feed. NuGet keeps the extracted copy of a version: forget it.
+# Puts PGDT.Sdk, PGDT.Templates and PGDT.Tool in artifacts/local-feed. NuGet keeps the extracted copy of a version: forget it.
 function LocalFeed {
     Invoke-DotNet build src/PGDT.Sdk --configuration Release
     Invoke-DotNet build src/PGDT.Templates --configuration Release
+    Invoke-DotNet pack src/PGDT.Cli --configuration Release
     $packages = (& dotnet nuget locals global-packages --list --force-english-output) -replace '^[^:]*: ', ''
     $extracted = Join-Path $packages 'pgdt.sdk'
     if (Test-Path $extracted) { Remove-Item $extracted -Recurse -Force }

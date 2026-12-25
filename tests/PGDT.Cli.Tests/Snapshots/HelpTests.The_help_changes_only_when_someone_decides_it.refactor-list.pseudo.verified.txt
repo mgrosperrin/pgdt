@@ -1,0 +1,11 @@
+[Ûšààgéé: pgdt refactor list --project <path>]
+
+[Šhôôwš théé rééñààmééš thààt théé prôôjééçt hààš rééçôôrdééd.]
+
+[Ôptîîôôñš:]
+  --project <path>                            [Théé prôôjééçt: àà .pgprôôj fîîléé ôôr àà bûûîîld mààñîîfééšt.]
+  --output text|json|sarif                    [Hôôw tôô wrîîtéé théé rééšûûlt. Wîîthôôûût îît: tééxt. jšôôñ îîš fôôr prôôgrààmš, ààñd šààrîîf fôôr çôôdéé šçààññîîñg.]
+  --verbosity quiet|normal|detailed           [Hôôw mûûçh tôô šààý bééšîîdééš théé rééšûûlt: qûûîîéét (ôôñlý éérrôôrš), ñôôrmààl, ôôr déétààîîlééd (ààlšôô théé ŠQL thààt pûûblîîšh rûûñš).]
+  --no-color                                  [Ñéévéér ûûšééš çôôlôôrš. Àlšôô: théé ééñvîîrôôñmééñt vààrîîààbléé ÑÔ_ÇÔLÔR.]
+  --locale <tag>                              [Théé lààñgûûààgéé ôôf théé mééššààgééš, šûûçh ààš ééñ ôôr fr. Àlšôô: théé ééñvîîrôôñmééñt vààrîîààbléé PGDT_ÛÎ_LÀÑGÛÀGÉ.]
+  --help                                      [Šhôôwš thîîš héélp.]

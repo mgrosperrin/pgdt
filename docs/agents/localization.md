@@ -57,3 +57,10 @@ Two things are not caught, so look for them in review and in the English text of
 ## Translations, later
 
 `TableMessages.fr.resx` next to `TableMessages.resx` is enough for French: .NET builds a satellite assembly, and an entry without a translation falls back to English. How translations are stored and managed is not decided; `IMessageCatalog` is what a later phase replaces.
+
+## The command line
+
+- `--locale` and `PGDT_UI_LANGUAGE` choose the language; without them it is English, never the language of the machine. `CommandLineTool` is the only place that turns Messages into text.
+- Descriptions of commands and options, progress and errors are Messages. Names of commands and options, their values, JSON fields and exit codes are not: write them in a Message as they are, and say in its comment not to translate them.
+- In JSON, a Message is `messageId`, `arguments` and `message`. In SARIF, it is `message.id`, `message.arguments` and `message.text`, and the rule has the English text in `messageStrings`, with `{0}` for the first argument.
+- `HelpTests` compares the help in English and in the pseudo-locale: the first column must be the same.

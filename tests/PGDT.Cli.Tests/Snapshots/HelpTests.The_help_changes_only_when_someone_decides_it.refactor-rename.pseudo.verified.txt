@@ -1,0 +1,15 @@
+[Ûšààgéé: pgdt refactor rename --project <path> --element <name> --to <name>]
+
+[Gîîvééš šôômééthîîñg ààñôôthéér ñààméé ôôr ààñôôthéér šçhéémàà: çhààñgééš théé šçrîîptš, ààñd rééçôôrdš îît šôô thààt àà dééplôôýmééñt kéééépš théé dààtàà.]
+
+[Ôptîîôôñš:]
+  --project <path>                            [Théé prôôjééçt: àà .pgprôôj fîîléé ôôr àà bûûîîld mààñîîfééšt.]
+  --element <name>                            [Whààt tôô rééñààméé, šûûçh ààš ààpp.ôôrdéérš, ààpp.ôôrdéérš.tôôtààl ôôr tààbléé:ààpp.ôôrdéérš.]
+  --to <name>                                 [Théé ñééw ñààméé, ôôr théé ñééw šçhéémàà ààñd théé šààméé ñààméé, šûûçh ààš šààlééš.ôôrdéérš.]
+  --no-propagate                              [Ôñlý rééçôôrdš théé rééñààméé. Théé šçrîîptš hààvéé théé ñééw ñààméé ààlrééààdý, ôôr ýôôûû çhààñgéé théém.]
+  --log <path>                                [Théé fîîléé tôô rééçôôrd théé rééñààméé îîñ, whééñ théé prôôjééçt hààš šéévéérààl.]
+  --output text|json|sarif                    [Hôôw tôô wrîîtéé théé rééšûûlt. Wîîthôôûût îît: tééxt. jšôôñ îîš fôôr prôôgrààmš, ààñd šààrîîf fôôr çôôdéé šçààññîîñg.]
+  --verbosity quiet|normal|detailed           [Hôôw mûûçh tôô šààý bééšîîdééš théé rééšûûlt: qûûîîéét (ôôñlý éérrôôrš), ñôôrmààl, ôôr déétààîîlééd (ààlšôô théé ŠQL thààt pûûblîîšh rûûñš).]
+  --no-color                                  [Ñéévéér ûûšééš çôôlôôrš. Àlšôô: théé ééñvîîrôôñmééñt vààrîîààbléé ÑÔ_ÇÔLÔR.]
+  --locale <tag>                              [Théé lààñgûûààgéé ôôf théé mééššààgééš, šûûçh ààš ééñ ôôr fr. Àlšôô: théé ééñvîîrôôñmééñt vààrîîààbléé PGDT_ÛÎ_LÀÑGÛÀGÉ.]
+  --help                                      [Šhôôwš thîîš héélp.]

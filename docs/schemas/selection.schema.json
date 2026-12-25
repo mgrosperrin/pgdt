@@ -1,0 +1,39 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://raw.githubusercontent.com/mgrosperrin/pgdt/main/docs/schemas/selection.schema.json",
+  "title": "A selection file of PGDT",
+  "description": "For --selection-file of pgdt script, report and publish: which differences to deploy, by the ids of pgdt compare --output json.",
+  "type": "object",
+  "required": [
+    "schemaVersion"
+  ],
+  "properties": {
+    "$schema": {
+      "type": "string",
+      "description": "For editors."
+    },
+    "schemaVersion": {
+      "enum": [
+        1
+      ]
+    },
+    "include": {
+      "type": "array",
+      "description": "Only these ones, and what they need. Without the list: all of them.",
+      "items": {
+        "type": "string",
+        "pattern": "^[0-9a-f]{16}$"
+      },
+      "minItems": 1
+    },
+    "exclude": {
+      "type": "array",
+      "description": "Never these ones, nor what needs them.",
+      "items": {
+        "type": "string",
+        "pattern": "^[0-9a-f]{16}$"
+      }
+    }
+  },
+  "additionalProperties": false
+}

@@ -10,9 +10,6 @@ namespace PGDT.Deployment;
 /// <summary>Says what a deployment will do, for people or for programs.</summary>
 public sealed class DeploymentReport(IMessageCatalog catalog, CultureInfo culture, ScriptContent content, PreparedDeployment deployment)
 {
-    /// <summary>The version of <see cref="ToJson"/>. It changes when a reader of the previous version would be wrong.</summary>
-    public const int JsonSchemaVersion = 1;
-
     private readonly ReportRenderer _renderer = new(catalog, culture);
 
     private DeploymentPlan Plan => deployment.Plan;
@@ -27,12 +24,16 @@ public sealed class DeploymentReport(IMessageCatalog catalog, CultureInfo cultur
     /// <summary>For a comment on a pull request or a report of a build.</summary>
     public string ToMarkdown() => _renderer.ToMarkdown(DeploymentMessages.PlanReportTitle(), Sides, Summary(), Sections());
 
-    /// <summary>For programs: <c>docs/schemas/report.schema.json</c>. Only the texts depend on the culture.</summary>
-    public string ToJson() => ReportRenderer.ToJson(writer =>
+    /// <summary>
+    /// For programs, as properties of the current object: <c>docs/schemas/report-result.schema.json</c>. Only the texts depend
+    /// on the culture. The Diagnostics are not there: every command writes its own.
+    /// </summary>
+    public void WriteJson(Utf8JsonWriter writer)
     {
-        writer.WriteNumber("schemaVersion", JsonSchemaVersion);
+        ArgumentNullException.ThrowIfNull(writer);
         ReportRenderer.WriteSide(writer, "source", content.Source);
         ReportRenderer.WriteSide(writer, "target", content.Target);
+        _renderer.WriteSelection(writer, content.Selection);
         writer.WriteStartObject("summary");
         writer.WriteNumber("steps", StepCount);
         writer.WriteNumber("create", Count(OperationKind.Create));
@@ -100,17 +101,6 @@ public sealed class DeploymentReport(IMessageCatalog catalog, CultureInfo cultur
         }
 
         writer.WriteEndArray();
-        writer.WriteStartArray("diagnostics");
-        foreach (var diagnostic in deployment.Diagnostics)
-        {
-            writer.WriteStartObject();
-            writer.WriteString("code", diagnostic.Code);
-            writer.WriteString("severity", JsonNamingPolicy.CamelCase.ConvertName(diagnostic.Severity.ToString()));
-            _renderer.WriteMessage(writer, diagnostic.Message);
-            writer.WriteEndObject();
-        }
-
-        writer.WriteEndArray();
 
         void WriteOptional(string name, Message? message)
         {
@@ -121,7 +111,7 @@ public sealed class DeploymentReport(IMessageCatalog catalog, CultureInfo cultur
                 writer.WriteEndObject();
             }
         }
-    });
+    }
 
     private int Count(OperationKind kind) => Plan.Operations.Count(operation => operation.Kind == kind);
 
@@ -157,6 +147,8 @@ public sealed class DeploymentReport(IMessageCatalog catalog, CultureInfo cultur
         [
             new(DeploymentMessages.PlanReportSteps(), Steps().Select(step => new ReportItem(
                 string.Create(CultureInfo.InvariantCulture, $"{step.Number}. "), step.Description, [.. Details(step.Operation)]))),
+            new(DeploymentMessages.PlanReportAdded(), content.Selection?.Added.Select(item => new ReportItem(item.Reason)) ?? []),
+            new(DeploymentMessages.PlanReportLeftOut(), content.Selection?.LeftOut.Select(item => new ReportItem(item.Reason)) ?? []),
             new(DeploymentMessages.PlanReportKept(), Plan.Kept.Select(item => new ReportItem(item.Description))),
             new(DeploymentMessages.PlanReportRisks(), Risks().Select(item => new ReportItem(item.Risk.Description))),
             new(DeploymentMessages.PlanReportChecks(), deployment.Checks.Select(check => new ReportItem(

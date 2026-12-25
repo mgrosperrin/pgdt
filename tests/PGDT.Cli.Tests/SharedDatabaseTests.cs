@@ -163,7 +163,7 @@ public sealed class SharedDatabaseTests(PostgresFixture postgres) : IDisposable
 
         // An older shell. What the plugin does not use does not count, nor do comments.
         await database.ExecuteAsync("CREATE SCHEMA shell; CREATE TABLE shell.users (id integer PRIMARY KEY)", Token);
-        var (code, output, error) = Run("report", "--source=Plugin.pgpac", "--target", database.ConnectionString, "--format=json");
+        var (code, output, error) = Run("report", "--source=Plugin.pgpac", "--target", database.ConnectionString, "--output=json");
         code.Should().Be(ExitCode.Success, error);
         error.Should().Contain("error PGDT4016: The target does not have what this project uses of the package Shell 3.0.0 (NuGet package Contoso.Shell.Db): shell.users.code, ")
             .And.Contain("warning PGDT4017: The target has another version of shell.users.id, which this project uses and which belongs to the package Shell 3.0.0 (NuGet package Contoso.Shell.Db). type: integer → bigint")

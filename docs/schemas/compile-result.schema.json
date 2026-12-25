@@ -1,0 +1,35 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://raw.githubusercontent.com/mgrosperrin/pgdt/main/docs/schemas/compile-result.schema.json",
+  "title": "The result of pgdt compile --output json",
+  "description": "The package of a project. The document only has schemaVersion and diagnostics when the command cannot do its work.",
+  "type": "object",
+  "anyOf": [
+    {
+      "required": [
+        "package"
+      ]
+    },
+    {
+      "maxProperties": 2
+    }
+  ],
+  "required": [
+    "schemaVersion",
+    "diagnostics"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "enum": [
+        1
+      ],
+      "description": "Changes when a reader of the previous version would be wrong. New members can appear without it."
+    },
+    "package": {
+      "$ref": "result.schema.json#/definitions/package"
+    },
+    "diagnostics": {
+      "$ref": "result.schema.json#/definitions/diagnostics"
+    }
+  }
+}

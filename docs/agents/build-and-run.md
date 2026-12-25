@@ -16,7 +16,9 @@
 | Integration tests on one other version | `PGDT_PG_VERSIONS=19 dotnet test --filter Category=Integration` |
 | All supported versions, as CI does | `PGDT_PG_VERSIONS=15,16,17,18,19 PGDT_REQUIRE_DOCKER=1 dotnet test --filter Category=Integration` |
 | Build projects with the SDK, as a user does (about 1 min) | `dotnet test tests/PGDT.Sdk.Tests --filter Category=Build` |
-| Put the SDK and the templates in the local feed | `eng/build.sh local-feed` ([how to use it](sdk-and-package.md#try-the-sdk)) |
+| Put the SDK, the templates and the tool in the local feed | `eng/build.sh local-feed` ([how to use it](sdk-and-package.md#try-the-sdk)) |
+| Put the command line in one file that needs no .NET | `eng/build.sh dist linux-x64` (any [platform](../user/guides/installing.md#without-net), from any machine), then `eng/smoke.sh artifacts/dist/linux-x64/pgdt` |
+| Write the reference of the command line and the snapshots of its help again | `PGDT_ACCEPT_SNAPSHOTS=1 dotnet test tests/PGDT.Cli.Tests --filter FullyQualifiedName~HelpTests` |
 | Compile a project by hand | `dotnet run --project src/PGDT.Cli -- compile --manifest <path>` ([manifest](compiler.md#the-build-manifest)) |
 | Benchmarks | `dotnet run -c Release --project tests/PGDT.Benchmarks -- --filter '*'` |
 | Fix formatting | `dotnet format` |
@@ -37,4 +39,5 @@
 | Workflow | Runs |
 |---|---|
 | `ci.yml` | Build, unit tests, SDK tests and format on Windows and Linux; integration tests on PostgreSQL 15 to 19. The job `CI` sums them up: require that one in branch protection |
+| `dist.yml` | Only by hand or from a release: the .NET tool and the programs without .NET, tried on each platform. It publishes nothing |
 | `codeql.yml` | Code scanning, skipped while the repository is private |

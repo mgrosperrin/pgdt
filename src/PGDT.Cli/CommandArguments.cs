@@ -1,5 +1,6 @@
 using System.Collections.Immutable;
 using System.Globalization;
+using System.Text.Json;
 using PGDT.Core.Diagnostics;
 using PGDT.Core.Messages;
 
@@ -17,6 +18,12 @@ internal sealed record CommandOption(string Name, string? Value, Message Descrip
     /// <summary>Whether it can be there several times. Its values are then in <see cref="CommandArguments.Separator"/>.</summary>
     public bool IsRepeatable { get; init; }
 
+    /// <summary>Whether its value is the file that gets the result, in the format that the user wants.</summary>
+    public bool HasResult { get; init; }
+
+    /// <summary>Whether the command is about the file that it names, if it names one.</summary>
+    public bool IsSubject { get; init; }
+
     /// <summary>Two commands can describe the same option in other words.</summary>
     public bool Equals(CommandOption? other) => Name == other?.Name;
 
@@ -27,11 +34,66 @@ internal sealed record CommandOption(string Name, string? Value, Message Descrip
     public string Usage => ImpliedValue is not null ? $"{Name}[={Value}]" : Value is not null ? $"{Name} {Value}" : Name;
 }
 
+/// <summary>How a command writes its result.</summary>
+internal enum OutputFormat
+{
+    /// <summary>For people.</summary>
+    Text,
+
+    /// <summary>For programs: one document, with the Diagnostics.</summary>
+    Json,
+
+    /// <summary>For a comment on a pull request.</summary>
+    Markdown,
+
+    /// <summary>The Diagnostics, for tools that show the problems of code.</summary>
+    Sarif,
+}
+
+/// <summary>How much a command says besides its result.</summary>
+internal enum Verbosity
+{
+    /// <summary>Only errors.</summary>
+    Quiet,
+
+    /// <summary>Also warnings, and what it does.</summary>
+    Normal,
+
+    /// <summary>Also what it runs.</summary>
+    Detailed,
+}
+
 /// <summary>What the user asked for.</summary>
 /// <param name="Values">The options that are there, with their values.</param>
 /// <param name="Culture">The language of the texts.</param>
 /// <param name="CancellationToken">Stops the work.</param>
-internal sealed record Invocation(IReadOnlyDictionary<CommandOption, string> Values, CultureInfo Culture, CancellationToken CancellationToken);
+internal sealed record Invocation(IReadOnlyDictionary<CommandOption, string> Values, CultureInfo Culture, CancellationToken CancellationToken)
+{
+    /// <summary>The format of the result.</summary>
+    public OutputFormat Format { get; init; }
+
+    /// <summary>How much to say.</summary>
+    public Verbosity Verbosity { get; init; } = Verbosity.Normal;
+
+    /// <summary>What the command gives.</summary>
+    public CommandResult Result { get; } = new();
+}
+
+/// <summary>What a command gives, in each format. The tool writes the one that the user wants.</summary>
+internal sealed class CommandResult
+{
+    /// <summary>For people. Without it, nothing is written.</summary>
+    public Func<string>? Text { get; set; }
+
+    /// <summary>For a comment on a pull request.</summary>
+    public Func<string>? Markdown { get; set; }
+
+    /// <summary>Where the relative paths of the Diagnostics start. Without it: the current folder.</summary>
+    public string? BaseDirectory { get; set; }
+
+    /// <summary>Writes the properties of the document, without <c>schemaVersion</c> and <c>diagnostics</c>, which all have.</summary>
+    public Action<Utf8JsonWriter>? Json { get; set; }
+}
 
 /// <summary>Does the work of a command, and says what is wrong.</summary>
 internal delegate ExitCode CommandAction(Invocation invocation, out ImmutableArray<Diagnostic> diagnostics);
@@ -46,6 +108,13 @@ internal sealed record Command(string Name, Message Description, ImmutableArray<
 {
     /// <summary>How many words the name has.</summary>
     public int Words => Name.Split(' ').Length;
+
+    /// <summary>Whether it writes a report that people can publish.</summary>
+    public bool HasMarkdown { get; init; }
+
+    /// <summary>The formats of its result.</summary>
+    public ImmutableArray<OutputFormat> Formats =>
+        HasMarkdown ? [OutputFormat.Text, OutputFormat.Json, OutputFormat.Markdown, OutputFormat.Sarif] : [OutputFormat.Text, OutputFormat.Json, OutputFormat.Sarif];
 }
 
 /// <summary>

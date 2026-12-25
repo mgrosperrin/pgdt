@@ -170,10 +170,10 @@ public sealed class CompileCommandTests : IDisposable
     {
         WriteProject("DROP SCHEMA a;");
 
-        var (code, _, error) = Run("compile", "--manifest", "project.json", "--diagnostics-format", "json");
+        var (code, output, _) = Run("compile", "--manifest", "project.json", "--output", "json");
 
         code.Should().Be(ExitCode.ProjectErrors);
-        using var json = JsonDocument.Parse(error);
+        using var json = JsonDocument.Parse(output);
         json.RootElement.GetProperty("diagnostics")[0].GetProperty("code").GetString().Should().Be("PGDT1013");
     }
 
@@ -231,7 +231,7 @@ public sealed class CompileCommandTests : IDisposable
         var (code, output, error) = Run(arguments);
 
         (code, error).Should().Be((ExitCode.Success, ""));
-        output.Should().ContainAll("--diagnostics-format text|json", "--locale <tag>", "--help", "compile", "Checks the scripts of a project");
+        output.Should().ContainAll("--output text|json", "--locale <tag>", "--help", "compile", "Checks the scripts of a project");
         output.Contains("--manifest <path>", StringComparison.Ordinal).Should().Be(arguments[0] == "compile");
         output.Split('\n').Should().OnlyContain(line => line.TrimEnd('\r') == line.TrimEnd());
     }
@@ -245,7 +245,7 @@ public sealed class CompileCommandTests : IDisposable
     [InlineData("--Manifest is not an option of this command.", "compile", "--Manifest=a")]
     [InlineData("A value does not follow an option. Put quotes around a value that has a space or a semicolon.", "compile", "a.json")]
     [InlineData("--help takes no value.", "compile", "--help=no")]
-    [InlineData("--diagnostics-format cannot be xml.", "compile", "--manifest", "a", "--diagnostics-format=xml")]
+    [InlineData("--output cannot be xml.", "compile", "--manifest", "a", "--output=xml")]
     [InlineData("--locale cannot be not a language.", "compile", "--manifest", "a", "--locale", "not a language")]
     public void Wrong_arguments_are_explained(string reason, params string[] arguments) =>
         Run(arguments).Should().Be((ExitCode.ToolFailure, "", $"pgdt: error PGDT0004: The command line is not right. {reason} Run pgdt --help.{Environment.NewLine}"));

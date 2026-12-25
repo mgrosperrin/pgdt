@@ -38,10 +38,13 @@ internal sealed record LoadedSide(Model Model, ComparisonSide Side) : IAsyncDisp
 
 /// <summary>Reads a side of a comparison: a Package, a project that it builds first, or a database.</summary>
 internal sealed class SideLoader(
-    string currentDirectory, Func<string, string?> environment, CultureInfo culture, TextWriter error, DiagnosticBag problems, CancellationToken cancellationToken)
+    string currentDirectory, Func<string, string?> environment, CultureInfo culture, TextWriter error, DiagnosticBag problems, bool usesTokens, CancellationToken cancellationToken)
 {
     /// <summary>PGDT0016: a side that is nothing PGDT knows.</summary>
     public static readonly DiagnosticDescriptor UnusableSide = new("PGDT0016", DiagnosticSeverity.Error);
+
+    /// <summary>Where it reports what is wrong.</summary>
+    public DiagnosticBag Problems => problems;
 
     /// <summary>Whether a project does not build.</summary>
     public bool HasProjectErrors { get; private set; }
@@ -96,7 +99,7 @@ internal sealed class SideLoader(
     /// <returns><see langword="null"/> after a Diagnostic, which never has the connection string.</returns>
     public async Task<LoadedSide?> LoadDatabaseAsync(string connectionString, string? password)
     {
-        var database = DatabaseConnection.Create(connectionString, password, environment, problems);
+        var database = DatabaseConnection.Create(connectionString, password, environment, problems, usesTokens);
         if (database is null)
         {
             return null;

@@ -1,3 +1,4 @@
+using PGDT.Comparison;
 using PGDT.Text;
 
 namespace PGDT.Convergence.Tests;
@@ -56,6 +57,40 @@ public class ConvergenceTests(PostgresFixture postgres, ConvergenceReport report
         result.Differences.Should().BeEmpty("{0}", script);
         script.Should().NotEndWith("-- Steps: 0\n", "a mutation changes something");
         (await ConvergenceHarness.PublishAsync(project.Model, database)).Should().EndWith("-- Steps: 0\n");
+    }
+
+    [Theory, IntegrationTest]
+    [MemberData(nameof(ConvergenceCase.AllMutations), MemberType = typeof(ConvergenceCase))]
+    public async Task A_change_can_be_published_one_difference_at_a_time(string name, int version)
+    {
+        var (before, after) = ConvergenceCase.ReadMutation(name);
+        var project = ConvergenceHarness.Compile(after, version);
+        await using var database = await postgres.CreateDatabaseAsync(version, cancellationToken: TestContext.Current.CancellationToken);
+        await ConvergenceHarness.PublishAsync(ConvergenceHarness.Compile(before, version).Model, database);
+
+        // The first deployment leaves one out, and the others only have one. The last ones need the others most.
+        var isFirst = true;
+        var done = new HashSet<string>();
+        var scripts = new List<string>();
+        for (var isFinished = false; !isFinished;)
+        {
+            scripts.Add(await ConvergenceHarness.PublishAsync(project.Model, database, select: comparison =>
+            {
+                isFinished = comparison.Differences.IsEmpty;
+                if (isFinished)
+                {
+                    return DifferenceSelection.All;
+                }
+
+                var id = comparison.Differences[isFirst ? 0 : ^1].Id;
+                (isFirst || done.Add(id)).Should().BeTrue("{0} was deployed in\n{1}", comparison.Differences[^1], string.Join('\n', scripts));
+                var selection = isFirst ? new DifferenceSelection([], [id]) : new DifferenceSelection([id], []);
+                isFirst = false;
+                return selection;
+            }));
+        }
+
+        (await ConvergenceHarness.CompareAsync(project.Model, database)).Differences.Should().BeEmpty();
     }
 
     [Theory, IntegrationTest, PostgresVersionData]

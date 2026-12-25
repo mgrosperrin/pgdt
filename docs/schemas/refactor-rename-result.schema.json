@@ -1,0 +1,68 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://raw.githubusercontent.com/mgrosperrin/pgdt/main/docs/schemas/refactor-rename-result.schema.json",
+  "title": "The result of pgdt refactor rename --output json",
+  "description": "What a rename changed. The document only has schemaVersion and diagnostics when the command cannot do its work.",
+  "type": "object",
+  "anyOf": [
+    {
+      "required": [
+        "renames",
+        "refactorlog",
+        "files"
+      ]
+    },
+    {
+      "maxProperties": 2
+    }
+  ],
+  "required": [
+    "schemaVersion",
+    "diagnostics"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "enum": [
+        1
+      ],
+      "description": "Changes when a reader of the previous version would be wrong. New members can appear without it."
+    },
+    "renames": {
+      "allOf": [
+        {
+          "$ref": "result.schema.json#/definitions/renames"
+        }
+      ],
+      "description": "What was recorded."
+    },
+    "refactorlog": {
+      "type": "string",
+      "description": "The file that has the renames, from the current folder."
+    },
+    "files": {
+      "type": "array",
+      "description": "The scripts that changed. Empty with --no-propagate.",
+      "items": {
+        "type": "object",
+        "required": [
+          "path",
+          "changes"
+        ],
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "From the current folder."
+          },
+          "changes": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "How many places changed."
+          }
+        }
+      }
+    },
+    "diagnostics": {
+      "$ref": "result.schema.json#/definitions/diagnostics"
+    }
+  }
+}

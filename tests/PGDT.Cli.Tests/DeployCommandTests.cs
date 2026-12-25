@@ -24,13 +24,13 @@ public sealed class DeployCommandTests(PostgresFixture postgres) : IDisposable
         output.Should().Contain("DROP SCHEMA \"old\";").And.Contain("CREATE SCHEMA \"new\";").And.Contain("INSERT INTO app.t VALUES ('a=b')");
 
         // The script is for psql: always in English. The report is for people.
-        Run("", "script", "--source=Shop.pgpac", "--target=Old.pgpac", "--var", "Name=a=b", "--drop-objects-not-in-source=true", "--locale=qps-ploc", "--output=out/deploy.sql").Output.Should().BeEmpty();
+        Run("", "script", "--source=Shop.pgpac", "--target=Old.pgpac", "--var", "Name=a=b", "--drop-objects-not-in-source=true", "--locale=qps-ploc", "--output-file=out/deploy.sql").Output.Should().BeEmpty();
         File.ReadAllText(Path.Combine(_directory, "out", "deploy.sql")).Should().Be(output);
         (code, output, _) = Run("", "report", "--source=Shop.pgpac", "--target=Old.pgpac", "--var=Name=b", "--locale=qps-ploc");
         code.Should().Be(ExitCode.Success);
         output.Should().StartWith("[").And.NotContain("Create");
 
-        (code, output, _) = Run("", "report", "--source=Shop.pgpac", "--target=Old.pgpac", "--var=Name=b", "--format=json");
+        (code, output, _) = Run("", "report", "--source=Shop.pgpac", "--target=Old.pgpac", "--var=Name=b", "--output=json");
         code.Should().Be(ExitCode.Success);
         var report = JsonElement.Parse(output);
         report.GetProperty("steps").EnumerateArray().Select(step => step.GetProperty("type").GetString()).Should().Equal("operation", "postDeployment");
@@ -103,7 +103,7 @@ public sealed class DeployCommandTests(PostgresFixture postgres) : IDisposable
 
         // The value of a variable and the password stay secret. The password of the test server is an ordinary word.
         var password = $"p{Guid.NewGuid():N}";
-        var report = Run("", "report", "--source=Shop.pgpac", "--profile=p.json", "--var=Secret=hunter2", "--format=json");
+        var report = Run("", "report", "--source=Shop.pgpac", "--profile=p.json", "--var=Secret=hunter2", "--output=json");
         report.Code.Should().Be(ExitCode.Success, report.Error);
         _environment["SHOP_DB"] = new Npgsql.NpgsqlConnectionStringBuilder(database.ConnectionString) { Password = password, Username = "nobody" }.ToString();
         var refused = Run("", publish);

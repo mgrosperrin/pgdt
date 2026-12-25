@@ -329,7 +329,8 @@
           }
         }
       },
-      "message": "This step can destroy data: Drop the table app.customers. All rows of app.customers are lost."
+      "message": "This step can destroy data: Drop the table app.customers. All rows of app.customers are lost.",
+      "helpLink": "https://github.com/mgrosperrin/pgdt/blob/main/docs/user/diagnostics/PGDT4001.md"
     },
     {
       "code": "PGDT4009",
@@ -338,7 +339,8 @@
       "arguments": {
         "role": "bob"
       },
-      "message": "The role bob does not exist in the target. PGDT never creates a role: create it first."
+      "message": "The role bob does not exist in the target. PGDT never creates a role: create it first.",
+      "helpLink": "https://github.com/mgrosperrin/pgdt/blob/main/docs/user/diagnostics/PGDT4009.md"
     }
   ]
 }

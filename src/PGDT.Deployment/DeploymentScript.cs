@@ -376,6 +376,11 @@ public sealed class DeploymentScript
             $"Target: {Describe(content.Target)}",
             string.Create(CultureInfo.InvariantCulture, $"Steps: {steps}"),
         ];
+        if (content.Selection is not null)
+        {
+            lines.Add("Only some of the differences: the target does not get the whole structure of the source.");
+        }
+
         if (variables.Count > 0)
         {
             // Not their values: they are in the text already, and one can be a secret.
@@ -423,6 +428,9 @@ public sealed record ScriptContent(string ToolVersion, ComparisonSide Source, Co
 
     /// <summary>The values of <c>${Name}</c> in these scripts.</summary>
     public ImmutableSortedDictionary<string, string> Variables { get; init; } = ImmutableSortedDictionary<string, string>.Empty;
+
+    /// <summary>What a selection of Differences changed by itself, or <see langword="null"/> to deploy all of them.</summary>
+    public SelectionResult? Selection { get; init; }
 
     /// <summary>Whether everything is cancelled at the end, so that nothing in the script can end the transaction.</summary>
     public bool IsTrial { get; init; }

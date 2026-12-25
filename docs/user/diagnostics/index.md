@@ -29,7 +29,7 @@ Every problem that PGDT reports has a code. The first digit tells what it is abo
 | [PGDT0012](PGDT0012.md) | error | The database cannot be read |
 | [PGDT0013](PGDT0013.md) | error | A schema that does not exist |
 | [PGDT0014](PGDT0014.md) | warning | Objects that the result does not have |
-| [PGDT0015](PGDT0015.md) | error | Service files are not read |
+| [PGDT0015](PGDT0015.md) | error | The service of PostgreSQL cannot be used |
 | [PGDT0016](PGDT0016.md) | error | A side of the comparison cannot be used |
 | [PGDT0017](PGDT0017.md) | error | A publish profile that cannot be used |
 | [PGDT0018](PGDT0018.md) | warning | A table that the result does not describe completely |
@@ -40,6 +40,10 @@ Every problem that PGDT reports has a code. The first digit tells what it is abo
 | [PGDT0023](PGDT0023.md) | error | A project cannot be used |
 | [PGDT0024](PGDT0024.md) | error | New names are in a file that the project does not have |
 | [PGDT0025](PGDT0025.md) | error | A reference gives no database package |
+| [PGDT0026](PGDT0026.md) | error | No token of Microsoft Entra ID |
+| [PGDT0027](PGDT0027.md) | error | A token needs an encrypted connection |
+| [PGDT0028](PGDT0028.md) | error | A selection file cannot be used |
+| [PGDT0029](PGDT0029.md) | error | The database does not have the extension |
 | [PGDT1001](PGDT1001.md) | error | A syntax error |
 | [PGDT1002](PGDT1002.md) | error | A NUL character in a script |
 | [PGDT1003](PGDT1003.md) | error | A statement is nested too deeply |
@@ -221,3 +225,6 @@ Every problem that PGDT reports has a code. The first digit tells what it is abo
 | [PGDT5003](PGDT5003.md) | warning | A rename is ignored |
 | [PGDT5004](PGDT5004.md) | error | The new name is taken by something else |
 | [PGDT5005](PGDT5005.md) | error | A deployment stopped in the middle of a rename |
+| [PGDT5006](PGDT5006.md) | error | A difference cannot be selected |
+| [PGDT5007](PGDT5007.md) | info | A difference is added to the selection |
+| [PGDT5008](PGDT5008.md) | warning | A difference is left out of the selection |
