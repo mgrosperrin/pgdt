@@ -270,7 +270,7 @@ public class DatabaseReaderTests(PostgresFixture postgres)
         var (many, count) = await MeasureAsync(large);
 
         count.Should().Be(5_002);
-        many.Should().Be(few).And.BeLessThan(70, "a UNION counts for each of its parts");
+        many.Should().Be(few).And.BeLessThan(80, "a UNION counts for each of its parts");
         watch.Elapsed.Should().BeLessThan(TimeSpan.FromSeconds(5));
 
         async Task<(int Commands, int Elements)> MeasureAsync(PostgresDatabase database)

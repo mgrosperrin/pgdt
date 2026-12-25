@@ -1,0 +1,119 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <data name="PGDT1055" xml:space="preserve">
+    <value>The trigger {trigger} cannot have {clause} with {other}.</value>
+    <comment>trigger: a name. clause, other: SQL key words, never translated.</comment>
+  </data>
+  <data name="PGDT2067" xml:space="preserve">
+    <value>The trigger {trigger} cannot call {function}: it returns {type}, and not trigger.</value>
+    <comment>trigger, function: names. type: an SQL type. The last word is one too.</comment>
+  </data>
+  <data name="PGDT2068" xml:space="preserve">
+    <value>The trigger {trigger} cannot have {clause}, because the definition of {table} has {definition}.</value>
+    <comment>trigger, table: names. clause, definition: SQL key words, never translated.</comment>
+  </data>
+  <data name="PGDT2069" xml:space="preserve">
+    <value>The partition {partition} already gets the trigger {trigger} from {table}. Remove it, or give it another name.</value>
+    <comment>partition, trigger, table: names.</comment>
+  </data>
+  <data name="PGDT2070" xml:space="preserve">
+    <value>The condition of the trigger {trigger} cannot use {value} with {clause}: PostgreSQL does not have this value then.</value>
+    <comment>trigger: a name. value: OLD, NEW, or one of their columns. clause: SQL key words, never translated.</comment>
+  </data>
+  <data name="plan.commentTrigger" xml:space="preserve">
+    <value>Change the comment of the trigger {trigger}</value>
+    <comment>A step of a deployment. trigger: a name.</comment>
+  </data>
+  <data name="plan.createTrigger" xml:space="preserve">
+    <value>Create the trigger {trigger}</value>
+    <comment>A step of a deployment. trigger: a name.</comment>
+  </data>
+  <data name="plan.dropTrigger" xml:space="preserve">
+    <value>Drop the trigger {trigger}</value>
+    <comment>A step of a deployment. trigger: a name.</comment>
+  </data>
+  <data name="plan.renameTrigger" xml:space="preserve">
+    <value>Rename the trigger {trigger} to {newTrigger}</value>
+    <comment>A step of a deployment. trigger, newTrigger: names.</comment>
+  </data>
+  <data name="plan.replaceTrigger" xml:space="preserve">
+    <value>Replace the trigger {trigger}</value>
+    <comment>A step of a deployment. trigger: a name.</comment>
+  </data>
+  <data name="plan.setTriggerState" xml:space="preserve">
+    <value>Change when PostgreSQL runs the trigger {trigger}</value>
+    <comment>A step of a deployment: ENABLE TRIGGER or DISABLE TRIGGER. trigger: a name.</comment>
+  </data>
+  <data name="trigger.displayName" xml:space="preserve">
+    <value>trigger</value>
+    <comment>A kind of database object. Shown in sentences and lists.</comment>
+  </data>
+  <data name="trigger.property.arguments" xml:space="preserve">
+    <value>arguments of the function</value>
+    <comment>Shown in sentences and lists.</comment>
+  </data>
+  <data name="trigger.property.columns" xml:space="preserve">
+    <value>columns that make it run</value>
+    <comment>Shown in sentences and lists.</comment>
+  </data>
+  <data name="trigger.property.condition" xml:space="preserve">
+    <value>condition</value>
+    <comment>Shown in sentences and lists.</comment>
+  </data>
+  <data name="trigger.property.constraint" xml:space="preserve">
+    <value>CONSTRAINT TRIGGER</value>
+    <comment>Shown in sentences and lists. SQL, never translated.</comment>
+  </data>
+  <data name="trigger.property.deferrable" xml:space="preserve">
+    <value>can wait for the end of the transaction</value>
+    <comment>Shown in sentences and lists.</comment>
+  </data>
+  <data name="trigger.property.events" xml:space="preserve">
+    <value>what makes it run</value>
+    <comment>Shown in sentences and lists.</comment>
+  </data>
+  <data name="trigger.property.forEachRow" xml:space="preserve">
+    <value>runs for each row</value>
+    <comment>Shown in sentences and lists.</comment>
+  </data>
+  <data name="trigger.property.function" xml:space="preserve">
+    <value>function</value>
+    <comment>Shown in sentences and lists.</comment>
+  </data>
+  <data name="trigger.property.initiallyDeferred" xml:space="preserve">
+    <value>waits for the end of the transaction</value>
+    <comment>Shown in sentences and lists.</comment>
+  </data>
+  <data name="trigger.property.newTable" xml:space="preserve">
+    <value>name of the new rows</value>
+    <comment>Shown in sentences and lists.</comment>
+  </data>
+  <data name="trigger.property.oldTable" xml:space="preserve">
+    <value>name of the old rows</value>
+    <comment>Shown in sentences and lists.</comment>
+  </data>
+  <data name="trigger.property.references" xml:space="preserve">
+    <value>other table</value>
+    <comment>Shown in sentences and lists.</comment>
+  </data>
+  <data name="trigger.property.state" xml:space="preserve">
+    <value>whether it is enabled</value>
+    <comment>Shown in sentences and lists.</comment>
+  </data>
+  <data name="trigger.property.timing" xml:space="preserve">
+    <value>before or after the change</value>
+    <comment>Shown in sentences and lists.</comment>
+  </data>
+</root>

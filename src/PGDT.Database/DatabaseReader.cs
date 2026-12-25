@@ -185,6 +185,9 @@ public static class DatabaseReader
                     LEFT JOIN pg_catalog.pg_constraint p ON p.oid = c.conparentid AND p.conrelid = c.conrelid
                     WHERE c.conrelid <> 0 AND (c.conparentid <> 0 OR c.coninhcount > 0)
                     UNION ALL
+                    SELECT 'pg_catalog.pg_trigger'::pg_catalog.regclass, oid, 'pg_catalog.pg_class'::pg_catalog.regclass, tgrelid, 0, 0, 'd'
+                    FROM pg_catalog.pg_trigger WHERE tgparentid <> 0 AND NOT tgisinternal
+                    UNION ALL
                     SELECT 'pg_catalog.pg_class'::pg_catalog.regclass, i.indexrelid, 'pg_catalog.pg_class'::pg_catalog.regclass, i.indrelid, 0, 0, 'd'
                     FROM pg_catalog.pg_index i JOIN pg_catalog.pg_class c ON c.oid = i.indexrelid AND c.relispartition
                     """),

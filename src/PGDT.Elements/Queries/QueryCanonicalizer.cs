@@ -544,7 +544,7 @@ internal sealed partial class QueryCanonicalizer
         switch (wrapper.NodeCase)
         {
             case Node.NodeOneofCase.ColumnRef when !_written.Contains(wrapper.ColumnRef) && _analysis.Uses.TryGetValue(wrapper.ColumnRef, out var use):
-                Set(wrapper, use.Index == ColumnUse.SystemColumn ? new() { ColumnRef = Symbol(use.Item, wrapper.ColumnRef.Fields[^1].String.Sval, null) }
+                Set(wrapper, use.Index == ColumnUse.SystemColumn ? new() { ColumnRef = Symbol(use.Item, wrapper.ColumnRef.Fields[^1].String.Sval, use.SystemType) }
                     : use.Index == ColumnUse.WholeRow && _isNameless.Contains(wrapper.ColumnRef) ? new() { ColumnRef = Symbol(use.Item, "*", null) }
                     : Write(use));
                 break;

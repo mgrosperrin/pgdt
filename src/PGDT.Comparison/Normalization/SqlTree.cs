@@ -387,12 +387,13 @@ public sealed partial record SqlTree(string Label, string? Value, ImmutableArray
 
     private static SqlTree Apply(string kind, string name, SqlTree? left, SqlTree? right)
     {
-        // (a, b) = (1, 2) is a = 1 AND b = 2.
-        if (kind == nameof(A_Expr_Kind.AexprOp) && name is "=" or "<>" && left is { Label: nameof(RowExpr), Children: [{ Label: "args", Children: var first }, ..] }
+        // (a, b) = (1, 2) is a = 1 AND b = 2, and two rows are distinct when a column is.
+        var isDistinct = kind == nameof(A_Expr_Kind.AexprDistinct);
+        if ((isDistinct || (kind == nameof(A_Expr_Kind.AexprOp) && name is "=" or "<>")) && left is { Label: nameof(RowExpr), Children: [{ Label: "args", Children: var first }, ..] }
             && right is { Label: nameof(RowExpr), Children: [{ Label: "args", Children: var second }, ..] } && first.Length == second.Length)
         {
             return first.Length == 1 ? Apply(kind, name, first[0], second[0])
-                : Combine(name == "=" ? nameof(BoolExprType.AndExpr) : nameof(BoolExprType.OrExpr), first.Zip(second, (one, other) => Apply(kind, name, one, other)));
+                : Combine(name == "=" && !isDistinct ? nameof(BoolExprType.AndExpr) : nameof(BoolExprType.OrExpr), first.Zip(second, (one, other) => Apply(kind, name, one, other)));
         }
 
         return new(kind, null, [new(Operator, name, []), .. left is null ? [] : new[] { left }, .. right is null ? [] : new[] { right }]);

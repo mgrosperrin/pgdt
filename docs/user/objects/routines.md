@@ -28,6 +28,7 @@ Several functions can have the same name with other types of arguments: each one
 |---|---|---|
 | `sql` | The syntax. The tables, columns, functions and types that it uses. The result of the last statement ([PGDT2065](../diagnostics/PGDT2065.md)) | Error, because PostgreSQL refuses the function too |
 | `plpgsql` | The syntax. The types of the variables | Error |
+| | The tables, columns, functions and types that it uses | Warning, because PostgreSQL only looks for them during a call |
 | Others | Nothing | |
 
 See [what PGDT checks in functions](../guides/function-bodies.md) to get the most of it.
@@ -81,7 +82,7 @@ A function that is dropped and created again belongs to the role that deploys, a
 
 - `%TYPE` for an argument or a result: PostgreSQL replaces it with the type when it creates the function, and forgets it. Write the type.
 - `SET ... FROM CURRENT` ([PGDT1052](../diagnostics/PGDT1052.md)).
-- The tables and columns in the body of a `plpgsql` function, and `EXECUTE` in any language.
+- What `EXECUTE` runs, in any language: PGDT does not read it.
 - `CREATE AGGREGATE`.
 - A call with values of the wrong type, such as `f('a')` when only `f(integer)` exists: the build accepts it, and PostgreSQL refuses it during the deployment.
 - A function called as if it were a column of a value in parentheses: `(v).f`. Write `f(v)`. PGDT understands `t.f` for a row of the table `t`.

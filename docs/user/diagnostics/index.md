@@ -94,6 +94,7 @@ Every problem that PGDT reports has a code. The first digit tells what it is abo
 | [PGDT1052](PGDT1052.md) | error | `SET ... FROM CURRENT` depends on who deploys |
 | [PGDT1053](PGDT1053.md) | error | A clause of a function has a wrong value |
 | [PGDT1054](PGDT1054.md) | error | The syntax of a body is wrong |
+| [PGDT1055](PGDT1055.md) | error | Two clauses of a trigger that do not go together |
 | [PGDT2001](PGDT2001.md) | error | A name is too long |
 | [PGDT2002](PGDT2002.md) | error | An object is defined twice |
 | [PGDT2003](PGDT2003.md) | error | A statement is about an object that is not in the project |
@@ -160,6 +161,11 @@ Every problem that PGDT reports has a code. The first digit tells what it is abo
 | [PGDT2064](PGDT2064.md) | error | A function cannot use a type for an argument or a result |
 | [PGDT2065](PGDT2065.md) | error | The last statement of a function does not give its result |
 | [PGDT2066](PGDT2066.md) | error | A table inherits from another one twice |
+| [PGDT2067](PGDT2067.md) | error | A trigger calls a function that is not for triggers |
+| [PGDT2068](PGDT2068.md) | error | A trigger that this table or view cannot have |
+| [PGDT2069](PGDT2069.md) | error | A partition already gets this trigger from its table |
+| [PGDT2070](PGDT2070.md) | error | The condition of a trigger uses a value that does not exist |
+| [PGDT2071](PGDT2071.md) | warning | A name is both a column and a variable |
 | [PGDT3001](PGDT3001.md) | error | An extension is not referenced |
 | [PGDT3002](PGDT3002.md) | warning | Another version of an extension |
 | [PGDT3003](PGDT3003.md) | error | An extension needs another |

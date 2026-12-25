@@ -32,6 +32,7 @@ A database project is a `.pgproj` file, built by MSBuild with the SDK `PGDT.Sdk`
 | `DefaultSchema` | `public` | The value of `SearchPath` when you do not set it |
 | `PackageName` | the name of the project file | The name of the package, and of its file |
 | `PackageVersion` | `$(Version)`, which is `1.0.0` | The version of the package |
+| `CheckPlpgsqlBodies` | `true` | `false`: no warning about the tables, columns and functions in the [bodies in `plpgsql`](../guides/function-bodies.md). PGDT still checks their syntax |
 | `TreatWarningsAsErrors` | `false` | `true` turns every warning into an error |
 | `WarningsAsErrors` | | The codes of the warnings to turn into errors, such as `PGDT1012;PGDT2008` |
 | `NoWarn` | | The codes of the warnings to hide. An error cannot be hidden |

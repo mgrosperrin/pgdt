@@ -1,0 +1,12 @@
+CREATE SCHEMA app;
+CREATE TYPE app.status AS ENUM ('draft', 'sent', 'paid');
+CREATE TYPE app.address AS (street text, city text);
+CREATE TABLE app.customer (id int PRIMARY KEY, name text NOT NULL, email text, address app.address, balance numeric(12, 2) DEFAULT 0 NOT NULL, updated_at timestamptz);
+CREATE TABLE app.orders (id int PRIMARY KEY, customer_id int REFERENCES app.customer, status app.status DEFAULT 'draft' NOT NULL, total numeric(12, 2) DEFAULT 0 NOT NULL, ordered_on date DEFAULT current_date NOT NULL, tags text[]);
+CREATE TABLE app.order_line (order_id int REFERENCES app.orders, line int, product text, quantity int, price numeric(12, 2), PRIMARY KEY (order_id, line));
+CREATE TABLE app.audit (id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, table_name text, operation text, old_row jsonb, new_row jsonb, changed_by text DEFAULT current_user, changed_at timestamptz DEFAULT now());
+CREATE TABLE app.counter (name text PRIMARY KEY, value bigint DEFAULT 0 NOT NULL);
+CREATE TABLE app.node (id int PRIMARY KEY, parent int REFERENCES app.node, label text);
+CREATE VIEW app.unpaid AS SELECT o.id, c.name, o.total FROM app.orders o JOIN app.customer c ON c.id = o.customer_id WHERE o.status <> 'paid';
+CREATE FUNCTION app.add_tax(amount numeric, rate numeric DEFAULT 0.2) RETURNS numeric LANGUAGE sql IMMUTABLE AS 'SELECT round(amount * (1 + rate), 2)';
+CREATE PROCEDURE app.touch(INOUT who int) LANGUAGE sql AS 'UPDATE app.customer SET updated_at = now() WHERE id = who RETURNING id';

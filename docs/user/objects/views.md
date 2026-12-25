@@ -95,7 +95,7 @@ A view that is dropped and created again belongs to the role that deploys, and l
 ## Not supported yet
 
 - Temporary views, and `ALTER VIEW ... ALTER COLUMN ... SET DEFAULT`.
-- `CREATE RULE` on a view, and triggers.
+- `CREATE RULE` on a view.
 - `ALTER MATERIALIZED VIEW ... ALTER COLUMN ... SET STATISTICS`, `SET COMPRESSION`, `SET STORAGE` and `CLUSTER ON`: PGDT does not read them, and creating the view again loses them.
 - Refreshing a materialized view that did not change: PGDT never does it.
 - `COMMENT ON COLUMN` on a view whose columns are not known.

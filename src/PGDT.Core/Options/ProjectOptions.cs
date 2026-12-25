@@ -65,6 +65,11 @@ public sealed record ProjectOptions
             ];
     }
 
+    /// <summary>
+    /// Whether to look for the tables, the columns and the functions in the bodies in PL/pgSQL. What does not exist is a warning.
+    /// </summary>
+    public bool CheckPlpgsqlBodies { get; init; } = true;
+
     /// <summary>Changes to the severity of Diagnostics.</summary>
     public DiagnosticOptions Diagnostics { get; init; } = DiagnosticOptions.Default;
 }

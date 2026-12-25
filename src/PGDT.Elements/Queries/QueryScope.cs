@@ -38,7 +38,20 @@ internal sealed record QuerySource(
 /// <summary>What a function gives to the statements of its body.</summary>
 /// <param name="Name">The name of the function, which can come before the one of a parameter.</param>
 /// <param name="Columns">The parameters in order: those without a name have an empty one.</param>
-internal sealed record QueryParameters(string Name, ImmutableArray<QueryColumn> Columns);
+internal sealed record QueryParameters(string Name, ImmutableArray<QueryColumn> Columns)
+{
+    /// <summary>For the condition of a trigger, the table: the statement can use its rows <c>OLD</c> and <c>NEW</c>.</summary>
+    public QualifiedName? RowsOf { get; init; }
+
+    /// <summary>For a body in PL/pgSQL, how many of the columns are parameters, which <c>$1</c> can mean. The others are variables.</summary>
+    public int? Count { get; init; }
+
+    /// <summary>For a body in PL/pgSQL, the other names that can come before the one of a variable.</summary>
+    public ImmutableArray<string> Labels { get; init; } = [];
+
+    /// <summary>For a body in PL/pgSQL, the columns of the variables of type <c>record</c>, when they are known.</summary>
+    public ImmutableDictionary<string, QueryOutput> Rows { get; init; } = ImmutableDictionary<string, QueryOutput>.Empty;
+}
 
 /// <summary>Something after <c>FROM</c>, or a join.</summary>
 /// <param name="number">Its place in the whole statement, from 1. The server keeps this order.</param>
@@ -91,7 +104,10 @@ internal sealed record ColumnUse(RangeItem Item, int Index)
     public string? ConvertedTo { get; init; }
 
     /// <summary>The type of the value, or <see langword="null"/>.</summary>
-    public string? Type => ConvertedTo ?? (Index >= 0 ? Item.Output.Columns[Index].Type : null);
+    public string? Type => ConvertedTo ?? SystemType ?? (Index >= 0 ? Item.Output.Columns[Index].Type : null);
+
+    /// <summary>The type of a <see cref="SystemColumn"/>.</summary>
+    public string? SystemType { get; init; }
 }
 
 /// <summary>A name that expressions can use.</summary>

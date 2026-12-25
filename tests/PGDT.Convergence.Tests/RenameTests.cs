@@ -78,6 +78,15 @@ public class RenameTests(PostgresFixture postgres)
         CREATE FUNCTION app.log_it() RETURNS int LANGUAGE plpgsql AS 'DECLARE m int; BEGIN RETURN m; END';
         CREATE TABLE app.calls (a int DEFAULT app.twice(2), CONSTRAINT called CHECK (app.twice(a) > 0));
         CREATE VIEW app.called AS SELECT m.id, app.twice(m.id) AS t FROM app.moods_of('sad') m;
+        CREATE FUNCTION app.touched() RETURNS trigger LANGUAGE plpgsql AS 'BEGIN RETURN new; END';
+        CREATE TRIGGER touch BEFORE UPDATE OF mood, code ON app.parent FOR EACH ROW
+            WHEN (OLD.mood IS DISTINCT FROM NEW.mood AND NEW.mood <> 'fine' AND (NEW.pair).a > 0 AND app.twice(new.id) > 0 OR old.* IS NULL)
+            EXECUTE FUNCTION app.touched('parent', 'code');
+        CREATE CONSTRAINT TRIGGER linked AFTER INSERT ON app.child FROM app.parent FOR EACH ROW WHEN (new."n" = 1) EXECUTE FUNCTION app.touched();
+        CREATE TRIGGER of_people INSTEAD OF INSERT ON app.people FOR EACH ROW EXECUTE FUNCTION app.touched();
+        CREATE TRIGGER of_log AFTER UPDATE OF note ON app.log FOR EACH ROW WHEN (new.day > old.day) EXECUTE FUNCTION app.touched();
+        ALTER TABLE app.parent DISABLE TRIGGER touch;
+        COMMENT ON TRIGGER touch ON app.parent IS 't';
         COMMENT ON FUNCTION app.twice(app.positive) IS 'f';
         COMMENT ON PROCEDURE app.add_child IS 'p';
         COMMENT ON VIEW app.people IS 'v';
@@ -124,6 +133,12 @@ public class RenameTests(PostgresFixture postgres)
             ("function:app.moods_of(app.mood)", "function:app.\"New moods\"(app.mood)"),
             ("function:app.read(app.pair)", "function:other.read(app.pair)"),
             ("procedure:app.add_child(integer, app.mood[])", "procedure:app.new(integer, app.mood[])"),
+            ("function:app.touched()", "function:app.new()"),
+            ("function:app.touched()", "function:other.touched()"),
+            ("trigger:app.parent.touch", "trigger:app.parent.\"New name\""),
+            ("trigger:app.child.linked", "trigger:app.child.new"),
+            ("trigger:app.people.of_people", "trigger:app.people.new"),
+            ("trigger:app.log.of_log", "trigger:app.log.new"),
             ("table:app.log", "table:app.new"),
             ("table:app.log", "table:other.log"),
             ("table:app.log_old", "table:app.new"),

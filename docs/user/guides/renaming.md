@@ -32,7 +32,8 @@ PGDT lists the places that still have the old name and that it cannot check ([PG
 In the body of a function:
 
 - in `sql`, the names are changed as in a view, unless the body is an `E'...'` string with backslashes;
-- in another language, such as `plpgsql`, nothing is changed. PGDT shows the places. Change them before you deploy: PostgreSQL does not check these names, and the function fails when someone calls it.
+- in `plpgsql`, only the types of the variables are changed, such as `app.orders` or `app.orders.id%TYPE` after `DECLARE`;
+- all the rest of a body in `plpgsql` or in another language stays, `NEW.name` in the function of a trigger included. PGDT shows the places. Change them before you deploy: PostgreSQL does not check these names, and the function fails when someone calls it.
 
 A deployment then replaces the function: PostgreSQL renames what it knows, and a body is only a text for it.
 

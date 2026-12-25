@@ -89,6 +89,7 @@
       PackageVersion="$(PackageVersion)"
       PostgresVersion="$(PostgresVersion)"
       SearchPath="$(SearchPath)"
+      CheckPlpgsqlBodies="$(CheckPlpgsqlBodies)"
       TreatWarningsAsErrors="$(TreatWarningsAsErrors)"
       WarningsAsErrors="$(WarningsAsErrors)"
       NoWarn="$(NoWarn)"

@@ -11,9 +11,10 @@ public sealed record PlpgsqlParseResult
 {
     private readonly RoutineText _body;
 
-    internal PlpgsqlParseResult(RoutineText body, IReadOnlyList<PlpgsqlVariable> variables)
+    internal PlpgsqlParseResult(RoutineText body, TokenList tokens, IReadOnlyList<PlpgsqlVariable> variables)
     {
         _body = body;
+        Tokens = tokens;
         Variables = variables;
     }
 
@@ -35,6 +36,12 @@ public sealed record PlpgsqlParseResult
     /// </summary>
     public IReadOnlyList<PlpgsqlVariable> Variables { get; }
 
+    /// <summary>The text of the body, as the server reads it.</summary>
+    public string Content => _body.Content;
+
+    /// <summary>The tokens of <see cref="Content"/>.</summary>
+    internal TokenList Tokens { get; }
+
     /// <summary>The line of the script for a <c>lineno</c> of the parse tree, which counts from the body's start.</summary>
     public TextSpan GetLineSpan(int lineNumber) => _body.GetLineSpan(lineNumber);
 }
@@ -43,4 +50,8 @@ public sealed record PlpgsqlParseResult
 /// <param name="Name">The name, folded to lower case unless it is quoted, as <c>refname</c> has it in the tree.</param>
 /// <param name="TypeName">The type as written, such as <c>app.orders.id%TYPE</c> or <c>app.status[]</c>.</param>
 /// <param name="TypeSpan">Where the type is in the script.</param>
-public sealed record PlpgsqlVariable(string Name, string TypeName, TextSpan TypeSpan);
+public sealed record PlpgsqlVariable(string Name, string TypeName, TextSpan TypeSpan)
+{
+    /// <summary>Where the type is in <see cref="PlpgsqlParseResult.Content"/>.</summary>
+    public TextSpan BodySpan { get; init; }
+}

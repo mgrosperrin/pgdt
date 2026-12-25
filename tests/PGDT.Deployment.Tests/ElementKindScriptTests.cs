@@ -10,6 +10,7 @@ using PGDT.Elements.Routines;
 using PGDT.Elements.Schemas;
 using PGDT.Elements.Sequences;
 using PGDT.Elements.Tables;
+using PGDT.Elements.Triggers;
 using PGDT.Elements.Types;
 using PGDT.Text;
 
@@ -220,6 +221,30 @@ public sealed class ElementKindScriptTests
             """;
 
         Snapshot.Sql(Script(Source, Target, (new(FunctionKind.KindId, new("public", "old_name"), ""), new(FunctionKind.KindId, new("public", "new_name"), ""))));
+    }
+
+    [Fact]
+    public void Triggers()
+    {
+        const string Common = "CREATE TABLE t (a int, b text); CREATE VIEW v AS SELECT a FROM t; CREATE FUNCTION f() RETURNS trigger LANGUAGE plpgsql AS 'BEGIN RETURN new; END';";
+        const string Source = Common + """
+            CREATE TRIGGER "Added" BEFORE INSERT OR UPDATE OF b, a OR DELETE ON t FOR EACH ROW WHEN (pg_trigger_depth() = 0) EXECUTE FUNCTION f('it''s', 1);
+            ALTER TABLE t ENABLE ALWAYS TRIGGER "Added"; COMMENT ON TRIGGER "Added" ON t IS 'x';
+            CREATE TRIGGER changed AFTER UPDATE ON t REFERENCING OLD TABLE AS o NEW TABLE AS n EXECUTE FUNCTION f(); ALTER TABLE t DISABLE TRIGGER changed;
+            CREATE CONSTRAINT TRIGGER checked AFTER INSERT ON t FROM t DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION f();
+            CREATE TRIGGER state AFTER INSERT ON t EXECUTE FUNCTION f();
+            CREATE TRIGGER instead INSTEAD OF INSERT ON v FOR EACH ROW EXECUTE FUNCTION f();
+            CREATE TRIGGER new_name AFTER INSERT ON t EXECUTE FUNCTION f();
+            """;
+        const string Target = Common + """
+            CREATE TRIGGER changed AFTER UPDATE ON t EXECUTE FUNCTION f(); ALTER TABLE t DISABLE TRIGGER changed;
+            CREATE CONSTRAINT TRIGGER checked AFTER INSERT ON t FOR EACH ROW EXECUTE FUNCTION f();
+            CREATE TRIGGER state AFTER INSERT ON t EXECUTE FUNCTION f(); ALTER TABLE t ENABLE REPLICA TRIGGER state;
+            CREATE TRIGGER old_name AFTER INSERT ON t EXECUTE FUNCTION f();
+            CREATE TRIGGER dropped AFTER INSERT ON t EXECUTE FUNCTION f();
+            """;
+
+        Snapshot.Sql(Script(Source, Target, (TriggerKind.IdOf(new("public", "t"), "old_name"), TriggerKind.IdOf(new("public", "t"), "new_name"))));
     }
 
     private static string Script(string source, string target, params (ElementId From, ElementId To)[] renames) => Script(source, target, options => options, renames);

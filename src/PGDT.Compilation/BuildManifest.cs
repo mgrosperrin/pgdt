@@ -147,6 +147,7 @@ public sealed class BuildManifest
         {
             PostgresVersion = properties.PostgresVersion,
             SearchPath = properties.SearchPath,
+            CheckPlpgsqlBodies = properties.CheckPlpgsqlBodies,
             Diagnostics = new()
             {
                 TreatWarningsAsErrors = properties.TreatWarningsAsErrors,
@@ -289,6 +290,8 @@ internal sealed record ManifestProperties
     public int PostgresVersion { get; init; } = new ProjectOptions().PostgresVersion;
 
     public ImmutableArray<string> SearchPath { get; init => field = value.IsDefault ? [] : value; } = new ProjectOptions().SearchPath;
+
+    public bool CheckPlpgsqlBodies { get; init; } = new ProjectOptions().CheckPlpgsqlBodies;
 
     public bool TreatWarningsAsErrors { get; init; }
 
