@@ -1,0 +1,29 @@
+{
+  "id": "393bd249-9bfb-4af5-966d-29bec58c29cc",
+  "name": "PgdtInstall",
+  "friendlyName": "PGDT: install",
+  "description": "Installs pgdt, the command line of PostgreSQL Data Tools, and adds it to the path",
+  "instanceNameFormat": "Install pgdt $(version)",
+  "inputs": [
+    {
+      "name": "version",
+      "type": "string",
+      "label": "Version of pgdt",
+      "required": false,
+      "helpMarkDown": "Such as 1.2.0. Empty: the one of this task."
+    },
+    {
+      "name": "downloadUrl",
+      "type": "string",
+      "label": "Folder of the releases",
+      "required": false,
+      "helpMarkDown": "For an agent that cannot reach github.com. It has one folder for each version, such as v1.2.0."
+    }
+  ],
+  "outputVariables": [
+    {
+      "name": "path",
+      "description": "The path of pgdt."
+    }
+  ]
+}

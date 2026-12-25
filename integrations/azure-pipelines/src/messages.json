@@ -1,0 +1,4 @@
+{
+  "identity.failed": { "text": "Azure DevOps gives no identity token for the service connection. It answered: {status}" },
+  "identity.scheme": { "text": "The service connection uses {scheme}, which these tasks do not support. Use workload identity federation.", "comment": "scheme: a word of Azure DevOps." }
+}

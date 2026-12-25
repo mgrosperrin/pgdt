@@ -36,3 +36,4 @@ All notable changes to this project are documented here. The format follows [Kee
 - Renames that keep the data. `pgdt refactor rename` changes the scripts of a project and records the new name in a refactorlog; a deployment then renames schemas, tables, columns, constraints, indexes, sequences, types, their attributes and their values.
 - `pgdt import`: creates a project from a database, and says what the project does not have. `pgdt update-project`: changes the scripts of a project to say what a database says, for all the differences or some of them, and leaves the other statements as they are.
 - GitHub Actions: `setup-pgdt`, `build`, `report`, `script` and `publish`, with an identity of Microsoft Entra ID and no password if you want.
+- Azure Pipelines tasks: `PgdtInstall`, `PgdtBuild`, `PgdtReport`, `PgdtScript` and `PgdtPublish`, with a service connection for PostgreSQL or an identity of Microsoft Entra ID.

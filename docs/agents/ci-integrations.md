@@ -1,7 +1,5 @@
 # CI integrations
 
-Step 29 adds Azure Pipelines to this page.
-
 - They run `pgdt` and read its [contract](cli.md): the exit code first, then the JSON. They add no logic about databases.
 - **Get `pgdt`**: the .NET tool `PGDT.Tool`, or an archive `pgdt-<runtime>.tar.gz` with `SHA256SUMS`, which `.github/workflows/dist.yml` makes.
 - **Show the problems of a project**: `dotnet build` writes `obj/<configuration>/<project>.build.json`. `pgdt compile --manifest <that file> --output sarif` gives SARIF for code scanning, with paths from the current folder: run it from the root of the repository. Not tried yet: a real upload to code scanning. GitHub wants a place for each result, and those without one get the file of the command, or else the root folder.
@@ -37,3 +35,24 @@ The work itself is in `integrations/shared/`, for Azure Pipelines too. It has no
 - `package.json` has the version of `Directory.Build.props`, because an action installs the `pgdt` of its own version.
 
 **Release**: move the tag `v1` to each version 1.x. The Marketplace only lists a repository with one `action.yml` at its root. The owner decides whether there is one (section 10 of the [plan](../plan/00-overview.md)). `eng/mirror-actions.sh <checkout>` then copies the actions there, and publishes nothing.
+
+## Azure Pipelines
+
+`integrations/azure-pipelines/` is an extension for Azure DevOps. The agent downloads each task apart, so `npm run bundle` gives each one its own copy of the program, in `dist/`, which is not committed. `npm run package` makes the `.vsix`.
+
+| File | |
+|---|---|
+| `tasks/<name>.json` | Inputs, outputs and labels of a task. The id never changes |
+| `src/host.ts` | The `Host` of Azure: service connections, orders to the agent, identity for Microsoft Entra ID |
+| `src/messages.json` | The words that only Azure needs |
+| `vss-extension.json` | The extension and its service connection type. The publisher is a placeholder: the owner chooses it (section 10 of the [plan](../plan/00-overview.md)) |
+| `bundle.mjs` | Writes `task.json` with its messages, the strings for translators, the program and the licenses |
+| `samples/` | Pipelines that the guide shows |
+
+The inputs have the names of the GitHub Actions in another form: `allow-data-loss` is `allowDataLoss`. The shared code uses the first form, and `Host.input` translates.
+
+**Test**: `cd integrations/azure-pipelines && npm ci && npm test`. The tests run each task as the agent does, with small scripts in place of `pgdt` and `dotnet`. Nothing here runs in a real Azure DevOps: try the extension in a private organization before a release, with each kind of connection.
+
+**Add a task**: write `tasks/<name>.json` with a new id, add it to `src/main.ts`, then to the guide. A test compares the inputs with what the shared code reads.
+
+**Version**: `task.json` only has numbers, and an agent keeps a task until they change. They come from `package.json`: before version 1.0.0, a pipeline writes `PgdtPublish@0`. To try twice in a private organization, give another number each time: `PGDT_TRY=2 npm run package`.

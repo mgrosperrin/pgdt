@@ -24,5 +24,13 @@ updates:
       actions-npm:
         patterns: ['*']
 
-  # npm: add one entry per package.json when it lands (steps 24 and 29). An entry for a folder without a
+  - package-ecosystem: npm
+    directory: /integrations/azure-pipelines
+    schedule:
+      interval: monthly
+    groups:
+      azure-pipelines-npm:
+        patterns: ['*']
+
+  # npm: add one entry per package.json when it lands (step 24). An entry for a folder without a
   # package.json makes Dependabot report an error on every run.

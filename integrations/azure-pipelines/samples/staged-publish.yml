@@ -1,0 +1,45 @@
+# Builds once, then deploys the same package to each environment. An approval on the environment stops the pipeline until someone has read the report.
+trigger: [main]
+pool:
+  vmImage: ubuntu-latest
+stages:
+  - stage: Build
+    jobs:
+      - job: Build
+        steps:
+          - task: UseDotNet@2
+            inputs:
+              version: 11.0.x
+          - task: PgdtBuild@1
+            inputs:
+              project: Shop/Shop.pgproj
+
+  - stage: Report
+    jobs:
+      - job: Report
+        steps:
+          - checkout: none
+          - download: current
+            artifact: pgdt-package
+          - task: PgdtReport@1
+            inputs:
+              package: $(Pipeline.Workspace)/pgdt-package/Shop.pgpac
+              connection: service
+              serviceConnection: shop-production-reader
+
+  - stage: Production
+    jobs:
+      - deployment: Database
+        environment: shop-production
+        strategy:
+          runOnce:
+            deploy:
+              steps:
+                - download: current
+                  artifact: pgdt-package
+                - task: PgdtPublish@1
+                  inputs:
+                    package: $(Pipeline.Workspace)/pgdt-package/Shop.pgpac
+                    connection: service
+                    serviceConnection: shop-production
+                    lockTimeout: 10
