@@ -173,6 +173,20 @@ internal sealed class Workspace : IAsyncDisposable
         }
     }
 
+    /// <summary>What a session shows of a document, or what is on the disk.</summary>
+    public SourceText? TextOf(string path, object owner)
+    {
+        lock (_gate)
+        {
+            if (_open.GetValueOrDefault(path)?.Find(item => item.Owner == owner).Text is { } text)
+            {
+                return text;
+            }
+        }
+
+        return ReadText(path);
+    }
+
     /// <summary>Whether a project is still there.</summary>
     public bool Has(string project)
     {
@@ -225,6 +239,12 @@ internal sealed class Workspace : IAsyncDisposable
                 }
                 else if (extension != ".SQL")
                 {
+                    // As for a script, the project says whether it has a new refactorlog.
+                    if (change != FileChange.Changed && path.EndsWith(".refactorlog.json", StringComparison.OrdinalIgnoreCase))
+                    {
+                        evaluated.UnionWith(_projects.Values.Where(project => IsIn(path, Path.GetDirectoryName(project.Path)!)));
+                    }
+
                     loaded.UnionWith(_projects.Values.Where(project => project.Uses(path)));
 
                     // A folder that goes takes its files with it.
@@ -289,6 +309,24 @@ internal sealed class Workspace : IAsyncDisposable
         }
 
         return [.. (await Task.WhenAll(all.Select(project => LastSnapshotAsync(project, cancellationToken))).ConfigureAwait(false)).OfType<ProjectSnapshot>()];
+    }
+
+    /// <summary>
+    /// A file with its text of now, and the project as it was last understood: what helps to write cannot wait for a
+    /// compilation at each key. The first time, this waits for the project.
+    /// </summary>
+    public async Task<(ProjectSnapshot Project, string File, SourceText Text)?> LatestAsync(string path, CancellationToken cancellationToken)
+    {
+        lock (_gate)
+        {
+            if (_projects.Values.FirstOrDefault(project => project.Snapshot is not null && project.Files.ContainsKey(path)) is { } known)
+            {
+                return (known.Snapshot!, known.Files[path], OpenTextOf(path) ?? known.Snapshot!.Compilation.GetText(known.Files[path]) ?? SourceText.From(""));
+            }
+        }
+
+        return (await AllAsync(cancellationToken).ConfigureAwait(false)).FirstOrDefault(project => project.FileOf(path) is not null) is { } snapshot
+            ? (snapshot, snapshot.FileOf(path)!, snapshot.Compilation.GetText(snapshot.FileOf(path)!) ?? SourceText.From("")) : null;
     }
 
     /// <summary>Whether an open document of a project says something else than the disk.</summary>

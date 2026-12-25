@@ -45,11 +45,27 @@ internal sealed record ServerCapabilities
 
     public bool FoldingRangeProvider { get; init; } = true;
 
+    public CompletionOptions CompletionProvider { get; init; } = new([".", "\""], true);
+
+    public SignatureHelpOptions SignatureHelpProvider { get; init; } = new(["(", ","]);
+
+    public RenameOptions RenameProvider { get; init; } = new(true);
+
+    public CodeActionOptions CodeActionProvider { get; init; } = new(["quickfix", "refactor.rewrite"]);
+
     public WorkspaceCapabilities Workspace { get; init; } = new(new(true, true));
 
     /// <summary>What only PGDT has: see docs/agents/language-server.md.</summary>
     public ExperimentalCapabilities Experimental { get; init; } = new(PgdtProtocol.Version);
 }
+
+internal sealed record CompletionOptions(string[] TriggerCharacters, bool ResolveProvider);
+
+internal sealed record SignatureHelpOptions(string[] TriggerCharacters);
+
+internal sealed record RenameOptions(bool PrepareProvider);
+
+internal sealed record CodeActionOptions(string[] CodeActionKinds);
 
 internal sealed record TextDocumentSyncOptions(bool OpenClose, int Change);
 
@@ -111,6 +127,48 @@ internal sealed record Hover(MarkupContent Contents, Range? Range = null);
 internal sealed record MarkupContent(string Kind, string Value);
 
 internal sealed record FoldingRange(int StartLine, int EndLine, string? Kind = null);
+
+internal sealed record CompletionList(bool IsIncomplete, CompletionItem[] Items);
+
+internal sealed record CompletionItem(string Label, int Kind, TextEdit? TextEdit = null, string? SortText = null, string? FilterText = null, CompletionData? Data = null, string? Detail = null, MarkupContent? Documentation = null);
+
+/// <summary>What the server needs to say more about a proposal: an element, or the name of something built in.</summary>
+internal sealed record CompletionData(string Project, string? Element = null, string? BuiltIn = null);
+
+internal sealed record TextEdit(Range Range, string NewText);
+
+internal sealed record SignatureHelp(SignatureInformation[] Signatures, int ActiveSignature, int ActiveParameter);
+
+internal sealed record SignatureInformation(string Label, ParameterInformation[] Parameters, MarkupContent? Documentation = null);
+
+/// <summary>The label is where the parameter is in the one of the signature.</summary>
+internal sealed record ParameterInformation(int[] Label);
+
+internal sealed record PrepareRenameResult(Range Range, string Placeholder);
+
+internal sealed record RenameParams(TextDocumentIdentifier TextDocument, Position Position, string NewName);
+
+/// <summary>Changes to files: <see cref="TextDocumentEdit"/> and <see cref="CreateFile"/>, in the order to do them.</summary>
+internal sealed record WorkspaceEdit(object[] DocumentChanges);
+
+internal sealed record TextDocumentEdit(OptionalVersionedTextDocumentIdentifier TextDocument, TextEdit[] Edits);
+
+/// <summary>Without a version, the document is as on the disk.</summary>
+internal sealed record OptionalVersionedTextDocumentIdentifier(string Uri, [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] int? Version);
+
+internal sealed record CreateFile(string Uri, string Kind = "create");
+
+internal sealed record CodeActionParams(TextDocumentIdentifier TextDocument, Range Range, CodeActionContext? Context = null);
+
+internal sealed record CodeActionContext(string[]? Only = null);
+
+internal sealed record CodeAction(string Title, string Kind, WorkspaceEdit? Edit = null, LspDiagnostic[]? Diagnostics = null, bool? IsPreferred = null, CodeActionDisabled? Disabled = null);
+
+/// <summary>Why nothing can be done, for a user who asks.</summary>
+internal sealed record CodeActionDisabled(string Reason);
+
+/// <summary>1: error, 2: warning, 3: information.</summary>
+internal sealed record ShowMessageParams(int Type, string Message);
 
 internal sealed record RegistrationParams(Registration[] Registrations);
 

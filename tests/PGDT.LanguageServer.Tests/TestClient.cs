@@ -34,7 +34,7 @@ internal sealed class TestClient : System.IAsyncDisposable
                 _diagnostics[PathOf(uri.GetString()!)] = JsonNode.Parse(diagnostics.GetRawText())!.AsArray();
             }
         }));
-        foreach (var method in new[] { "pgdt/projectChanged", "pgdt/projectRemoved", "window/logMessage", "client/registerCapability" })
+        foreach (var method in new[] { "pgdt/projectChanged", "pgdt/projectRemoved", "pgdt/renamePlaces", "window/showMessage", "window/logMessage", "client/registerCapability" })
         {
             Action<JsonElement> record = parameters =>
             {
@@ -124,19 +124,77 @@ internal sealed class TestClient : System.IAsyncDisposable
         NotifyAsync("workspace/didChangeWatchedFiles", new { changes = changes.Select(change => new { uri = _workspace.Uri(change.Path), type = change.Type }) });
 
     /// <summary>Asks something about the first place that a text has in a file, or about the one where <c>|</c> is in it.</summary>
-    public Task<JsonNode?> AskAsync(string method, string path, string text)
+    public Task<JsonNode?> AskAsync(string method, string path, string text, string? newName = null)
     {
         var content = File.ReadAllText(_workspace[path]);
         var shift = Math.Max(text.IndexOf('|', StringComparison.Ordinal), 0);
         var offset = content.IndexOf(text.Replace("|", "", StringComparison.Ordinal), StringComparison.Ordinal);
         offset.Should().BeGreaterThanOrEqualTo(0);
         var before = content[..(offset + shift)].Split('\n');
-        return CallAsync(method, new { textDocument = new { uri = _workspace.Uri(path) }, position = new { line = before.Length - 1, character = before[^1].Length }, context = new { includeDeclaration = true } });
+        var position = new { line = before.Length - 1, character = before[^1].Length };
+        return CallAsync(method, new { textDocument = new { uri = _workspace.Uri(path) }, position, range = new { start = position, end = position }, newName, context = new { includeDeclaration = true } });
     }
 
     /// <summary>The same, with the answer as places: <c>path(line,column)</c>.</summary>
     public async Task<string> PlacesAsync(string method, string path, string text) =>
         string.Join(' ', (await AskAsync(method, path, text))!.AsArray().Select(place => PathOf((string)place!["uri"]!) + Show(place["range"]!["start"]!)));
+
+    /// <summary>Writes a file, with <c>|</c> where the user is, and asks about this place.</summary>
+    public async Task<JsonNode?> AskWhileWritingAsync(string method, string path, string text)
+    {
+        var before = text[..text.IndexOf('|', StringComparison.Ordinal)].Split('\n');
+        await OpenAsync(path, text.Remove(text.IndexOf('|', StringComparison.Ordinal), 1));
+        return await CallAsync(method, new { textDocument = new { uri = _workspace.Uri(path) }, position = new { line = before.Length - 1, character = before[^1].Length } });
+    }
+
+    /// <summary>What the server proposes at the place of <c>|</c>, the first ones.</summary>
+    public async Task<string> CompleteAsync(string text, int count = 8, string path = "edit.sql") =>
+        string.Join(' ', (await AskWhileWritingAsync("textDocument/completion", path, text))!["items"]!.AsArray().OrderBy(item => (string?)item!["sortText"], StringComparer.Ordinal).Take(count).Select(item => ((string)item!["label"]!).Replace(' ', '_')));
+
+    /// <summary>Renames what is at a place of a file, and does what the server answers.</summary>
+    public async Task RenameAsync(string path, string text, string name) => await ApplyAsync((await AskAsync("textDocument/rename", path, text, name))!);
+
+    /// <summary>What the server can write at a place: <c>*</c> for the preferred ones, <c>-</c> for those that are disabled.</summary>
+    public async Task<string> ActionsAsync(string path, string text) =>
+        string.Join('\n', (await AskAsync("textDocument/codeAction", path, text))!.AsArray().Select(action => (action!["isPreferred"] is null ? "" : "* ") + (action["disabled"] is null ? "" : "- ") + action["title"]));
+
+    /// <summary>Does the action whose title starts with a text.</summary>
+    public async Task ActAsync(string path, string text, string title) =>
+        await ApplyAsync((await AskAsync("textDocument/codeAction", path, text))!.AsArray().Single(action => ((string)action!["title"]!).StartsWith(title, StringComparison.Ordinal))!["edit"]!);
+
+    /// <summary>Changes the files as an editor does, and saves them.</summary>
+    public async Task ApplyAsync(JsonNode edit)
+    {
+        var changed = new List<(string, int)>();
+        foreach (var change in edit["documentChanges"]!.AsArray())
+        {
+            if ((string?)change!["kind"] == "create")
+            {
+                var created = _workspace[PathOf((string)change["uri"]!)];
+                File.Exists(created).Should().BeFalse();
+                Directory.CreateDirectory(Path.GetDirectoryName(created)!);
+                await File.WriteAllTextAsync(created, "", TestContext.Current.CancellationToken);
+                changed.Add((PathOf((string)change["uri"]!), 1));
+                continue;
+            }
+
+            var path = PathOf((string)change["textDocument"]!["uri"]!);
+            var text = PGDT.Text.SourceText.From(await File.ReadAllTextAsync(_workspace[path], TestContext.Current.CancellationToken));
+            var result = text.Text;
+            foreach (var item in change["edits"]!.AsArray().OrderByDescending(item => At(item!["range"]!["start"]!)))
+            {
+                result = string.Concat(result.AsSpan(0, At(item!["range"]!["start"]!)), (string)item["newText"]!, result.AsSpan(At(item["range"]!["end"]!)));
+            }
+
+            _workspace.File(path, result);
+            changed.Add((path, 2));
+
+            int At(JsonNode position) => text.GetOffset(new((int)position["line"]!, (int)position["character"]!));
+        }
+
+        await FilesChangedAsync([.. changed]);
+        await SettleAsync();
+    }
 
     public async Task<string?> HoverAsync(string path, string text) => (string?)(await AskAsync("textDocument/hover", path, text))?["contents"]!["value"];
 

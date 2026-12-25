@@ -30,6 +30,34 @@ A problem that is about the whole project is on the first line of the `.pgproj` 
 
 These also work inside the bodies of functions in SQL and PL/pgSQL. A name that could be several things, or that a function builds as text, has no answer.
 
+## Write faster
+
+**Completion** proposes what the place accepts: tables after `FROM`, the columns of the tables of the query after `SELECT` or after an alias, types after the name of a column, roles after `OWNER TO`, and so on. What your project has comes first, then what PostgreSQL and your extensions have. Names come with their quotes and their schema when they need them. Templates such as `create table` write the start of a statement. In a text or in a comment, nothing is proposed.
+
+While you write the arguments of a function, the editor shows its **signature**, or all of them when several functions have the name.
+
+## Rename
+
+Use Rename on the name of an object of your project. The scripts that use it change, and the rename goes to the [refactorlog](../reference/refactorlog.md), so that a deployment renames the object instead of creating a new one. This is the same as [`pgdt refactor rename`](../guides/renaming.md).
+
+- Write the new name as in a script: `Orders` is `orders`, and a name with capitals or spaces needs quotes, `"Order lines"`.
+- The new name keeps the schema. To move an object to another schema, use the command line.
+- A message tells you when the old name is still in places that PGDT cannot check, such as comments, texts and bodies in PL/pgSQL, or in other open projects. It does not change them: look at the list in the output of the language server.
+- The project must have no error, and nothing changes when PGDT is not sure of the result.
+
+## Quick fixes
+
+| When | The editor proposes to |
+|---|---|
+| A table, a type or a function is in a schema that the project does not search | Write its complete name |
+| A function or a type is in an extension | Add the extension to the project, with its `CREATE EXTENSION` |
+| The project does not declare a role or an extension | Add it to the project file. For an extension that PGDT does not know, it says which command makes its catalog |
+| A schema, a table, a view or a function does not exist | Create a script for it, next to those of the same kind. Complete it: PGDT does not guess the columns |
+| A name has a schema that PostgreSQL would find alone | Remove the schema. Not inside the body of a function, where it is safer to keep it |
+| A column is `serial` | Use an identity column. When a database already has the table, read the deployment report first |
+
+PGDT does not format scripts: it would lose your comments and your layout.
+
 ## Language
 
 Descriptions and Diagnostics use the language of the editor when PGDT has it, and English otherwise.

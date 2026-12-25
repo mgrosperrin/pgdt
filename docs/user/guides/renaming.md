@@ -25,6 +25,8 @@ It also records the names that PostgreSQL makes from the old one, such as `order
 
 PGDT compiles the project with its changes, and only keeps them when the structure is the same with the new name. Otherwise it changes nothing, and says why ([PGDT3017](../diagnostics/PGDT3017.md)).
 
+In [an editor](../ide/editor.md#rename), use Rename on the name: it does the same.
+
 ## What to look at yourself
 
 PGDT lists the places that still have the old name and that it cannot check ([PGDT3018](../diagnostics/PGDT3018.md)): comments, texts between quotes, and the scripts that run before or after the deployment. Texts are only changed where PostgreSQL reads a name in them, as in `nextval('app.numbers')`.

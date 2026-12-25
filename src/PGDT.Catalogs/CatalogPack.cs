@@ -71,6 +71,18 @@ public sealed class CatalogPack : ICatalog
     /// <summary>Where the pack comes from.</summary>
     public CatalogPackInfo Info => Content.Info;
 
+    /// <summary>All the types, without the row types of the relations.</summary>
+    public ImmutableArray<CatalogType> Types => Content.Types;
+
+    /// <summary>All the functions, procedures and aggregates.</summary>
+    public ImmutableArray<CatalogRoutine> Routines => Content.Routines;
+
+    /// <summary>All the tables and views.</summary>
+    public ImmutableArray<CatalogRelation> Relations => Content.Relations;
+
+    /// <inheritdoc />
+    public IEnumerable<CatalogPack> Packs => [this];
+
     /// <summary>The extension that the pack describes, unless every database has it.</summary>
     private ImmutableArray<string> Extensions => Info.Extension is { } extension and not CatalogPacks.DefaultExtension ? [extension] : [];
 
@@ -126,6 +138,9 @@ public sealed class CatalogPack : ICatalog
                 _ => false,
             };
     }
+
+    /// <summary>All the names of a kind, such as those of the configuration parameters.</summary>
+    public IEnumerable<QualifiedName> NamesOf(CatalogNameKind kind) => Content.Names.GetValueOrDefault(kind, []);
 
     private CatalogAnswer<T> One<T>(T? item)
         where T : class => Several<T>(item is null ? [] : [item]);

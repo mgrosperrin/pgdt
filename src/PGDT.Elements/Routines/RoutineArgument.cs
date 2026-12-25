@@ -60,7 +60,8 @@ internal sealed record RoutineArgument(string? Name, string Type, string Mode = 
     };
 
     /// <summary>The argument as SQL.</summary>
-    public string ToSql() => string.Concat(
+    /// <param name="isForPeople">Whether its name only has quotes when it needs them.</param>
+    public string ToSql(bool isForPeople = false) => string.Concat(
         Mode switch
         {
             Out => "OUT ",
@@ -68,7 +69,7 @@ internal sealed record RoutineArgument(string? Name, string Type, string Mode = 
             Variadic => "VARIADIC ",
             _ => "",
         },
-        Name is null ? "" : SqlIdentifier.Quote(Name) + " ",
+        Name is null ? "" : (isForPeople ? SqlIdentifier.ToDisplay(Name) : SqlIdentifier.Quote(Name)) + " ",
         Type,
         Default is null ? "" : $" DEFAULT {Default}");
 

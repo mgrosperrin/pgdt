@@ -117,4 +117,7 @@ public interface ICatalog
     /// </summary>
     /// <returns><see langword="null"/> when nobody can tell.</returns>
     bool? Contains(CatalogNameKind kind, QualifiedName name);
+
+    /// <summary>The packs that the answers come from, to list what exists. An extension without a pack is not there.</summary>
+    IEnumerable<CatalogPack> Packs => [];
 }

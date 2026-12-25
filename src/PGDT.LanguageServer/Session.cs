@@ -20,7 +20,7 @@ namespace PGDT.LanguageServer;
 /// One client, in its language. It turns the protocol into questions for the <see cref="Workspace"/>, and Messages into
 /// text: nothing below it knows a language.
 /// </summary>
-internal sealed class Session : System.IAsyncDisposable
+internal sealed partial class Session : System.IAsyncDisposable
 {
     private const int MaximumSymbols = 500;
 
@@ -59,7 +59,7 @@ internal sealed class Session : System.IAsyncDisposable
     private readonly Dictionary<string, Dictionary<string, LspDiagnostic[]>> _published = new(FilePath.Comparer);
     private readonly Dictionary<string, long> _versions = new(FilePath.Comparer);
     private readonly MessageCatalog _catalog = new(
-        [typeof(Session).Assembly, typeof(ElementKinds).Assembly, typeof(ProjectCompilation).Assembly, typeof(PackageWriter).Assembly, typeof(Model).Assembly]);
+        [typeof(Session).Assembly, typeof(ElementKinds).Assembly, typeof(ProjectCompilation).Assembly, typeof(Refactoring.RenameEngine).Assembly, typeof(PackageWriter).Assembly, typeof(Model).Assembly]);
 
     private ElementText _text;
     private WorkspaceFolder[] _folders = [];
@@ -125,6 +125,9 @@ internal sealed class Session : System.IAsyncDisposable
             && capabilities.TryGetProperty("workspace", out var workspace) && workspace.ValueKind == JsonValueKind.Object
             && workspace.TryGetProperty("didChangeWatchedFiles", out var watched) && watched.ValueKind == JsonValueKind.Object
             && watched.TryGetProperty("dynamicRegistration", out var isDynamic) && isDynamic.ValueKind == JsonValueKind.True;
+        _canCreateFiles = parameters.Capabilities is { ValueKind: JsonValueKind.Object } all && all.TryGetProperty("workspace", out var folder) && folder.ValueKind == JsonValueKind.Object
+            && folder.TryGetProperty("workspaceEdit", out var edit) && edit.ValueKind == JsonValueKind.Object
+            && edit.TryGetProperty("resourceOperations", out var operations) && operations.ValueKind == JsonValueKind.Array && operations.EnumerateArray().Any(operation => operation.ValueEquals("create"));
         _isInitialized = true;
         return new(new(), new("PGDT", PackageWriter.ToolVersion));
     }
@@ -182,6 +185,7 @@ internal sealed class Session : System.IAsyncDisposable
     {
         if (FilePath.FromUri(parameters.TextDocument.Uri) is { } path)
         {
+            _documentVersions[path] = parameters.TextDocument.Version;
             _workspace.Open(path, parameters.TextDocument.Text, this);
         }
     }
@@ -191,6 +195,7 @@ internal sealed class Session : System.IAsyncDisposable
     {
         if (FilePath.FromUri(parameters.TextDocument.Uri) is { } path)
         {
+            _documentVersions[path] = parameters.TextDocument.Version;
             _workspace.Change(path, text => parameters.ContentChanges.Aggregate(text, (current, change) => SourceText.From(change.Range is not { } range ? change.Text
                 : OffsetOf(current, range.Start) is var start && Math.Max(start, OffsetOf(current, range.End)) is var end ? string.Concat(current.Text.AsSpan(0, start), change.Text, current.Text.AsSpan(end)) : "")).Text, this);
         }
@@ -201,6 +206,7 @@ internal sealed class Session : System.IAsyncDisposable
     {
         if (FilePath.FromUri(parameters.TextDocument.Uri) is { } path)
         {
+            _documentVersions.TryRemove(path, out _);
             _workspace.Close(path, this);
         }
     }

@@ -9,6 +9,28 @@
   "referencesProvider": true,
   "hoverProvider": true,
   "foldingRangeProvider": true,
+  "completionProvider": {
+    "triggerCharacters": [
+      ".",
+      "\""
+    ],
+    "resolveProvider": true
+  },
+  "signatureHelpProvider": {
+    "triggerCharacters": [
+      "(",
+      ","
+    ]
+  },
+  "renameProvider": {
+    "prepareProvider": true
+  },
+  "codeActionProvider": {
+    "codeActionKinds": [
+      "quickfix",
+      "refactor.rewrite"
+    ]
+  },
   "workspace": {
     "workspaceFolders": {
       "supported": true,

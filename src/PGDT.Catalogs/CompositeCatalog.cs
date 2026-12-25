@@ -32,6 +32,9 @@ public sealed class CompositeCatalog(params ImmutableArray<ICatalog> catalogs) :
     public CatalogAnswer<CatalogCast> FindCasts(QualifiedName source, QualifiedName target) => Find(catalog => catalog.FindCasts(source, target));
 
     /// <inheritdoc />
+    public IEnumerable<CatalogPack> Packs => catalogs.SelectMany(catalog => catalog.Packs);
+
+    /// <inheritdoc />
     public bool? Contains(CatalogNameKind kind, QualifiedName name)
     {
         bool? result = false;

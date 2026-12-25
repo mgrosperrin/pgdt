@@ -18,6 +18,7 @@
     <ProjectReference Include="../PGDT.Elements/PGDT.Elements.csproj" />
     <ProjectReference Include="../PGDT.Package/PGDT.Package.csproj" />
     <ProjectReference Include="../PGDT.Parsing/PGDT.Parsing.csproj" />
+    <ProjectReference Include="../PGDT.Refactoring/PGDT.Refactoring.csproj" />
     <ProjectReference Include="../PGDT.Text/PGDT.Text.csproj" />
   </ItemGroup>
 

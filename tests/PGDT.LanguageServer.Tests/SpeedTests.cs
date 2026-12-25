@@ -50,7 +50,18 @@ public class SpeedTests
         watch.Restart();
         (await client.PlacesAsync("textDocument/references", "1000.sql", "t|1000")).Should().Be("1000.sql(1,14) 1001.sql(1,115) 1002.sql(1,115)");
         var references = watch.ElapsedMilliseconds;
-        TestContext.Current.TestOutputHelper?.WriteLine($"load {load} ms; edits {string.Join(", ", edits)} ms; references {references} ms");
+        // Proposals come while the user writes, and do not wait for the compiler.
+        var completions = new List<long>();
+        foreach (var text in new[] { "SELECT t100| FROM t1000", "SELECT * FROM |", "SELECT x.| FROM t1000 AS x", "SELECT * FROM t1000 AS x WHERE |", "CREATE TABLE z (id b|" })
+        {
+            await client.AskWhileWritingAsync("textDocument/completion", "1000.sql", text);
+            watch.Restart();
+            (await client.AskWhileWritingAsync("textDocument/completion", "1000.sql", text))!["items"]!.AsArray().Should().NotBeEmpty(text);
+            completions.Add(watch.ElapsedMilliseconds);
+        }
+
+        TestContext.Current.TestOutputHelper?.WriteLine($"load {load} ms; edits {string.Join(", ", edits)} ms; references {references} ms; completions {string.Join(", ", completions)} ms");
+        completions.Min().Should().BeLessThan(500);
 
         // Measured once only: all the tests of the solution can run at the same time.
         load.Should().BeLessThan(120_000);
