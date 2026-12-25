@@ -14,11 +14,11 @@ Migration scripts say how a database changed, not what it should be. With PGDT t
 
 | Feature | Status |
 |---|---|
-| Database project (`.pgproj`) checked at build time, producing a `.pgpac` package | schemas, extensions, types, sequences, tables and indexes; other objects are planned |
-| Reading a live database into a package (`pgdt extract`) | schemas, extensions, types, sequences, tables and indexes |
-| Comparison of a package with a live database (`pgdt compare`) | schemas, extensions, types, sequences, tables and indexes |
-| Deployment script, report and publish (`pgdt script`, `pgdt report`, `pgdt publish`) | schemas, extensions, types, sequences, tables and indexes |
-| Packages shared through NuGet, for an application shell and its plugins | planned |
+| Database project (`.pgproj`) checked at build time, producing a `.pgpac` package | schemas, extensions, types, sequences, tables, indexes and views; other objects are planned |
+| Reading a live database into a package (`pgdt extract`) | schemas, extensions, types, sequences, tables, indexes and views |
+| Comparison of a package with a live database (`pgdt compare`) | schemas, extensions, types, sequences, tables, indexes and views |
+| Deployment script, report and publish (`pgdt script`, `pgdt report`, `pgdt publish`) | schemas, extensions, types, sequences, tables, indexes and views |
+| Packages shared through NuGet, for an application shell and its plugins | available |
 | Import of an existing database into a project | planned |
 | Visual Studio 2026 extension | planned |
 | VS Code extension | planned |

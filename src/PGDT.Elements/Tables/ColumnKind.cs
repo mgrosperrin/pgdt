@@ -9,12 +9,13 @@ using PGDT.Elements.Constraints;
 using PGDT.Elements.Expressions;
 using PGDT.Elements.Sequences;
 using PGDT.Elements.Types;
+using PGDT.Elements.Views;
 using PGDT.Parsing;
 using PgSqlParser;
 
 namespace PGDT.Elements.Tables;
 
-/// <summary>A column of a table.</summary>
+/// <summary>A column of a table. Those of views are here too, with only a type: the query decides the rest.</summary>
 public sealed class ColumnKind : IElementKind, IStatementBinder, IReferenceResolver, ICatalogReader, IPropertyComparer, IElementPlanner, IElementRenamer, INameRewriter
 {
     /// <summary>The id of the kind.</summary>
@@ -87,7 +88,7 @@ public sealed class ColumnKind : IElementKind, IStatementBinder, IReferenceResol
     public Message DisplayName => TableMessages.ColumnDisplayName();
 
     /// <inheritdoc />
-    public ImmutableArray<string> ParentKinds => [TableKind.KindId];
+    public ImmutableArray<string> ParentKinds => [TableKind.KindId, ViewKind.KindId, MaterializedViewKind.KindId];
 
     /// <inheritdoc />
     public long GetPlace(Element element)
@@ -132,8 +133,14 @@ public sealed class ColumnKind : IElementKind, IStatementBinder, IReferenceResol
 
         var column = context.DefineChild(table, IdOf(table.Id.Name, row.GetString(3)), address with { SubId = row.GetInt32(2) })
             .Set(Position, row.GetInt32(2))
-            .Set(Type, row.GetString(4))
-            .Set(Collation, row.IsDBNull(5) ? null : new QualifiedName(row.GetString(5), row.GetString(6)).ToString())
+            .Set(Type, row.GetString(4));
+        if (ViewDefinition.IsView(table.Id.Kind))
+        {
+            column.Comment = row.IsDBNull(11) ? null : row.GetString(11);
+            return;
+        }
+
+        column.Set(Collation, row.IsDBNull(5) ? null : new QualifiedName(row.GetString(5), row.GetString(6)).ToString())
             .Set(IsNotNull, row.GetBoolean(7));
         var expression = row.IsDBNull(8) ? null : row.GetString(8);
         var generated = row.GetString(9);
@@ -320,6 +327,11 @@ public sealed class ColumnKind : IElementKind, IStatementBinder, IReferenceResol
         ArgumentNullException.ThrowIfNull(element);
         ArgumentNullException.ThrowIfNull(context);
         var table = context.Parent!.Id;
+        if (ViewDefinition.IsView(table.Kind))
+        {
+            return;
+        }
+
         var values = new ExpressionResolver(element, table: null, context);
         TypeNames.Resolve(element, Type, Collation, values);
 
@@ -356,6 +368,13 @@ public sealed class ColumnKind : IElementKind, IStatementBinder, IReferenceResol
     {
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(target);
+        ArgumentNullException.ThrowIfNull(context);
+        if (ReferenceEquals(definition, Type) && ViewDefinition.IsView((context.Source.ParentOf(source.Id) ?? context.Target.ParentOf(target.Id))?.Id.Kind))
+        {
+            // The comparison of the queries says it, and a type can be unknown.
+            return ComparisonResult.Equal;
+        }
+
         if (ReferenceEquals(definition, NotNullName) && source.Get(NotNullName) is { } name && target.Get(NotNullName) is null && NotNullNames.IsUsual(target.Id, name))
         {
             return ComparisonResult.Equal;
@@ -372,7 +391,6 @@ public sealed class ColumnKind : IElementKind, IStatementBinder, IReferenceResol
             return null;
         }
 
-        ArgumentNullException.ThrowIfNull(context);
         var type = TypeNames.BaseOf(source.Get(Type)!, context.Source);
         var currentType = TypeNames.BaseOf(target.Get(Type)!, context.Target);
         return ReferenceEquals(definition, Default) ? CompareDefaults(wanted, type, current, currentType, context)
@@ -506,6 +524,8 @@ public sealed class ColumnKind : IElementKind, IStatementBinder, IReferenceResol
     {
         ArgumentNullException.ThrowIfNull(element);
         ArgumentNullException.ThrowIfNull(newId);
+
+        // ALTER TABLE is right for views too, materialized or not.
         return [new(newId, OperationKind.Rename, $"ALTER TABLE {element.Id.Name.Qualifier!.ToSql()} RENAME COLUMN {SqlIdentifier.Quote(element.Id.Name.Name)} TO {SqlIdentifier.Quote(newId.Name.Name)}", TableMessages.PlanRenameColumn(element.Id, newId))];
     }
 
@@ -514,6 +534,14 @@ public sealed class ColumnKind : IElementKind, IStatementBinder, IReferenceResol
     {
         ArgumentNullException.ThrowIfNull(difference);
         ArgumentNullException.ThrowIfNull(context);
+        if (ViewDefinition.IsView((context.Source.ParentOf(difference.Id) ?? context.Target.ParentOf(difference.Id))?.Id.Kind))
+        {
+            // The statement of the view makes and removes them.
+            return difference.Kind == DifferenceKind.Create ? PlanCreatedWithParent(difference.Source!, context)
+                : difference.Kind == DifferenceKind.Alter && difference.Find(ElementProperty.Comment) is not null ? [PlanComment(difference.Source!)]
+                : [];
+        }
+
         return new ColumnPlan(difference, context).Operations();
     }
 

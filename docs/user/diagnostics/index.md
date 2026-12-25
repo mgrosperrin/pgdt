@@ -84,6 +84,7 @@ Every problem that PGDT reports has a code. The first digit tells what it is abo
 | [PGDT1042](PGDT1042.md) | error | A domain has a clause that it cannot have |
 | [PGDT1043](PGDT1043.md) | error | A range type cannot be created |
 | [PGDT1044](PGDT1044.md) | error | A statement is about what comes with something else |
+| [PGDT1045](PGDT1045.md) | error | A view has an option or a value that does not exist |
 | [PGDT2001](PGDT2001.md) | error | A name is too long |
 | [PGDT2002](PGDT2002.md) | error | An object is defined twice |
 | [PGDT2003](PGDT2003.md) | error | A statement is about an object that is not in the project |
@@ -118,6 +119,19 @@ Every problem that PGDT reports has a code. The first digit tells what it is abo
 | [PGDT2032](PGDT2032.md) | error | No value can have a type |
 | [PGDT2033](PGDT2033.md) | error | The check of a domain uses a column |
 | [PGDT2034](PGDT2034.md) | error | An enumeration does not have a value |
+| [PGDT2035](PGDT2035.md) | error | A column is in several tables of the query |
+| [PGDT2036](PGDT2036.md) | error | A query uses a column that does not exist |
+| [PGDT2037](PGDT2037.md) | error | Two tables of a query have the same name |
+| [PGDT2038](PGDT2038.md) | error | Parts of a query do not have the same number of columns |
+| [PGDT2039](PGDT2039.md) | error | There are more names than columns |
+| [PGDT2040](PGDT2040.md) | error | Two columns of a view have the same name |
+| [PGDT2041](PGDT2041.md) | error | An aggregate function is where rows are chosen |
+| [PGDT2042](PGDT2042.md) | error | ORDER BY or GROUP BY uses a column that the query does not have |
+| [PGDT2043](PGDT2043.md) | error | SELECT * without a table |
+| [PGDT2044](PGDT2044.md) | error | A view changes data |
+| [PGDT2045](PGDT2045.md) | error | A query uses a table that is not after FROM |
+| [PGDT2046](PGDT2046.md) | error | A function does not say which columns it gives |
+| [PGDT2047](PGDT2047.md) | error | A column of a view is a row without a type |
 | [PGDT3001](PGDT3001.md) | error | An extension is not referenced |
 | [PGDT3002](PGDT3002.md) | warning | Another version of an extension |
 | [PGDT3003](PGDT3003.md) | error | An extension needs another |

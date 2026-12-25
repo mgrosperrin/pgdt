@@ -1,3 +1,4 @@
+using System.Collections.Frozen;
 using System.Collections.Immutable;
 using PGDT.Comparison.Normalization;
 using PGDT.Core.Kinds;
@@ -44,6 +45,16 @@ internal static class TypeNames
             .Select(kind => model.Find(new ElementId(kind, id))).FirstOrDefault(found => found is not null);
     }
 
+    /// <summary>The columns of <c>information_schema</c> have domains that the SQL standard gives.</summary>
+    private static readonly FrozenDictionary<string, string> SystemDomains = new Dictionary<string, string>
+    {
+        ["information_schema.cardinal_number"] = "integer",
+        ["information_schema.character_data"] = "character varying",
+        ["information_schema.sql_identifier"] = "name",
+        ["information_schema.time_stamp"] = "timestamp(2) with time zone",
+        ["information_schema.yes_or_no"] = "character varying(3)",
+    }.ToFrozenDictionary(StringComparer.Ordinal);
+
     /// <summary>The type under a domain, or the type itself.</summary>
     /// <param name="type">A type, as it is in a resolved element.</param>
     /// <param name="model">What defines the domain.</param>
@@ -54,7 +65,7 @@ internal static class TypeNames
             type = domain.Get(DomainKind.Type)!;
         }
 
-        return TypeNameNormalizer.Normalize(type);
+        return SystemDomains.GetValueOrDefault(type) ?? TypeNameNormalizer.Normalize(type);
 
         // Most types are not in a schema, and nothing has to look for them.
         Element? Domain(string name) => name.Contains('.', StringComparison.Ordinal) && NameOf(name) is { Name: { Parts.Length: 2 } id, IsArray: false } ? model.Find(DomainKind.IdOf(id)) : null;
@@ -64,7 +75,12 @@ internal static class TypeNames
     public static ExpressionTypes WithDomains(ExpressionTypes types, ComparisonContext context)
     {
         // The casts are those of the database.
-        var model = context.IsTargetProject ? context.Source : context.Target;
+        return WithDomains(types, context.IsTargetProject ? context.Source : context.Target);
+    }
+
+    /// <summary>The same with the types of one Model.</summary>
+    public static ExpressionTypes WithDomains(ExpressionTypes types, Model model)
+    {
         return types with { BaseOf = type => BaseOf(type, model), RangeOf = type => RangeOf(type, model), AttributesOf = type => AttributesOf(type, model), IsEnum = type => IsEnum(type, model) };
     }
 
@@ -81,11 +97,11 @@ internal static class TypeNames
 
         // A table is the type of its rows.
         return model.Find(CompositeTypeKind.IdOf(name)) is { } composite ? Read(composite, AttributeKind.KindId, AttributeKind.Position, AttributeKind.Type)
-            : model.Find(TableKind.IdOf(name)) is { } table ? Read(table, ColumnKind.KindId, ColumnKind.Position, ColumnKind.Type)
+            : Views.ViewDefinition.RowKinds.Select(kind => model.Find(new ElementId(kind, name))).FirstOrDefault(found => found is not null) is { } table ? Read(table, ColumnKind.KindId, ColumnKind.Position, ColumnKind.Type)
             : [];
 
         static ImmutableArray<(string Name, string Type)> Read(Element owner, string kind, ElementProperty<long?> position, ElementProperty<string?> type) =>
-            [.. owner.Children.Where(child => child.Id.Kind == kind).OrderBy(child => child.Get(position)).Select(child => (child.Id.Name.Name, TypeNameNormalizer.Normalize(child.Get(type)!)))];
+            [.. owner.Children.Where(child => child.Id.Kind == kind).OrderBy(child => child.Get(position)).Select(child => (child.Id.Name.Name, TypeNameNormalizer.Normalize(child.Get(type) ?? "unknown")))];
     }
 
     private static RangeContent? RangeOf(string type, Model model)

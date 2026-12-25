@@ -1,0 +1,129 @@
+using System.Collections.Concurrent;
+using System.Collections.Immutable;
+using System.Runtime.CompilerServices;
+using PGDT.Catalogs;
+using PGDT.Comparison.Normalization;
+using PGDT.Core.Kinds;
+using PGDT.Core.Modeling;
+using PGDT.Core.Options;
+using PGDT.Elements.Expressions;
+using PGDT.Elements.Sequences;
+using PGDT.Elements.Tables;
+using PGDT.Elements.Types;
+using PGDT.Elements.Views;
+using PGDT.Parsing;
+
+namespace PGDT.Elements.Queries;
+
+/// <summary>What a query can use, in each phase that reads one.</summary>
+internal static class QuerySources
+{
+    private static readonly ConditionalWeakTable<Model, QuerySource> Models = [];
+
+    /// <summary>For the resolution of a view, or of anything that has a query.</summary>
+    public static QuerySource Of(ResolutionContext context) => Create(
+        context.Services.Get<ICatalog>(), (scope, name) => context.Symbols.Find(scope, name).Select(context.Symbols.Find).FirstOrDefault(found => found is not null), context.Options);
+
+    /// <summary>For the columns of a view, before anything is resolved.</summary>
+    public static QuerySource Of(ExpansionContext context)
+    {
+        // The target can be a name of the search path, and these are complete.
+        return Create(context.Services.Get<ICatalog>(), (scope, name) => context.Find(new(scope, name)), context.Options);
+    }
+
+    /// <summary>For the queries of a Model, whose names are complete.</summary>
+    public static QuerySource Of(Model model) => Models.GetValue(model, static model => Create(CatalogPacks.PostgreSql(PostgresSqlParser.GrammarVersion), (scope, name) => scope switch
+    {
+        TableKind.RelationScope => RelationKinds.Select(kind => model.Find(new ElementId(kind, name))).FirstOrDefault(found => found is not null),
+        TypeNames.Scope => TypeNames.Find(model, name) ?? ViewDefinition.RowKinds.Select(kind => model.Find(new ElementId(kind, name))).FirstOrDefault(found => found is not null),
+        RangeTypeKind.ConstructorScope => TypeNames.Find(model, name) is { Id.Kind: RangeTypeKind.KindId } range ? range : null,
+        _ => null,
+    }, new()));
+
+    /// <summary>Finds the names after <c>FROM</c>, and nothing else.</summary>
+    public static ImmutableArray<QualifiedName> FindRelations(PgSqlParser.SelectStmt query)
+    {
+        var names = new HashSet<QualifiedName>();
+        QueryAnalysis.Of(query, new(UnknownCatalog.Instance, [], name =>
+        {
+            names.Add(name);
+            return new([], IsComplete: false);
+        }, _ => []));
+        return [.. names.Order()];
+    }
+
+    private static ImmutableArray<string> RelationKinds { get; } = [.. ViewDefinition.RowKinds, SequenceKind.KindId];
+
+    private static QuerySource Create(ICatalog catalog, Func<string, QualifiedName, Element?> find, ProjectOptions options)
+    {
+        var project = new ProjectCatalog(catalog, find, options.SearchPath);
+        var types = new CallTypes(project, options.SearchPath, _ => null);
+        var complete = new ConcurrentDictionary<string, string?>(StringComparer.Ordinal);
+        return new(project, options.SearchPath, FindRelation, AttributesOf);
+
+        CatalogAnswer<QueryRelation> FindRelation(QualifiedName name)
+        {
+            var isComplete = true;
+            foreach (var candidate in options.GetCandidates(name))
+            {
+                if (find(TableKind.RelationScope, candidate) is { } element && RelationKinds.Contains(element.Id.Kind))
+                {
+                    return new([new(element.Id.Name, element.Id, OutputOf(element))], IsComplete: true);
+                }
+
+                var known = catalog.FindRelations(candidate);
+                isComplete &= known.IsComplete;
+                if (known.Items is [var relation, ..])
+                {
+                    return new([new(relation.Name, null, new([.. relation.Columns.Select(column => new QueryColumn(column.Name, Display(column.Type)))], relation.Kind != CatalogRelationKind.Index))], IsComplete: true);
+                }
+            }
+
+            return new([], isComplete);
+        }
+
+        ImmutableArray<QueryColumn> AttributesOf(QualifiedName type)
+        {
+            if (type.Parts is not [not CatalogPack.SystemSchema, _])
+            {
+                return [];
+            }
+
+            return find(TypeNames.Scope, type) switch
+            {
+                { Id.Kind: CompositeTypeKind.KindId } composite => [.. composite.Children.Where(child => child.Id.Kind == AttributeKind.KindId).OrderBy(child => child.Get(AttributeKind.Position))
+                    .Select(child => new QueryColumn(child.Id.Name.Name, Complete(child.Get(AttributeKind.Type))))],
+                { } table when ViewDefinition.RowKinds.Contains(table.Id.Kind) => OutputOf(table).Columns,
+                _ => [],
+            };
+        }
+
+        QueryOutput OutputOf(Element element) => element.Id.Kind == SequenceKind.KindId
+            ? new([new("last_value", "bigint"), new("log_cnt", "bigint"), new("is_called", "boolean")], IsComplete: true)
+            : new([.. element.Children.Where(child => child.Id.Kind == ColumnKind.KindId).OrderBy(child => child.Get(ColumnKind.Position)).Select(child => new QueryColumn(child.Id.Name.Name, Complete(child.Get(ColumnKind.Type))))],
+                !element.Get(ViewDefinition.HasUnknownColumns));
+
+        string? Complete(string? type) => type is null ? null : complete.GetOrAdd(type, written =>
+        {
+            if (TypeNames.Parse(written) is not { } parsed)
+            {
+                return null;
+            }
+
+            if (types.Resolve(parsed) is not { } found)
+            {
+                // A Model does not have the types of extensions, but it has their complete names.
+                return parsed.Names.Count > 1 ? SqlTree.NameOf(parsed) : null;
+            }
+
+            // The name with its schema, and the length as it is.
+            var isArray = parsed.ArrayBounds.Count > 0;
+            var element = isArray ? types.ElementOf(found) ?? found : found;
+            parsed.Names.Clear();
+            parsed.Names.AddRange(element.Parts.Select(part => new PgSqlParser.Node { String = new() { Sval = part } }));
+            return SqlTree.NameOf(parsed);
+        });
+
+        string Display(QualifiedName type) => type.Name.StartsWith('_') && types.ElementOf(type) is { } element ? SqlTypeNames.ToDisplay(element) + "[]" : SqlTypeNames.ToDisplay(type);
+    }
+}

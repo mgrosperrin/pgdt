@@ -4,7 +4,7 @@ Code: `src/PGDT.Elements/Indexes`. For users: [indexes.md](../../user/objects/in
 
 ## Decisions
 
-- **An index is a child of its table**, `app.t.i`, although PostgreSQL gives it a name in the schema. `GetOtherNames` declares `app.i` among the tables, with `IsOwnName`, so that `COMMENT ON INDEX app.i` finds it. It goes with its table and is not dropped by `dropObjectsNotInSource`, which is about whole elements.
+- **An index is a child of its table or materialized view**, `app.t.i`, although PostgreSQL gives it a name in the schema. `GetOtherNames` declares `app.i` among the tables, with `IsOwnName`, so that `COMMENT ON INDEX app.i` finds it. It goes with its table and is not dropped by `dropObjectsNotInSource`, which is about whole elements.
 - **The index of a constraint is not an element.** `indexes.sql` leaves it out. `conindid` of a foreign key is the index that it uses, not its own, so only `p`, `u` and `x` count.
 - **`IndexDefinition` is what indexes and constraints share**: method, keys, `INCLUDE`, condition, storage parameters, tablespace. `IndexKey` is a key as a `Map`, with an operator in an exclusion constraint.
 - **The reader parses what the server writes** (`pg_get_indexdef`, `pg_get_constraintdef`) with the code that binds scripts. There is only one way to understand an index.
@@ -30,7 +30,7 @@ A function is refused when the one that the types choose is not `IMMUTABLE`, or 
 | `Swap` | `createIndexesConcurrently`, the table exists, no foreign key uses the index, and all that the old index uses stays as it is: build `<name>_pgdt` with `CONCURRENTLY`, drop the old one, rename |
 | Drop and create | Everything else, with `CONCURRENTLY` when the option asks for it, the table exists and no foreign key uses the index |
 
-Only the build is `NonTransactional`. The drop and the rename that follow are in the same transaction. All of it is in the phase `Last` ([ADR 0014](../../adr/0014-concurrent-builds-come-last.md)): a foreign key that is dropped and created again, or a column that changes, is committed before the first build. Step 13 can use the same pattern for the indexes of materialized views.
+Only the build is `NonTransactional`. The drop and the rename that follow are in the same transaction. All of it is in the phase `Last` ([ADR 0014](../../adr/0014-concurrent-builds-come-last.md)): a foreign key that is dropped and created again, or a column that changes, is committed before the first build.
 
 An index whose dependency is made again goes through the recreation of the planner, which knows nothing of `Swap`.
 

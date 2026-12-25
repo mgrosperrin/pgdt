@@ -26,7 +26,7 @@ Working examples: `SchemaKind` and `ExtensionKind` in `src/PGDT.Elements`, and f
    | `IStatementBinder` | Turns a statement into elements, or into additions to an element that another statement creates |
    | `ISignatureResolver` | For ids with a signature: writes its types in the one canonical way |
    | `INameGenerator` | Names an element that the script does not name, as PostgreSQL would |
-   | `ITemplateExpander` | Copies parts of another element, as `CREATE TABLE a (LIKE b)` does |
+   | `ITemplateExpander` | Makes parts of an element from others: `CREATE TABLE a (LIKE b)`, the columns of a view. `MustExpand` says that it needs this without naming any other |
    | `IImplicitElementSource` | Gives the elements PostgreSQL creates along with this one |
    | `IReferenceResolver` | Finds what the names mean, sets reference properties and adds dependencies |
    | `IElementValidator` | Checks the other rules |

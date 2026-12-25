@@ -5,13 +5,14 @@ using PGDT.Core.Messages;
 using PGDT.Core.Modeling;
 using PGDT.Core.Options;
 using PGDT.Elements.Tables;
+using PGDT.Elements.Views;
 using PGDT.Parsing;
 using PGDT.Text;
 using PgSqlParser;
 
 namespace PGDT.Elements.Indexes;
 
-/// <summary>An index of a table. The one of a primary key, or of another constraint, is a part of the constraint.</summary>
+/// <summary>An index of a table or of a materialized view. The one of a primary key, or of another constraint, is a part of the constraint.</summary>
 /// <remarks>It is a child of its table, which decides its schema: <c>app.t.i</c> is the index <c>app.i</c> of <c>app.t</c>.</remarks>
 public sealed class IndexKind : IStatementBinder, INameGenerator, IReferenceResolver, ICatalogReader, IPropertyComparer, IElementPlanner, IElementRenamer, INameRewriter
 {
@@ -44,7 +45,7 @@ public sealed class IndexKind : IStatementBinder, INameGenerator, IReferenceReso
     public Message DisplayName => IndexMessages.IndexDisplayName();
 
     /// <inheritdoc />
-    public ImmutableArray<string> ParentKinds => [TableKind.KindId];
+    public ImmutableArray<string> ParentKinds => [TableKind.KindId, MaterializedViewKind.KindId];
 
     /// <inheritdoc />
     public ImmutableArray<ElementProperty> Properties =>

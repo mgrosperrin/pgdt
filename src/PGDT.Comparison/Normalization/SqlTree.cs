@@ -4,6 +4,7 @@ using System.Collections.Immutable;
 using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
 using Google.Protobuf;
 using PGDT.Catalogs;
 using PGDT.Core.Modeling;
@@ -21,9 +22,10 @@ namespace PGDT.Comparison.Normalization;
 /// <param name="Label">What the node is: the name of a node type or of one of its fields.</param>
 /// <param name="Value">The content of a leaf.</param>
 /// <param name="Children">What it contains, in order.</param>
-public sealed record SqlTree(string Label, string? Value, ImmutableArray<SqlTree> Children)
+public sealed partial record SqlTree(string Label, string? Value, ImmutableArray<SqlTree> Children)
 {
     internal const string Boolean = "Boolean";
+    private const string JsonPath = "jsonpath";
     internal const string Cast = "Cast";
     internal const string Collation = "Collation";
     internal const string Column = "Column";
@@ -60,6 +62,9 @@ public sealed record SqlTree(string Label, string? Value, ImmutableArray<SqlTree
     /// <summary>Reads an expression or a query.</summary>
     /// <returns><see langword="null"/> when the parser cannot read it: a syntax of a later version, for example.</returns>
     public static SqlTree? Parse(string sql) => ParseNode(sql) is { } node ? Convert(node) : null;
+
+    /// <summary>The same for what is already read.</summary>
+    public static SqlTree Of(IMessage node) => Convert(node);
 
     /// <summary>The names of the columns that the tree uses, each as many times as it is there.</summary>
     public IEnumerable<QualifiedName> Columns()
@@ -180,6 +185,14 @@ public sealed record SqlTree(string Label, string? Value, ImmutableArray<SqlTree
             case A_Expr expression:
                 return ConvertOperator(expression);
 
+            // The path is a jsonpath, although nothing says it.
+            case JsonFuncExpr { Pathspec: { } } json:
+                return new(nameof(JsonFuncExpr), null, [.. Fields(json, JsonFuncExpr.PathspecFieldNumber), new("pathspec", null, [ConvertCast(Convert(json.Pathspec), JsonPath)])]);
+
+            // PostgreSQL gives a name to those that have none.
+            case JsonTablePathSpec place:
+                return new(nameof(JsonTablePathSpec), place.Name.StartsWith("json_table_path_", StringComparison.Ordinal) ? "" : place.Name, [ConvertCast(Convert(place.String), JsonPath)]);
+
             // PostgreSQL writes the ELSE NULL that a script leaves out.
             case CaseExpr { Defresult: null } choice:
                 return new(nameof(CaseExpr), null, [.. Fields(choice), new("defresult", null, [Convert(new A_Const { Isnull = true })])]);
@@ -200,6 +213,7 @@ public sealed record SqlTree(string Label, string? Value, ImmutableArray<SqlTree
         argument = (argument, type) switch
         {
             ({ Label: Literal, Value: { } json }, "jsonb") => argument with { Value = Canonical(json) },
+            ({ Label: Literal, Value: { } path }, JsonPath) => argument with { Value = CanonicalPath(path) },
 
             // PostgreSQL does not write the schema of its own tables.
             ({ Label: Literal, Value: { } relation }, "regclass") when relation.StartsWith(CatalogPack.SystemSchema + ".", StringComparison.Ordinal) =>
@@ -231,6 +245,21 @@ public sealed record SqlTree(string Label, string? Value, ImmutableArray<SqlTree
         var isSame = argument is { Label: Cast } && argument.Children[1].Value == type;
         return isSame ? argument : new(Cast, null, [argument, new(Type, type, [])]);
     }
+
+    /// <summary>PostgreSQL writes <c>$.a</c> as <c>$."a"</c>, and has its own spaces.</summary>
+    private static string CanonicalPath(string path)
+    {
+        var parts = path.Split('"');
+        for (var index = 0; index < parts.Length; index += 2)
+        {
+            parts[index] = string.Concat(parts[index].Where(character => !char.IsWhiteSpace(character)));
+        }
+
+        return QuotedKey().Replace(string.Join('"', parts), ".$1");
+    }
+
+    [GeneratedRegex("\\.\"([A-Za-z_][A-Za-z0-9_]*)\"")]
+    private static partial Regex QuotedKey();
 
     /// <summary>jsonb does not keep spaces, the order of the keys, nor a key that is there twice.</summary>
     internal static string Canonical(string json)
@@ -268,6 +297,23 @@ public sealed record SqlTree(string Label, string? Value, ImmutableArray<SqlTree
             case A_Expr_Kind.AexprNotBetween:
                 return Combine(nameof(BoolExprType.OrExpr), Bounds("<", ">"));
 
+            case A_Expr_Kind.AexprBetweenSym:
+                return Combine(nameof(BoolExprType.OrExpr), Symmetric(nameof(BoolExprType.AndExpr), ">=", "<="));
+
+            case A_Expr_Kind.AexprNotBetweenSym:
+                return Combine(nameof(BoolExprType.AndExpr), Symmetric(nameof(BoolExprType.OrExpr), "<", ">"));
+
+            case A_Expr_Kind.AexprNotDistinct:
+                return Convert(new BoolExpr
+                {
+                    Boolop = BoolExprType.NotExpr,
+                    Args = { new Node { AExpr = new() { Kind = A_Expr_Kind.AexprDistinct, Name = { expression.Name }, Lexpr = expression.Lexpr, Rexpr = expression.Rexpr } } },
+                });
+
+            // SIMILAR TO is ~ with another pattern.
+            case A_Expr_Kind.AexprSimilar:
+                return Apply(nameof(A_Expr_Kind.AexprOp), name, left, Convert(expression.Rexpr));
+
             case A_Expr_Kind.AexprIn when expression.Rexpr.List is { } list:
                 return ConvertIn(name, left!, [.. list.Items.Select(Convert)]);
 
@@ -279,9 +325,13 @@ public sealed record SqlTree(string Label, string? Value, ImmutableArray<SqlTree
                 return Apply(expression.Kind.ToString(), name, left, expression.Rexpr is null ? null : Convert(expression.Rexpr));
         }
 
-        IEnumerable<SqlTree> Bounds(string lower, string upper) => expression.Rexpr.List.Items.Zip([lower, upper])
+        IEnumerable<SqlTree> Bounds(string lower, string upper) => Between(expression.Rexpr.List.Items, lower, upper);
+
+        IEnumerable<SqlTree> Between(IEnumerable<Node> bounds, string lower, string upper) => bounds.Zip([lower, upper])
             .Select(bound => Apply(nameof(A_Expr_Kind.AexprOp), bound.Second, left, Convert(bound.First)));
 
+        IEnumerable<SqlTree> Symmetric(string label, string lower, string upper) =>
+            [Combine(label, Between(expression.Rexpr.List.Items, lower, upper)), Combine(label, Between(expression.Rexpr.List.Items.Reverse(), lower, upper))];
     }
 
     /// <summary>PostgreSQL makes an array of the values, if there are several, and compares each expression that uses a column on its own.</summary>

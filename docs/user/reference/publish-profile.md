@@ -34,6 +34,7 @@ On the command line, `lockTimeout` is `--lock-timeout`, and so on. An option tha
 | `statementTimeout` | `0` | How many seconds a statement can run. `0`: the setting of the server | `600` |
 | `commandTimeout` | `0` | How many seconds `pgdt publish` waits for the answer to a statement, whatever the server does. `0`: as long as it takes | `900` |
 | `createIndexesConcurrently` | `false` | Creates the indexes of existing tables [without stopping those who write in them](../objects/indexes.md#without-stopping-writes) | `true` |
+| `populateMaterializedViews` | `true` | Fills the [materialized views](../objects/views.md#changes) that the deployment creates. `false`: they are empty until `REFRESH MATERIALIZED VIEW` | `false` |
 | `replaceEnums` | `false` | Creates an enumeration again, and converts the columns that use it, when [values go or move](../objects/types.md#types-that-are-replaced) | `true` |
 | `onUnverifiable` | `"warn"` | What to do when PGDT [cannot tell](../guides/comparing.md#what-pgdt-cannot-tell) whether two values are the same: `warn`, `ignore` or `fail` | `"fail"` |
 

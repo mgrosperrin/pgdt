@@ -1,0 +1,103 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <data name="PGDT1045" xml:space="preserve">
+    <value>A view has no option {option} with the value {value}.</value>
+    <comment>option, value: what the script says.</comment>
+  </data>
+  <data name="materialized.displayName" xml:space="preserve">
+    <value>materialized view</value>
+    <comment>The kind of an object.</comment>
+  </data>
+  <data name="materialized.propertyAccessMethod" xml:space="preserve">
+    <value>access method</value>
+    <comment>How PostgreSQL stores the rows.</comment>
+  </data>
+  <data name="materialized.propertyNoData" xml:space="preserve">
+    <value>created without data</value>
+    <comment>Whether it is empty at first.</comment>
+  </data>
+  <data name="option.populateMaterializedViews" xml:space="preserve">
+    <value>Fills the materialized views that the deployment creates. Otherwise, they are empty until REFRESH MATERIALIZED VIEW.</value>
+    <comment>REFRESH MATERIALIZED VIEW is SQL.</comment>
+  </data>
+  <data name="plan.alterView" xml:space="preserve">
+    <value>Change the options of {view}</value>
+    <comment>view: a name.</comment>
+  </data>
+  <data name="plan.commentView" xml:space="preserve">
+    <value>Change the comment of {view}</value>
+    <comment>view: a name.</comment>
+  </data>
+  <data name="plan.createEmptyView" xml:space="preserve">
+    <value>Create the materialized view {view} without its data</value>
+    <comment>view: a name.</comment>
+  </data>
+  <data name="plan.createFilledView" xml:space="preserve">
+    <value>Create the materialized view {view} and compute its data</value>
+    <comment>view: a name.</comment>
+  </data>
+  <data name="plan.createView" xml:space="preserve">
+    <value>Create the view {view}</value>
+    <comment>view: a name.</comment>
+  </data>
+  <data name="plan.dropView" xml:space="preserve">
+    <value>Drop the view {view}</value>
+    <comment>view: a name.</comment>
+  </data>
+  <data name="plan.moveView" xml:space="preserve">
+    <value>Move the view {view} to the schema of {newName}</value>
+    <comment>view, newName: names.</comment>
+  </data>
+  <data name="plan.renameView" xml:space="preserve">
+    <value>Rename the view {view} to {newName}</value>
+    <comment>view, newName: names.</comment>
+  </data>
+  <data name="plan.replaceView" xml:space="preserve">
+    <value>Replace the definition of the view {view}</value>
+    <comment>view: a name.</comment>
+  </data>
+  <data name="plan.storeView" xml:space="preserve">
+    <value>Change how the rows of {view} are stored</value>
+    <comment>view: a name.</comment>
+  </data>
+  <data name="view.displayName" xml:space="preserve">
+    <value>view</value>
+    <comment>The kind of an object.</comment>
+  </data>
+  <data name="view.propertyCheckOption" xml:space="preserve">
+    <value>check option</value>
+    <comment>The clause WITH CHECK OPTION of a view.</comment>
+  </data>
+  <data name="view.propertyColumnNames" xml:space="preserve">
+    <value>names of the columns</value>
+    <comment>Those after the name of a view.</comment>
+  </data>
+  <data name="view.propertyQuery" xml:space="preserve">
+    <value>query</value>
+    <comment>What a view reads.</comment>
+  </data>
+  <data name="view.propertySecurityBarrier" xml:space="preserve">
+    <value>security barrier</value>
+    <comment>The option security_barrier of a view.</comment>
+  </data>
+  <data name="view.propertySecurityInvoker" xml:space="preserve">
+    <value>rights of the reader</value>
+    <comment>The option security_invoker of a view.</comment>
+  </data>
+  <data name="view.propertyUnknownColumns" xml:space="preserve">
+    <value>unknown columns</value>
+    <comment>Whether PGDT does not know the columns of a view.</comment>
+  </data>
+</root>

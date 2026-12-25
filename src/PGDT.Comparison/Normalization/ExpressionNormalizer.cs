@@ -1,3 +1,5 @@
+using System.Collections.Frozen;
+using Google.Protobuf;
 using PGDT.Core.Kinds;
 using PGDT.Core.Modeling;
 using PGDT.Parsing;
@@ -34,24 +36,44 @@ public sealed class ExpressionNormalizer : IPropertyNormalizer
             return source == target ? ComparisonResult.Equal : ComparisonResult.Unverifiable;
         }
 
+        return Compare(left, right, types, types);
+    }
+
+    /// <summary>
+    /// Compares two queries that were made to look the same: the star is replaced, and each column says which table it is
+    /// from. PostgreSQL then keeps what they have.
+    /// </summary>
+    /// <param name="source">The wanted query.</param>
+    /// <param name="sourceTypes">The types of its columns.</param>
+    /// <param name="target">The current query.</param>
+    /// <param name="targetTypes">The types of its columns.</param>
+    public static ComparisonResult CompareQueries(IMessage source, ExpressionTypes sourceTypes, IMessage target, ExpressionTypes targetTypes) =>
+        Compare(SqlTree.Of(source), SqlTree.Of(target), sourceTypes, targetTypes, areQueries: true);
+
+    private static ComparisonResult Compare(SqlTree left, SqlTree right, ExpressionTypes? sourceTypes, ExpressionTypes? targetTypes, bool areQueries = false)
+    {
         // Without the casts that PostgreSQL adds, more is certain.
         var result = IsDifferent(left, right, null);
-        if (result is null && types is not null)
+        if (result is null && sourceTypes is not null && targetTypes is not null)
         {
-            result = IsDifferent(new AddedCasts(types).Remove(left), new AddedCasts(types).Remove(right), null);
+            result = IsDifferent(new AddedCasts(sourceTypes).Remove(left), new AddedCasts(targetTypes).Remove(right), null);
         }
 
         return result == false ? ComparisonResult.Equal
-            : result == true || (ContentOf(left) is { } content && ContentOf(right) is { } other && !AreSame(content, other)) ? ComparisonResult.Different
+            : result == true || (ContentOf(left, areQueries) is { } content && ContentOf(right, areQueries) is { } other && !AreSame(content, other)) ? ComparisonResult.Different
             : ComparisonResult.Unverifiable;
     }
+
+    // The parts of a query that PostgreSQL keeps as they are, with their words.
+    private static readonly FrozenSet<string> Clauses = FrozenSet.Create(StringComparer.Ordinal,
+        nameof(CommonTableExpr), nameof(GroupingSet), nameof(JoinExpr), nameof(LockingClause), nameof(RangeFunction), nameof(RangeSubselect), nameof(RangeTableSample), nameof(RangeVar), nameof(SortBy), nameof(SubLink));
 
     /// <summary>
     /// The columns, the functions and the number of constants of an expression, each with how many there are. Whatever
     /// shape PostgreSQL gives to an expression, it keeps them. NULL does not count: a CASE without ELSE gets one.
     /// </summary>
     /// <returns><see langword="null"/> for a query, where PostgreSQL replaces <c>*</c> and <c>ORDER BY 1</c>.</returns>
-    private static Dictionary<(string Label, string? Name), int>? ContentOf(SqlTree tree)
+    private static Dictionary<(string Label, string? Name), int>? ContentOf(SqlTree tree, bool isQuery)
     {
         var found = new List<(string Label, string? Name)>();
         var next = new Stack<SqlTree>([tree]);
@@ -73,10 +95,18 @@ public sealed class ExpressionNormalizer : IPropertyNormalizer
                 case SqlTree.Boolean or SqlTree.Decimal or SqlTree.Integer or SqlTree.Literal:
                     found.Add((SqlTree.Literal, null));
                     break;
-
-                // PostgreSQL writes both bounds twice.
-                case nameof(A_Expr_Kind.AexprBetweenSym) or nameof(A_Expr_Kind.AexprNotBetweenSym) or nameof(SelectStmt) or nameof(A_Star):
+                case nameof(SelectStmt) or nameof(A_Star) when !isQuery:
                     return null;
+                case nameof(BoolExprType.AndExpr) or nameof(BoolExprType.OrExpr) when isQuery:
+                    found.Add((node.Label, null));
+                    break;
+            }
+
+            // The sort of a join, DISTINCT, the direction of a sort: nothing changes them.
+            if (isQuery && (node.Label is nameof(BoolExpr) or nameof(FuncCall) or nameof(SelectStmt) || node.Label.StartsWith(nameof(A_Expr_Kind.AexprOp), StringComparison.Ordinal) || Clauses.Contains(node.Label)))
+            {
+                found.Add((node.Label, null));
+                found.AddRange(node.Children.Where(child => child.Label is "distinct_clause" or "window_clause" or "agg_filter" || (child.Children.IsEmpty && child.Value is not null && char.IsAsciiLetterLower(child.Label[0]))).Select(child => ($"{node.Label}.{child.Label}", child.Value)));
             }
 
             foreach (var child in node.Children)
@@ -92,7 +122,7 @@ public sealed class ExpressionNormalizer : IPropertyNormalizer
     private static bool AreSame(Dictionary<(string Label, string? Name), int> left, Dictionary<(string Label, string? Name), int> right)
     {
         var isList = left.Remove((SqlTree.InList, null)) | right.Remove((SqlTree.InList, null));
-        return left.Count == right.Count && left.All(item => right.TryGetValue(item.Key, out var count) && (count == item.Value || (isList && item.Key.Label != SqlTree.Literal)));
+        return left.Count == right.Count && left.All(item => right.TryGetValue(item.Key, out var count) && (count == item.Value || (isList && item.Key.Label != SqlTree.Literal && !item.Key.Label.Contains('.', StringComparison.Ordinal) && !Clauses.Contains(item.Key.Label))));
     }
 
     private static string LastPart(string name) => QualifiedName.TryParse(name, out var parsed) ? parsed.Name : name;

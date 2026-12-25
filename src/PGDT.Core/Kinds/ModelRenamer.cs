@@ -48,7 +48,7 @@ public static class ModelRenamer
             }
         }
 
-        return Rewrite(kinds, model, new(from, to, ids, names, kinds.FindRenamer(from.Kind)?.IsNamespace == true ? (from.Name.Name, to.Name.Name) : null));
+        return Rewrite(kinds, model, new(from, to, ids, names, kinds.FindRenamer(from.Kind)?.IsNamespace == true ? (from.Name.Name, to.Name.Name) : null) { Before = model });
     }
 
     /// <summary>
@@ -180,7 +180,7 @@ public static class ModelRenamer
             throw new InvalidOperationException($"The Model already has {to}.");
         }
 
-        var names = new RenamedNames(from, to, new() { [from] = to }, [], null);
+        var names = new RenamedNames(from, to, new() { [from] = to }, [], null) { Before = model };
         var builder = model.ToBuilder();
         part.RenamePart(Descend(builder.Element(model.TopLevelOf(id)), id), from.Name.Name, to.Name.Name);
         return Rewrite(kinds, builder.Build(), names);

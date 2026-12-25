@@ -345,6 +345,83 @@ CREATE EXTENSION {{name:identifier}} SCHEMA {{schema:identifier}};
 }
 === index/{{name}}.sql
 CREATE INDEX {{name:identifier}} ON {{schema:identifier}}.{{table:identifier}} ({{column:identifier}});
+=== materialized-view/.template.config/template.json
+{
+  "$schema": "https://json.schemastore.org/template",
+  "author": "PGDT contributors",
+  "classifications": [
+    "Database",
+    "PostgreSQL"
+  ],
+  "identity": "PGDT.Templates.materialized-view",
+  "name": "PostgreSQL Materialized View",
+  "description": "A script that defines a materialized view on a table.",
+  "shortName": "pgdt-materialized-view",
+  "tags": {
+    "type": "item"
+  },
+  "sourceName": "{{name}}",
+  "defaultName": "customer_summary",
+  "preferDefaultName": true,
+  "preferNameDirectory": false,
+  "symbols": {
+    "nameIdentifier": {
+      "type": "derived",
+      "valueSource": "name",
+      "valueTransform": "identifier",
+      "replaces": "{{name:identifier}}"
+    },
+    "schema": {
+      "type": "parameter",
+      "datatype": "string",
+      "description": "The schema of the view and of the table.",
+      "defaultValue": "public",
+      "replaces": "{{schema}}"
+    },
+    "schemaIdentifier": {
+      "type": "derived",
+      "valueSource": "schema",
+      "valueTransform": "identifier",
+      "replaces": "{{schema:identifier}}"
+    },
+    "table": {
+      "type": "parameter",
+      "datatype": "string",
+      "description": "The table that the view reads.",
+      "defaultValue": "customer",
+      "replaces": "{{table}}"
+    },
+    "tableIdentifier": {
+      "type": "derived",
+      "valueSource": "table",
+      "valueTransform": "identifier",
+      "replaces": "{{table:identifier}}"
+    }
+  },
+  "forms": {
+    "identifier": {
+      "identifier": "chain",
+      "steps": [
+        "doubleQuotes",
+        "quote"
+      ]
+    },
+    "doubleQuotes": {
+      "identifier": "replace",
+      "pattern": "\"",
+      "replacement": "\"\""
+    },
+    "quote": {
+      "identifier": "replace",
+      "pattern": "^(?!(?!(?:all|analyse|analyze|and|any|array|as|asc|asymmetric|authorization|binary|both|case|cast|check|collate|collation|column|concurrently|constraint|create|cross|current_catalog|current_date|current_role|current_schema|current_time|current_timestamp|current_user|default|deferrable|desc|distinct|do|else|end|except|false|fetch|for|foreign|freeze|from|full|grant|group|having|ilike|in|initially|inner|intersect|into|is|isnull|join|lateral|leading|left|like|limit|localtime|localtimestamp|natural|not|notnull|null|offset|on|only|or|order|outer|overlaps|placing|primary|references|returning|right|select|session_user|similar|some|symmetric|system_user|table|tablesample|then|to|trailing|true|union|unique|user|using|variadic|verbose|when|where|window|with)$)[a-z_][a-z0-9_]*$)(.*)$",
+      "replacement": "\"$1\""
+    }
+  }
+}
+=== materialized-view/{{name}}.sql
+CREATE MATERIALIZED VIEW {{schema:identifier}}.{{name:identifier}} AS
+SELECT id
+FROM {{schema:identifier}}.{{table:identifier}};
 === project/.gitignore
 bin/
 obj/
@@ -723,3 +800,80 @@ CREATE TABLE {{schema:identifier}}.{{name:identifier}} (
     id bigint GENERATED ALWAYS AS IDENTITY,
     CONSTRAINT "{{name}}_pkey" PRIMARY KEY (id)
 );
+=== view/.template.config/template.json
+{
+  "$schema": "https://json.schemastore.org/template",
+  "author": "PGDT contributors",
+  "classifications": [
+    "Database",
+    "PostgreSQL"
+  ],
+  "identity": "PGDT.Templates.view",
+  "name": "PostgreSQL View",
+  "description": "A script that defines a view on a table.",
+  "shortName": "pgdt-view",
+  "tags": {
+    "type": "item"
+  },
+  "sourceName": "{{name}}",
+  "defaultName": "customer_list",
+  "preferDefaultName": true,
+  "preferNameDirectory": false,
+  "symbols": {
+    "nameIdentifier": {
+      "type": "derived",
+      "valueSource": "name",
+      "valueTransform": "identifier",
+      "replaces": "{{name:identifier}}"
+    },
+    "schema": {
+      "type": "parameter",
+      "datatype": "string",
+      "description": "The schema of the view and of the table.",
+      "defaultValue": "public",
+      "replaces": "{{schema}}"
+    },
+    "schemaIdentifier": {
+      "type": "derived",
+      "valueSource": "schema",
+      "valueTransform": "identifier",
+      "replaces": "{{schema:identifier}}"
+    },
+    "table": {
+      "type": "parameter",
+      "datatype": "string",
+      "description": "The table that the view reads.",
+      "defaultValue": "customer",
+      "replaces": "{{table}}"
+    },
+    "tableIdentifier": {
+      "type": "derived",
+      "valueSource": "table",
+      "valueTransform": "identifier",
+      "replaces": "{{table:identifier}}"
+    }
+  },
+  "forms": {
+    "identifier": {
+      "identifier": "chain",
+      "steps": [
+        "doubleQuotes",
+        "quote"
+      ]
+    },
+    "doubleQuotes": {
+      "identifier": "replace",
+      "pattern": "\"",
+      "replacement": "\"\""
+    },
+    "quote": {
+      "identifier": "replace",
+      "pattern": "^(?!(?!(?:all|analyse|analyze|and|any|array|as|asc|asymmetric|authorization|binary|both|case|cast|check|collate|collation|column|concurrently|constraint|create|cross|current_catalog|current_date|current_role|current_schema|current_time|current_timestamp|current_user|default|deferrable|desc|distinct|do|else|end|except|false|fetch|for|foreign|freeze|from|full|grant|group|having|ilike|in|initially|inner|intersect|into|is|isnull|join|lateral|leading|left|like|limit|localtime|localtimestamp|natural|not|notnull|null|offset|on|only|or|order|outer|overlaps|placing|primary|references|returning|right|select|session_user|similar|some|symmetric|system_user|table|tablesample|then|to|trailing|true|union|unique|user|using|variadic|verbose|when|where|window|with)$)[a-z_][a-z0-9_]*$)(.*)$",
+      "replacement": "\"$1\""
+    }
+  }
+}
+=== view/{{name}}.sql
+CREATE VIEW {{schema:identifier}}.{{name:identifier}} AS
+SELECT id
+FROM {{schema:identifier}}.{{table:identifier}};

@@ -4,13 +4,15 @@ What PGDT does not handle. This page grows with each feature.
 
 ## Objects
 
-Projects can contain [schemas and extensions](objects/schemas-extensions.md), [types and domains](objects/types.md), [sequences](objects/sequences.md) and [tables](objects/tables.md) with their [constraints](objects/constraints.md) and [indexes](objects/indexes.md). Statements about other objects are errors ([PGDT1016](diagnostics/PGDT1016.md)) until PGDT supports them.
+Projects can contain [schemas and extensions](objects/schemas-extensions.md), [types and domains](objects/types.md), [sequences](objects/sequences.md) and [tables](objects/tables.md) with their [constraints](objects/constraints.md), [indexes](objects/indexes.md), and [views](objects/views.md). Statements about other objects are errors ([PGDT1016](diagnostics/PGDT1016.md)) until PGDT supports them.
 
 PGDT finds most errors of a project, but only PostgreSQL finds them all. A build does not see:
 
 - an operator that does not exist for its types, such as the comparison of an enumeration with `'a'::text`, or of a domain on an enumeration with a value of this enumeration;
 - a value that an enumeration does not have when it is inside an array: `'{unknown}'::status[]`;
-- a text that its type refuses, such as `DEFAULT 'abc'` for an integer.
+- a text that its type refuses, such as `DEFAULT 'abc'` for an integer;
+- a column that is neither in `GROUP BY` nor in an aggregate function, and types that do not go together in the query of a view;
+- in the query of a view, a collation that does not exist.
 
 ## Reading a database
 
@@ -25,6 +27,8 @@ PGDT finds most errors of a project, but only PostgreSQL finds them all. A build
 
 - The comment of a multirange and the name of the `NOT NULL` of a domain are not read.
 - The owner of a schema is read, but not compared yet.
+- The query of a view that uses JSON functions of the SQL standard, or an interval such as `'1.5 days'`, is often [unverifiable](objects/views.md#what-is-compared).
+- The collation of a column of a view is not compared.
 - When someone removed the comment that PostgreSQL gives to `public` or to an extension, a comparison with a project that has the object but does not mention this comment does not show it.
 - PGDT cannot always tell whether two expressions mean the same: see [what PGDT cannot tell](guides/comparing.md#what-pgdt-cannot-tell).
 - A constant of the type `timestamp with time zone` without a time zone is read in the one of the session. When the target has another time zone than the one in use when the constraint was made, PGDT makes the constraint again.
@@ -40,6 +44,7 @@ PGDT finds most errors of a project, but only PostgreSQL finds them all. A build
 - When the source is a database, the roles that own its new schemas must exist in the target.
 - Renames are not detected: record them with [`pgdt refactor rename`](guides/renaming.md). Otherwise an object, an attribute or a value of an enumeration with a new name is a new one, and the old one is only in the target.
 - `pgdt publish --dry-run` cannot try a step that PostgreSQL refuses in a transaction, or a script with `COMMIT`.
+- A view that is [created again](objects/views.md#changes) loses its rights (`GRANT`) and belongs to the role that deploys.
 - Creating an index again loses what [PGDT does not read](objects/indexes.md#not-supported-yet), such as `CLUSTER`.
 - With a type of an extension that has its own operators, such as `citext`, `IS DISTINCT FROM`, `NULLIF` and `CASE a WHEN b` have no place for the schema of an operator. PGDT refuses them with [PGDT2030](diagnostics/PGDT2030.md), which says how to write them.
 - Some functions of extensions look for others with the search path, and a deployment has an empty one: in an expression, `earth_distance` and `earth_box` of `earthdistance` can fail with PostgreSQL 15, and `unaccent('unaccent', text)` needs the schema in the name of its dictionary, such as `'public.unaccent'`.

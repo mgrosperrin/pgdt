@@ -126,6 +126,15 @@ internal sealed class AddedCasts(ExpressionTypes types)
             return tree with { Children = [.. tree.Children.Select(child => child.Label != "args" ? child : child with { Children = [.. child.Children.Zip(attributes, (value, attribute) => Store(value, attribute.Type))] })] };
         }
 
+        // data['a'] looks for a key of a jsonb.
+        if (tree.Label == nameof(A_Indirection) && target is null && Under(tree, "arg") is [var whole] && TypeOf(whole) == "jsonb")
+        {
+            return tree with { Children = [.. tree.Children.Select(child => child.Label != "indirection" ? Convert(child, null) : child with { Children = [.. child.Children.Select(Key)] })] };
+
+            SqlTree Key(SqlTree part) => part.Label != nameof(A_Indices) ? Convert(part, null)
+                : part with { Children = [.. part.Children.Select(bound => bound.Label is "uidx" ? bound with { Children = [Convert(bound.Children[0], TypeOf(bound.Children[0]) == Untyped ? Text : null)] } : bound)] };
+        }
+
         if (tree.Label == nameof(CollateClause))
         {
             return tree with { Children = [.. tree.Children.Select(child => child.Label == "arg" ? child with { Children = [.. child.Children.Select(item => Convert(item, target))] } : child)] };
@@ -143,8 +152,13 @@ internal sealed class AddedCasts(ExpressionTypes types)
                     return Convert(tree with { Children = [name, arguments with { Children = list.Children[0].Children }, .. others.Where(child => !IsVariadic(child))] }, target);
                 }
 
+                if (others.Any(child => child.Label == "agg_within_group") && others.FirstOrDefault(child => child.Label == "agg_order") is { } order)
+                {
+                    return OrderedSet(tree, name, function, arguments.Children, order);
+                }
+
                 ImmutableArray<string?> given = [.. arguments.Children.Select(TypeOf)];
-                var signature = SignatureOfRange(function, given) ?? FindFunction(function, given)?.CallArguments.Select(argument => Display(argument.Type)).ToImmutableArray();
+                var signature = SignatureOfRange(function, given) ?? FindFunction(function, given)?.CallArguments.Take(given.Length).Select(argument => Display(argument.Type)).ToImmutableArray();
                 var targets = TargetsOf(signature, arguments.Children);
                 return tree with
                 {
@@ -168,6 +182,16 @@ internal sealed class AddedCasts(ExpressionTypes types)
                 && TargetsOf(FindOperator("=", [TypeOf(compared), TypeOf(value)]), [compared, value]) is [_, { } type] ? part with { Children = [Convert(value, type)] } : part;
         }
 
+        // a IN (SELECT b ...) compares each b with a.
+        if (tree.Label == nameof(SubLink) && Under(tree, "testexpr") is [var tested] && tested.Label != nameof(RowExpr) && OutputOf(tree) is { } output)
+        {
+            var symbol = Under(tree, "oper_name") is [.., { Children: [{ Value: { } written }] }] ? written : "=";
+            if (TargetsOf(FindOperator(symbol, [TypeOf(tested), TypeOf(output)]), [tested, output]) is [{ } type, _])
+            {
+                return tree with { Children = [.. tree.Children.Select(child => child.Label == "testexpr" ? child with { Children = [Convert(tested, type)] } : Convert(child, null))] };
+            }
+        }
+
         // The results of COALESCE, GREATEST and CASE have one type.
         if (Results(tree) is { } results && TypeOf(tree) is { } common)
         {
@@ -176,6 +200,29 @@ internal sealed class AddedCasts(ExpressionTypes types)
         }
 
         return tree with { Children = [.. tree.Children.Select(child => Convert(child, null))] };
+    }
+
+    /// <summary>The arguments of <c>percentile_cont(0.5) WITHIN GROUP (ORDER BY a)</c> are both what is before and what is inside.</summary>
+    private SqlTree OrderedSet(SqlTree tree, SqlTree name, string function, ImmutableArray<SqlTree> before, SqlTree order)
+    {
+        ImmutableArray<SqlTree> all = [.. before, .. order.Children.SelectMany(sort => Under(sort, "node"))];
+        var targets = TargetsOf(FindFunction(function, [.. all.Select(TypeOf)])?.CallArguments.Select(argument => Display(argument.Type)).ToImmutableArray(), all);
+        var place = before.Length;
+        return tree with
+        {
+            Children =
+            [
+                Typed(name, targets),
+                .. tree.Children.Skip(1).Select(child => child.Label switch
+                {
+                    "args" => child with { Children = [.. before.Select((item, index) => Convert(item, Target(index)))] },
+                    "agg_order" => child with { Children = [.. child.Children.Select(sort => sort with { Children = [.. sort.Children.Select(part => part.Label == "node" ? part with { Children = [Convert(part.Children[0], Target(place++))] } : part)] })] },
+                    _ => Convert(child, null),
+                }),
+            ],
+        };
+
+        string? Target(int index) => targets.IsEmpty ? null : targets[index];
     }
 
     // Apart, so that the usual case does not create a delegate.
@@ -221,7 +268,11 @@ internal sealed class AddedCasts(ExpressionTypes types)
             name = name with { Value = symbol[(symbol.LastIndexOf('.') + 1)..] };
         }
 
-        return tree with { Children = [Typed(name, targets), .. operands.Select((operand, index) => Convert(operand, targets.IsEmpty ? null : targets[index]))] };
+        return tree with { Children = [Typed(name, targets), .. operands.Select((operand, index) => targets.IsEmpty ? Convert(WithoutSame(operand, index), null) : Convert(operand, targets[index]))] };
+
+        // For an operator that is not known here, a text between quotes gets the type of the other operand.
+        SqlTree WithoutSame(SqlTree operand, int index) => operands.Length == 2 && operand.Label == SqlTree.Cast && operand.Children[0].Label == SqlTree.Literal
+            && operand.Children[1].Value == TypeOf(operands[1 - index]) ? operand.Children[0] : operand;
     }
 
     /// <summary>The types to which PostgreSQL converts operands or arguments.</summary>
@@ -237,12 +288,31 @@ internal sealed class AddedCasts(ExpressionTypes types)
         return Certain(type) ?? Given(type) ?? type switch
         {
             "anyelement" => ContentOf(Given("anyrange") ?? ContentOf(Given("anymultirange"))) ?? ElementOf(Given("anyarray")),
-            "anycompatible" => ElementOf(Given("anycompatiblearray")),
+            "anycompatible" => ElementOf(Given("anycompatiblearray")) ?? Common(),
             "anyrange" => ContentOf(Given("anymultirange")),
             _ => null,
         };
 
         string? Given(string any) => operands.Where((_, index) => signature[index] == any).Where(operand => operand != Untyped).Distinct().ToList() is [{ } only] ? only : null;
+
+        // Not one type for all, but one that all can become.
+        string? Common()
+        {
+            string? found = null;
+            foreach (var operand in operands.Where((_, index) => signature[index] == type).Where(operand => operand != Untyped))
+            {
+                found = operand is null ? null
+                    : found is null || found == operand || (IsImplicit(found, operand) && !IsImplicit(operand, found)) ? operand
+                    : IsImplicit(operand, found) ? found
+                    : null;
+                if (found is null)
+                {
+                    return null;
+                }
+            }
+
+            return found;
+        }
 
         string? ContentOf(string? range) => range is null ? null : RangeOf(range)?.Element;
     }
@@ -296,6 +366,10 @@ internal sealed class AddedCasts(ExpressionTypes types)
         _ => null,
     };
 
+    /// <summary>The only column of a query inside an expression.</summary>
+    private static SqlTree? OutputOf(SqlTree link) => Under(link, "subselect") is [{ Label: nameof(SelectStmt) } query] && Under(query, "target_list") is [{ Label: nameof(ResTarget) } target]
+        && Under(target, "val") is [var value] ? value : null;
+
     private static ImmutableArray<SqlTree> Under(SqlTree tree, string field) => [.. tree.Children.Where(child => child.Label == field).SelectMany(child => child.Children)];
 
     /// <summary>The type of an expression, without its length, or <see langword="null"/> when it is not certain.</summary>
@@ -345,6 +419,13 @@ internal sealed class AddedCasts(ExpressionTypes types)
                 };
             case SqlTree.Column:
                 return QualifiedName.TryParse(tree.Value!, out var column) ? types.Columns.GetValueOrDefault(column.Name) : null;
+            case nameof(SubLink):
+                return tree.Children.FirstOrDefault(child => child.Label == "sub_link_type")?.Value switch
+                {
+                    nameof(SubLinkType.ExprSublink) => OutputOf(tree) is { } output ? TypeOf(output) is var type && type == Untyped ? Text : type : null,
+                    nameof(SubLinkType.ArraySublink) => OutputOf(tree) is { } item && TypeOf(item) is { } inner ? (inner == Untyped ? Text : inner) + "[]" : null,
+                    _ => Boolean,
+                };
             case nameof(CollateClause):
                 return Under(tree, "arg") is [var collated] ? TypeOf(collated) : null;
             case nameof(A_Indirection):
@@ -354,7 +435,7 @@ internal sealed class AddedCasts(ExpressionTypes types)
             case nameof(FuncCall) when tree.Children is [{ Value: { } name }, ..]:
                 ImmutableArray<string?> given = [.. Under(tree, "args").Select(TypeOf)];
                 return SignatureOfRange(name, given) is not null ? name
-                    : FindFunction(name, given) is { Returns: { } returned } found ? Actual(Display(returned), [.. found.CallArguments.Select(argument => Display(argument.Type))], given)
+                    : FindFunction(name, given) is { Returns: { } returned } found ? Actual(Display(returned), [.. found.CallArguments.Take(given.Length).Select(argument => Display(argument.Type))], given)
                     : null;
         }
 
@@ -448,8 +529,9 @@ internal sealed class AddedCasts(ExpressionTypes types)
         }
 
         var candidates = Catalog.FindRoutines(new(CatalogPack.SystemSchema, parsed.Name)).Items
-            .Where(routine => routine.CallArguments.Count() == arguments.Length && routine.CallArguments.All(argument => argument.Mode != CatalogArgumentMode.Variadic))
-            .Select(routine => (Routine: routine, Signature: routine.CallArguments.Select(argument => Display(argument.Type)).ToImmutableArray())).ToList();
+            .Where(routine => routine.CallArguments.Count() - arguments.Length is var missing && missing >= 0 && missing <= routine.DefaultCount && routine.CallArguments.All(argument => argument.Mode != CatalogArgumentMode.Variadic))
+            .OrderBy(routine => routine.CallArguments.Count())
+            .Select(routine => (Routine: routine, Signature: routine.CallArguments.Take(arguments.Length).Select(argument => Display(argument.Type)).ToImmutableArray())).ToList();
         return Choose([.. candidates.Select(candidate => candidate.Signature)], arguments) is { } chosen ? candidates.Find(candidate => candidate.Signature.SequenceEqual(chosen)).Routine : null;
     }
 

@@ -123,7 +123,6 @@ public class IndexOracleTests(PostgresFixture postgres)
     private static readonly (string Script, string Code)[] Strict =
     [
         ("CREATE INDEX x ON t (a); ALTER INDEX x SET (fillfactor = 50)", "PGDT1015"),
-        ("CREATE MATERIALIZED VIEW m AS SELECT 1 AS a; CREATE INDEX x ON m (a)", "PGDT1016"),
     ];
 
     private static readonly string[] Newer =

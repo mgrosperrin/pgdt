@@ -7,6 +7,7 @@ using PGDT.Elements.Constraints;
 using PGDT.Elements.Expressions;
 using PGDT.Elements.Indexes;
 using PGDT.Elements.Types;
+using PGDT.Elements.Views;
 using PGDT.Parsing;
 using PgSqlParser;
 
@@ -59,7 +60,7 @@ internal sealed record TableTemplate(int Position, TableTemplate.Part Parts, Qua
             return;
         }
 
-        if (template.Id.Kind != TableKind.KindId)
+        if (!ViewDefinition.RowKinds.Contains(template.Id.Kind))
         {
             context.Diagnostics.Add(new(ConstraintResolver.NotTable, table.Origin, ConstraintMessages.PGDT2018(template.Id)));
             return;
@@ -123,7 +124,7 @@ internal sealed record TableTemplate(int Position, TableTemplate.Part Parts, Qua
             var isInKey = constraints.Exists(child => child.Get(ConstraintKind.Type) == ConstraintKind.PrimaryKey && child.Get(ConstraintKind.Columns).Contains(column.Id));
             var copy = new ElementBuilder(id) { Origin = table.Origin }
                 .Set(ColumnKind.Position, position)
-                .Set(ColumnKind.Type, column.Get(ColumnKind.Type))
+                .Set(ColumnKind.Type, column.Get(ColumnKind.Type) ?? "text")
                 .Set(ColumnKind.Collation, column.Get(ColumnKind.Collation))
                 .Set(ColumnKind.IsNotNull, column.Get(ColumnKind.IsNotNull) || isInKey)
                 .Set(ColumnKind.NotNullName, column.Get(ColumnKind.NotNullName));

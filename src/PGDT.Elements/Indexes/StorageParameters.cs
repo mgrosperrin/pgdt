@@ -8,6 +8,15 @@ namespace PGDT.Elements.Indexes;
 /// <summary>What is after <c>WITH</c>, such as <c>fillfactor</c>. The server keeps the text of the value.</summary>
 internal static class StorageParameters
 {
+    private static readonly ImmutableArray<(string Name, bool IsFlag)> Vacuum =
+    [
+        ("autovacuum_enabled", true), ("vacuum_truncate", true), ("vacuum_index_cleanup", false), ("autovacuum_vacuum_threshold", false), ("autovacuum_vacuum_max_threshold", false),
+        ("autovacuum_vacuum_scale_factor", false), ("autovacuum_vacuum_insert_threshold", false), ("autovacuum_vacuum_insert_scale_factor", false),
+        ("autovacuum_vacuum_cost_delay", false), ("autovacuum_vacuum_cost_limit", false), ("autovacuum_freeze_min_age", false), ("autovacuum_freeze_max_age", false),
+        ("autovacuum_freeze_table_age", false), ("autovacuum_multixact_freeze_min_age", false), ("autovacuum_multixact_freeze_max_age", false),
+        ("autovacuum_multixact_freeze_table_age", false), ("log_autovacuum_min_duration", false), ("vacuum_max_eager_freeze_failure_rate", false),
+    ];
+
     // Those of the methods that PostgreSQL has itself, and whether the value is true or false.
     private static readonly ImmutableDictionary<string, ImmutableDictionary<string, bool>> Known = new Dictionary<string, ImmutableDictionary<string, bool>>(StringComparer.Ordinal)
     {
@@ -17,6 +26,13 @@ internal static class StorageParameters
         ["spgist"] = Of(("fillfactor", false)),
         ["gin"] = Of(("fastupdate", true), ("gin_pending_list_limit", false)),
         ["brin"] = Of(("pages_per_range", false), ("autosummarize", true)),
+
+        // Not a method of indexes: the rows of a materialized view.
+        ["heap"] = Of(
+        [
+            ("fillfactor", false), ("toast_tuple_target", false), ("parallel_workers", false), ("user_catalog_table", true),
+            .. Vacuum, ("autovacuum_analyze_threshold", false), ("autovacuum_analyze_scale_factor", false), .. Vacuum.Select(parameter => ("toast." + parameter.Name, parameter.IsFlag)),
+        ]),
     }.ToImmutableDictionary(StringComparer.Ordinal);
 
     /// <summary>No parameter.</summary>
@@ -47,7 +63,11 @@ internal static class StorageParameters
     public static string ToSql(ImmutableSortedDictionary<string, string> parameters) => string.Join(", ", parameters.Select(item =>
         $"{new QualifiedName([.. item.Key.Split('.')]).ToSql()} = {(long.TryParse(item.Value, NumberStyles.None, CultureInfo.InvariantCulture, out _) ? item.Value : SqlLiteral.Quote(item.Value))}"));
 
-    private static string ValueOf(DefElem option) => option.Arg switch
+    /// <summary>Whether a value is true or false, or <see langword="null"/> when it is neither.</summary>
+    public static bool? ReadFlag(string value) => FlagOf(value) switch { "true" => true, "false" => false, _ => null };
+
+    /// <summary>The value of an option as a text. Without any, it is true.</summary>
+    public static string ValueOf(DefElem option) => option.Arg switch
     {
         null => "true",
         { String: { } text } => text.Sval,
