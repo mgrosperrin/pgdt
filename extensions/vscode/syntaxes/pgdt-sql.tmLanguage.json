@@ -1,0 +1,183 @@
+{
+  "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+  "name": "PostgreSQL",
+  "scopeName": "source.sql.pgdt",
+  "patterns": [
+    {
+      "include": "#comments"
+    },
+    {
+      "include": "#dollar"
+    },
+    {
+      "include": "#sql"
+    }
+  ],
+  "repository": {
+    "comments": {
+      "patterns": [
+        {
+          "name": "comment.line.double-dash.pgdt",
+          "begin": "--",
+          "end": "$"
+        },
+        {
+          "include": "#block"
+        }
+      ]
+    },
+    "block": {
+      "name": "comment.block.pgdt",
+      "begin": "/\\*",
+      "end": "\\*/",
+      "patterns": [
+        {
+          "include": "#block"
+        }
+      ]
+    },
+    "dollar": {
+      "patterns": [
+        {
+          "comment": "A body: colored as SQL and PL/pgSQL. The first $tag$ after AS or DO starts one, and any other is a text.",
+          "begin": "(?i)(?<=\\bas|\\bdo)(\\s+)(\\$(?:[\\p{L}_][\\p{L}\\p{N}_]*)?\\$)",
+          "beginCaptures": {
+            "2": {
+              "name": "punctuation.definition.string.begin.pgdt"
+            }
+          },
+          "end": "\\2",
+          "endCaptures": {
+            "0": {
+              "name": "punctuation.definition.string.end.pgdt"
+            }
+          },
+          "contentName": "meta.embedded.block.plpgsql.pgdt",
+          "patterns": [
+            {
+              "include": "#plpgsql"
+            }
+          ]
+        },
+        {
+          "comment": "The same when the tag starts a line.",
+          "begin": "^\\s*(\\$(?:function|procedure|body|_)?\\$)",
+          "beginCaptures": {
+            "1": {
+              "name": "punctuation.definition.string.begin.pgdt"
+            }
+          },
+          "end": "\\1",
+          "endCaptures": {
+            "0": {
+              "name": "punctuation.definition.string.end.pgdt"
+            }
+          },
+          "contentName": "meta.embedded.block.plpgsql.pgdt",
+          "patterns": [
+            {
+              "include": "#plpgsql"
+            }
+          ]
+        },
+        {
+          "name": "string.unquoted.dollar.pgdt",
+          "begin": "(\\$(?:[\\p{L}_][\\p{L}\\p{N}_]*)?\\$)",
+          "end": "\\1"
+        }
+      ]
+    },
+    "plpgsql": {
+      "patterns": [
+        {
+          "include": "#comments"
+        },
+        {
+          "name": "string.unquoted.dollar.pgdt",
+          "begin": "(\\$[\\p{L}_][\\p{L}\\p{N}_]*\\$)",
+          "end": "\\1"
+        },
+        {
+          "name": "keyword.control.plpgsql.pgdt",
+          "match": "(?i)(?<![\\p{L}\\p{N}_$.])(?:alias|array|assert|begin|by|call|case|close|collate|commit|constant|continue|current|cursor|datatype|debug|declare|default|detail|diagnostics|do|elseif|elsif|end|errcode|error|exception|execute|exit|fetch|for|foreach|forward|found|from|get|hint|if|info|insert|into|is|last|log|loop|message_text|move|next|no|notice|null|open|or|perform|prior|query|raise|record|return|returned_sqlstate|reverse|rollback|row_count|rowtype|scroll|slice|sqlerrm|sqlstate|stacked|strict|then|type|using|warning|when|while)(?![\\p{L}\\p{N}_$])"
+        },
+        {
+          "name": "entity.name.label.pgdt",
+          "match": "<<[^>]*>>"
+        },
+        {
+          "name": "keyword.operator.assignment.pgdt",
+          "match": ":="
+        },
+        {
+          "include": "#sql"
+        }
+      ]
+    },
+    "sql": {
+      "patterns": [
+        {
+          "name": "string.quoted.single.escape.pgdt",
+          "begin": "(?i)(?<![\\p{L}\\p{N}_$])e'",
+          "end": "'(?!')",
+          "patterns": [
+            {
+              "name": "constant.character.escape.pgdt",
+              "match": "\\\\.|''"
+            }
+          ]
+        },
+        {
+          "name": "string.quoted.single.pgdt",
+          "begin": "(?i)(?:(?<![\\p{L}\\p{N}_$])(?:u&|[bxn]))?'",
+          "end": "'(?!')",
+          "patterns": [
+            {
+              "name": "constant.character.escape.pgdt",
+              "match": "''"
+            }
+          ]
+        },
+        {
+          "name": "variable.other.quoted.pgdt",
+          "begin": "(?i)(?:(?<![\\p{L}\\p{N}_$])u&)?\"",
+          "end": "\"(?!\")",
+          "patterns": [
+            {
+              "name": "constant.character.escape.pgdt",
+              "match": "\"\""
+            }
+          ]
+        },
+        {
+          "name": "variable.other.pgdt",
+          "match": "(?<=\\.)[\\p{L}_][\\p{L}\\p{N}_$]*"
+        },
+        {
+          "name": "constant.language.pgdt",
+          "match": "(?i)(?<![\\p{L}\\p{N}_$])(?:true|false|null)(?![\\p{L}\\p{N}_$])"
+        },
+        {
+          "name": "storage.type.pgdt",
+          "match": "(?i)(?<![\\p{L}\\p{N}_$])(?:bigint|bigserial|bit|bool|boolean|box|bytea|char|character|cidr|circle|date|datemultirange|daterange|decimal|double|float|float4|float8|inet|int|int2|int4|int4multirange|int4range|int8|int8multirange|int8range|integer|interval|json|jsonb|jsonpath|lseg|macaddr|macaddr8|money|numeric|nummultirange|numrange|oid|point|polygon|real|regclass|regproc|regtype|serial|smallint|smallserial|text|time|timestamp|timestamptz|timetz|tsmultirange|tsquery|tsrange|tstzmultirange|tstzrange|tsvector|uuid|varchar|varying|void|xml)(?![\\p{L}\\p{N}_$])"
+        },
+        {
+          "name": "keyword.other.pgdt",
+          "match": "(?i)(?<![\\p{L}\\p{N}_$])(?:abort|absent|absolute|access|add|admin|after|aggregate|all|also|alter|always|analyse|analyze|and|any|array|as|asc|asensitive|assertion|assignment|asymmetric|at|atomic|attach|attribute|authorization|backward|before|begin|between|binary|both|breadth|by|cache|call|called|cascade|cascaded|case|cast|catalog|chain|characteristics|check|checkpoint|close|cluster|coalesce|collate|collation|column|columns|comment|commit|committed|compression|concurrently|conditional|configuration|conflict|connection|constraint|constraints|continue|conversion|copy|cost|create|cross|csv|cube|current|current_catalog|current_date|current_role|current_schema|current_time|current_timestamp|current_user|cursor|cycle|database|deallocate|dec|declare|default|defaults|deferrable|deferred|definer|delete|delimiter|delimiters|depends|depth|desc|detach|dictionary|disable|discard|distinct|do|domain|drop|each|else|empty|enable|encoding|encrypted|end|enforced|enum|error|escape|event|except|exclude|excluding|exclusive|execute|exists|explain|expression|extension|external|extract|false|family|fetch|filter|finalize|first|following|for|force|foreign|format|forward|freeze|from|full|function|functions|generated|global|grant|granted|greatest|group|grouping|groups|handler|having|hold|identity|if|ignore|ilike|immediate|immutable|implicit|import|in|include|including|increment|indent|index|indexes|inherit|inherits|initially|inline|inner|inout|insensitive|insert|instead|intersect|into|invoker|is|isnull|isolation|join|json_array|json_arrayagg|json_exists|json_object|json_objectagg|json_query|json_scalar|json_serialize|json_table|json_value|keep|keys|language|large|last|lateral|leading|leakproof|least|left|like|limit|listen|load|local|localtime|localtimestamp|lock|locked|logged|lsn|match|matched|materialized|maxvalue|merge|merge_action|method|minvalue|mode|move|national|natural|nchar|nested|new|next|nfc|nfd|nfkc|nfkd|no|none|normalize|normalized|not|nothing|notify|notnull|nowait|null|nullif|nulls|of|offset|oids|old|omit|on|only|operator|option|or|order|ordinality|others|out|outer|over|overlaps|overlay|overriding|owned|owner|parallel|parameter|parser|partial|partition|passing|password|placing|plans|policy|position|preceding|precision|prepare|prepared|preserve|primary|prior|privileges|procedural|procedure|procedures|publication|quote|quotes|range|read|reassign|recursive|references|referencing|refresh|reindex|relative|release|rename|repack|repeatable|replace|replica|reset|respect|restart|restrict|return|returning|returns|revoke|right|rollback|rollup|routine|routines|row|rows|rule|savepoint|scalar|schema|schemas|scroll|search|security|select|sequence|sequences|serializable|session|session_user|set|setof|sets|show|similar|simple|skip|snapshot|some|sql|stable|standalone|start|statement|statistics|stdin|stdout|storage|stored|strict|string|strip|subscription|substring|support|symmetric|sysid|system_user|table|tables|tablesample|tablespace|target|temp|template|temporary|then|ties|to|trailing|transaction|transform|treat|trigger|trim|true|truncate|trusted|type|types|uescape|unbounded|uncommitted|unconditional|unencrypted|union|unique|unknown|unlisten|unlogged|until|update|user|using|vacuum|valid|validate|validator|values|variadic|verbose|view|views|virtual|volatile|wait|when|where|whitespace|window|with|within|without|work|wrapper|write|xmlattributes|xmlconcat|xmlelement|xmlexists|xmlforest|xmlnamespaces|xmlparse|xmlpi|xmlroot|xmlserialize|xmltable|yes|zone)(?![\\p{L}\\p{N}_$])"
+        },
+        {
+          "name": "variable.parameter.pgdt",
+          "match": "\\$\\d+"
+        },
+        {
+          "name": "constant.numeric.pgdt",
+          "match": "(?<![\\p{L}\\p{N}_$])(?:0[xX][\\da-fA-F_]+|0[oO][0-7_]+|0[bB][01_]+|(?:\\d[\\d_]*)?\\.?\\d[\\d_]*(?:[eE][+-]?\\d+)?)"
+        },
+        {
+          "name": "keyword.operator.pgdt",
+          "match": "::|[-+*/<>=~!@#%^&|`?]+"
+        }
+      ]
+    }
+  }
+}

@@ -32,7 +32,7 @@ internal sealed record ElementNode(string Id, string Name, Labeled Kind, Locatio
 internal sealed record ReferenceNode(Labeled Kind, string Name, string? Version, Labeled? Mode, Labeled? Source, string? NuGetId, string? ProjectUri);
 
 /// <summary>Whether the project can be built, and whether its Package is the one of the scripts.</summary>
-internal sealed record BuildStatus(ProjectInfo Project, int Errors, int Warnings, string? Output, bool IsOutputCurrent);
+internal sealed record BuildStatus(ProjectInfo Project, int Errors, int Warnings, string? Output, bool IsOutputCurrent, int PostgresVersion);
 
 internal sealed record ElementParams(string Project, string Element);
 

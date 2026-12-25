@@ -35,6 +35,7 @@ Read `docs/plan/00-overview.md` before starting any numbered step `docs/plan/NN-
 - `docs/agents/database-reader.md`: how a live database becomes a Model, and how to write the queries of a kind. Read it before changing `PGDT.Database` or writing an `ICatalogReader`.
 - `docs/agents/comparison.md`: how two Models are compared, normalizers, Unverifiable, and how to add convergence cases. Read it before changing `PGDT.Comparison`, or adding a property or an element kind.
 - `docs/agents/deployment.md`: the planner, what an operation says, scripts, preflight checks and the executor. Read it before changing `PGDT.Deployment` or writing an `IElementPlanner`.
+- `docs/agents/vscode-extension.md`: the VS Code extension, its tests in a real VS Code and its packages. Read it before changing `extensions/vscode`.
 - `docs/agents/language-server.md`: the language server, how to add a feature, and the protocol that the extensions use. Read it before changing `PGDT.LanguageServer` or an extension that talks to it.
 - `docs/agents/extension-points.md`: how to add an element kind, a Diagnostic, an option or a Message.
 - `docs/agents/import.md`: how scripts are written from a Model, and how an update changes a project. Read it before changing `PGDT.Import`, and when an import test fails for a new element kind.

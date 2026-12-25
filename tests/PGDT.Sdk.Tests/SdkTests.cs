@@ -73,13 +73,15 @@ public partial class SdkTests(SdkFixture sdk)
     {
         var workspace = new Workspace(sdk).Project("Shop.pgproj").File("a b/é.sql", "CREATE SCHEMA app;\nSET work_mem = 1;");
 
-        (await workspace.BuildAsync("Shop.pgproj")).Should().Contain("a b/é.sql(2,1): warning PGDT1012: Setting work_mem has no effect").And.Contain("1 Warning(s)");
+        // Paths are complete, as for C#, and an IDE can open them.
+        var script = workspace["a b/é.sql"];
+        (await workspace.BuildAsync("Shop.pgproj")).Should().Contain(script + "(2,1): warning PGDT1012: Setting work_mem has no effect").And.Contain("1 Warning(s)");
         (await workspace.BuildAsync("Shop.pgproj", "-t:Rebuild", "-p:NoWarn=PGDT1012")).Should().NotContain("PGDT1012: ").And.Contain("0 Warning(s)");
         foreach (var property in new[] { "TreatWarningsAsErrors=true", "WarningsAsErrors=PGDT1012" })
         {
             var (exitCode, output) = await workspace.TryBuildAsync("Shop.pgproj", $"-p:{property}");
             exitCode.Should().Be(1);
-            output.Should().Contain("a b/é.sql(2,1): error PGDT1012: ").And.Contain("1 Error(s)");
+            output.Should().Contain(script + "(2,1): error PGDT1012: ").And.Contain("1 Error(s)");
         }
 
         // What only a call would tell is a warning, and a project can refuse it.
@@ -90,6 +92,8 @@ public partial class SdkTests(SdkFixture sdk)
 
         // The language of an IDE reaches the compiler.
         (await workspace.BuildAsync("Shop.pgproj", "-t:Rebuild", "-p:PreferredUILang=qps-ploc")).Should().Contain("warning PGDT1012: [");
+
+        (await workspace.BuildAsync("Shop.pgproj", "-t:Rebuild", "-p:GenerateFullPaths=false")).Should().Contain("a b/é.sql(2,1): warning PGDT1012: ").And.NotContain(script + "(");
     }
 
     [Theory]

@@ -74,6 +74,7 @@ public class ProtocolTests
         async Task<string> StatusAsync()
         {
             var status = (await client.CallAsync("pgdt/buildStatus", new { project = workspace.Uri("p.pgproj") }))!;
+            ((int)status["postgresVersion"]!).Should().BeGreaterThan(14);
             return $"{status["errors"]} errors, output {Path.GetFileName((string?)status["output"])}, current {status["isOutputCurrent"]!.ToJsonString()}";
         }
     }

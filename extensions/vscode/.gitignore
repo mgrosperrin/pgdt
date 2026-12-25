@@ -1,0 +1,7 @@
+node_modules/
+dist/
+server/
+*.vsix
+.vscode-test/
+LICENSE
+THIRD-PARTY-NOTICES.txt

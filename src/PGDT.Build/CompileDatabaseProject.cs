@@ -1,4 +1,5 @@
 using System.Text;
+using System.Text.RegularExpressions;
 using Microsoft.Build.Framework;
 using Microsoft.Build.Utilities;
 
@@ -13,6 +14,9 @@ public sealed class CompileDatabaseProject : ToolTask
     // Exit codes of the host when no installed runtime can run the program: 0x80008096, of which Linux keeps one byte.
     private const int MissingRuntimeOnWindows = unchecked((int)0x80008096);
     private const int MissingRuntimeOnUnix = 0x96;
+
+    // A Diagnostic in a script: a relative path, then a line and a column.
+    private static readonly Regex ScriptPlace = new(@"^(.+?)\(\d+,\d+[^)]*\): ", RegexOptions.CultureInvariant);
 
     private readonly List<string> _otherLines = [];
 
@@ -66,6 +70,9 @@ public sealed class CompileDatabaseProject : ToolTask
         return false;
     }
 
+    /// <summary>Whether Diagnostics have complete paths, as VS Code asks with the property of the same name. MSBuild gives them from the project.</summary>
+    public bool GenerateFullPaths { get; set; }
+
     /// <inheritdoc />
     protected override string GenerateCommandLineCommands()
     {
@@ -88,6 +95,11 @@ public sealed class CompileDatabaseProject : ToolTask
     protected override void LogEventsFromTextOutput(string singleLine, MessageImportance messageImportance)
     {
         // What is not a Diagnostic can be the host that says, in many lines, that a runtime is missing.
+        if (GenerateFullPaths && singleLine is not null && ScriptPlace.Match(singleLine) is { Success: true } place)
+        {
+            singleLine = System.IO.Path.GetFullPath(place.Groups[1].Value) + singleLine.Substring(place.Groups[1].Length);
+        }
+
         if (singleLine is not null && !Log.LogMessageFromText(singleLine, MessageImportance.Low))
         {
             _otherLines.Add(singleLine);

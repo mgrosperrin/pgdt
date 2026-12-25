@@ -272,7 +272,7 @@ One line per step; the agent of a step edits only its own row.
 | 21 | in review | |
 | 22 | in review | |
 | 23 | in review | |
-| 24 | not started | |
+| 24 | in review | |
 | 25 | not started | |
 | 26 | not started | |
 | 27 | not started | |

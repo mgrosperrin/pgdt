@@ -373,7 +373,7 @@ internal sealed partial class Session : System.IAsyncDisposable
         var output = new FileInfo(project.Manifest.OutputPath);
         var inputs = project.Compilation.Paths.Concat(project.Manifest.RefactorlogPaths).Select(project.FullPathOf).Append(project.Path);
         return new(InfoOf(project), project.Diagnostics.Count(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error), project.Diagnostics.Count(diagnostic => diagnostic.Severity == DiagnosticSeverity.Warning),
-            output.Exists ? output.FullName : null, output.Exists && !_workspace.HasUnsavedText(project) && inputs.All(path => File.GetLastWriteTimeUtc(path) <= output.LastWriteTimeUtc));
+            output.Exists ? output.FullName : null, output.Exists && !_workspace.HasUnsavedText(project) && inputs.All(path => File.GetLastWriteTimeUtc(path) <= output.LastWriteTimeUtc), project.Manifest.Options.PostgresVersion);
     }
 
     [JsonRpcMethod("pgdt/elementScript", UseSingleObjectParameterDeserialization = true)]
