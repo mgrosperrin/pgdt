@@ -140,6 +140,66 @@ public sealed class SharedDatabaseTests(PostgresFixture postgres) : IDisposable
     }
 
     [Theory, PostgresVersionData, IntegrationTest]
+    public async Task What_a_type_is_made_of_counts(int version)
+    {
+        await using var database = await postgres.CreateDatabaseAsync(version, cancellationToken: Token);
+        Build("Shell", """
+            CREATE SCHEMA shell;
+            CREATE TYPE shell.state AS ENUM ('on', 'off');
+            CREATE TYPE shell.place AS (street text, town text, state shell.state);
+            CREATE DOMAIN shell.home AS shell.place;
+            CREATE DOMAIN shell.positive AS integer CONSTRAINT positive CHECK (VALUE > 0);
+            CREATE TABLE shell.users (id integer PRIMARY KEY, name text);
+            """);
+        Build("Plugin", "CREATE SCHEMA plugin; CREATE TABLE plugin.t (home shell.home, quantity shell.positive, owner integer REFERENCES shell.users);", "Shell");
+        Run("publish", "--source=Shell.pgpac", "--target", database.ConnectionString).Error.Should().BeEmpty();
+        await database.ExecuteAsync("""
+            ALTER TYPE shell.place DROP ATTRIBUTE town;
+            ALTER TYPE shell.place ADD ATTRIBUTE city text;
+            ALTER TYPE shell.state ADD VALUE 'other';
+            ALTER DOMAIN shell.positive DROP CONSTRAINT positive;
+            ALTER TABLE shell.users DROP COLUMN name;
+            """, Token);
+
+        var (code, _, error) = Run("publish", "--source=Plugin.pgpac", "--target", database.ConnectionString);
+
+        code.Should().Be(ExitCode.Success, error);
+        error.Should().Contain("warning PGDT4017: The target has another version of shell.place, ")
+            .And.Contain("The target does not have shell.place.town.").And.Contain("Only the target has shell.place.city.")
+            .And.Contain("another version of shell.state, ").And.Contain("The target does not have shell.positive.positive.")
+            .And.NotContain("shell.users");
+    }
+
+    [Theory, PostgresVersionData, IntegrationTest]
+    public async Task An_extension_does_not_go_from_one_project_to_another(int version)
+    {
+        await using var database = await postgres.CreateDatabaseAsync(version, cancellationToken: Token);
+        Build("One", "CREATE SCHEMA one; CREATE EXTENSION citext SCHEMA one; CREATE TABLE one.t (a one.citext);");
+        Build("Two", "CREATE SCHEMA two; CREATE EXTENSION citext SCHEMA two;");
+        Build("Moved", "CREATE SCHEMA one; CREATE SCHEMA two; CREATE EXTENSION citext SCHEMA two; CREATE TABLE one.t (a two.citext);");
+        Run("publish", "--source=One.pgpac", "--target", database.ConnectionString).Error.Should().BeEmpty();
+
+        string[][] attempts = [[], ["--include-schemas=two"], ["--include-schemas=two", "--drop-objects-not-in-source"]];
+        foreach (var options in attempts)
+        {
+            var (code, _, error) = Run(["publish", "--source=Two.pgpac", "--target", database.ConnectionString, .. options]);
+            code.Should().Be(ExitCode.ToolFailure);
+            error.Should().Contain("error PGDT4019: This step concerns every project of the database: Move the extension citext to the schema two.").And.Contain("one, one.t");
+        }
+
+        (await SchemaAsync()).Should().Be("one");
+
+        // Nothing else is in the database.
+        Run("publish", "--source=Moved.pgpac", "--target", database.ConnectionString).Code.Should().Be(ExitCode.Success);
+        (await SchemaAsync()).Should().Be("two");
+
+        // Two projects can agree.
+        Run("publish", "--source=Two.pgpac", "--target", database.ConnectionString).Code.Should().Be(ExitCode.Success);
+
+        Task<string?> SchemaAsync() => database.ScalarAsync<string>("SELECT extnamespace::regnamespace::text FROM pg_extension WHERE extname = 'citext'", Token);
+    }
+
+    [Theory, PostgresVersionData, IntegrationTest]
     public async Task A_composition_deploys_everything(int version)
     {
         await using var database = await postgres.CreateDatabaseAsync(version, cancellationToken: Token);

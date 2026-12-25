@@ -95,6 +95,12 @@ public interface IElementKind : IElementPart
     /// </summary>
     bool IsAsCreated(Element element) => element?.Comment is null;
 
+    /// <summary>
+    /// Whether what uses an element depends on all its parts, as for a type: a column does not name the attributes of its
+    /// type. Otherwise, what uses a part names it, as the columns of a table.
+    /// </summary>
+    bool IsUsedAsWhole => false;
+
     /// <summary>The page of <c>docs/user</c> that describes what is supported, such as <c>objects/table.md</c>.</summary>
     string DocumentationPage { get; }
 }

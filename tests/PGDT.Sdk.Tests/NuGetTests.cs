@@ -110,6 +110,22 @@ public class NuGetTests(SdkFixture sdk)
     }
 
     [Fact]
+    public async Task A_project_hides_the_package_with_its_name()
+    {
+        var workspace = new Workspace(sdk)
+            .Project("Shell/Hidden.Shell.pgproj").File("Shell/a.sql", Shell)
+            .Project("Both/Both.pgproj", items: """
+                <ProjectReference Include="../Shell/Hidden.Shell.pgproj" />
+                <PackageReference Include="Hidden.Shell" Version="1.0.0" Mode="Merge" />
+                """);
+
+        var (exitCode, output) = await workspace.TryBuildAsync("Both/Both.pgproj");
+
+        exitCode.Should().Be(1);
+        output.Should().Contain("error PGDT0025: The reference to Hidden.Shell has a Mode");
+    }
+
+    [Fact]
     public async Task The_sample_builds()
     {
         var workspace = new Workspace(sdk);

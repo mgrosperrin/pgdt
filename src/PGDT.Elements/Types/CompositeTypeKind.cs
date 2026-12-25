@@ -31,6 +31,9 @@ public sealed class CompositeTypeKind : IElementKind, IStatementBinder, ICatalog
     public ImmutableArray<ElementProperty> Properties => [];
 
     /// <inheritdoc />
+    public bool IsUsedAsWhole => true;
+
+    /// <inheritdoc />
     public string DocumentationPage => TypeNames.DocumentationPage;
 
     /// <inheritdoc />

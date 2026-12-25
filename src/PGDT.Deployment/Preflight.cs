@@ -47,7 +47,7 @@ public sealed record PreflightResult(Message Description, ImmutableArray<Diagnos
 public static class Preflight
 {
     /// <summary>The checks of every deployment.</summary>
-    public static ImmutableArray<IPreflightCheck> Checks { get; } = [new ReferencesCheck(), new DropGuardCheck(), new RolesCheck(), new DataLossCheck()];
+    public static ImmutableArray<IPreflightCheck> Checks { get; } = [new ReferencesCheck(), new DropGuardCheck(), new SharedObjectsCheck(), new RolesCheck(), new DataLossCheck()];
 
     /// <summary>Runs checks.</summary>
     /// <param name="checks">Normally <see cref="Checks"/>.</param>
@@ -99,10 +99,10 @@ public sealed class ReferencesCheck : IPreflightCheck
 
         // Not from the comparison: options can leave out the schemas of others.
         var (source, target) = (context.Plan.Comparison.Context.Source, context.Plan.Comparison.Context.Target);
-        var used = source.Dependencies.Dependencies
+        var direct = source.Dependencies.Dependencies
             .Where(dependency => ProviderOf(dependency.Dependent) is null && ProviderOf(dependency.DependsOn) is not null)
-            .Select(dependency => dependency.DependsOn).Distinct().Order()
-            .GroupBy(id => source.TopLevelOf(id)).ToLookup(element => ProviderOf(element.Key)!);
+            .Select(dependency => dependency.DependsOn).ToHashSet();
+        var used = WithParts(direct).Order().GroupBy(id => source.TopLevelOf(id)).ToLookup(element => ProviderOf(element.Key)!);
         var comparer = new ElementComparer(context.Kinds, context.Plan.Comparison.Context);
         foreach (var package in used)
         {
@@ -112,13 +112,26 @@ public sealed class ReferencesCheck : IPreflightCheck
             {
                 if (target.Find(element.Key) is not { } current)
                 {
-                    missing.Add(element.Key);
+                    // Without it, what uses it is not the same either, and says so.
+                    missing.AddRange(element.Any(direct.Contains) ? [element.Key] : Array.Empty<ElementId>());
                     continue;
                 }
 
-                missing.AddRange(element.Where(id => target.Find(id) is null));
-                foreach (var difference in Flatten(comparer.Compare(source.Find(element.Key), current)).Where(difference => difference.Kind == DifferenceKind.Alter && element.Contains(difference.Id)))
+                missing.AddRange(element.Where(id => direct.Contains(id) && target.Find(id) is null));
+                var isWhole = context.Kinds.Get(element.Key.Kind).IsUsedAsWhole;
+                foreach (var difference in Flatten(comparer.Compare(source.Find(element.Key), current)).Where(difference => isWhole || element.Contains(difference.Id)))
                 {
+                    if (isWhole && difference.Kind != DifferenceKind.Alter)
+                    {
+                        diagnostics.Add(new(OtherElement, null, DeploymentMessages.PGDT4017(element.Key, name,
+                            difference.Kind == DifferenceKind.Create ? DeploymentMessages.ReferencePartMissing(difference.Id) : DeploymentMessages.ReferencePartAdded(difference.Id))));
+                    }
+
+                    if (difference.Kind != DifferenceKind.Alter)
+                    {
+                        continue;
+                    }
+
                     foreach (var property in difference.Properties.Where(property => !property.IsUnverifiable && property.Property != ElementProperty.Comment))
                     {
                         diagnostics.Add(new(OtherElement, null, DeploymentMessages.PGDT4017(difference.Id, name, ComparisonReport.Describe(property))));
@@ -133,6 +146,31 @@ public sealed class ReferencesCheck : IPreflightCheck
         }
 
         return Task.CompletedTask;
+
+        // The values of a type depend on everything that it is made of.
+        HashSet<ElementId> WithParts(HashSet<ElementId> ids)
+        {
+            var all = new HashSet<ElementId>(ids);
+            var next = new Queue<ElementId>(ids);
+            while (next.TryDequeue(out var id))
+            {
+                var top = source.TopLevelOf(id);
+                if (!context.Kinds.Get(top.Kind).IsUsedAsWhole)
+                {
+                    continue;
+                }
+
+                foreach (var part in source.Find(top)!.Children.Select(child => child.Id).Prepend(top).SelectMany(source.Dependencies.DependenciesOf).Select(dependency => dependency.DependsOn))
+                {
+                    if (ProviderOf(part) is not null && all.Add(part))
+                    {
+                        next.Enqueue(part);
+                    }
+                }
+            }
+
+            return all;
+        }
 
         string? ProviderOf(ElementId id) => source.Find(source.TopLevelOf(id))?.Provider?.Name;
 
@@ -174,6 +212,44 @@ public sealed class DropGuardCheck : IPreflightCheck
                 .Where(element => element.Provider is null && context.Kinds.FindRenamer(element.Id.Kind)?.IsNamespace == true).Select(element => element.Id.Name.Name)];
             diagnostics.Add(new(NoSchemas, null, DeploymentMessages.PGDT4018(string.Join(", ", packages),
                 schemas.Length == 0 ? DeploymentMessages.DropGuardNoSchema() : DeploymentMessages.DropGuardSchemas(string.Join(",", schemas)))));
+        }
+
+        return Task.CompletedTask;
+    }
+}
+
+/// <summary>
+/// A project does not change what every project of the database uses, such as the schema of an extension, while the
+/// database has objects that it does not know (ADR 0011). A project that drops what it does not know owns everything.
+/// </summary>
+public sealed class SharedObjectsCheck : IPreflightCheck
+{
+    /// <summary>PGDT4019: a change that can break other projects.</summary>
+    public static readonly DiagnosticDescriptor ConcernsOthers = new("PGDT4019", DiagnosticSeverity.Error);
+
+    private const int MaximumNames = 5;
+
+    /// <inheritdoc />
+    public Message Description => DeploymentMessages.PreflightSharedObjects();
+
+    /// <inheritdoc />
+    public Task CheckAsync(PreflightContext context, DiagnosticBag diagnostics, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        ArgumentNullException.ThrowIfNull(diagnostics);
+        var (source, target, options) = (context.Plan.Comparison.Context.Source, context.Plan.Comparison.Context.Target, context.Plan.Comparison.Context.Options);
+        var shared = context.Plan.Operations.Where(operation => operation.ConcernsWholeDatabase).ToList();
+        if (shared.Count == 0 || (options.Get(DeploymentOptions.DropObjectsNotInSource) && options.Get(ComparisonOptions.IncludeSchemas).IsEmpty))
+        {
+            return Task.CompletedTask;
+        }
+
+        ImmutableArray<ElementId> unknown = [.. target.Elements.Where(element => element is { Provider: null, ImpliedBy: null } && source.Find(element.Id) is null && !context.Kinds.Get(element.Id.Kind).IsInNewDatabase(element.Id))
+            .Select(element => element.Id).Order()];
+        if (!unknown.IsEmpty)
+        {
+            var names = string.Join(", ", unknown.Take(MaximumNames).Select(id => id.ToDisplay()).Concat(unknown.Length > MaximumNames ? ["…"] : Array.Empty<string>()));
+            diagnostics.AddRange(shared.Select(operation => new Diagnostic(ConcernsOthers, null, DeploymentMessages.PGDT4019(operation.Description, names))));
         }
 
         return Task.CompletedTask;

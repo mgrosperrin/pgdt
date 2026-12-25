@@ -39,6 +39,7 @@ Every problem that PGDT reports has a code. The first digit tells what it is abo
 | [PGDT0022](PGDT0022.md) | warning | A refactorlog renames something that PGDT cannot rename |
 | [PGDT0023](PGDT0023.md) | error | A project cannot be used |
 | [PGDT0024](PGDT0024.md) | error | New names are in a file that the project does not have |
+| [PGDT0025](PGDT0025.md) | error | A reference gives no database package |
 | [PGDT1001](PGDT1001.md) | error | A syntax error |
 | [PGDT1002](PGDT1002.md) | error | A NUL character in a script |
 | [PGDT1003](PGDT1003.md) | error | A statement is nested too deeply |
@@ -154,6 +155,7 @@ Every problem that PGDT reports has a code. The first digit tells what it is abo
 | [PGDT4016](PGDT4016.md) | error | The target does not have what a referenced package provides |
 | [PGDT4017](PGDT4017.md) | warning | The target has another version of an object of a referenced package |
 | [PGDT4018](PGDT4018.md) | error | Objects of other projects would be dropped |
+| [PGDT4019](PGDT4019.md) | error | A change concerns the other projects of the database |
 | [PGDT5001](PGDT5001.md) | warning | A property may be the same on both sides, or not |
 | [PGDT5002](PGDT5002.md) | error | An expression gives values to the wrong places |
 | [PGDT5003](PGDT5003.md) | warning | A rename is ignored |

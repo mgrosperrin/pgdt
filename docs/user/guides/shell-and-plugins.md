@@ -45,6 +45,8 @@ The build checks every name against the package of the shell. You need no databa
 
 **Each schema has one owner.** A plugin cannot create something in the schema `shell` ([PGDT3019](../diagnostics/PGDT3019.md)), nor change a table of the shell ([PGDT3010](../diagnostics/PGDT3010.md)). If a plugin needs an index on `shell.users`, ask for it in the shell. The schema `public` belongs to nobody, unless a project creates it: avoid it.
 
+**An extension belongs to the whole database.** Declare it in the shell: the plugins then see its types and functions. If two projects declare the same extension, they must put it in the same schema: PGDT does not move an extension while the database has objects of others ([PGDT4019](../diagnostics/PGDT4019.md)).
+
 ## Deploy
 
 Deploy the shell first, then the plugins in any order:
@@ -59,7 +61,7 @@ Before it changes anything, PGDT checks that the database has what the plugin us
 | The database | Result |
 |---|---|
 | does not have an object that the plugin uses | The deployment stops ([PGDT4016](../diagnostics/PGDT4016.md)) |
-| has it with another type, for example | A warning ([PGDT4017](../diagnostics/PGDT4017.md)) |
+| has it with another type, for example | A warning ([PGDT4017](../diagnostics/PGDT4017.md)). For a type, everything that it is made of counts |
 | has another version of the shell, but what the plugin uses is the same | Nothing to say |
 
 A deployment of the plugin never changes nor drops what the shell provides.

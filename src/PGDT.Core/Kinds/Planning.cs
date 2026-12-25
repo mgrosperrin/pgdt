@@ -113,6 +113,13 @@ public sealed record Operation(ElementId Element, OperationKind Kind, string Sql
     /// </summary>
     public bool JoinsNext { get; init; }
 
+    /// <summary>
+    /// Whether it concerns every project of the database, whatever the schema: PostgreSQL has an extension only once, and
+    /// moving it breaks what calls it by its old name. It does not run when the Target has objects that the Source does
+    /// not know, because they can belong to another project (ADR 0011).
+    /// </summary>
+    public bool ConcernsWholeDatabase { get; init; }
+
     /// <summary>Whether it stops all use of a table while it runs, for a time that grows with the data.</summary>
     public bool RequiresExclusiveLock { get; init; }
 }

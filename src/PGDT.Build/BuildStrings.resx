@@ -16,6 +16,10 @@
     <value>PGDT0007: The program dotnet was not found. Install the .NET {0} runtime or a later one, from https://dotnet.microsoft.com/download.</value>
     <comment>Do not translate or change the code at the start. {0}: a version.</comment>
   </data>
+  <data name="NoPackage" xml:space="preserve">
+    <value>PGDT0025: The reference to {0} has a Mode, but no database package comes from it. NuGet leaves out a package that a referenced project makes: write Mode on the ProjectReference, and remove this one.</value>
+    <comment>Do not translate or change the code at the start, Mode and ProjectReference. {0}: the name of a NuGet package.</comment>
+  </data>
   <data name="NoRuntime" xml:space="preserve">
     <value>PGDT0007: Building a database project needs the .NET {0} runtime or a later one, and {1} does not have it. Install it from https://dotnet.microsoft.com/download.</value>
     <comment>Do not translate or change the code at the start. {0}: a version. {1}: the path of a program.</comment>

@@ -6,6 +6,12 @@ namespace PGDT.Build;
 /// <summary>Finds the Packages in the NuGet packages that a project references.</summary>
 public sealed class FindReferencedPackages : Microsoft.Build.Utilities.Task
 {
+    /// <summary>Creates the task.</summary>
+    public FindReferencedPackages()
+        : base(BuildStrings.Resources)
+    {
+    }
+
     /// <summary>What the project references, with the metadata <c>Mode</c>.</summary>
     public ITaskItem[] References { get; set; } = [];
 
@@ -32,6 +38,13 @@ public sealed class FindReferencedPackages : Microsoft.Build.Utilities.Task
                    ["NuGetPackageId"] = reference.ItemSpec,
                }),
         ];
-        return true;
+
+        // Someone wants something of a package that has nothing, or that NuGet replaced by a project.
+        foreach (var reference in References.Where(reference => reference.GetMetadata("Mode").Length > 0 && !Packages.Any(package => package.GetMetadata("NuGetPackageId") == reference.ItemSpec)))
+        {
+            Log.LogErrorWithCodeFromResources(BuildStrings.NoPackage, reference.ItemSpec);
+        }
+
+        return !Log.HasLoggedErrors;
     }
 }

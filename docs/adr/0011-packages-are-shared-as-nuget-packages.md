@@ -19,6 +19,9 @@ Details that the implementation settled:
 - The rule about schemas does not concern extensions, which are in no schema: two projects can both declare `citext`. A schema that no referenced Package declares, such as `public`, is open.
 - Comments do not count as a difference of a used element. The preflight ignores the filters of the publish, so that `includeSchemas` cannot hide a missing element.
 - With `includeSchemas`, an extension that only the Target has is not a Drop: nobody can say whose it is.
+- An extension exists once for all projects. Two projects that want it in two schemas would take it from each other at each deployment, so PGDT moves it only when the Target has nothing that the Source does not know, or when the project drops all of that and so owns the database. This is `Operation.ConcernsWholeDatabase`, for later kinds that are in no schema. Updating its version is not concerned: PostgreSQL only goes forward.
+- What uses a type does not name its attributes or its checks. `IElementKind.IsUsedAsWhole` says that all the parts count, and those of the types that it is made of. A missing part is a warning: the project may not need it.
+- NuGet replaces a `PackageReference` by a `ProjectReference` with the same id, without a word. When the first one has a `Mode`, the build refuses it (PGDT0025).
 - The drop guard is about `External` references. A project that merges everything it references owns it, like a shell. Neither can know that other projects use the database, and the guide says so.
 - A transitive package has `requiredBy` in `references.json`.
 - A merged Package brings its refactorlog, since the project now deploys its tables. It does not bring its pre- and post-deployment scripts.

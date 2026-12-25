@@ -97,7 +97,7 @@ public sealed class DeploymentPlannerTests
 
         plan.HasErrors.Should().BeTrue();
         ProductAssemblies.Render(plan.Diagnostics).Should().Contain(
-            "pgdt: error PGDT4003: The table public.t has to be dropped or changed, but the view public.v needs it and stays.");
+            "pgdt: error PGDT4003: The table public.t has to be dropped or changed, but the view public.v needs it, and the source does not have public.v.");
     }
 
     [Fact]
