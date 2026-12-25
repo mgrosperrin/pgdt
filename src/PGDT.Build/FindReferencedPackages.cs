@@ -12,7 +12,7 @@ public sealed class FindReferencedPackages : Microsoft.Build.Utilities.Task
     {
     }
 
-    /// <summary>What the project references, with the metadata <c>Mode</c>.</summary>
+    /// <summary>What the project references, with the metadata <c>Mode</c>: External when it is empty.</summary>
     public ITaskItem[] References { get; set; } = [];
 
     /// <summary>The Packages in restored NuGet packages, with the metadata <c>NuGetPackageId</c>.</summary>
@@ -33,7 +33,7 @@ public sealed class FindReferencedPackages : Microsoft.Build.Utilities.Task
                where file.GetMetadata("NuGetPackageId").Equals(reference.ItemSpec, StringComparison.OrdinalIgnoreCase)
                select new TaskItem(System.IO.Path.GetFullPath(file.ItemSpec), new Dictionary<string, string>
                {
-                   ["Mode"] = reference.GetMetadata("Mode"),
+                   ["Mode"] = reference.GetMetadata("Mode") is { Length: > 0 } mode ? mode : "External",
                    ["From"] = "nuget",
                    ["NuGetPackageId"] = reference.ItemSpec,
                }),

@@ -55,7 +55,7 @@ The target `PgdtResolveReferences` returns the packages that a project reference
 
 `dotnet pack` gives `pgpac/<PackageId>.pgpac` and `build/<PackageId>.props`, a copy of `Sdk/PackageContent.props`, which finds the id in its own name. [ADR 0011](../adr/0011-packages-are-shared-as-nuget-packages.md) says why this form.
 
-- NuGet imports this `.props` file only for direct references. It adds a `PgdtNuGetFile` item. The task `FindReferencedPackages` joins it with the `PackageReference` of the same id, whatever its case, to take its `Mode`.
+- NuGet imports this `.props` file only for direct references. It adds a `PgdtNuGetFile` item. The task `FindReferencedPackages` joins it with the `PackageReference` of the same id, whatever its case, to take its `Mode`. Never give `PackageReference` a default `Mode` in `Sdk.props`: the task reports a package without a `.pgpac` only when someone wrote one (PGDT0025).
 - A package without a `.pgpac` file, such as an MSBuild extension, is left alone.
 - NuGet does not make a dependency of a `ProjectReference` with `ReferenceOutputAssembly="false"`, so ours does not have it. A database project gives no assembly anyway.
 - `DeterministicTimestamp` needs a date. `true` has no effect, and no message says so.

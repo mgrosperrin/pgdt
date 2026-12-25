@@ -244,7 +244,9 @@ public sealed class SharedObjectsCheck : IPreflightCheck
             return Task.CompletedTask;
         }
 
-        ImmutableArray<ElementId> unknown = [.. target.Elements.Where(element => element is { Provider: null, ImpliedBy: null } && source.Find(element.Id) is null && !context.Kinds.Get(element.Id.Kind).IsInNewDatabase(element.Id))
+        // What the deployment drops anyway does not count.
+        var dropped = context.Plan.Operations.Where(operation => operation.Kind == OperationKind.Drop).Select(operation => operation.Element).ToHashSet();
+        ImmutableArray<ElementId> unknown = [.. target.Elements.Where(element => !dropped.Contains(element.Id) && element is { Provider: null, ImpliedBy: null } && source.Find(element.Id) is null && !context.Kinds.Get(element.Id.Kind).IsInNewDatabase(element.Id))
             .Select(element => element.Id).Order()];
         if (!unknown.IsEmpty)
         {

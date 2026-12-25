@@ -193,6 +193,12 @@ public sealed class SharedDatabaseTests(PostgresFixture postgres) : IDisposable
         Run("publish", "--source=Moved.pgpac", "--target", database.ConnectionString).Code.Should().Be(ExitCode.Success);
         (await SchemaAsync()).Should().Be("two");
 
+        // What the same deployment drops belongs to it.
+        Build("Back", "CREATE SCHEMA one; CREATE SCHEMA two; CREATE EXTENSION citext SCHEMA one;");
+        Run("publish", "--source=Back.pgpac", "--target", database.ConnectionString, "--include-schemas=one,two", "--drop-objects-not-in-source", "--block-on-possible-data-loss=false").Code.Should().Be(ExitCode.Success);
+        (await SchemaAsync()).Should().Be("one");
+        Run("publish", "--source=Moved.pgpac", "--target", database.ConnectionString).Code.Should().Be(ExitCode.Success);
+
         // Two projects can agree.
         Run("publish", "--source=Two.pgpac", "--target", database.ConnectionString).Code.Should().Be(ExitCode.Success);
 

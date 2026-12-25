@@ -126,6 +126,31 @@ public class NuGetTests(SdkFixture sdk)
     }
 
     [Fact]
+    public async Task An_ordinary_package_changes_nothing()
+    {
+        var workspace = new Workspace(sdk).Feed()
+            .File("Tool/Tool.csproj", """
+                <Project Sdk="Microsoft.NET.Sdk">
+                  <PropertyGroup><TargetFramework>net11.0</TargetFramework><PackageId>Ordinary.Tool</PackageId><Version>1.0.0</Version>
+                    <IncludeBuildOutput>false</IncludeBuildOutput><SuppressDependenciesWhenPacking>true</SuppressDependenciesWhenPacking></PropertyGroup>
+                  <ItemGroup><None Include="Tool.csproj" Pack="true" PackagePath="tools/a.txt" /></ItemGroup>
+                </Project>
+                """)
+            .Project("With/With.pgproj", items: """<PackageReference Include="Ordinary.Tool" Version="1.0.0" />""").File("With/a.sql", Shell)
+            .Project("Merged/Merged.pgproj", items: """<PackageReference Include="Ordinary.Tool" Version="1.0.0" Mode="Merge" />""");
+        var (exitCode, output) = await sdk.RunAsync(workspace.Directory, ["pack", "Tool", "--output", "feed"]);
+        exitCode.Should().Be(0, output);
+
+        (exitCode, output) = await workspace.TryBuildAsync("With/With.pgproj");
+        exitCode.Should().Be(0, output);
+        output.Should().Contain("0 Warning(s)");
+
+        (exitCode, output) = await workspace.TryBuildAsync("Merged/Merged.pgproj");
+        exitCode.Should().Be(1);
+        output.Should().Contain("error PGDT0025: The reference to Ordinary.Tool has a Mode");
+    }
+
+    [Fact]
     public async Task The_sample_builds()
     {
         var workspace = new Workspace(sdk);

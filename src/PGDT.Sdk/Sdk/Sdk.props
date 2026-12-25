@@ -42,13 +42,11 @@
     <DefaultSchema Condition="'$(DefaultSchema)' == ''">public</DefaultSchema>
   </PropertyGroup>
 
+  <!-- Not PackageReference: many are not for database packages, and FindReferencedPackages must see who wrote a Mode. -->
   <ItemDefinitionGroup>
     <ProjectReference>
       <Mode>External</Mode>
     </ProjectReference>
-    <PackageReference>
-      <Mode>External</Mode>
-    </PackageReference>
     <ArtifactReference>
       <Mode>External</Mode>
     </ArtifactReference>

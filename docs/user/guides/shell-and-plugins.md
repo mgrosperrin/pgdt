@@ -68,6 +68,13 @@ A deployment of the plugin never changes nor drops what the shell provides.
 
 To update the shell, look first at what the new version removes. PostgreSQL refuses to drop a table that a foreign key of a plugin uses, and the deployment of the shell is then cancelled. Release a version of the plugins without it before.
 
+## Extensions
+
+A database has an extension only once, with one version and in one schema. Declare it in the shell only. If two projects declare it, they must agree:
+
+- on the schema: PGDT refuses to move an extension while the database has objects of another project ([PGDT4019](../diagnostics/PGDT4019.md));
+- on the version: the deployment that asks for another version updates the extension for everybody, and PostgreSQL rarely has a way back. The other project then stops with [PGDT4010](../diagnostics/PGDT4010.md), until it asks for the same version. Leave `VERSION` out unless you need one: any version is then right.
+
 ## Remove what is no longer in a project
 
 By default, PGDT keeps the objects that only the database has. The option `dropObjectsNotInSource` drops them, and must then know which schemas belong to the plugin ([PGDT4018](../diagnostics/PGDT4018.md)):

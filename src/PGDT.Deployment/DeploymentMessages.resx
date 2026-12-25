@@ -25,7 +25,7 @@
     <comment>step: what the step does. loss, result: whole sentences. blockOnPossibleDataLoss: do not translate.</comment>
   </data>
   <data name="PGDT4003" xml:space="preserve">
-    <value>The {neededKind} {needed} has to be dropped or changed, but the {dependentKind} {dependent} needs it, and the source does not have {dependent}. If it belongs to another project, change that project first. If nobody needs it any more, drop it.</value>
+    <value>The {neededKind} {needed} has to be dropped or changed, but the {dependentKind} {dependent} needs it, and this deployment does not manage {dependent}. If it belongs to another project, change that project first. If nobody needs it any more, drop it.</value>
     <comment>neededKind, dependentKind: such as table. needed, dependent: names.</comment>
   </data>
   <data name="PGDT4004" xml:space="preserve">
