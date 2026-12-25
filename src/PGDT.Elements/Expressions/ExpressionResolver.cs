@@ -286,6 +286,14 @@ internal sealed class ExpressionResolver(
             case ColumnRef column:
                 Resolve(column);
                 return;
+            case CallStmt { Funccall: { } call }:
+                Resolve(call, CatalogRoutineKind.Procedure);
+                foreach (var argument in call.Args)
+                {
+                    Visit(argument);
+                }
+
+                return;
             case FuncCall function:
                 Resolve(function);
                 break;
@@ -320,6 +328,9 @@ internal sealed class ExpressionResolver(
                 break;
             case TypeCast { Arg.AConst: { ValCase: A_Const.ValOneofCase.Sval } constant } cast when cast.TypeName.Names[^1].String.Sval == "regclass" && cast.TypeName.ArrayBounds.Count == 0:
                 ResolveRelation(constant);
+                break;
+            case TypeCast { Arg.AConst: { ValCase: A_Const.ValOneofCase.Sval } constant } cast when cast.TypeName.Names[^1].String.Sval is "regproc" or "regprocedure" && cast.TypeName.ArrayBounds.Count == 0:
+                ResolveRoutine(constant);
                 break;
             case TypeCast { Arg.AConst: { ValCase: A_Const.ValOneofCase.Sval } constant } cast when cast.TypeName.Names[^1].String.Sval == "regtype" && cast.TypeName.ArrayBounds.Count == 0:
                 if (TypeNames.Parse(constant.Sval.Sval) is { } written)
@@ -399,7 +410,7 @@ internal sealed class ExpressionResolver(
         }
     }
 
-    private void Resolve(FuncCall function)
+    private void Resolve(FuncCall function, CatalogRoutineKind? kind = null)
     {
         _location = function.Location;
         if (query is not null && function is { Funcname: [.., { String.Sval: "unnest" }], Args.Count: > 1 })
@@ -428,6 +439,12 @@ internal sealed class ExpressionResolver(
         }
 
         var answer = _catalog.ResolveRoutines(name, _searchPath, CallTypes.CountOf(function));
+        if (answer.IsFound)
+        {
+            // One name can be the one of a function and of a procedure.
+            answer = answer with { Items = [.. answer.Items.Where(item => (item.Kind == CatalogRoutineKind.Procedure) == (kind == CatalogRoutineKind.Procedure))] };
+        }
+
         if (answer.IsFound)
         {
             var routine = Choose(answer.Items, function);
@@ -765,6 +782,24 @@ internal sealed class ExpressionResolver(
         else if (answer.IsAbsent)
         {
             Report(UnknownRelation, ExpressionMessages.PGDT2014(name));
+        }
+    }
+
+    /// <summary><c>'f'::regproc</c> or <c>'f(integer)'::regprocedure</c>. The types stay as they are.</summary>
+    private void ResolveRoutine(A_Const constant)
+    {
+        var text = constant.Sval.Sval;
+        var end = text.IndexOf('(', StringComparison.Ordinal) is >= 0 and var start ? start : text.Length;
+        if (!QualifiedName.TryParse(text[..end], out var name) || _catalog.ResolveRoutines(name, _searchPath) is not { IsFound: true } answer || !CallTypes.IsOwn(answer.Items[0].Name))
+        {
+            return;
+        }
+
+        constant.Sval.Sval = answer.Items[0].Name + text[end..];
+        ImmutableArray<Element> own = [.. answer.Items.Select(_catalog.FindOwner).OfType<Element>()];
+        foreach (var routine in own)
+        {
+            context.AddDependency(element.Id, routine.Id, own.Length == 1 ? DependencyKind.Normal : DependencyKind.Soft, location: element.Origin);
         }
     }
 

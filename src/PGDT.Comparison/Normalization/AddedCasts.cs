@@ -33,6 +33,12 @@ public sealed record ExpressionTypes(IReadOnlyDictionary<string, string> Columns
     /// <summary>The functions with a complete name that are not in <c>pg_catalog</c>.</summary>
     public Func<QualifiedName, ImmutableArray<CatalogRoutine>> RoutinesOf { get; init; } = _ => [];
 
+    /// <summary>
+    /// The same in the Source of a comparison, when it can have others: with one more function of the same name, the same
+    /// call can mean this one.
+    /// </summary>
+    public Func<QualifiedName, ImmutableArray<CatalogRoutine>>? SourceRoutinesOf { get; init; }
+
     /// <summary>No column.</summary>
     public static ExpressionTypes None { get; } = new(ImmutableDictionary<string, string>.Empty);
 }

@@ -30,7 +30,7 @@ internal static class QueryNames
         }
 
         // Types, functions, operators, and the names of sequences.
-        return new SqlNames(names).InExpression(RewriteTables(query, names, parameters: null) ? PostgresSqlParser.Instance.Deparse(query) : sql);
+        return new SqlNames(names, areCallsDone: true).InExpression(RewriteTables(query, names, parameters: null) ? PostgresSqlParser.Instance.Deparse(query) : sql);
     }
 
     /// <summary>A statement in a function once something has another name. It changes the statement.</summary>
@@ -39,19 +39,20 @@ internal static class QueryNames
     /// <param name="parameters">What the function gives to it.</param>
     public static IMessage Rewrite(IMessage statement, RenamedNames names, QueryParameters parameters)
     {
-        if (QueryAnalysis.CanRead(statement))
+        var canRead = QueryAnalysis.CanRead(statement);
+        if (canRead)
         {
             RewriteTables(statement, names, parameters);
         }
 
-        new SqlNames(names).InStatement(statement);
+        new SqlNames(names, areCallsDone: canRead).InStatement(statement);
         return statement;
     }
 
     private static bool RewriteTables(IMessage query, RenamedNames names, QueryParameters? parameters)
     {
-        var isChanged = false;
         var analysis = QueryAnalysis.Of(query, QuerySources.Of(names.Before), parameters);
+        var isChanged = Overloads.Rename(query, names, analysis.Calls);
         var changed = ChangedTables(query).ToHashSet<object>(ReferenceEqualityComparer.Instance);
         foreach (var (node, item) in analysis.Items)
         {

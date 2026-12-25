@@ -30,6 +30,9 @@ internal sealed partial class QueryAnalysis
     private readonly QuerySource _source;
     private readonly QueryParameters? _parameters;
     private readonly Dictionary<object, ColumnUse> _uses = new(ReferenceEqualityComparer.Instance);
+
+    // t.f, where f is a function of the project.
+    private readonly HashSet<ColumnRef> _calls = new(ReferenceEqualityComparer.Instance);
     private readonly List<(Node Value, string Type)> _assigned = [];
     private readonly Dictionary<object, ImmutableArray<(VisibleItem Item, VisibleColumn Column)>> _stars = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<object, (Node Row, ImmutableArray<(QueryColumn Column, ColumnUse? Use)> Parts)> _rows = new(ReferenceEqualityComparer.Instance);
@@ -114,11 +117,24 @@ internal sealed partial class QueryAnalysis
     {
         var analysis = new QueryAnalysis(source, parameters);
         analysis.Output = Final(analysis.ReadStatement(statement, analysis.ScopeOfParameters(), ImmutableDictionary<string, CommonTable>.Empty));
-        return analysis;
+        List<Node> holders = analysis._calls.Count == 0 ? [] : [.. Routines.RoutineQueries.NodesOf(statement).OfType<Node>().Where(node => node.ColumnRef is { } column && analysis._calls.Contains(column))];
+        if (holders.Count == 0)
+        {
+            return analysis;
+        }
+
+        // Written as calls, which can have a schema.
+        foreach (var holder in holders)
+        {
+            var fields = holder.ColumnRef.Fields;
+            holder.FuncCall = new() { Funcname = { fields[^1] }, Args = { new Node { ColumnRef = new() { Fields = { fields.SkipLast(1) }, Location = holder.ColumnRef.Location } } }, Location = holder.ColumnRef.Location };
+        }
+
+        return Of(statement, source, parameters);
     }
 
-    /// <summary>Whether a statement gives rows or changes data, so that this class can read it.</summary>
-    public static bool CanRead(IMessage? statement) => statement is SelectStmt or InsertStmt or UpdateStmt or DeleteStmt or MergeStmt;
+    /// <summary>Whether a statement gives rows, changes data or calls a procedure, so that this class can read it.</summary>
+    public static bool CanRead(IMessage? statement) => statement is SelectStmt or InsertStmt or UpdateStmt or DeleteStmt or MergeStmt or CallStmt;
 
     /// <summary>The type of an expression with its length, as PostgreSQL writes it, or <see langword="null"/>.</summary>
     public string? TypeOf(Node? node) => node?.NodeCase switch
@@ -1168,16 +1184,29 @@ internal sealed partial class QueryAnalysis
         {
             IsCertain = false;
         }
+        else if (FindParameter(qualifier, parts[^1]) is { } parameter)
+        {
+            // The function has the name of the table: PostgreSQL then looks for its arguments.
+            _uses[column] = parameter;
+        }
         else if (Calls.IsKnownFunction(parts[^1]))
         {
             // t.f is f(t), which nearly nobody writes.
             IsCertain = false;
+            if (Calls.IsOwnFunction(parts[^1]))
+            {
+                _calls.Add(column);
+            }
         }
         else
         {
             Report(QueryProblems.UnknownColumn, QueryMessages.PGDT2036(new QualifiedName([.. parts]).ToString()));
         }
     }
+
+    private ColumnUse? FindParameter(QualifiedName function, string name) =>
+        ParameterItem is { } item && _parameters is not null && function.Parts.Length == 1 && function.Name == _parameters.Name
+            && ColumnsOf(item).Where(column => column.Name == name).ToList() is [var only] ? only.Use : null;
 
     /// <summary>A condition on the rows, which has no groups yet.</summary>
     private void VisitBeforeGroups(Node? condition, QueryScope scope)

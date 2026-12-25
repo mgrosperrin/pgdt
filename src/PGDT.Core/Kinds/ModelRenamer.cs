@@ -115,7 +115,7 @@ public static class ModelRenamer
 
         // An index has the id of its table in its own, and keeps its name: the table cannot take it.
         var ids = FindNewIds(kinds, model, from, to);
-        var wanted = new Dictionary<(string, QualifiedName), ElementId>();
+        var wanted = new Dictionary<(string, QualifiedName, string?), ElementId>();
         foreach (var element in ids.Keys.Select(model.Find).OfType<Element>())
         {
             foreach (var name in NamesOf(kinds, Move(kinds, element, ids)))
@@ -151,13 +151,16 @@ public static class ModelRenamer
         return ids.Values.FirstOrDefault(id => !ids.ContainsKey(id) && model.Find(id) is not null);
     }
 
-    /// <summary>The names that nothing else can have while an element has them, with the set of each one.</summary>
-    public static IEnumerable<(string Scope, QualifiedName Name)> NamesOf(ElementKindRegistry kinds, Element element)
+    /// <summary>
+    /// The names that nothing else can have while an element has them, with the set of each one. Two functions can share a
+    /// name when their arguments differ.
+    /// </summary>
+    public static IEnumerable<(string Scope, QualifiedName Name, string? Signature)> NamesOf(ElementKindRegistry kinds, Element element)
     {
         ArgumentNullException.ThrowIfNull(kinds);
         ArgumentNullException.ThrowIfNull(element);
         var kind = kinds.Get(element.Id.Kind);
-        return kind.GetOtherNames(element).Where(name => name.IsExclusive).Select(name => (name.Scope, name.Name)).Prepend((kind.NameScope, element.Id.Name)).Distinct();
+        return kind.GetOtherNames(element).Where(name => name.IsExclusive).Select(name => (name.Scope, name.Name, (string?)null)).Prepend((kind.NameScope, element.Id.Name, element.Id.Signature)).Distinct();
     }
 
     /// <summary>The ids that change: with the element, its parts, and what goes to another schema with it.</summary>

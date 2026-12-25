@@ -139,7 +139,7 @@ public sealed partial class RenameEngine
         bool HasSchema(string schema) => schema == from.Name.Parts[0] || kinds.OfType<IElementKind>().Any(kind => kinds.FindRenamer(kind.Id)?.IsNamespace == true
             && new ElementId(kind.Id, new([schema])) is var id && (result.Model.Find(id) is not null || kind.IsInNewDatabase(id)));
 
-        // Two kinds can share their names: no index can have the name of a table.
+        // Two kinds can share their names: no index can have the name of a table. Functions share one when their arguments differ.
         bool IsTaken()
         {
             if (owner is not null)
@@ -149,7 +149,7 @@ public sealed partial class RenameEngine
 
             var scope = kinds.Get(to.Kind).NameScope;
             return result.Model.Elements.SelectMany(other => other.SelfAndDescendants()).Any(other =>
-                (kinds.Get(other.Id.Kind).NameScope == scope && other.Id.Name.Equals(to.Name))
+                (kinds.Get(other.Id.Kind).NameScope == scope && other.Id.Name.Equals(to.Name) && (to.Signature is null || other.Id.Signature is null || other.Id.Signature == to.Signature))
                 || kinds.Get(other.Id.Kind).GetOtherNames(other).Any(name => name.Scope == scope && name.Name.Equals(to.Name)));
         }
     }
@@ -424,6 +424,14 @@ public sealed partial class RenameEngine
             Visit(difference.Difference);
         }
 
+        // The same text can mean another function with the same name.
+        var used = UsesOf(current).ToHashSet();
+        used.SymmetricExceptWith(UsesOf(expected));
+        foreach (var (user, _) in used)
+        {
+            Add(current.Find(user)?.Origin, isEdited: true, weight: 1);
+        }
+
         // An element with a wrong name is there twice. A name can have several parts to correct.
         foreach (var name in created.Join(dropped, item => item.Key, item => item.Key, (item, other) => (item.Key.Statement, Same: item.Id.Name.Parts.Zip(other.Id.Name.Parts).Count(pair => pair.First == pair.Second))))
         {
@@ -436,6 +444,11 @@ public sealed partial class RenameEngine
         }
 
         return new(scores, generated);
+
+        // Only for the names that the rename takes and gives: nothing else can change what a call means.
+        IEnumerable<(ElementId User, ElementId Used)> UsesOf(Model model) => _changes.SelectMany(change => new[] { change.From, change.To }).Where(id => id.Signature is not null)
+            .Select(id => (_kinds.Get(id.Kind).NameScope, id.Name)).Distinct().SelectMany(name => new SymbolTable(_kinds, model.Elements).Find(name.NameScope, name.Name))
+            .SelectMany(id => model.Dependencies.DependentsOf(id).Select(dependency => (dependency.Dependent, id)));
 
         void Visit(Difference difference)
         {

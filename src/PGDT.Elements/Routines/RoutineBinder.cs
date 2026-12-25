@@ -144,7 +144,7 @@ internal static class RoutineBinder
             }
             else if (hasDefault && (isInput || isProcedure))
             {
-                reporter.Report(MissingDefault, RoutineMessages.PGDT1051(reporter.Id, index + 1), parameter.Location);
+                reporter.Report(MissingDefault, RoutineMessages.PGDT1051(index + 1, reporter.Id), parameter.Location);
             }
         }
 
@@ -240,7 +240,7 @@ internal static class RoutineBinder
                     var parallel = StorageParameters.ValueOf(option);
                     if (parallel is not ("safe" or "restricted" or "unsafe"))
                     {
-                        reporter.Report(WrongValue, RoutineMessages.PGDT1053(reporter.Id, "PARALLEL", parallel), option.Location);
+                        reporter.Report(WrongValue, RoutineMessages.PGDT1053(reporter.Id, parallel, "PARALLEL"), option.Location);
                     }
 
                     routine.Set(RoutineDefinition.Parallel, parallel == "unsafe" ? null : parallel);
@@ -275,7 +275,7 @@ internal static class RoutineBinder
         var number = RoutineDefinition.NumberOf(text);
         if (number is null || float.Parse(number, CultureInfo.InvariantCulture) <= 0)
         {
-            reporter.Report(WrongValue, RoutineMessages.PGDT1053(reporter.Id, clause, text), option.Location);
+            reporter.Report(WrongValue, RoutineMessages.PGDT1053(reporter.Id, text, clause), option.Location);
         }
 
         return number == usual ? null : number;
@@ -324,6 +324,12 @@ internal static class RoutineBinder
             if (language != "sql")
             {
                 reporter.Refuse(body.ReturnStmt is null ? "BEGIN ATOMIC" : "RETURN", -1);
+            }
+
+            // PostgreSQL only stores queries.
+            foreach (var other in RoutineBody.StatementsOf(body).Where(inside => inside is not ReturnStmt && (inside is CallStmt || !Queries.QueryAnalysis.CanRead(inside))).Select(inside => PostgresSqlParser.Instance.Deparse(inside).Split(' ')[0]).Distinct())
+            {
+                reporter.Refuse($"BEGIN ATOMIC ... {other}", -1);
             }
 
             routine.Set(RoutineDefinition.SqlBody, RoutineBody.ToSql(RoutineBody.StatementsOf(body)));

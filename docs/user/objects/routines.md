@@ -62,10 +62,14 @@ PGDT looks for the names in the search path of the function, or in the one of th
 | Body, language, default value that is new or different | `CREATE OR REPLACE`. What uses the function stays |
 | `IMMUTABLE`, `STRICT`, `SECURITY`, `COST`, `SET` and the like, alone | `ALTER FUNCTION` |
 | Type of the result, name of an argument, default value that goes | The function is dropped and created again, with what uses it |
-| Types of the arguments | It is another function: the new one is created. The old one is only in the target, and goes with [`dropObjectsNotInSource`](../guides/deploying.md#objects-that-only-the-target-has) |
+| Types or number of the arguments | It is another function: the new one is created. The old one is only in the target, and goes with [`dropObjectsNotInSource`](../guides/deploying.md#objects-that-only-the-target-has) |
 | Comment | In place |
 
 When a function is dropped and created again, PGDT finds what uses it. Views, checks and indexes are created again. A default value of a column is removed and set again, so the table keeps its rows. A generated column is computed again.
+
+**A new argument with a default value** also makes another function. While the old one is there, a call such as `f(1)` can fail: PostgreSQL does not know which one it means (`function f(integer) is not unique`), or takes the old one. Drop the old one in a [pre-deployment script](../guides/deploying.md), or deploy with `dropObjectsNotInSource`.
+
+**A new function with the same name** can fit the calls of others better: with `f(numeric)` in place, `f(integer)` takes the call `f(1)`. PGDT then sets the default values again, and creates the views, checks, indexes and generated columns that call it again.
 
 PostgreSQL does not look into the bodies between quotes to know what a function uses. PGDT does it for `sql`, to create the functions in the right order.
 
@@ -79,5 +83,7 @@ A function that is dropped and created again belongs to the role that deploys, a
 - `SET ... FROM CURRENT` ([PGDT1052](../diagnostics/PGDT1052.md)).
 - The tables and columns in the body of a `plpgsql` function, and `EXECUTE` in any language.
 - `CREATE AGGREGATE`.
+- A call with values of the wrong type, such as `f('a')` when only `f(integer)` exists: the build accepts it, and PostgreSQL refuses it during the deployment.
+- A function called as if it were a column of a value in parentheses: `(v).f`. Write `f(v)`. PGDT understands `t.f` for a row of the table `t`.
 - Another result or other argument names for the `SUBTYPE_DIFF` function of a range that a table uses ([PGDT4004](../diagnostics/PGDT4004.md)). Give the function another name.
 - Names in the body of a function in another language than `sql`, when you [rename something](../guides/renaming.md#what-to-look-at-yourself).

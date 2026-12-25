@@ -35,6 +35,36 @@ internal static class RoutineQueries
     }
 
     /// <summary>
+    /// Everything in a statement, with what holds each part, so that another one can replace it: <c>Walk</c> only gives
+    /// some of the holders. What the caller changes in one is not visited.
+    /// </summary>
+    /// <param name="statement">The statement.</param>
+    /// <returns>The parts, each one time.</returns>
+    public static IEnumerable<IMessage> NodesOf(IMessage statement)
+    {
+        // What was there at the start: (a, b) = (1, 2) has one source for two columns.
+        var seen = new HashSet<IMessage>(ReferenceEqualityComparer.Instance);
+        var next = new Stack<IMessage>([statement]);
+        while (next.TryPop(out var node))
+        {
+            if (!seen.Add(node))
+            {
+                continue;
+            }
+
+            foreach (var value in node.Descriptor.Fields.InFieldNumberOrder().Select(field => field.Accessor.GetValue(node)))
+            {
+                foreach (var child in value is IMessage message ? [message] : value is IList list ? list.OfType<IMessage>() : [])
+                {
+                    next.Push(child);
+                }
+            }
+        }
+
+        return seen;
+    }
+
+    /// <summary>
     /// Writes each parameter by its number and with its type: PostgreSQL adds the name of the function to some of them, and
     /// a query knows nothing of either.
     /// </summary>
@@ -42,8 +72,7 @@ internal static class RoutineQueries
     {
         var parameters = ParametersOf(routine);
         var analysis = QueryAnalysis.Of(statement, QuerySources.Of(model), parameters);
-        var next = new Stack<IMessage>([statement]);
-        while (next.TryPop(out var node))
+        foreach (var node in NodesOf(statement))
         {
             if (node is Node { ColumnRef: { } column } holder && analysis.Uses.TryGetValue(column, out var use))
             {
@@ -72,15 +101,6 @@ internal static class RoutineQueries
             if (node is Node { ParamRef: { } number } reference && number.Number >= 1 && number.Number <= parameters.Columns.Length)
             {
                 Write(reference, number.Number - 1);
-                continue;
-            }
-
-            foreach (var value in node.Descriptor.Fields.InFieldNumberOrder().Select(field => field.Accessor.GetValue(node)))
-            {
-                foreach (var child in value is IMessage message ? [message] : value is IList list ? list.OfType<IMessage>() : [])
-                {
-                    next.Push(child);
-                }
             }
         }
 

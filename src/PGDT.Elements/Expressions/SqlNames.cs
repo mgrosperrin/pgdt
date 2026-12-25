@@ -18,10 +18,13 @@ namespace PGDT.Elements.Expressions;
 /// Writes new names in the expressions and types of a resolved element, as PostgreSQL shows them once something is
 /// renamed. A text that has none of the names stays exactly as it is.
 /// </summary>
-internal sealed class SqlNames(RenamedNames names, QualifiedName? table = null)
+internal sealed class SqlNames(RenamedNames names, QualifiedName? table = null, bool areCallsDone = false)
 {
     // Their argument is the name of a sequence, which PostgreSQL stores as a number.
     private static readonly ImmutableHashSet<string> SequenceFunctions = ["nextval", "currval", "setval"];
+
+    // Only the types of a call tell which function it means.
+    private readonly bool _hasOverloads = Overloads.Exist(names);
 
     private bool _isChanged;
 
@@ -36,7 +39,7 @@ internal sealed class SqlNames(RenamedNames names, QualifiedName? table = null)
             return sql;
         }
 
-        _isChanged = false;
+        _isChanged = _hasOverloads && !areCallsDone && Overloads.Rename(node, names, Overloads.TypesOf(names, table));
 
         // A constant has no parent to hold it.
         if (node is A_Const constant && type is not null && TypeNames.Parse(type) is { } known)
@@ -49,7 +52,15 @@ internal sealed class SqlNames(RenamedNames names, QualifiedName? table = null)
     }
 
     /// <summary>A whole statement, which it changes.</summary>
-    public void InStatement(IMessage statement) => Visit(statement);
+    public void InStatement(IMessage statement)
+    {
+        if (_hasOverloads && !areCallsDone)
+        {
+            Overloads.Rename(statement, names, Overloads.TypesOf(names, table));
+        }
+
+        Visit(statement);
+    }
 
     /// <summary>A type, with its length or its brackets.</summary>
     [return: NotNullIfNotNull(nameof(type))]
@@ -113,7 +124,11 @@ internal sealed class SqlNames(RenamedNames names, QualifiedName? table = null)
                 }
 
                 Rename(RangeTypeKind.ConstructorScope, function.Funcname);
-                Rename(RoutineDefinition.Scope, function.Funcname);
+                if (!_hasOverloads)
+                {
+                    Rename(RoutineDefinition.Scope, function.Funcname);
+                }
+
                 break;
             case A_Expr expression:
                 Rename("operator", expression.Name);
@@ -132,6 +147,14 @@ internal sealed class SqlNames(RenamedNames names, QualifiedName? table = null)
                 if (cast.TypeName is { ArrayBounds.Count: 0, Names: [.., { String.Sval: "regclass" }] })
                 {
                     RenameRelation(constant);
+                }
+                else if (cast.TypeName is { ArrayBounds.Count: 0, Names: [.., { String.Sval: "regproc" }] })
+                {
+                    // PostgreSQL refuses the name of several functions.
+                    if (!_hasOverloads && QualifiedName.TryParse(constant.Sval.Sval, out var name) && names.Find(RoutineDefinition.Scope, name) is var renamed && !renamed.Equals(name))
+                    {
+                        Set(constant.Sval, renamed.ToString());
+                    }
                 }
                 else if (cast.TypeName is { ArrayBounds.Count: 0, Names: [.., { String.Sval: "regtype" }] } && TypeNames.Parse(constant.Sval.Sval) is { } type)
                 {

@@ -86,7 +86,7 @@ internal sealed class RenameMatcher(ElementKindRegistry kinds, Model source, Com
             return;
         }
 
-        var owners = new Dictionary<(string, QualifiedName), ElementId>();
+        var owners = new Dictionary<(string, QualifiedName, string?), ElementId>();
         foreach (var element in renames.After.Elements.SelectMany(element => element.SelfAndDescendants()))
         {
             foreach (var name in ModelRenamer.NamesOf(kinds, element))

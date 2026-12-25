@@ -47,6 +47,17 @@ public class RoutineTests
     [InlineData("CREATE FUNCTION f() RETURNS int LANGUAGE sql AS 'CREATE TEMP TABLE x (a int); SELECT 1'")]
     public void What_only_a_call_can_tell_is_not_an_error(string script) => Errors(script).Should().BeEmpty();
 
+    [Theory]
+    [InlineData("CREATE PROCEDURE p(a int DEFAULT 1, b int) LANGUAGE sql AS ''", "The argument 2 of public.p(integer, integer) must have a default value, because an argument before it has one.")]
+    [InlineData("CREATE FUNCTION f() RETURNS int LANGUAGE sql COST 0 AS 'SELECT 1'", "public.f() cannot have the value 0 after COST.")]
+    [InlineData("CREATE FUNCTION f() RETURNS int LANGUAGE sql PARALLEL never AS 'SELECT 1'", "public.f() cannot have the value never after PARALLEL.")]
+    [InlineData("CREATE TABLE t (a int); CREATE FUNCTION f() RETURNS void LANGUAGE sql AS 'INSERT INTO t (a) VALUES (1, 2)'", "The statement gives 2 values for the 1 columns of public.t.")]
+    [InlineData("CREATE FUNCTION f() RETURNS int LANGUAGE sql AS 'SELECT $2'", "The number $2 is not the one of an argument: the function has 0.")]
+    [InlineData("CREATE FUNCTION f(OUT a int) RETURNS text LANGUAGE sql AS 'SELECT 1'", "The arguments of public.f() give the result integer, but its RETURNS clause says text.")]
+    [InlineData("CREATE PROCEDURE p() LANGUAGE sql AS 'CALL q(1)'", "No function q accepts this number of arguments: 1.")]
+    public void A_message_says_each_thing_in_its_place(string script, string expected) =>
+        Errors(script).Select(error => ProductAssemblies.Render(error.Message)).Should().Equal(expected);
+
     private static IEnumerable<Diagnostic> Errors(string script) => ProjectCompilation.Create(ElementKinds.All, new ProjectOptions { PostgresVersion = 18 })
         .WithAddedFiles([KeyValuePair.Create("1.sql", SourceText.From(script))]).GetResult(TestContext.Current.CancellationToken)
         .Diagnostics.Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error);

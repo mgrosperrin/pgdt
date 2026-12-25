@@ -24,11 +24,22 @@ internal sealed partial class QueryAnalysis
             UpdateStmt update => ReadUpdate(update, scope),
             DeleteStmt delete => ReadDelete(delete, scope),
             MergeStmt merge => ReadMerge(merge, scope),
+            CallStmt call => ReadCall(call, scope),
             _ => throw new ArgumentException($"{statement.Descriptor.Name} is not a query.", nameof(statement)),
         };
         _outputs[statement] = output;
         _visible[statement] = scope.Items;
         return output;
+    }
+
+    private QueryOutput ReadCall(CallStmt call, QueryScope scope)
+    {
+        foreach (var argument in call.Funccall.Args)
+        {
+            Visit(argument, scope);
+        }
+
+        return new([], IsComplete: true);
     }
 
     private QueryOutput ReadInsert(InsertStmt insert, QueryScope scope)
@@ -45,7 +56,7 @@ internal sealed partial class QueryAnalysis
             // Without a list of columns, the last ones can be missing.
             if (given.IsComplete && (given.Columns.Length > count || (insert.Cols.Count > 0 && given.Columns.Length < count)))
             {
-                Report(QueryProblems.WrongValueCount, QueryMessages.PGDT2061(target.Item.Relation?.Name.ToString() ?? insert.Relation.Relname, count, given.Columns.Length));
+                Report(QueryProblems.WrongValueCount, QueryMessages.PGDT2061(given.Columns.Length, count, target.Item.Relation?.Name.ToString() ?? insert.Relation.Relname));
             }
 
             foreach (var row in ValuesOf(source))
@@ -121,7 +132,7 @@ internal sealed partial class QueryAnalysis
             var count = when.TargetList.Count > 0 ? when.TargetList.Count : target.Item.Output.IsComplete ? target.Columns.Length : int.MaxValue;
             if (when.CommandType == CmdType.CmdInsert && when.Values.Count > 0 && (when.Values.Count > count || (when.TargetList.Count > 0 && when.Values.Count < count)))
             {
-                Report(QueryProblems.WrongValueCount, QueryMessages.PGDT2061(target.Item.Relation?.Name.ToString() ?? merge.Relation.Relname, count, when.Values.Count));
+                Report(QueryProblems.WrongValueCount, QueryMessages.PGDT2061(when.Values.Count, count, target.Item.Relation?.Name.ToString() ?? merge.Relation.Relname));
             }
         }
 
@@ -190,8 +201,16 @@ internal sealed partial class QueryAnalysis
 
     private void VisitValues(IEnumerable<Node> targets, QueryScope scope)
     {
+        MultiAssignRef? first = null;
         foreach (var target in targets.Select(node => node.ResTarget))
         {
+            // The parser gives a copy of (1, 2) to each column. With only one, all of them say the same thing after a change.
+            if (target.Val?.MultiAssignRef is { } part)
+            {
+                first = part.Colno == 1 ? part : first;
+                part.Source = first!.Source;
+            }
+
             foreach (var index in target.Indirection)
             {
                 Visit(index, scope);

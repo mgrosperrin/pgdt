@@ -173,6 +173,7 @@ internal sealed class OperationOrdering
     private void AddSourceRules(HashSet<(ElementId Dependent, ElementId DependsOn)> broken)
     {
         var source = _context.Source;
+        var overloads = _droppers.Where(group => group.Key.Signature is not null).ToLookup(group => group.Key.Name, group => group.Key);
         foreach (var dependency in source.Dependencies.Dependencies)
         {
             var isPreference = dependency.Kind == DependencyKind.Soft || dependency.IsBreakable && broken.Contains((source.TopLevelOf(dependency.Dependent), source.TopLevelOf(dependency.DependsOn)));
@@ -191,7 +192,20 @@ internal sealed class OperationOrdering
                     Add(needed, dependent, isPreference);
                 }
             }
+
+            // As long as a function with the same name is there, f(1) can mean that one.
+            foreach (var other in dependency.DependsOn.Signature is null || dependency.Kind == DependencyKind.Soft ? [] : overloads[dependency.DependsOn.Name].Where(other => !IsLeft(dependency.Dependent, other)))
+            {
+                foreach (var dependent in others)
+                {
+                    Add(_droppers[other].First(), dependent);
+                }
+            }
         }
+
+        // One change makes the element stop to use the function, which can only go after.
+        bool IsLeft(ElementId id, ElementId routine) => !_droppers[id].Any() && !_makers[id].Any(place => _operations[place].Leaves.Contains(routine))
+            && _context.Target.Dependencies.DependenciesOf(id).Any(dependency => dependency.DependsOn.Equals(routine));
     }
 
     /// <summary>The operations after which an element of the Source is there, as it must be.</summary>

@@ -31,6 +31,10 @@ Statements that `QueryAnalysis` does not read, such as `CREATE TEMP TABLE`, make
 
 - `ProjectCatalog.FindRoutines` gives the functions of the project next to those of the packs. Everything that resolves a call sees them.
 - **Which overload a call means is not always known**: `CallTypes.Choose` returns `null` when a type is missing or when several fit. All those that can be meant are then soft dependencies.
+- **A rename of one overload only changes the calls that mean it** (`Overloads`): the types of each call decide, before and after. `RenameEngine` also compares which function each call means, and refuses a rename that would change one.
+- `t.f` is a call of `f` for a row of `t`: `QueryAnalysis.Of` writes it as `f(t)`, because `t.f` has no place for a schema.
+- `'f'::regproc` and `'f(integer)'::regprocedure` are dependencies too.
+- A deployment creates what calls `f(1)` again after the drop of an overload that would take the call (`OperationOrdering.AddSourceRules`), and compares calls by the types of the parameters (`AddedCasts`).
 - PostgreSQL replaces a function in `sql` by its body, so PGDT cannot tell that an index on a `STABLE` one is refused: `IsReplaced`.
 - The columns of `SELECT * FROM f()` come from its `OUT` arguments, its `RETURNS TABLE`, or the columns of the table or composite type that it returns. `ViewKind.Expand` finds the function with `FindAll`.
 
@@ -44,6 +48,9 @@ The function of `SUBTYPE_DIFF` cannot be dropped while the range that uses it ho
 
 ## Traps
 
+- **A function can have the name of the table that it reads**: `t.x` is then a column of `t`, or else the argument `x`. PostgreSQL writes arguments like this in `pg_get_function_sqlbody`.
+- `NamesWithoutSchema` also looks at the constants: `nextval('numbers')` needs the search path during the deployment.
+- `IMessage.Walk()` leaves out some of the nodes that hold others. Use `RoutineQueries.NodesOf` to replace a node.
 - **Npgsql cuts a command at each semicolon**, and does not know `BEGIN ATOMIC`. Use an `NpgsqlBatch`, as `DeploymentExecutor` and `PostgresServer.ExecuteAsync` do.
 - `pg_get_function_sqlbody` writes names with the search path of the session, which the reader empties, and adds the name of the function to an argument when a column has the same name.
 - `pg_get_expr` gives all the default values of the arguments in one text. The reader asks for them one by one.

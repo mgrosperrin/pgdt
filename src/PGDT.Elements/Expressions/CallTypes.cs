@@ -121,6 +121,9 @@ internal sealed class CallTypes(ICatalog catalog, ImmutableArray<string> searchP
     /// <summary>Whether something can be called by a name.</summary>
     public bool IsKnownFunction(string name) => !catalog.ResolveRoutines(new(name), searchPath, 1).IsAbsent;
 
+    /// <summary>Whether a name with one argument is certainly a function that is not one of PostgreSQL.</summary>
+    public bool IsOwnFunction(string name) => catalog.ResolveRoutines(new(name), searchPath, 1).Items is { IsEmpty: false } found && found.All(item => IsOwn(item.Name));
+
     /// <summary>The type that a parameter or a result has in a call: <c>anyelement</c> depends on the arguments.</summary>
     /// <param name="routine">The function.</param>
     /// <param name="type">One of its types.</param>

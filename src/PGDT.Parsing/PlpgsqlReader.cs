@@ -113,6 +113,13 @@ internal sealed partial class PlpgsqlReader
     {
         var types = new TemporaryTypeNames();
         var copy = _routine.Clone();
+
+        // The parser gives the first part of the name to the outer block, and PostgreSQL gives the last one.
+        while (copy.Funcname.Count > 1)
+        {
+            copy.Funcname.RemoveAt(0);
+        }
+
         ReplaceSignatureTypes(copy, types, guessScalars);
         FindOption(copy, "as")!.Arg.List.Items[0].String.Sval = ReplaceDeclaredTypes(types, guessScalars, count, variables);
 

@@ -1,10 +1,16 @@
+using System.Collections.Immutable;
 using System.Text.RegularExpressions;
 using PGDT.Catalogs;
+using PGDT.Core.Diagnostics;
 using PGDT.Core.Kinds;
+using PGDT.Core.Messages;
 using PGDT.Core.Modeling;
 using PGDT.Core.Options;
+using PGDT.Elements.Expressions;
+using PGDT.Elements.Sequences;
 using PGDT.Elements.Tables;
 using PGDT.Elements.Types;
+using PGDT.Elements.Views;
 using PGDT.Parsing;
 using PGDT.Text;
 
@@ -29,7 +35,7 @@ internal static partial class DeclaredTypes
             return;
         }
 
-        var (path, _) = RoutineResolver.SearchPathOf(element, context);
+        var (path, isCertain) = RoutineResolver.SearchPathOf(element, context);
         var catalog = new ProjectCatalog(routine, context);
         var needsPath = body.UnsupportedReason is not null;
         foreach (var written in body.Variables.Select(variable => variable.TypeName).Distinct(StringComparer.Ordinal))
@@ -46,6 +52,11 @@ internal static partial class DeclaredTypes
             {
                 var answer = catalog.ResolveType(name, path);
                 found = answer.IsFound ? catalog.FindOwner(answer.Items[0].Name)?.Id : null;
+                if (answer.IsAbsent)
+                {
+                    Report(ExpressionResolver.UnknownType, ExpressionMessages.PGDT2010(name));
+                }
+
                 needsPath |= name.Parts.Length == 1 && (!answer.IsFound || answer.Items[0].Name.Parts[0] != CatalogPack.SystemSchema);
             }
             else
@@ -59,6 +70,20 @@ internal static partial class DeclaredTypes
 
                 found = ProjectOptions.GetCandidates(relation, path).SelectMany(candidate => context.Symbols.Find(TableKind.RelationScope, candidate)).FirstOrDefault();
                 needsPath |= found is not null && relation.Parts.Length == 1;
+                if (found is not null)
+                {
+                    if (!reference.Groups["row"].Success && context.Symbols.Find(found) is { } table && !table.Get(ViewDefinition.HasUnknownColumns) && table.Id.Kind != SequenceKind.KindId
+                        && context.Symbols.Find(ColumnKind.IdOf(found.Name, name.Name)) is null && !SystemColumns.Contains(name.Name))
+                    {
+                        Report(ExpressionResolver.UnknownColumn, ExpressionMessages.PGDT2012(new QualifiedName(name.Name), found.Name));
+                    }
+                }
+
+                // Before the name of a variable, there can be the one of its block.
+                else if (catalog.ResolveRelation(relation, path).IsAbsent && (relation.Parts.Length > 1 || (relation.Name != routine.Id.Name.Name && !element.Get(RoutineDefinition.Body)!.Contains("<<", StringComparison.Ordinal))))
+                {
+                    Report(ExpressionResolver.UnknownRelation, ExpressionMessages.PGDT2014(relation));
+                }
             }
 
             if (found is not null)
@@ -67,11 +92,21 @@ internal static partial class DeclaredTypes
             }
         }
 
+        void Report(DiagnosticDescriptor descriptor, Message message)
+        {
+            if (isCertain)
+            {
+                context.Diagnostics.Add(new(descriptor, routine.Origin, message));
+            }
+        }
+
         if (needsPath && RoutineSettings.SearchPathOf(element) is null)
         {
             routine.Set(RoutineDefinition.BodySearchPath, path);
         }
     }
+
+    private static readonly ImmutableHashSet<string> SystemColumns = ["tableoid", "xmin", "cmin", "xmax", "cmax", "ctid"];
 
     [GeneratedRegex(@"^(?<name>.+?)\s*%\s*(type|(?<row>rowtype))\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Singleline)]
     private static partial Regex Reference();

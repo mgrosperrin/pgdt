@@ -15,8 +15,17 @@ public class RoutineOracleTests(PostgresFixture postgres)
 
         """;
 
+    // Before PostgreSQL 17, %TYPE does not know the row of a parameter, and gives a syntax error for what does not exist.
+    private const string RowOfParameter = "w p%TYPE; x f.p%TYPE; ";
+
     private static readonly string[] Valid =
     [
+        "CREATE FUNCTION f(p t) RETURNS void LANGUAGE plpgsql AS 'DECLARE w p%TYPE; x f.p%TYPE; y t.a%TYPE; z public.v%ROWTYPE; s t.ctid%TYPE; q pg_class.relname%TYPE; BEGIN END'",
+        "CREATE FUNCTION f(p int) RETURNS int LANGUAGE plpgsql AS 'BEGIN f.p := f.p + 1; SELECT a INTO f.p FROM t; RETURN p; END'",
+        "CREATE FUNCTION public.f(p int) RETURNS int LANGUAGE plpgsql AS 'BEGIN f.p := f.p + 1; SELECT a INTO f.p FROM t; RETURN p; END'",
+        "CREATE FUNCTION f() RETURNS void LANGUAGE plpgsql AS 'DECLARE a int; BEGIN <<b>> DECLARE c int; BEGIN DECLARE d b.c%TYPE; BEGIN NULL; END; END; END'",
+        "CREATE PROCEDURE q(a int, b text DEFAULT 'y') LANGUAGE sql AS ''; CREATE PROCEDURE p(n int) LANGUAGE sql AS 'CALL q(n); CALL q(a => p.n, b => ''x'')'",
+        "CREATE FUNCTION g(r t) RETURNS int LANGUAGE sql AS 'SELECT r.a'; CREATE FUNCTION f() RETURNS int LANGUAGE sql AS 'SELECT t.g FROM t'",
         "CREATE FUNCTION f() RETURNS int LANGUAGE sql AS 'SELECT 1'",
         "CREATE FUNCTION f() RETURNS int LANGUAGE sql RETURN 1",
         "CREATE FUNCTION f() RETURNS int RETURN 1",
@@ -98,6 +107,19 @@ public class RoutineOracleTests(PostgresFixture postgres)
 
     private static readonly (string Script, string Code, string SqlState)[] Invalid =
     [
+        ("CREATE PROCEDURE p() LANGUAGE sql AS 'CALL missing()'", "PGDT2011", "42883"),
+        ("CREATE PROCEDURE q() LANGUAGE sql AS ''; CREATE PROCEDURE p() LANGUAGE sql BEGIN ATOMIC CALL q(); END", "PGDT1048", "0A000"),
+        ("CREATE PROCEDURE p() LANGUAGE sql BEGIN ATOMIC TRUNCATE t; END", "PGDT1048", "0A000"),
+        ("CREATE PROCEDURE p() LANGUAGE sql BEGIN ATOMIC CREATE TABLE x (a int); END", "PGDT1048", "0A000"),
+        ("CREATE PROCEDURE q(a int) LANGUAGE sql AS ''; CREATE PROCEDURE p() LANGUAGE sql AS 'CALL q()'", "PGDT2011", "42883"),
+        ("CREATE FUNCTION q() RETURNS int LANGUAGE sql AS 'SELECT 1'; CREATE PROCEDURE p() LANGUAGE sql AS 'CALL q()'", "PGDT2011", "42809"),
+        ("CREATE PROCEDURE q() LANGUAGE sql AS ''; CREATE FUNCTION f() RETURNS void LANGUAGE sql AS 'SELECT q()'", "PGDT2011", "42809"),
+        ("CREATE PROCEDURE q(a int) LANGUAGE sql AS ''; CREATE PROCEDURE p() LANGUAGE sql AS 'CALL q(z)'", "PGDT2036", "42703"),
+        ("CREATE FUNCTION f() RETURNS void LANGUAGE plpgsql AS 'DECLARE x missing; BEGIN END'", "PGDT2010", "42704"),
+        ("CREATE FUNCTION f() RETURNS void LANGUAGE plpgsql AS 'DECLARE x public.missing[]; BEGIN END'", "PGDT2010", "42704"),
+        ("CREATE FUNCTION f() RETURNS void LANGUAGE plpgsql AS 'DECLARE x missing%ROWTYPE; BEGIN END'", "PGDT2014", "42P01"),
+        ("CREATE FUNCTION f() RETURNS void LANGUAGE plpgsql AS 'DECLARE x missing.a%TYPE; BEGIN END'", "PGDT2014", "42P01"),
+        ("CREATE FUNCTION f() RETURNS void LANGUAGE plpgsql AS 'DECLARE x t.missing%TYPE; BEGIN END'", "PGDT2012", "42703"),
         ("CREATE FUNCTION f() RETURNS int AS 'SELECT 1'", "PGDT1049", "42P13"),
         ("CREATE FUNCTION f() RETURNS int LANGUAGE sql", "PGDT1049", "42P13"),
         ("CREATE FUNCTION f() LANGUAGE sql AS 'SELECT 1'", "PGDT1049", "42P13"),
@@ -193,5 +215,7 @@ public class RoutineOracleTests(PostgresFixture postgres)
     [Theory]
     [PostgresVersionData]
     public Task PGDT_and_PostgreSQL_agree(int version) => Oracle.AgreeAsync(
-        postgres, version, Valid.Select(script => Tables + script), Invalid.Select(item => (Tables + item.Script, item.Code, item.SqlState)), Strict.Select(item => (Tables + item.Script, item.Code)));
+        postgres, version, Valid.Select(script => Tables + (version < 17 ? script.Replace(RowOfParameter, "", StringComparison.Ordinal) : script)),
+        Invalid.Select(item => (Tables + item.Script, item.Code, version < 17 && item.Script.Contains("%TYPE", StringComparison.Ordinal) ? "42601" : item.SqlState)),
+        Strict.Select(item => (Tables + item.Script, item.Code)));
 }

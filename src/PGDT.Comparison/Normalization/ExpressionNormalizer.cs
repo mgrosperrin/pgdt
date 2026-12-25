@@ -36,7 +36,7 @@ public sealed class ExpressionNormalizer : IPropertyNormalizer
             return source == target ? ComparisonResult.Equal : ComparisonResult.Unverifiable;
         }
 
-        return Compare(left, right, types, types);
+        return Compare(left, right, types?.SourceRoutinesOf is { } routines ? types with { RoutinesOf = routines } : types, types);
     }
 
     /// <summary>
@@ -233,6 +233,8 @@ public sealed class ExpressionNormalizer : IPropertyNormalizer
 
         bool? result = left.Value == right.Value ? false : left.Label switch
         {
+            // The same call means another function of the project, for certain: there is now one that fits better.
+            SqlTree.Name when left.Value!.EndsWith(')') && right.Value!.EndsWith(')') && WithoutTypes(left.Value) is var name && name.Contains('.', StringComparison.Ordinal) && name == WithoutTypes(right.Value) => true,
             SqlTree.Collation or SqlTree.Column or SqlTree.Name => LastPart(WithoutTypes(left.Value)) != LastPart(WithoutTypes(right.Value)) ? true : null,
             _ when (Words.Contains(left.Label) || Names.Contains(left.Label)) && left.Value is not null && right.Value is not null => true,
             SqlTree.Operator => WithoutTypes(left.Value).Split('.')[^1] != WithoutTypes(right.Value).Split('.')[^1] ? true : null,

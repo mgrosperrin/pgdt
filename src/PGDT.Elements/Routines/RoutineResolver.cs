@@ -251,7 +251,7 @@ internal static class RoutineResolver
             routine.Set(RoutineDefinition.ResolvedBody, isKnown && isCertain && !statements.IsEmpty ? RoutineBody.ToSql(statements) : null);
         }
 
-        if (!isRead && RoutineSettings.SearchPathOf(element) is null && names!.NeedPath(source.Catalog, found.Dependencies))
+        if (!isRead && RoutineSettings.SearchPathOf(element) is null && names!.NeedPath(source.Catalog, path, found.Dependencies))
         {
             routine.Set(RoutineDefinition.BodySearchPath, path);
         }
