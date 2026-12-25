@@ -54,10 +54,19 @@ internal static partial class ConstantComparer
                 return NameOf(left) == NameOf(right);
             case "\"char\"":
                 return left.Concat(right).All(char.IsAscii) && !left.StartsWith('\\') && !right.StartsWith('\\') ? left.AsSpan(0, Math.Min(left.Length, 1)).SequenceEqual(right.AsSpan(0, Math.Min(right.Length, 1))) : null;
+            // Both are already written in the same way, and nothing changes a path without any filter.
+            case "jsonpath":
+                return SimplePath().IsMatch(left) && SimplePath().IsMatch(right) ? false : null;
+            case "regtype":
+                return TypeNameNormalizer.Normalize(left) == TypeNameNormalizer.Normalize(right);
             case "regclass":
                 return AreSameRelation(left, right);
-            case "character" or "bpchar":
+            case "character":
                 return left.TrimEnd(' ') == right.TrimEnd(' ');
+
+            // Without a length, the spaces stay.
+            case "bpchar":
+                return left.TrimEnd(' ') == right.TrimEnd(' ') ? null : false;
             case "timestamp with time zone":
                 return Both(Timestamp(left), Timestamp(right), AreSameMoment);
             case "real":
@@ -271,6 +280,9 @@ internal static partial class ConstantComparer
 
         return (months, days, microseconds);
     }
+
+    [GeneratedRegex("""^\$(\."[^"]*"|\.[A-Za-z_][A-Za-z0-9_]*|\[[0-9]+\]|\[\*\]|\.\*)*$""", RegexOptions.CultureInvariant)]
+    private static partial Regex SimplePath();
 
     [GeneratedRegex(@"^(?<year>\d{4})-(?<month>\d{1,2})-(?<day>\d{1,2})(?:[ T]+(?<time>\d{1,2}:\d{2}(?::\d{2}(?:\.\d{1,6})?)?))?\s*(?<zone>[Zz]|[+-]\d{1,2}(?::?\d{2})?)?$", RegexOptions.ExplicitCapture | RegexOptions.CultureInvariant, 1000)]
     private static partial Regex TimestampPattern();

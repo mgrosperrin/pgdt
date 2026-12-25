@@ -49,6 +49,15 @@ internal sealed class RangeItem(int number, object node)
     /// <summary>The table or the view, if it is one.</summary>
     public QueryRelation? Relation { get; init; }
 
+    /// <summary>Whether it is a function that gives one value: its name alone means this value, and not a row.</summary>
+    public bool IsValue { get; init; }
+
+    /// <summary>
+    /// Whether the row has a type with a name, and then the columns that this type has. For any other row, the names are
+    /// those that the query gives, and functions such as <c>row_to_json</c> show them.
+    /// </summary>
+    public bool HasNamedType { get; init; }
+
     /// <summary>The columns by the names that the query uses, which can be others than those of the relation.</summary>
     public required QueryOutput Output { get; init; }
 
@@ -63,6 +72,9 @@ internal sealed record ColumnUse(RangeItem Item, int Index)
 {
     /// <summary>The index for the name of a table where a column could be.</summary>
     public const int WholeRow = -1;
+
+    /// <summary>The name of an item where a value can be.</summary>
+    public static ColumnUse OfRow(RangeItem item) => new(item, item.IsValue ? 0 : WholeRow);
 
     /// <summary>The index for a column that every table has, such as <c>ctid</c>.</summary>
     public const int SystemColumn = -2;

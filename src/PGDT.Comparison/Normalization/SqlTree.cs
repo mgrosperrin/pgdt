@@ -84,8 +84,18 @@ public sealed partial record SqlTree(string Label, string? Value, ImmutableArray
         }
     }
 
-    /// <summary>The text in the usual layout, or as it is when the parser cannot read it.</summary>
-    public static string Format(string sql) => ParseNode(sql) is { } node ? PostgresSqlParser.Instance.Deparse(node) : sql;
+    /// <summary>The text in the usual layout, or as it is when the parser cannot read it or write it again.</summary>
+    public static string Format(string sql)
+    {
+        try
+        {
+            return ParseNode(sql) is { } node ? PostgresSqlParser.Instance.Deparse(node) : sql;
+        }
+        catch (ArgumentException)
+        {
+            return sql;
+        }
+    }
 
     /// <inheritdoc />
     public bool Equals(SqlTree? other) => DeepRecursion.HasRoom
@@ -149,7 +159,9 @@ public sealed partial record SqlTree(string Label, string? Value, ImmutableArray
                 // PostgreSQL writes 1e10 with all its digits.
                 return constant.Fval.Fval.Contains('e', StringComparison.OrdinalIgnoreCase) && decimal.TryParse(constant.Fval.Fval, NumberStyles.Float, CultureInfo.InvariantCulture, out var power)
                     ? ConvertCast(new(Literal, power.ToString(CultureInfo.InvariantCulture), []), "numeric")
-                    : new(Decimal, constant.Fval.Fval, []);
+
+                    // The parser reads 2147483648, which is too big for an integer, before the sign.
+                    : new(int.TryParse(constant.Fval.Fval, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out _) ? Integer : Decimal, constant.Fval.Fval, []);
 
             case A_Const { Isnull: false, ValCase: A_Const.ValOneofCase.Sval } constant:
                 return new(Literal, constant.Sval.Sval, []);
@@ -171,6 +183,10 @@ public sealed partial record SqlTree(string Label, string? Value, ImmutableArray
             // The last name, then what qualifies it: PostgreSQL adds the table.
             case ColumnRef column when column.Fields.All(field => field.NodeCase == Node.NodeOneofCase.String):
                 return new(Column, NameOf(column.Fields), []);
+
+            // text(a) is another way to write a::text. PostgreSQL keeps int4(a) when it is a function, which does the same.
+            case FuncCall { Args: [var argument], Over: null, AggFilter: null, AggOrder.Count: 0, AggDistinct: false, FuncVariadic: false } conversion when argument.NamedArgExpr is null && NameOf(conversion.Funcname) is var name && IsTypeName(name):
+                return ConvertCast(Convert(argument), NameOf(new TypeName { Names = { new Node { String = new() { Sval = CatalogPack.SystemSchema } }, conversion.Funcname[^1] } }));
 
             case FuncCall function:
                 return new(nameof(FuncCall), null, [new(Name, NameOf(function.Funcname), []), .. Fields(function, FuncCall.FuncnameFieldNumber, FuncCall.FuncformatFieldNumber)]);
@@ -255,6 +271,8 @@ public sealed partial record SqlTree(string Label, string? Value, ImmutableArray
             parts[index] = string.Concat(parts[index].Where(character => !char.IsWhiteSpace(character)));
         }
 
+        // lax is the usual mode.
+        parts[0] = parts[0].StartsWith("lax$", StringComparison.Ordinal) ? parts[0][3..] : parts[0];
         return QuotedKey().Replace(string.Join('"', parts), ".$1");
     }
 
@@ -291,6 +309,14 @@ public sealed partial record SqlTree(string Label, string? Value, ImmutableArray
         var left = expression.Lexpr is null ? null : Convert(expression.Lexpr);
         switch (expression.Kind)
         {
+            // a IS DISTINCT FROM NULL is a IS NOT NULL.
+            case A_Expr_Kind.AexprDistinct or A_Expr_Kind.AexprNotDistinct when expression.Rexpr.AConst is { Isnull: true } || expression.Lexpr?.AConst is { Isnull: true }:
+                return Convert(new NullTest
+                {
+                    Arg = expression.Rexpr.AConst is { Isnull: true } ? expression.Lexpr : expression.Rexpr,
+                    Nulltesttype = expression.Kind == A_Expr_Kind.AexprDistinct ? NullTestType.IsNotNull : NullTestType.IsNull,
+                });
+
             case A_Expr_Kind.AexprBetween:
                 return Combine(nameof(BoolExprType.AndExpr), Bounds(">=", "<="));
 

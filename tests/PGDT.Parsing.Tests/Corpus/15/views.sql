@@ -15,3 +15,5 @@ COMMENT ON VIEW app.v IS 'one';
 COMMENT ON MATERIALIZED VIEW app.mv IS 'totals';
 ALTER VIEW app.v OWNER TO app_owner;
 ALTER MATERIALIZED VIEW app.mv OWNER TO app_owner;
+CREATE VIEW app.v_xml AS SELECT xmlparse(DOCUMENT '<a/>' PRESERVE WHITESPACE), xmlparse(CONTENT note STRIP WHITESPACE), xmlroot(doc, VERSION note, STANDALONE YES), xmlroot(xmlparse(CONTENT '<a/>' PRESERVE WHITESPACE), VERSION '1' || '.1', STANDALONE NO), xmlroot(doc, VERSION NO VALUE, STANDALONE NO VALUE) FROM app.orders;
+CREATE VIEW app.v_text AS SELECT note::bpchar, note::char, note::bpchar(3), note::"char", '101'::bit, '101'::bit varying, note::bpchar[] FROM app.orders;

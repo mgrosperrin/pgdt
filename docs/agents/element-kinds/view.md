@@ -32,6 +32,8 @@ The analysis does not change the tree, and its keys are nodes of this tree: anal
 - A query of `WITH` is `w1`: its name does not count either.
 - `SELECT * FROM (VALUES ...)`, which PostgreSQL writes, is `VALUES ...`.
 - Constants get the type that the server gives them: the column of a `UNION`, or `text`.
+- **A whole row** (`to_json(s)`) is `r1.*(a, b)`, with the names of its columns, because the result has them. A table and a composite type have the names of their type, whatever the aliases say, so they are `r1.*`. `count(s)` and `s IS NULL` do not see the names.
+- `GROUPING SETS` is simplified as the server does, and `f(VARIADIC ARRAY[a, b])` is `f(a, b)`.
 - The rest is `ExpressionNormalizer` ([comparison.md](../comparison.md)), with the types of the columns: casts that PostgreSQL adds (`AddedCasts`), operators, `IN`, `BETWEEN`.
 
 When two forms differ, `ExpressionNormalizer.ContentOf` says whether it is certain: another column, function or constant, another sort of join, `DISTINCT`, the direction of a sort, `AND` instead of `OR`. PostgreSQL keeps all of these. A new clause of `SELECT` goes to `Clauses`, otherwise a change of it is only Unverifiable, and a materialized view would keep its old query.
@@ -50,6 +52,9 @@ When two forms differ, `ExpressionNormalizer.ContentOf` says whether it is certa
 - The type of a constant without a cast in the output is `text`, but `unknown` inside an expression.
 - PostgreSQL adds names to the columns of a table after a rename: `FROM app.t t(a, b)`. The analysis uses these names.
 - A recursive view has a `WITH RECURSIVE` with its own name, which is not the view.
+- **A star can only be written with names that mean one column.** `QueryResolver` writes `a.id, b.id`, or keeps the star when a subquery has the same name twice.
+- **Columns of domains** are values of the type under the domain for `AddedCasts`. Only the types of the columns of the view tell `a::integer` from `a`: `ViewDefinition` compares these first.
+- **The deployed text comes from `Deparse`**, and not from the script. When the library writes something wrong, the comparison cannot see it, because both sides go through it. `ViewCorpusTests` therefore also compares what a publish creates with what the script creates.
 - JSON functions of the standard (`JSON_OBJECT`, `JSON_VALUE`) come back with clauses that PostgreSQL chooses: they are Unverifiable.
 
 ## Tests

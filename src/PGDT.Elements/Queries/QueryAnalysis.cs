@@ -30,6 +30,8 @@ internal sealed class QueryAnalysis
     private readonly QuerySource _source;
     private readonly Dictionary<object, ColumnUse> _uses = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<object, ImmutableArray<(VisibleItem Item, VisibleColumn Column)>> _stars = new(ReferenceEqualityComparer.Instance);
+    private readonly Dictionary<object, (Node Row, ImmutableArray<(QueryColumn Column, ColumnUse? Use)> Parts)> _rows = new(ReferenceEqualityComparer.Instance);
+    private readonly Dictionary<object, ColumnUse> _firstParts = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<object, int> _ordinals = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<object, RangeItem> _items = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<object, QueryOutput> _outputs = new(ReferenceEqualityComparer.Instance);
@@ -63,6 +65,12 @@ internal sealed class QueryAnalysis
 
     /// <summary>The columns of each star.</summary>
     public IReadOnlyDictionary<object, ImmutableArray<(VisibleItem Item, VisibleColumn Column)>> Stars => _stars;
+
+    /// <summary>The parts of each <c>(row).*</c>, with the row; and what each part means, when the row is the one of a table.</summary>
+    public IReadOnlyDictionary<object, (Node Row, ImmutableArray<(QueryColumn Column, ColumnUse? Use)> Parts)> Rows => _rows;
+
+    /// <summary>What the first name means in <c>(row).column.part</c> or in <c>(row).column[1]</c>.</summary>
+    public IReadOnlyDictionary<object, ColumnUse> FirstParts => _firstParts;
 
     /// <summary>The places in the output that <c>ORDER BY</c>, <c>GROUP BY</c> and <c>DISTINCT ON</c> mean by a number or by a name, from 0.</summary>
     public IReadOnlyDictionary<object, int> Ordinals => _ordinals;
@@ -98,13 +106,18 @@ internal sealed class QueryAnalysis
     {
         null => null,
         Node.NodeOneofCase.ColumnRef when _uses.TryGetValue(node.ColumnRef, out var use) && use.Index >= 0 => use.Type,
-        Node.NodeOneofCase.AIndirection when _uses.TryGetValue(node.AIndirection, out var use) => use.Type,
+        Node.NodeOneofCase.AIndirection => TypeOf(node.AIndirection),
         Node.NodeOneofCase.TypeCast => Calls.Resolve(node.TypeCast.TypeName) is { } type ? Display(type, node.TypeCast.TypeName) : null,
         Node.NodeOneofCase.CollateClause => TypeOf(node.CollateClause.Arg),
         Node.NodeOneofCase.CoalesceExpr => Common(node.CoalesceExpr.Args, node),
         Node.NodeOneofCase.MinMaxExpr => Common(node.MinMaxExpr.Args, node),
         Node.NodeOneofCase.CaseExpr => Common([.. node.CaseExpr.Args.Select(when => when.CaseWhen.Result), node.CaseExpr.Defresult ?? new() { AConst = new() { Isnull = true } }], node),
+        Node.NodeOneofCase.AArrayExpr when Common(node.AArrayExpr.Elements) is { } element && element != Untyped => Calls.ElementOf(Parse(element)) is null ? element + "[]" : element,
+
+        // NULLIF gives its first value as it is, unless the comparison needs another type.
+        Node.NodeOneofCase.AExpr when node.AExpr.Kind == A_Expr_Kind.AexprNullif && TypeOf(node.AExpr.Lexpr) is { } first && Calls.TypeOf(node) is { } result && result.Equals(Parse(first)) => first,
         Node.NodeOneofCase.SubLink when node.SubLink.SubLinkType == SubLinkType.ExprSublink => OutputOf(node.SubLink) is { Type: { } type } ? type == Untyped ? Text : type : null,
+        Node.NodeOneofCase.SubLink when node.SubLink.SubLinkType == SubLinkType.ArraySublink && OutputOf(node.SubLink) is { Type: { } item } && item != Untyped => Calls.ElementOf(Parse(item)) is null ? item + "[]" : item,
         Node.NodeOneofCase.SqlvalueFunction when node.SqlvalueFunction.Typmod >= 0 && Display(Calls.TypeOf(node)) is { } moment =>
             moment.Insert(moment.IndexOf(" with", StringComparison.Ordinal), string.Create(CultureInfo.InvariantCulture, $"({node.SqlvalueFunction.Typmod})")),
         _ => Display(Calls.TypeOf(node)),
@@ -141,8 +154,63 @@ internal sealed class QueryAnalysis
         // A constant gets the type of the others, but not its length.
         ImmutableArray<string?> types = [.. values.Select(TypeOf).Distinct()];
         return types is [{ } only] && only != Untyped ? only
-            : types.Remove(Untyped) is [{ } known] && !known.Contains('(', StringComparison.Ordinal) ? known
+            : types.Remove(Untyped) is [{ } known] ? WithoutLength(known)
             : Display(Calls.TypeOf(node));
+    }
+
+    /// <summary>The type of <c>(row).column</c>, <c>array[1]</c>, or several of these.</summary>
+    private string? TypeOf(A_Indirection path)
+    {
+        if (_uses.TryGetValue(path, out var use))
+        {
+            return use.Type;
+        }
+
+        var isFirst = _firstParts.TryGetValue(path, out var first);
+        var type = isFirst ? first!.Type : TypeOf(path.Arg);
+        var parts = isFirst ? null : PartsOf(path.Arg)?.Select(part => part.Column);
+        for (var index = isFirst ? 1 : 0; index < path.Indirection.Count && (type is not null || parts is not null); index++)
+        {
+            if (path.Indirection[index].AIndices is not null)
+            {
+                // a[1][2] is one element, and a[1:2][1] an array.
+                var last = index;
+                while (last + 1 < path.Indirection.Count && path.Indirection[last + 1].AIndices is not null)
+                {
+                    last++;
+                }
+
+                var isSlice = path.Indirection.Take(index..(last + 1)).Any(item => item.AIndices.IsSlice);
+                type = Parse(type) is { } domain && Calls.BaseOf(domain) is var array && !array.Equals(domain) ? Display(array) : type;
+                type = isSlice ? type : type?.EndsWith("[]", StringComparison.Ordinal) == true ? type[..^2] : Display(Calls.ElementOf(Parse(type)));
+                index = last;
+            }
+            else
+            {
+                type = (parts ?? (Parse(type) is { } row ? _source.AttributesOf(Calls.BaseOf(row)) : [])).FirstOrDefault(part => part.Name == path.Indirection[index].String?.Sval)?.Type;
+            }
+
+            parts = null;
+        }
+
+        return type;
+    }
+
+    /// <summary>What a row has, or <see langword="null"/> when nobody knows or when it is not a row.</summary>
+    private ImmutableArray<(QueryColumn Column, ColumnUse? Use)>? PartsOf(Node row)
+    {
+        if (row.ColumnRef is { } column && _uses.TryGetValue(column, out var use) && use.Index == ColumnUse.WholeRow)
+        {
+            return use.Item.Output.IsComplete ? [.. use.Item.Output.Columns.Select((part, index) => (part, (ColumnUse?)(use with { Index = index })))] : null;
+        }
+
+        ImmutableArray<QueryColumn> parts = Calls.TypeOf(row) is { } type ? _source.AttributesOf(Calls.BaseOf(type)) : [];
+        if (parts.IsEmpty && row.FuncCall is not null && ReadFunction(row, null) is { Output: { IsComplete: true } output, IsValue: false })
+        {
+            parts = output.Columns;
+        }
+
+        return parts.IsEmpty ? null : [.. parts.Select(part => (part, (ColumnUse?)null))];
     }
 
     private QueryColumn? OutputOf(SubLink link) => link.Subselect?.SelectStmt is { } query && _outputs.TryGetValue(query, out var output) && output is { IsComplete: true, Columns: [var only] } ? only : null;
@@ -157,10 +225,8 @@ internal sealed class QueryAnalysis
             SubLinkType.ExistsSublink or SubLinkType.AnySublink or SubLinkType.AllSublink => new("pg_catalog", "bool"),
             _ => null,
         },
-        Node.NodeOneofCase.ColumnRef => _uses.TryGetValue(node.ColumnRef, out var use) ? use.Index == ColumnUse.WholeRow ? use.Item.Relation?.Name ?? new("pg_catalog", "record") : null : null,
-        Node.NodeOneofCase.AIndirection when _uses.TryGetValue(node.AIndirection, out var field) => Parse(field.Type),
-        Node.NodeOneofCase.AIndirection when node.AIndirection.Indirection is [{ String.Sval: { } name }] => Calls.TypeOf(node.AIndirection.Arg) is { } type
-            ? Parse(_source.AttributesOf(Calls.BaseOf(type)).FirstOrDefault(attribute => attribute.Name == name)?.Type) : null,
+        Node.NodeOneofCase.ColumnRef => _uses.TryGetValue(node.ColumnRef, out var use) && use.Index == ColumnUse.WholeRow ? use.Item.Relation?.Name ?? (use.Item.HasNamedType ? null : new("pg_catalog", "record")) : null,
+        Node.NodeOneofCase.AIndirection => Parse(TypeOf(node.AIndirection)),
         Node.NodeOneofCase.GroupingFunc => new("pg_catalog", "int4"),
         _ => null,
     };
@@ -324,8 +390,13 @@ internal sealed class QueryAnalysis
         : left is null || right is null ? null
         : Display(Calls.CommonType([Parse(left), Parse(right)]));
 
-    /// <summary>A constant gets the type of the other values, but not its length: they do not have the same any more.</summary>
-    private string? WithoutLength(string? type) => type?.Contains('(', StringComparison.Ordinal) == true ? Display(Parse(type)) : type;
+    /// <summary>
+    /// A constant gets the type of the other values, but not its length: they do not have the same any more. For the same
+    /// reason, a domain gives the type under it.
+    /// </summary>
+    private string? WithoutLength(string? type) => Parse(type) is not { } name ? null
+        : Calls.BaseOf(name) is var under && !under.Equals(name) ? Display(under)
+        : type!.Contains('(', StringComparison.Ordinal) ? Display(name) : type;
 
     private QueryOutput ReadValues(SelectStmt query, QueryScope scope)
     {
@@ -493,39 +564,69 @@ internal sealed class QueryAnalysis
             Visit(target.Val, scope);
             if (target.Val.AIndirection is { Indirection: [.., { NodeCase: Node.NodeOneofCase.AStar }] } row)
             {
-                var parts = row.Indirection.Count == 1 && Calls.TypeOf(row.Arg) is { } type ? _source.AttributesOf(Calls.BaseOf(type)) : [];
-                columns.AddRange(parts);
-                isComplete &= !parts.IsEmpty;
-                IsCertain &= !parts.IsEmpty;
+                var parts = ReadRow(row);
+                columns.AddRange(parts?.Select(part => part.Column) ?? []);
+                isComplete &= parts is not null;
                 continue;
             }
 
-            columns.Add(new(target.Name.Length > 0 ? target.Name : NameOf(target.Val, scope) ?? NoName, TypeOf(target.Val)));
+            columns.Add(new(target.Name.Length > 0 ? target.Name : NameOf(target.Val) ?? NoName, TypeOf(target.Val)));
         }
 
         return new(columns.ToImmutable(), isComplete);
     }
 
+    /// <summary>Whether a row has a part. <c>(name).upper</c> is <c>upper(name)</c>, which nearly nobody writes.</summary>
+    private bool HasPart(A_Indirection path, string name) => PartsOf(path.Arg) is { } parts && parts.Any(part => part.Column.Name == name);
+
+    /// <summary>Finds what the star means in <c>(row).*</c>.</summary>
+    private ImmutableArray<(QueryColumn Column, ColumnUse? Use)>? ReadRow(A_Indirection path)
+    {
+        var row = path.Arg;
+        if (path.Indirection.Count > 1)
+        {
+            var before = new A_Indirection { Arg = path.Arg };
+            before.Indirection.AddRange(path.Indirection.SkipLast(1));
+            row = new() { AIndirection = before };
+            if (_firstParts.TryGetValue(path, out var first))
+            {
+                (before.Indirection.Count == 1 ? _uses : _firstParts)[before] = first;
+            }
+        }
+
+        var parts = PartsOf(row);
+        if (parts is { } known)
+        {
+            _rows[path] = (row, known);
+        }
+        else
+        {
+            IsCertain = false;
+        }
+
+        return parts;
+    }
+
     /// <summary>The name of a column that the query does not name (<c>FigureColname</c>).</summary>
-    private static string? NameOf(Node node, QueryScope scope) => FindName(node, scope).Name;
+    private static string? NameOf(Node node) => FindName(node).Name;
 
     /// <returns>The name, and whether something said it: the type of a cast is only used without anything better.</returns>
-    private static (string? Name, bool IsGood) FindName(Node? node, QueryScope scope)
+    private static (string? Name, bool IsGood) FindName(Node? node)
     {
         switch (node?.NodeCase)
         {
             case Node.NodeOneofCase.ColumnRef:
                 return (node.ColumnRef.Fields.LastOrDefault(field => field.String is not null)?.String.Sval, true);
             case Node.NodeOneofCase.AIndirection:
-                return node.AIndirection.Indirection.LastOrDefault(field => field.String is not null) is { } last ? (last.String.Sval, true) : FindName(node.AIndirection.Arg, scope);
+                return node.AIndirection.Indirection.LastOrDefault(field => field.String is not null) is { } last ? (last.String.Sval, true) : FindName(node.AIndirection.Arg);
             case Node.NodeOneofCase.FuncCall:
                 return (node.FuncCall.Funcname[^1].String.Sval, true);
             case Node.NodeOneofCase.AExpr when node.AExpr.Kind == A_Expr_Kind.AexprNullif:
                 return ("nullif", true);
             case Node.NodeOneofCase.TypeCast:
-                return FindName(node.TypeCast.Arg, scope) is { IsGood: true } inside ? inside : (node.TypeCast.TypeName.Names[^1].String.Sval, false);
+                return FindName(node.TypeCast.Arg) is { IsGood: true } inside ? inside : (node.TypeCast.TypeName.Names[^1].String.Sval, false);
             case Node.NodeOneofCase.CollateClause:
-                return FindName(node.CollateClause.Arg, scope);
+                return FindName(node.CollateClause.Arg);
             case Node.NodeOneofCase.GroupingFunc:
                 return ("grouping", true);
             case Node.NodeOneofCase.SubLink:
@@ -533,11 +634,11 @@ internal sealed class QueryAnalysis
                 {
                     SubLinkType.ExistsSublink => ("exists", true),
                     SubLinkType.ArraySublink => ("array", true),
-                    SubLinkType.ExprSublink => (NameOfFirst(node.SubLink.Subselect.SelectStmt, scope), true),
+                    SubLinkType.ExprSublink => (NameOfFirst(node.SubLink.Subselect.SelectStmt), true),
                     _ => (null, false),
                 };
             case Node.NodeOneofCase.CaseExpr:
-                return FindName(node.CaseExpr.Defresult, scope) is { IsGood: true } other ? other : ("case", false);
+                return FindName(node.CaseExpr.Defresult) is { IsGood: true } other ? other : ("case", false);
             case Node.NodeOneofCase.AArrayExpr:
                 return ("array", true);
             case Node.NodeOneofCase.RowExpr:
@@ -602,7 +703,7 @@ internal sealed class QueryAnalysis
         }
     }
 
-    private static string? NameOfFirst(SelectStmt query, QueryScope scope)
+    private static string? NameOfFirst(SelectStmt query)
     {
         while (query.Larg is { } left)
         {
@@ -610,7 +711,7 @@ internal sealed class QueryAnalysis
         }
 
         return query.ValuesLists.Count > 0 ? "column1"
-            : query.TargetList.FirstOrDefault()?.ResTarget is { } target ? target.Name.Length > 0 ? target.Name : NameOf(target.Val, scope)
+            : query.TargetList.FirstOrDefault()?.ResTarget is { } target ? target.Name.Length > 0 ? target.Name : NameOf(target.Val)
             : null;
     }
 
@@ -740,13 +841,14 @@ internal sealed class QueryAnalysis
     {
         var columns = ImmutableArray.CreateBuilder<QueryColumn>();
         var isComplete = true;
+        var (isValue, hasNamedType) = (false, false);
         var alias = range.Alias?.Aliasname;
         string? first = null;
         foreach (var part in range.Functions.Select(node => node.List.Items))
         {
             Visit(part[0], scope);
             var definitions = part.Count > 1 && part[1].List is { } list ? list.Items : range.Coldeflist;
-            first ??= FindName(part[0], scope).Name;
+            first ??= FindName(part[0]).Name;
             if (definitions.Count > 0)
             {
                 columns.AddRange(definitions.Select(node => new QueryColumn(node.ColumnDef.Colname, TypeOf(node.ColumnDef.TypeName))));
@@ -758,7 +860,9 @@ internal sealed class QueryAnalysis
                 ? [.. several.Args.Select(argument => new Node { FuncCall = new() { Funcname = { several.Funcname }, Args = { argument } } })] : [part[0]];
             foreach (var call in calls)
             {
-                var output = OutputOf(call, scope, calls.Length == 1 && range.Functions.Count == 1 ? alias : null);
+                var isOnly = calls.Length == 1 && range.Functions.Count == 1;
+                (var output, isValue, hasNamedType) = ReadFunction(call, isOnly ? alias : null);
+                (isValue, hasNamedType) = (isValue && isOnly && !range.Ordinality, hasNamedType && isOnly && !range.Ordinality);
                 columns.AddRange(output.Columns);
                 isComplete &= output.IsComplete;
             }
@@ -770,16 +874,23 @@ internal sealed class QueryAnalysis
         }
 
         IsCertain &= isComplete;
-        return Add(range, ++_count, WithAliases(new(columns.ToImmutable(), isComplete), range.Alias?.Colnames, alias), alias ?? first);
+        var item = new RangeItem(++_count, range) { Output = WithAliases(new(columns.ToImmutable(), isComplete), range.Alias?.Colnames, alias), IsValue = isValue, HasNamedType = hasNamedType };
+        _items[range] = item;
+        return new(item, alias ?? first, ColumnsOf(item));
     }
 
-    /// <summary>The columns of a function after <c>FROM</c>.</summary>
-    private QueryOutput OutputOf(Node call, QueryScope scope, string? alias)
+    /// <summary>What a function gives.</summary>
+    /// <param name="call">The call.</param>
+    /// <param name="alias">The name that the query gives to it, after <c>FROM</c>.</param>
+    /// <returns>Its columns, whether it is only one value and not a row, and whether the row has a type with a name.</returns>
+    private (QueryOutput Output, bool IsValue, bool HasNamedType) ReadFunction(Node call, string? alias)
     {
         if (call.FuncCall is not { } function)
         {
-            return new([new(alias ?? FindName(call, scope).Name ?? NoName, TypeOf(call))], IsComplete: true);
+            return (new([new(alias ?? FindName(call).Name ?? NoName, TypeOf(call))], IsComplete: true), true, false);
         }
+
+        var hasNamedType = false;
 
         var name = function.Funcname[^1].String.Sval;
         var candidates = Calls.FindRoutines(function);
@@ -794,6 +905,7 @@ internal sealed class QueryAnalysis
 
             if (routine.Returns is { } returned && (Calls.Actual(routine, returned, function.Args) ?? returned) is var type && _source.AttributesOf(Calls.BaseOf(type)) is { IsEmpty: false } attributes)
             {
+                hasNamedType = true;
                 return new(attributes, IsComplete: true);
             }
 
@@ -807,10 +919,11 @@ internal sealed class QueryAnalysis
             Report(QueryProblems.NoColumns, QueryMessages.PGDT2046(name));
         }
 
-        return !candidates.IsFound ? QueryOutput.Unknown
+        var output = !candidates.IsFound ? QueryOutput.Unknown
             : outputs.TrueForAll(output => output.IsComplete && output.Columns.Select(column => column.Name).SequenceEqual(outputs[0].Columns.Select(column => column.Name)))
                 ? outputs[0] with { Columns = [.. outputs[0].Columns.Select((column, index) => outputs.TrueForAll(output => output.Columns[index].Type == column.Type) ? column : column with { Type = null })] }
                 : QueryOutput.Unknown;
+        return (output, output is { IsComplete: true, Columns.Length: 1 } && !hasNamedType, hasNamedType);
     }
 
     private ImmutableArray<VisibleItem> ReadJoin(JoinExpr join, QueryScope scope, ImmutableArray<VisibleItem> before)
@@ -947,7 +1060,7 @@ internal sealed class QueryAnalysis
             // t.* as a value, such as in count(t.*).
             if (parts.Length > 0 && FindItem(new([.. parts]), scope) is { } row)
             {
-                _uses[column] = new(row.Item, ColumnUse.WholeRow);
+                _uses[column] = ColumnUse.OfRow(row.Item);
             }
 
             return;
@@ -966,7 +1079,7 @@ internal sealed class QueryAnalysis
             }
             else if (!isFound && FindItem(new(parts[0]), scope) is { } table)
             {
-                _uses[column] = new(table.Item, ColumnUse.WholeRow);
+                _uses[column] = ColumnUse.OfRow(table.Item);
             }
             else if (!isFound)
             {
@@ -1091,7 +1204,7 @@ internal sealed class QueryAnalysis
                 }
 
                 break;
-            case JsonFuncExpr or JsonObjectConstructor or JsonArrayConstructor or JsonObjectAgg or JsonArrayAgg:
+            case JsonFuncExpr or JsonObjectConstructor or JsonArrayConstructor or JsonObjectAgg or JsonArrayAgg or JsonTable:
                 // PostgreSQL writes their usual clauses, which a script leaves out.
                 IsCertain = false;
                 break;
@@ -1100,15 +1213,23 @@ internal sealed class QueryAnalysis
                 return;
             case A_Indirection { Arg.ColumnRef: { } whole, Indirection: [{ String.Sval: { } name }, ..] } path:
                 Read(whole, scope);
-                if (path.Indirection.Count == 1 && _uses.TryGetValue(whole, out var use) && use.Index == ColumnUse.WholeRow)
+                if (_uses.TryGetValue(whole, out var use) && use.Index == ColumnUse.WholeRow)
                 {
                     for (var index = 0; index < use.Item.Output.Columns.Length; index++)
                     {
                         if (use.Item.Output.Columns[index].Name == name)
                         {
-                            _uses[path] = use with { Index = index };
+                            (path.Indirection.Count == 1 ? _uses : _firstParts)[path] = use with { Index = index };
                         }
                     }
+
+                }
+
+                IsCertain &= HasPart(path, name);
+
+                foreach (var part in path.Indirection)
+                {
+                    Visit(part, scope);
                 }
 
                 return;
@@ -1128,6 +1249,19 @@ internal sealed class QueryAnalysis
                     }
 
                     break;
+            }
+        }
+
+        if (node is A_Indirection { Indirection: [{ String.Sval: { } first }, ..] } parts)
+        {
+            IsCertain &= HasPart(parts, first);
+        }
+
+        if (node is RowExpr values)
+        {
+            foreach (var star in values.Args.Select(argument => argument.AIndirection).Where(argument => argument?.Indirection is [.., { NodeCase: Node.NodeOneofCase.AStar }]))
+            {
+                ReadRow(star);
             }
         }
 

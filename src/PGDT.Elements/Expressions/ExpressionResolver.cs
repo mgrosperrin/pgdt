@@ -304,6 +304,14 @@ internal sealed class ExpressionResolver(ElementBuilder element, ElementId? tabl
             case TypeCast { Arg.AConst: { ValCase: A_Const.ValOneofCase.Sval } constant } cast when cast.TypeName.Names[^1].String.Sval == "regclass" && cast.TypeName.ArrayBounds.Count == 0:
                 ResolveRelation(constant);
                 break;
+            case TypeCast { Arg.AConst: { ValCase: A_Const.ValOneofCase.Sval } constant } cast when cast.TypeName.Names[^1].String.Sval == "regtype" && cast.TypeName.ArrayBounds.Count == 0:
+                if (TypeNames.Parse(constant.Sval.Sval) is { } written)
+                {
+                    Resolve(written);
+                    constant.Sval.Sval = CallTypes.IsOwn(NameOf(written.Names)) ? SqlTree.NameOf(written) : constant.Sval.Sval;
+                }
+
+                break;
             case TypeCast { TypeName.ArrayBounds.Count: > 0 } cast:
                 var item = cast.TypeName.Clone();
                 item.ArrayBounds.Clear();

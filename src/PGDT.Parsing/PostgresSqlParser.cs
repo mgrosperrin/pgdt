@@ -74,9 +74,7 @@ public sealed class PostgresSqlParser : ISqlParser
     public string Deparse(IMessage node)
     {
         ArgumentNullException.ThrowIfNull(node);
-        return Deparser.Deparse(node).TryGetValue(out var sql, out var error)
-            ? sql
-            : throw new ArgumentException($"{node.Descriptor.Name} cannot be written as SQL: {error.Message}", nameof(node));
+        return Deparser.Deparse(node);
     }
 
     private static Result<ParseResult> Parse(string sql) => NativeThreads.Run(() => Parser.Parse(sql, ParserOptions.Default));

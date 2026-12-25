@@ -21,6 +21,9 @@ internal sealed class QueryCanonicalizer
     private readonly HashSet<IMessage> _done = new(ReferenceEqualityComparer.Instance);
     private readonly HashSet<ColumnRef> _written = new(ReferenceEqualityComparer.Instance);
 
+    // The rows that something only counts: the names of their columns do not matter.
+    private readonly HashSet<ColumnRef> _isNameless = new(ReferenceEqualityComparer.Instance);
+
     private QueryCanonicalizer(QueryAnalysis analysis) => _analysis = analysis;
 
     /// <summary>Rewrites a query, which it changes.</summary>
@@ -137,7 +140,6 @@ internal sealed class QueryCanonicalizer
             WriteTargets(query, types);
         }
 
-        FlattenGroups(query);
         foreach (var child in Children(query))
         {
             Visit(child);
@@ -145,8 +147,18 @@ internal sealed class QueryCanonicalizer
 
         WriteLimit(query);
         RemoveRepeated(query.SortClause);
-        RemoveRepeated(query.GroupClause);
+        Set(query.GroupClause, SimplifyGroups(query.GroupClause));
         RemoveRepeated(query.DistinctClause);
+
+        // DISTINCT ON (a, b) and DISTINCT ON (b, a) are the same, and PostgreSQL writes the order of ORDER BY.
+        Set(query.DistinctClause, query.DistinctClause.OrderBy(node => SqlTree.Of(node).ToString(), StringComparer.Ordinal));
+    }
+
+    private static void Set(RepeatedField<Node> nodes, IEnumerable<Node> values)
+    {
+        ImmutableArray<Node> all = [.. values];
+        nodes.Clear();
+        nodes.AddRange(all);
     }
 
     /// <summary>What is there twice sorts nothing more, and PostgreSQL does not keep it.</summary>
@@ -164,14 +176,20 @@ internal sealed class QueryCanonicalizer
 
     private void WriteTargets(SelectStmt query, ImmutableArray<string?> types)
     {
-        ImmutableArray<Node> targets = [.. query.TargetList.SelectMany(target => target.ResTarget.Val.ColumnRef is { } column && _analysis.Stars.TryGetValue(column, out var star)
-            ? star.Select(item => Write(item.Column.Use)) : [target.ResTarget.Val])];
+        ImmutableArray<Node> targets = [.. query.TargetList.SelectMany(target => WithoutStar(target.ResTarget.Val))];
         var isKnown = targets.Length == types.Length;
         targets = [.. targets.Select((target, index) => Convert(target, isKnown ? types[index] : null, isValue: false))];
         ReplacePlaces(query, null, place => targets[place]);
         query.TargetList.Clear();
         query.TargetList.AddRange(targets.Select(target => new Node { ResTarget = new() { Val = target } }));
     }
+
+    /// <summary>The values that <c>t.*</c> or <c>(row).*</c> means, or only the value that is given.</summary>
+    private IEnumerable<Node> WithoutStar(Node value) =>
+        value.ColumnRef is { } column && _analysis.Stars.TryGetValue(column, out var star) ? star.Select(item => Write(item.Column.Use))
+        : value.AIndirection is { } path && _analysis.Rows.TryGetValue(path, out var row) ? row.Parts.Select(part => part.Use is { } use ? Write(use)
+            : new Node { AIndirection = new() { Arg = row.Row, Indirection = { ToNode(part.Column.Name) } } })
+        : [value];
 
     /// <summary>PostgreSQL writes the expression that <c>ORDER BY 1</c> means.</summary>
     private void ReplacePlaces(SelectStmt query, QueryOutput? output, Func<int, Node> find)
@@ -212,15 +230,38 @@ internal sealed class QueryCanonicalizer
         Node Replace(Node node) => _analysis.Ordinals.TryGetValue(node, out var place) ? find(place) : node;
     }
 
-    /// <summary><c>GROUP BY (a, b)</c> is <c>GROUP BY a, b</c>.</summary>
-    private static void FlattenGroups(SelectStmt query)
+    /// <summary>
+    /// <c>GROUP BY (a, b)</c> and <c>GROUP BY GROUPING SETS ((a, b))</c> are <c>GROUP BY a, b</c>. PostgreSQL also removes
+    /// what is there twice.
+    /// </summary>
+    private static ImmutableArray<Node> SimplifyGroups(IEnumerable<Node> nodes)
     {
-        if (query.GroupClause.Any(node => node.RowExpr is { RowFormat: CoercionForm.CoerceImplicitCast }))
+        ImmutableArray<Node> groups = [.. nodes.SelectMany(node => SimplifyGroup(node)).SelectMany(node => node.RowExpr is { RowFormat: CoercionForm.CoerceImplicitCast } row ? (IEnumerable<Node>)row.Args : [node])];
+        ImmutableArray<Node> filled = [.. groups.Where(node => !IsEmpty(node))];
+        var result = new RepeatedField<Node> { filled.IsEmpty ? groups.Take(1) : filled };
+        RemoveRepeated(result);
+        return [.. result];
+
+        static bool IsEmpty(Node node) => node.GroupingSet is { Kind: GroupingSetKind.GroupingSetEmpty };
+    }
+
+    /// <summary>What one element means: several when it is a list of sets, which the ones around absorb.</summary>
+    private static ImmutableArray<Node> SimplifyGroup(Node node)
+    {
+        if (node.RowExpr is { RowFormat: CoercionForm.CoerceImplicitCast } row)
         {
-            ImmutableArray<Node> groups = [.. query.GroupClause.SelectMany(node => node.RowExpr is { RowFormat: CoercionForm.CoerceImplicitCast } row ? (IEnumerable<Node>)row.Args : [node])];
-            query.GroupClause.Clear();
-            query.GroupClause.AddRange(groups);
+            RemoveRepeated(row.Args);
+            return row.Args is [var only] ? [only] : [node];
         }
+
+        if (node.GroupingSet is not { Kind: not GroupingSetKind.GroupingSetEmpty } set)
+        {
+            return [node];
+        }
+
+        var isList = set.Kind == GroupingSetKind.GroupingSetSets;
+        Set(set.Content, set.Content.SelectMany(item => isList || item.GroupingSet is null ? SimplifyGroup(item) : [item]).SelectMany(item => isList && item.GroupingSet is { Kind: GroupingSetKind.GroupingSetSets } inside ? (IEnumerable<Node>)inside.Content : [item]));
+        return isList && set.Content is [var single] ? [single] : [node];
     }
 
     /// <summary>A constant gets the type of its column.</summary>
@@ -237,6 +278,21 @@ internal sealed class QueryCanonicalizer
         }
 
         return TypeCast(node, isText && type == "unknown" ? "text" : type!);
+    }
+
+    /// <summary>A text where PostgreSQL only accepts one type, which it writes.</summary>
+    private static Node WithoutCast(Node node, string type) =>
+        node.TypeCast is { Arg.AConst: { ValCase: A_Const.ValOneofCase.Sval } text, TypeName: { ArrayBounds.Count: 0, Names: [.., { String.Sval: { } name }] } } && name == type ? new() { AConst = text } : node;
+
+    /// <summary><c>RANGE '1 day' PRECEDING</c> is an interval when the rows have the order of a date.</summary>
+    private void WriteOffsets(WindowDef window)
+    {
+        if (window.OrderClause is [{ SortBy.Node: { } key }] && _analysis.TypeOf(key) is { } type && (type == "date" || type.StartsWith("time", StringComparison.Ordinal) || type.StartsWith("interval", StringComparison.Ordinal)))
+        {
+            (window.StartOffset, window.EndOffset) = (Write(window.StartOffset), Write(window.EndOffset));
+        }
+
+        static Node? Write(Node? offset) => offset?.AConst is { ValCase: A_Const.ValOneofCase.Sval } ? TypeCast(offset, "interval") : offset;
     }
 
     private static Node TypeCast(Node node, string type) => SqlTree.ParseNode($"NULL::{type}") is TypeCast { TypeName: { } name } ? new() { TypeCast = new() { Arg = node, TypeName = name } } : node;
@@ -300,7 +356,7 @@ internal sealed class QueryCanonicalizer
     {
         var name = index switch
         {
-            ColumnUse.WholeRow => "*",
+            ColumnUse.WholeRow => item.Relation is not null || item.HasNamedType ? "*" : $"*({string.Join(", ", item.Output.Columns.Select(column => SqlIdentifier.Quote(column.Name)))})",
             _ when item.Relation is { } relation && index < relation.Output.Columns.Length => relation.Output.Columns[index].Name,
             _ => string.Create(CultureInfo.InvariantCulture, $"c{index}"),
         };
@@ -359,14 +415,37 @@ internal sealed class QueryCanonicalizer
                 break;
             case RangeFunction function:
                 (function.Alias, function.Lateral) = (null, false);
-                foreach (var definition in function.Coldeflist)
+                if (function.Functions is [{ List.Items: { } only }])
                 {
-                    definition.ColumnDef.Colname = "";
+                    // ROWS FROM (f() AS (a int)) is f() AS (a int).
+                    function.IsRowsfrom = false;
+                    if (only is [_, { List: { } definitions }])
+                    {
+                        function.Coldeflist.AddRange(definitions.Items);
+                        only[1] = new();
+                    }
+                }
+
+                // Functions such as jsonb_to_record look for these names.
+                foreach (var (index, definition) in function.Coldeflist.Index())
+                {
+                    definition.ColumnDef.Colname = _analysis.Items[function].Output.Columns[index].Name;
                 }
 
                 break;
             case RangeTableFunc table:
                 (table.Alias, table.Lateral) = (null, false);
+                table.Rowexpr = WithoutCast(table.Rowexpr, "text");
+                foreach (var space in table.Namespaces.Select(space => space.ResTarget))
+                {
+                    space.Val = WithoutCast(space.Val, "text");
+                }
+
+                foreach (var column in table.Columns.Select(column => column.RangeTableFuncCol).Where(column => column.Colexpr is not null))
+                {
+                    column.Colexpr = WithoutCast(column.Colexpr, "text");
+                }
+
                 break;
             case JsonTable table:
                 (table.Alias, table.Lateral) = (null, false);
@@ -385,11 +464,42 @@ internal sealed class QueryCanonicalizer
                 link.OperName.Clear();
                 break;
             case RowExpr row:
-                ImmutableArray<Node> values = [.. row.Args.SelectMany(value => value.ColumnRef is { } star && _analysis.Stars.TryGetValue(star, out var columns) ? columns.Select(item => Write(item.Column.Use)) : [value])];
-                row.Args.Clear();
-                row.Args.AddRange(values);
+                Set(row.Args, row.Args.SelectMany(WithoutStar));
+                break;
+            case FuncCall { Funcname: [.., { String.Sval: "count" }], Args: [{ ColumnRef: { } counted }] }:
+                _isNameless.Add(counted);
+                break;
+            case NullTest { Arg.ColumnRef: { } tested }:
+                _isNameless.Add(tested);
+                break;
+
+            // The values of a list, or the same in an array.
+            case FuncCall { FuncVariadic: true, Args: [.., { AArrayExpr: { Elements.Count: > 0 } list }] } call when !list.Elements.Any(element => element.AArrayExpr is not null):
+                call.FuncVariadic = false;
+                call.Args.RemoveAt(call.Args.Count - 1);
+                call.Args.AddRange(list.Elements.Select(element => WithoutCast(element, "text")));
+                break;
+
+            // PostgreSQL writes a[1:2][1:1] for a[1:2][1].
+            case A_Indirection path when path.Indirection.Any(item => item.AIndices is { IsSlice: true }):
+                foreach (var place in path.Indirection.Select(item => item.AIndices).Where(item => item is { IsSlice: false }))
+                {
+                    (place.IsSlice, place.Lidx) = (true, new() { AConst = new() { Ival = new() { Ival = 1 } } });
+                }
+
+                break;
+            case WindowDef { StartOffset: not null } or WindowDef { EndOffset: not null }:
+                WriteOffsets((WindowDef)node);
+                break;
+            case XmlSerialize { Expr: { } serialized } xml:
+                xml.Expr = WithoutCast(serialized, "xml");
                 break;
             case XmlExpr xml:
+                for (var index = 0; index < xml.Args.Count; index++)
+                {
+                    xml.Args[index] = WithoutCast(xml.Args[index], xml.Op == XmlExprOp.IsXmlconcat || (xml.Op == XmlExprOp.IsXmlroot && index == 0) ? "xml" : xml.Op == XmlExprOp.IsXmlelement ? "" : "text");
+                }
+
                 foreach (var value in xml.NamedArgs.Select(value => value.ResTarget).Where(value => value.Name.Length == 0 && value.Val.ColumnRef is not null))
                 {
                     value.Name = value.Val.ColumnRef.Fields[^1].String?.Sval ?? "";
@@ -402,6 +512,17 @@ internal sealed class QueryCanonicalizer
         {
             Visit(child);
         }
+
+        switch (node)
+        {
+            case WindowDef window:
+                RemoveRepeated(window.PartitionClause);
+                RemoveRepeated(window.OrderClause);
+                break;
+            case FuncCall { AggWithinGroup: false } call:
+                RemoveRepeated(call.AggOrder);
+                break;
+        }
     }
 
     /// <summary>Puts what is right in a place that can hold anything.</summary>
@@ -410,15 +531,22 @@ internal sealed class QueryCanonicalizer
         switch (wrapper.NodeCase)
         {
             case Node.NodeOneofCase.ColumnRef when !_written.Contains(wrapper.ColumnRef) && _analysis.Uses.TryGetValue(wrapper.ColumnRef, out var use):
-                Set(wrapper, use.Index == ColumnUse.SystemColumn ? new() { ColumnRef = Symbol(use.Item, wrapper.ColumnRef.Fields[^1].String.Sval, null) } : Write(use));
+                Set(wrapper, use.Index == ColumnUse.SystemColumn ? new() { ColumnRef = Symbol(use.Item, wrapper.ColumnRef.Fields[^1].String.Sval, null) }
+                    : use.Index == ColumnUse.WholeRow && _isNameless.Contains(wrapper.ColumnRef) ? new() { ColumnRef = Symbol(use.Item, "*", null) }
+                    : Write(use));
                 break;
             case Node.NodeOneofCase.AIndirection when _analysis.Uses.TryGetValue(wrapper.AIndirection, out var field):
                 Set(wrapper, Write(field));
                 break;
+            case Node.NodeOneofCase.AIndirection when _analysis.FirstParts.TryGetValue(wrapper.AIndirection, out var first):
+                wrapper.AIndirection.Arg = Write(first);
+                wrapper.AIndirection.Indirection.RemoveAt(0);
+                break;
 
             // PostgreSQL says the type of a whole row.
             case Node.NodeOneofCase.TypeCast when wrapper.TypeCast is { Arg.ColumnRef: { } row, TypeName: { ArrayBounds.Count: 0 } type } && _analysis.Uses.TryGetValue(row, out var whole)
-                && whole.Index == ColumnUse.WholeRow && whole.Item.Relation?.Name is { } name && name.Equals(new QualifiedName([.. type.Names.Select(part => part.String.Sval)])):
+                && whole.Index == ColumnUse.WholeRow && new QualifiedName([.. type.Names.Select(part => part.String.Sval)]) is var name
+                && (whole.Item.Relation is { } relation ? relation.Name.Equals(name) : !whole.Item.HasNamedType && name.Name == "record"):
                 Set(wrapper, Write(whole));
                 break;
         }

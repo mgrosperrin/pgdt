@@ -46,7 +46,10 @@ internal static class QueryResolver
         }
     }
 
-    /// <summary>The server does the same when it creates the view: a column that comes later is not in it.</summary>
+    /// <summary>
+    /// The server does the same when it creates the view: a column that comes later is not in it. The columns of a table
+    /// can also have another order there.
+    /// </summary>
     private static void ExpandStars(SelectStmt select, QueryAnalysis analysis)
     {
         if (!select.TargetList.Any(target => target.ResTarget.Val.ColumnRef is { } column && analysis.Stars.ContainsKey(column)))
@@ -54,24 +57,59 @@ internal static class QueryResolver
             return;
         }
 
+        var visible = analysis.Visible[select];
         ImmutableArray<Node> targets = [.. select.TargetList.SelectMany(target => target.ResTarget.Val.ColumnRef is { } column && analysis.Stars.TryGetValue(column, out var star)
-            ? star.Select(item => new Node { ResTarget = new() { Val = new() { ColumnRef = Write(item.Item, item.Column) } } }) : [target])];
+            ? Expand(star, visible)?.Select(value => new Node { ResTarget = new() { Val = new() { ColumnRef = value } } }) ?? [target] : [target])];
         select.TargetList.Clear();
         select.TargetList.AddRange(targets);
     }
 
-    private static ColumnRef Write(VisibleItem item, VisibleColumn column)
+    /// <summary>The columns of a star, or <see langword="null"/> when some have no name of their own in the query.</summary>
+    private static List<ColumnRef>? Expand(ImmutableArray<(VisibleItem Item, VisibleColumn Column)> star, ImmutableArray<VisibleItem> visible)
     {
-        // What a join merges has no table.
-        var table = item.Item.Node is JoinExpr && item.Name is null && column.Use.Item != item.Item && column.Use.ConvertedTo is null ? NameOf(column) : item.Name;
-        var reference = new ColumnRef();
-        if (table is not null)
+        var result = new List<ColumnRef>();
+        foreach (var columns in star.GroupBy(entry => entry.Item, entry => entry.Column, ReferenceEqualityComparer.Instance))
         {
-            reference.Fields.Add(ToNode(table));
+            var item = (VisibleItem)columns.Key!;
+            ImmutableArray<ColumnRef?> names = [.. columns.Select(column => Write(item, column, visible))];
+            if (!names.Contains(null))
+            {
+                result.AddRange(names!);
+            }
+
+            // SELECT * FROM (SELECT * FROM t x, t y) s: two columns have the same name, and only s.* means both. Nothing
+            // changes their order there, unlike the one of a table.
+            else if (item.Name is { } name && item.Item.Relation is null && visible.Count(other => other.Name == name) == 1)
+            {
+                result.Add(new() { Fields = { ToNode(name), new Node { AStar = new() } } });
+            }
+            else
+            {
+                return null;
+            }
         }
 
-        reference.Fields.Add(ToNode(column.Name));
-        return reference;
+        return result;
+    }
+
+    /// <summary>The name that means a column, and nothing else.</summary>
+    private static ColumnRef? Write(VisibleItem item, VisibleColumn column, ImmutableArray<VisibleItem> visible)
+    {
+        // What a join merges has no table.
+        var table = item.Item.Node is JoinExpr && item.Name is null ? column.Use.Item != item.Item && column.Use.ConvertedTo is null ? NameOf(column) : null : item.Name;
+        ImmutableArray<VisibleItem> named = [.. visible.Where(other => other.Name is not null && other.Name == table)];
+
+        // FROM a.t, b.t: only the schema tells them apart.
+        var owner = named is [var only] ? only : named.FirstOrDefault(other => other.Item == (item.Name is null ? column.Use.Item : item.Item));
+        if (table is not null && owner is not null && owner.Columns.Count(other => other.Name == column.Name) == 1 && (named.Length == 1 || owner.FullName is not null))
+        {
+            var reference = new ColumnRef();
+            reference.Fields.AddRange((named.Length == 1 ? [table] : owner.FullName!.Parts.AsEnumerable()).Append(column.Name).Select(ToNode));
+            return reference;
+        }
+
+        return visible.Where(other => other.AreColumnsVisible).SelectMany(other => other.Columns).Count(other => other.Name == column.Name) == 1
+            ? new() { Fields = { ToNode(column.Name) } } : null;
     }
 
     private static string? NameOf(VisibleColumn column) => column.Use.Item.Node switch

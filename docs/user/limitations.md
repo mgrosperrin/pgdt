@@ -12,7 +12,7 @@ PGDT finds most errors of a project, but only PostgreSQL finds them all. A build
 - a value that an enumeration does not have when it is inside an array: `'{unknown}'::status[]`;
 - a text that its type refuses, such as `DEFAULT 'abc'` for an integer;
 - a column that is neither in `GROUP BY` nor in an aggregate function, and types that do not go together in the query of a view;
-- in the query of a view, a collation that does not exist.
+- in the query of a view, a collation, a window (`OVER w`), a named argument (`round(f => 1)`) or an attribute of a composite type that does not exist; `FOR UPDATE OF` with a table that is not in the query; a subquery with two columns where one value is expected.
 
 ## Reading a database
 
@@ -27,7 +27,7 @@ PGDT finds most errors of a project, but only PostgreSQL finds them all. A build
 
 - The comment of a multirange and the name of the `NOT NULL` of a domain are not read.
 - The owner of a schema is read, but not compared yet.
-- The query of a view that uses JSON functions of the SQL standard, or an interval such as `'1.5 days'`, is often [unverifiable](objects/views.md#what-is-compared).
+- The query of a view that uses JSON functions of the SQL standard, `xmltable`, or an interval such as `'1.5 days'`, is often [unverifiable](objects/views.md#what-is-compared).
 - The collation of a column of a view is not compared.
 - When someone removed the comment that PostgreSQL gives to `public` or to an extension, a comparison with a project that has the object but does not mention this comment does not show it.
 - PGDT cannot always tell whether two expressions mean the same: see [what PGDT cannot tell](guides/comparing.md#what-pgdt-cannot-tell).

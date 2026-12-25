@@ -46,7 +46,7 @@ internal static class ViewDefinition
 
     /// <summary>What the query reads: its columns must be known before those of the view.</summary>
     public static ImmutableArray<ElementTarget> GetTemplates(Element view) =>
-        QueryOf(view) is { } query ? [.. QuerySources.FindRelations(query).Select(name => new ElementTarget(TableKind.RelationScope, name))] : [];
+        QueryOf(view) is { } query ? [.. QuerySources.FindRelations(query).Concat(QuerySources.FindTypes(query).Where(type => type.Name != view.Id.Name.Name)).Select(name => new ElementTarget(TableKind.RelationScope, name))] : [];
 
     /// <summary>Gives the view its columns.</summary>
     public static void Expand(ElementBuilder view, ExpansionContext context)
@@ -126,14 +126,24 @@ internal static class ViewDefinition
 
         ImmutableArray<Element> wanted = [.. ColumnsOf(source)], current = [.. ColumnsOf(target)];
         return wanted.Length < current.Length || current.Zip(wanted).Any(pair => pair.First.Id.Name.Name != pair.Second.Id.Name.Name
-            || (hasOtherQuery && pair.First.Get(ColumnKind.Type) is { } before && pair.Second.Get(ColumnKind.Type) is { } after && TypeNameNormalizer.Normalize(before) != TypeNameNormalizer.Normalize(after)));
+            || (hasOtherQuery && HasOtherType((pair.Second, pair.First))));
     }
 
     /// <summary>Compares two queries, whatever the names of the columns are.</summary>
     public static ComparisonResult? Compare(ElementProperty definition, Element source, Element target, ComparisonContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
-        return !ReferenceEquals(definition, Query) || QueryOf(source) is not { } wanted || QueryOf(target) is not { } current ? null
+        if (!ReferenceEquals(definition, Query) || QueryOf(source) is not { } wanted || QueryOf(target) is not { } current)
+        {
+            return null;
+        }
+
+        // Two queries whose columns have other types are not the same, even when PGDT does not understand all of them. The
+        // comparison reads a column of a domain as a value of the type under it.
+        return ColumnsOf(source).Zip(ColumnsOf(target)).Any(HasOtherType) ? ComparisonResult.Different
             : QueryComparison.Compare(wanted, context.Source, current, context.Target);
     }
+
+    private static bool HasOtherType((Element Source, Element Target) column) => column.Source.Get(ColumnKind.Type) is { } wanted && column.Target.Get(ColumnKind.Type) is { } current
+        && TypeNameNormalizer.Normalize(wanted) != TypeNameNormalizer.Normalize(current);
 }

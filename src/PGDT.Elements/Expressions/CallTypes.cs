@@ -250,7 +250,7 @@ internal sealed class CallTypes(ICatalog catalog, ImmutableArray<string> searchP
                     { Isnull: true } or { ValCase: A_Const.ValOneofCase.Sval } => Untyped,
                     { ValCase: A_Const.ValOneofCase.Boolval } => Boolean,
                     { ValCase: A_Const.ValOneofCase.Bsval } => InSystemSchema("bit"),
-                    { ValCase: A_Const.ValOneofCase.Fval, Fval.Fval: var number } => InSystemSchema(long.TryParse(number, CultureInfo.InvariantCulture, out _) ? "int8" : "numeric"),
+                    { ValCase: A_Const.ValOneofCase.Fval, Fval.Fval: var number } => InSystemSchema(int.TryParse(number, CultureInfo.InvariantCulture, out _) ? "int4" : long.TryParse(number, CultureInfo.InvariantCulture, out _) ? "int8" : "numeric"),
                     _ => InSystemSchema("int4"),
                 };
             case Node.NodeOneofCase.CoalesceExpr:

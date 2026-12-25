@@ -128,6 +128,12 @@ internal sealed class SqlNames(RenamedNames names, QualifiedName? table = null)
                 {
                     RenameRelation(constant);
                 }
+                else if (cast.TypeName is { ArrayBounds.Count: 0, Names: [.., { String.Sval: "regtype" }] } && TypeNames.Parse(constant.Sval.Sval) is { } type)
+                {
+                    var before = SqlTree.NameOf(type);
+                    Rename(TypeNames.Scope, type.Names);
+                    Set(constant.Sval, SqlTree.NameOf(type) is var after && after != before ? after : constant.Sval.Sval);
+                }
                 else
                 {
                     RenameLabel(constant, cast.TypeName);

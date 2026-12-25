@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Runtime.CompilerServices;
+using Npgsql;
 using PGDT.Comparison;
 using PGDT.Core.Diagnostics;
 using PGDT.Core.Kinds;
@@ -67,11 +68,33 @@ public class ViewCorpusTests(PostgresFixture postgres, ConvergenceReport report)
             }
         }
 
+        // What PGDT deploys must mean the same as the script, whatever it changes in the text.
+        await using var published = await postgres.CreateDatabaseAsync(version, cancellationToken: token);
+        await ConvergenceHarness.PublishAsync(compiled.Model, published);
+        var (expectedQueries, foundQueries) = (await DefinitionsAsync(database), await DefinitionsAsync(published));
+        var changed = queries.Where(query => foundQueries.GetValueOrDefault(query.Name) != expectedQueries[query.Name])
+            .Select(query => $"{query.Sql}\n    -> {foundQueries.GetValueOrDefault(query.Name)}\n       {expectedQueries[query.Name]}").ToList();
         report.Add("view corpus", version, new([.. differences], unverifiable.Count, [], []));
         TestContext.Current.TestOutputHelper!.WriteLine($"{queries.Count} queries, {unverifiable.Count} unverifiable:\n{string.Join('\n', unverifiable)}");
+        changed.Should().BeEmpty("{0}", string.Join("\n", changed));
         wrongTypes.Should().BeEmpty("{0}", string.Join("\n", wrongTypes));
         differences.Should().BeEmpty("{0}", string.Join("\n", differences));
         unverifiable.Count.Should().BeLessThanOrEqualTo((int)(queries.Count * (1 - MinimumProved)), "{0}", string.Join("\n", unverifiable));
+
+        async Task<Dictionary<string, string>> DefinitionsAsync(PostgresDatabase from)
+        {
+            await using var reader = new NpgsqlConnection(from.ConnectionString);
+            await reader.OpenAsync(token);
+            await using var command = new NpgsqlCommand("SELECT relname::text, pg_get_viewdef(oid) FROM pg_class WHERE relkind = 'v' AND relnamespace = 'hr'::regnamespace", reader);
+            await using var rows = await command.ExecuteReaderAsync(token);
+            var found = new Dictionary<string, string>();
+            while (await rows.ReadAsync(token))
+            {
+                found.Add(rows.GetString(0), rows.GetString(1));
+            }
+
+            return found;
+        }
 
         static List<(string Name, string? Type)> ColumnsOf(Element view) =>
             [.. view.Children.OrderBy(child => child.Get(ColumnKind.Position)).Select(child => (child.Id.Name.Name, child.Get(ColumnKind.Type)))];

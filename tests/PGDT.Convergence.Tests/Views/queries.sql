@@ -203,3 +203,75 @@ SELECT JSON_OBJECT('a': id, 'b': name) AS o, JSON_ARRAY(1, 2) AS a, name IS JSON
 SELECT JSON_VALUE(data, '$.a' RETURNING integer) AS a, JSON_EXISTS(data, '$.b') AS b, JSON_QUERY(data, '$.c') AS c FROM hr.people;
 -- 17+
 SELECT j.a, j.n FROM hr.people, JSON_TABLE(data, '$[*]' COLUMNS (a integer PATH '$.a', n FOR ORDINALITY)) j;
+-- Rows as values: the names of their columns can be seen.
+SELECT json_agg(s) AS doc FROM (SELECT id, name AS "userName" FROM hr.people) s;
+SELECT row_to_json(s) AS a, to_jsonb(s.*) AS b, s::text AS c, count(s) AS d, s IS NULL AS e FROM (SELECT id, name FROM hr.people) s (k, l) GROUP BY s;
+SELECT row_to_json(d) AS a, to_json(q) AS b FROM hr.departments d (k), (WITH c (z) AS (SELECT id FROM hr.people) SELECT * FROM c) q;
+SELECT row_to_json(w) AS a, row_to_json(e) AS b, row_to_json(u) AS c FROM (VALUES (1, 'a')) w (x, y), jsonb_each('{"a": 1}') e (k, v), unnest(ARRAY[1], ARRAY['a']) u (m, n);
+SELECT to_jsonb(g) AS a, to_jsonb(h) AS b, to_jsonb(o) AS c FROM generate_series(1, 2) g (k), generate_series(1, 2) h, generate_series(1, 2) WITH ORDINALITY o;
+SELECT row_to_json(j) AS a FROM (hr.departments d JOIN hr.votes v ON v.person = d.id) j (a, b);
+SELECT r.a AS x, r.b FROM jsonb_to_record('{"a": 1}') r (a integer, b text);
+SELECT f.* FROM ROWS FROM (jsonb_to_record('{"a": 1}') AS (a integer)) f;
+SELECT f.* FROM ROWS FROM (jsonb_to_record('{"a": 1}') AS (a integer), generate_series(1, 2)) f;
+SELECT p.* FROM hr.people h, jsonb_populate_record(NULL::hr.departments, h.data) p;
+SELECT to_json(p) AS a, to_json(q) AS b FROM jsonb_populate_record(NULL::hr.departments, '{}') p (k), jsonb_populate_record(NULL::hr.address, '{}') q;
+SELECT (d).* FROM hr.departments d;
+SELECT (s).*, (s).k + 1 AS n FROM (SELECT id AS k, name FROM hr.people) s;
+SELECT (home).*, (p.home).zip AS z FROM hr.people p;
+SELECT (p).home.town AS a, (p).tags[1] AS b, (p).tags[1:2] AS c FROM hr.people p;
+SELECT (p).home.* FROM hr.people p;
+SELECT (CAST('(a,b,c)' AS hr.address)).*;
+SELECT (jsonb_populate_record(NULL::hr.departments, data)).* FROM hr.people;
+SELECT (aclexplode(relacl)).* FROM pg_class;
+SELECT (q.d).name AS a, (q.d).* FROM (SELECT d FROM hr.departments d) q;
+SELECT ROW(d.*)::text AS a, ROW((d).*)::text AS b, ROW((p.home).*)::text AS c FROM hr.departments d, hr.people p;
+-- A star with the same name twice.
+SELECT 1 AS a WHERE EXISTS (SELECT * FROM (SELECT * FROM hr.departments x, hr.departments y) s);
+SELECT count(*) AS n FROM (SELECT * FROM (SELECT id, id FROM hr.people) s) z;
+SELECT * FROM hr.votes JOIN app.votes USING (id);
+SELECT count(*) AS n FROM (SELECT * FROM hr.votes, app.votes) z;
+SELECT * FROM hr.departments NATURAL JOIN hr.totals;
+SELECT id, count(*) AS n FROM (hr.votes FULL JOIN app.votes USING (id)) GROUP BY id;
+-- What PostgreSQL simplifies.
+SELECT department, status FROM hr.people GROUP BY GROUPING SETS ((department, status));
+SELECT department FROM hr.people GROUP BY GROUPING SETS (department);
+SELECT department FROM hr.people GROUP BY department, GROUPING SETS (());
+SELECT department, status FROM hr.people GROUP BY GROUPING SETS (department, ROLLUP (department, status), GROUPING SETS ((department, status), status));
+SELECT department, status FROM hr.people GROUP BY GROUPING SETS (ROLLUP ((department, department, status), (status)));
+SELECT department, status FROM hr.people GROUP BY GROUPING SETS ((department, department), (status, department)), ();
+SELECT count(*) AS n FROM hr.people GROUP BY ();
+SELECT department FROM hr.people GROUP BY DISTINCT ROLLUP (department), CUBE (department);
+SELECT sum(id) OVER (ORDER BY id, id) AS a, sum(id) OVER (PARTITION BY id, id ORDER BY id) AS b, sum(id) OVER w AS c, array_agg(id) OVER (w ROWS UNBOUNDED PRECEDING) AS d FROM hr.people WINDOW w AS (PARTITION BY department, id, department);
+SELECT sum(id) OVER (ORDER BY id ROWS BETWEEN 1 PRECEDING AND CURRENT ROW) AS a, sum(id) OVER (ORDER BY id GROUPS UNBOUNDED PRECEDING EXCLUDE TIES) AS b, sum(id) OVER (ORDER BY id RANGE UNBOUNDED PRECEDING EXCLUDE NO OTHERS) AS c FROM hr.people;
+SELECT array_agg(id ORDER BY id, id DESC) AS a FROM hr.people;
+SELECT DISTINCT ON (department, status) department, status, name FROM hr.people ORDER BY status, department;
+SELECT DISTINCT ON (department, status) department, status, name FROM hr.people ORDER BY status;
+SELECT DISTINCT ON (status, department, department) department, status, name FROM hr.people;
+SELECT scores[1:2][1] AS a, scores[1][1:2] AS b, scores[:2] AS c, scores[1][2] AS d FROM hr.people;
+SELECT text(id) AS a, int4(salary) AS b, date(seen) AS c, pg_catalog.text(hired) AS d, name(name) AS e, "numeric"(id) AS f FROM hr.people;
+SELECT jsonb_extract_path_text(data, 'a', 'b') AS a, jsonb_extract_path(data, VARIADIC ARRAY['a']) AS b, concat(id, name) AS c, num_nulls(VARIADIC ARRAY[id, 1]) AS d FROM hr.people;
+SELECT jsonb_extract_path(data, VARIADIC tags) AS a FROM hr.people;
+SELECT id FROM hr.people UNION (SELECT id FROM hr.departments UNION ALL SELECT id FROM hr.votes);
+SELECT id - (id - 1) AS a, id - id - 1 AS b, greatest(id, 1) AS c, least(id, 1) AS d FROM hr.people;
+SELECT current_date AS a, current_timestamp::date AS b, current_user AS c, session_user AS d, current_role AS e, user AS f, current_catalog AS g, current_schema AS h, localtime(0) AS i;
+SELECT name COLLATE "C" AS a, id < ANY (scores) AS b, id < ANY (SELECT id FROM hr.votes) AS c, jsonb_path_exists(data, '$.a[*].b') AS d FROM hr.people;
+-- Types.
+SELECT coalesce(short, 'x') AS a, coalesce(short, NULL) AS b, coalesce(short, short) AS c, CASE WHEN true THEN short ELSE 'x' END AS d, coalesce(shorter, 'x') AS e, coalesce(short, shorter) AS f, greatest(short, 'x') AS g FROM hr.samples;
+SELECT ARRAY[code] AS a, ARRAY[code, 'x'] AS b, ARRAY[[salary], [salary]] AS c, ARRAY[NULL, salary] AS d, nullif(salary, 0) AS e, nullif(code, '') AS f, nullif(id, 0) AS g FROM hr.people;
+SELECT ARRAY[short] AS a, ARRAY[codes] AS b, codes[1] AS c, codes[1:2] AS d, shorts[1] AS e, coalesce(shorts, NULL) AS f, nullif(short, '') AS g, nullif(letters, '') AS h, nullif(at, now()) AS i, nullif(small, 0) AS j FROM hr.samples;
+SELECT -2147483648 AS a, -2147483649 AS b, 2147483648 AS c, -9223372036854775808 AS d, - (-3) AS e;
+SELECT ARRAY(SELECT code FROM hr.people) AS a, ARRAY(SELECT short FROM hr.samples) AS b, (ARRAY[code])[1] AS c FROM hr.people;
+SELECT short FROM hr.samples UNION ALL SELECT 'x' UNION ALL SELECT short FROM hr.samples;
+SELECT name::bpchar AS a, name::char AS b, name::bpchar(3) AS c, name::"char" AS d, '101'::bit AS e, '101'::bit varying AS f, letters::bpchar || 'x' AS g FROM hr.people, hr.samples;
+SELECT xmlparse(DOCUMENT '<a/>' PRESERVE WHITESPACE) AS a, xmlparse(CONTENT name) AS b, xmlparse(CONTENT name STRIP WHITESPACE) AS c FROM hr.people;
+SELECT xmlroot(doc, VERSION '1.0') AS a, xmlroot(doc, VERSION NO VALUE, STANDALONE YES) AS b, xmlroot(xmlparse(CONTENT '<a/>' PRESERVE WHITESPACE), VERSION '1' || '.1', STANDALONE NO) AS c FROM hr.samples;
+SELECT x.* FROM xmltable('/r/a' PASSING ('<r><a>1</a></r>'::xml) COLUMNS a integer, b text PATH 'b' DEFAULT 'c' NOT NULL) x (k);
+-- What PostgreSQL adds or writes in another way.
+SELECT sum(id) OVER (ORDER BY seen RANGE '1 day' PRECEDING) AS a, sum(id) OVER (ORDER BY seen RANGE BETWEEN '1 month' PRECEDING AND '1 day' FOLLOWING) AS b, sum(id) OVER (ORDER BY id RANGE 2 PRECEDING) AS c FROM hr.people;
+SELECT id FROM hr.people WHERE name IS DISTINCT FROM NULL AND NULL IS NOT DISTINCT FROM code;
+SELECT 'hr.status'::regtype AS a, 'int4'::regtype AS b, 'timestamptz'::regtype AS c, 'hr.people'::regtype AS d;
+SELECT jsonb_path_exists(data, 'lax $.a') AS a, jsonb_path_exists(data, 'strict $.a[*]') AS b FROM hr.people;
+SELECT xmlpi(NAME php, 'x') AS a, xmlserialize(CONTENT '<a/>' AS text) AS b, xmlconcat('<a/>', '<b/>') AS c, xmlforest('a' AS k, 1 AS l) AS d;
+SELECT x.a FROM xmltable(XMLNAMESPACES ('u' AS n), '/n:r' PASSING ('<r/>'::xml) COLUMNS a integer PATH 'a' DEFAULT 1) x;
+-- 17+
+SELECT j.* FROM JSON_TABLE('[1]', '$[*]' COLUMNS (x integer, y text PATH '$.b' ERROR ON ERROR, o FOR ORDINALITY, z json FORMAT JSON, e boolean EXISTS)) j;

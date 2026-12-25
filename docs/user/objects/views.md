@@ -29,7 +29,7 @@ PGDT checks that:
 - each column of the view has its own name ([PGDT2040](../diagnostics/PGDT2040.md));
 - the parts of a `UNION`, the lists of columns, `GROUP BY 2` and `ORDER BY 2` match the columns of the query.
 
-It does not check types: `a + b` can still fail when you publish, if `a` is a number and `b` a date.
+It does not check types: `a + b` can still fail when you publish, if `a` is a number and `b` a date. See [what a build does not see](../limitations.md).
 
 ## Columns
 
@@ -53,7 +53,17 @@ Sometimes PGDT cannot tell whether two queries are the same. It says that the di
 | View | `CREATE OR REPLACE VIEW`, each time | It takes no time, and changes nothing if the query is the same |
 | Materialized view | Nothing, with a warning | Computing it again can be long |
 
-This happens with constants that PostgreSQL writes in another way, such as `interval '1.5 days'`, and with the functions of the SQL standard for JSON. Write the constant as `pg_get_viewdef` shows it, here `'1 day 12:00:00'::interval`, and PGDT can tell again. When a materialized view really changed and PGDT cannot tell, drop it in a [pre-deployment script](../guides/deploying.md).
+This happens with:
+
+- the functions of the SQL standard for JSON (`JSON_OBJECT`, `JSON_VALUE`, `JSON_TABLE` and the like), and `xmltable`;
+- constants that PostgreSQL writes in another way: `interval '1.5 days'`, `interval '3' day`, `'January 8, 2020'::date`, `'a'::tsquery`, `LIMIT '3'`;
+- constants that depend on the moment, such as `'today'` and `'now'`. PostgreSQL keeps the moment when the view was created: use `current_date` or `now()`;
+- `CASE` or `COALESCE` between columns of different types, such as `text` and `char(5)`;
+- a function that nobody describes.
+
+Write the constant as `pg_get_viewdef` shows it, here `'1 day 12:00:00'::interval`, and PGDT can tell again. When a materialized view really changed and PGDT cannot tell, drop it in a [pre-deployment script](../guides/deploying.md).
+
+One change is not seen: `pg_typeof(a::integer)` instead of `pg_typeof(a)`, when `a` has a domain on `integer` as its type.
 
 ## Changes
 
@@ -80,7 +90,7 @@ A view that is dropped and created again belongs to the role that deploys, and l
 
 ## Renames
 
-[`pgdt refactor rename`](../guides/renaming.md) changes the queries when a table or a column gets another name. The columns of a view do not change when the query names them with `AS`. Otherwise they get the new name too, in the scripts and in the database.
+[`pgdt refactor rename`](../guides/renaming.md) changes the queries when a table or a column gets another name. The columns of a view do not change when the query names them with `AS`. Otherwise they get the new name too, in the scripts and in the database. PGDT refuses the rename ([PGDT3017](../diagnostics/PGDT3017.md)) of a column that a query names in `JOIN ... USING (column)`: write `ON` instead, or change the scripts yourself with `--no-propagate`.
 
 ## Not supported yet
 

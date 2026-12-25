@@ -27,3 +27,8 @@ CREATE TABLE hr.votes (person integer REFERENCES hr.people, round smallint, id b
 CREATE VIEW hr.active_people AS SELECT id, name, department, salary FROM hr.people WHERE status = 'active';
 CREATE MATERIALIZED VIEW hr.totals AS SELECT department, count(*) AS people, sum(salary) AS total FROM hr.people GROUP BY department;
 CREATE SEQUENCE hr.numbers;
+CREATE DOMAIN hr.short AS varchar(5);
+CREATE DOMAIN hr.shorter AS hr.short;
+CREATE TABLE hr.samples (id integer PRIMARY KEY, short hr.short, shorter hr.shorter, letters char(3), codes varchar(10)[], shorts hr.short[], at timestamptz(3), doc xml, small smallint);
+CREATE SCHEMA app;
+CREATE TABLE app.votes (id bigint, note text);

@@ -12,6 +12,7 @@ using PGDT.Elements.Tables;
 using PGDT.Elements.Types;
 using PGDT.Elements.Views;
 using PGDT.Parsing;
+using PgSqlParser;
 
 namespace PGDT.Elements.Queries;
 
@@ -22,14 +23,18 @@ internal static class QuerySources
 
     /// <summary>For the resolution of a view, or of anything that has a query.</summary>
     public static QuerySource Of(ResolutionContext context) => Create(
-        context.Services.Get<ICatalog>(), (scope, name) => context.Symbols.Find(scope, name).Select(context.Symbols.Find).FirstOrDefault(found => found is not null), context.Options);
+        context.Services.Get<ICatalog>(), (scope, name) => FindWithRows(scope, inside => context.Symbols.Find(inside, name).Select(context.Symbols.Find).FirstOrDefault(found => found is not null)), context.Options);
 
     /// <summary>For the columns of a view, before anything is resolved.</summary>
     public static QuerySource Of(ExpansionContext context)
     {
         // The target can be a name of the search path, and these are complete.
-        return Create(context.Services.Get<ICatalog>(), (scope, name) => context.Find(new(scope, name)), context.Options);
+        return Create(context.Services.Get<ICatalog>(), (scope, name) => FindWithRows(scope, inside => context.Find(new(inside, name))), context.Options);
     }
+
+    /// <summary>The rows of a table have a type with its name.</summary>
+    private static Element? FindWithRows(string scope, Func<string, Element?> find) =>
+        find(scope) ?? (scope == TypeNames.Scope && find(TableKind.RelationScope) is { } table && ViewDefinition.RowKinds.Contains(table.Id.Kind) ? table : null);
 
     /// <summary>For the queries of a Model, whose names are complete.</summary>
     public static QuerySource Of(Model model) => Models.GetValue(model, static model => Create(CatalogPacks.PostgreSql(PostgresSqlParser.GrammarVersion), (scope, name) => scope switch
@@ -39,6 +44,14 @@ internal static class QuerySources
         RangeTypeKind.ConstructorScope => TypeNames.Find(model, name) is { Id.Kind: RangeTypeKind.KindId } range ? range : null,
         _ => null,
     }, new()));
+
+    /// <summary>
+    /// Finds the names of types, which can be the rows of a table: <c>(jsonb_populate_record(NULL::t, x)).*</c> has the
+    /// columns of the table.
+    /// </summary>
+    public static ImmutableArray<QualifiedName> FindTypes(PgSqlParser.SelectStmt query) =>
+        [.. query.Walk().Select(visit => visit.Node).OfType<PgSqlParser.TypeName>().Where(type => type.Names is not [{ String.Sval: CatalogPack.SystemSchema }, ..])
+            .Select(type => new QualifiedName([.. type.Names.Select(part => part.String.Sval)])).Distinct().Order()];
 
     /// <summary>Finds the names after <c>FROM</c>, and nothing else.</summary>
     public static ImmutableArray<QualifiedName> FindRelations(PgSqlParser.SelectStmt query)
