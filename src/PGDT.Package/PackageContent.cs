@@ -34,8 +34,13 @@ public enum PackageReferenceMode
 /// <param name="Name">The name of the extension or of the Package.</param>
 /// <param name="Version">Its version, when it is known.</param>
 /// <param name="Mode">What the project does with it; an extension is always external.</param>
+/// <param name="NuGetId">The id of the NuGet package that has it, when it comes from one.</param>
+/// <param name="RequiredBy">
+/// The Package that references it, when the project itself does not: only for people, because the project cannot use it.
+/// </param>
 public sealed record PackageReference(
-    PackageReferenceKind Kind, string Name, string? Version = null, PackageReferenceMode Mode = PackageReferenceMode.External);
+    PackageReferenceKind Kind, string Name, string? Version = null, PackageReferenceMode Mode = PackageReferenceMode.External,
+    string? NuGetId = null, string? RequiredBy = null);
 
 /// <summary>What to put in a Package.</summary>
 public sealed record PackageContent

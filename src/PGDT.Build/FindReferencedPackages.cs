@@ -1,0 +1,37 @@
+using Microsoft.Build.Framework;
+using Microsoft.Build.Utilities;
+
+namespace PGDT.Build;
+
+/// <summary>Finds the Packages in the NuGet packages that a project references.</summary>
+public sealed class FindReferencedPackages : Microsoft.Build.Utilities.Task
+{
+    /// <summary>What the project references, with the metadata <c>Mode</c>.</summary>
+    public ITaskItem[] References { get; set; } = [];
+
+    /// <summary>The Packages in restored NuGet packages, with the metadata <c>NuGetPackageId</c>.</summary>
+    public ITaskItem[] Files { get; set; } = [];
+
+    /// <summary>Those of the packages that the project itself references.</summary>
+    [Output]
+    public ITaskItem[] Packages { get; private set; } = [];
+
+    /// <inheritdoc />
+    public override bool Execute()
+    {
+        // A package of a package can be there too, when someone changed what NuGet hides by default.
+        Packages =
+        [
+            .. from reference in References
+               from file in Files
+               where file.GetMetadata("NuGetPackageId").Equals(reference.ItemSpec, StringComparison.OrdinalIgnoreCase)
+               select new TaskItem(System.IO.Path.GetFullPath(file.ItemSpec), new Dictionary<string, string>
+               {
+                   ["Mode"] = reference.GetMetadata("Mode"),
+                   ["From"] = "nuget",
+                   ["NuGetPackageId"] = reference.ItemSpec,
+               }),
+        ];
+        return true;
+    }
+}

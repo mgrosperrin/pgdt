@@ -72,6 +72,18 @@
     <value>The trial stopped before step {number}, because it uses a new value of an enumeration: {step}. PostgreSQL only accepts it once the value is committed.</value>
     <comment>number: from 1. step: what the step does.</comment>
   </data>
+  <data name="PGDT4016" xml:space="preserve">
+    <value>The target does not have what this project uses of the package {package}: {elements}. Deploy this package first, in this version or a later one.</value>
+    <comment>package: its name and version. elements: names, separated by commas.</comment>
+  </data>
+  <data name="PGDT4017" xml:space="preserve">
+    <value>The target has another version of {element}, which this project uses and which belongs to the package {package}. {change}</value>
+    <comment>element: a name. package: its name and version. change: a property, its value in the target and the one of the package.</comment>
+  </data>
+  <data name="PGDT4018" xml:space="preserve">
+    <value>This project shares its database with others, because it references {packages}. The option dropObjectsNotInSource would also drop what belongs to them. {schemas}</value>
+    <comment>packages: names, separated by commas. schemas: a sentence that says what to do.</comment>
+  </data>
   <data name="failed.stopped" xml:space="preserve">
     <value>you stopped the deployment</value>
     <comment>Ends the sentence "Step 3 of 12 (create the schema app) failed: ".</comment>
@@ -109,6 +121,14 @@
   </data>
   <data name="preflight.dataLoss" xml:space="preserve">
     <value>No data would be destroyed</value>
+    <comment>What a check proves. Shown in a list.</comment>
+  </data>
+  <data name="preflight.dropGuard" xml:space="preserve">
+    <value>Only the objects of this project can be dropped</value>
+    <comment>What a check proves. Shown in a list.</comment>
+  </data>
+  <data name="preflight.references" xml:space="preserve">
+    <value>The target has what this project uses of other packages</value>
     <comment>What a check proves. Shown in a list.</comment>
   </data>
   <data name="preflight.roles" xml:space="preserve">
@@ -244,5 +264,21 @@
   <data name="step.settings" xml:space="preserve">
     <value>Prepare the session</value>
     <comment>What a part of a script does.</comment>
+  </data>
+  <data name="dropGuard.schemas" xml:space="preserve">
+    <value>Add the option includeSchemas with the schemas of this project: {schemas}.</value>
+    <comment>What to do. includeSchemas is the name of an option. schemas: names, separated by commas, as the option wants them.</comment>
+  </data>
+  <data name="dropGuard.noSchema" xml:space="preserve">
+    <value>Add the option includeSchemas with the schemas that belong to this project.</value>
+    <comment>What to do. includeSchemas is the name of an option.</comment>
+  </data>
+  <data name="reference.package" xml:space="preserve">
+    <value>{name} {version}</value>
+    <comment>A package. name, version: such as Shell and 2.1.0. Shown in a sentence.</comment>
+  </data>
+  <data name="reference.nuget" xml:space="preserve">
+    <value>{name} {version} (NuGet package {id})</value>
+    <comment>A package that comes from NuGet, whose id is not the name. name, version, id: such as Shell, 2.1.0 and Contoso.Shell.Db. Shown in a sentence.</comment>
   </data>
 </root>

@@ -39,6 +39,14 @@
               "merge"
             ],
             "description": "external: something else deploys it. merge: its elements are in this package."
+          },
+          "nuGetId": {
+            "type": "string",
+            "description": "The id of the NuGet package that has it, when it comes from one."
+          },
+          "requiredBy": {
+            "type": "string",
+            "description": "The name of the package that references it, when the project itself does not."
           }
         }
       }

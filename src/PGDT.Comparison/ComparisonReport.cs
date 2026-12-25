@@ -1,8 +1,10 @@
+using System.Collections.Immutable;
 using System.Globalization;
 using System.Text.Json;
 using PGDT.Core.Kinds;
 using PGDT.Core.Messages;
 using PGDT.Core.Modeling;
+using PGDT.Package;
 
 namespace PGDT.Comparison;
 
@@ -13,6 +15,9 @@ namespace PGDT.Comparison;
 /// <param name="ServerVersion">The version of the server; <see langword="null"/> for a Package.</param>
 public sealed record ComparisonSide(string Name, int PostgresVersion, string? Version = null, string? ServerVersion = null)
 {
+    /// <summary>What the Package needs.</summary>
+    public ImmutableArray<PackageReference> References { get; init; } = [];
+
     /// <summary>What it is, for people.</summary>
     public Message Description => ServerVersion is null
         ? ComparisonMessages.SidePackage(Name, Version ?? "", PostgresVersion)
@@ -123,8 +128,10 @@ public sealed class ComparisonReport(IMessageCatalog catalog, CultureInfo cultur
             .. item.Children.Select(Describe),
         ]);
 
-    private static Message Describe(PropertyDifference property)
+    /// <summary>A property and its two values, for people.</summary>
+    public static Message Describe(PropertyDifference property)
     {
+        ArgumentNullException.ThrowIfNull(property);
         var name = property.Property.DisplayName;
         return (Normalize(property, property.Target), Normalize(property, property.Source)) switch
         {

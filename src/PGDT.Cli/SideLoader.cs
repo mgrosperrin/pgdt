@@ -71,7 +71,7 @@ internal sealed class SideLoader(
             try
             {
                 using var package = PackageReader.Open(new MemoryStream(await File.ReadAllBytesAsync(path, cancellationToken)));
-                return new(package.ReadModel(), new(package.Manifest.Name, package.Manifest.PostgresVersion, Version: package.Manifest.Version))
+                return new(package.ReadModel(), new(package.Manifest.Name, package.Manifest.PostgresVersion, Version: package.Manifest.Version) { References = package.ReadReferences() })
                 {
                     PreDeploymentScripts = package.ReadPreDeploymentScripts(),
                     PostDeploymentScripts = package.ReadPostDeploymentScripts(),

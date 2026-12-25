@@ -26,7 +26,11 @@
     <ProduceReferenceAssembly>false</ProduceReferenceAssembly>
     <DebugType>none</DebugType>
     <DebugSymbols>false</DebugSymbols>
-    <IsPackable>false</IsPackable>
+    <!-- The package goes in a folder of its own: see PgdtAddToNuGetPackage. -->
+    <IncludeBuildOutput>false</IncludeBuildOutput>
+    <IncludeSymbols>false</IncludeSymbols>
+    <!-- Names are only looked for in what the project itself references (ADR 0011). -->
+    <DisableTransitiveProjectReferences>true</DisableTransitiveProjectReferences>
     <EnableNETAnalyzers>false</EnableNETAnalyzers>
     <!-- What a solution file calls this type of project. -->
     <DefaultProjectTypeGuid>{76A8F216-C60F-4B48-8E10-D46EE49D5A1C}</DefaultProjectTypeGuid>
@@ -40,9 +44,11 @@
 
   <ItemDefinitionGroup>
     <ProjectReference>
-      <ReferenceOutputAssembly>false</ReferenceOutputAssembly>
       <Mode>External</Mode>
     </ProjectReference>
+    <PackageReference>
+      <Mode>External</Mode>
+    </PackageReference>
     <ArtifactReference>
       <Mode>External</Mode>
     </ArtifactReference>

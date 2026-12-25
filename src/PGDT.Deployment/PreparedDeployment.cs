@@ -40,7 +40,7 @@ public sealed record PreparedDeployment(
     {
         ArgumentNullException.ThrowIfNull(content);
         var plan = DeploymentPlanner.Plan(kinds, comparison, content.Target.PostgresVersion, content.Source.PostgresVersion);
-        var checks = await Preflight.RunAsync(Preflight.Checks, new(plan, connection, !content.PreDeploymentScripts.IsEmpty), isPublish, cancellationToken);
+        var checks = await Preflight.RunAsync(Preflight.Checks, new(kinds, plan, connection, !content.PreDeploymentScripts.IsEmpty) { References = content.Source.References }, isPublish, cancellationToken);
         var diagnostics = new DiagnosticBag();
         diagnostics.AddRange(plan.Diagnostics);
         diagnostics.AddRange(checks.SelectMany(check => check.Diagnostics));

@@ -89,7 +89,7 @@ The references of the project are in the service `ReferencedExtensions`.
 - A file listed twice is compiled once, even when its path is written in two ways: MSBuild patterns often overlap. Every path of the manifest can have the separator of Windows.
 - The output is a Package. `name` is by default the name of the output file, and `version` is `1.0.0`.
 - An extension has a `name` for a built-in pack, or a `path` for another one. Its `version` is optional: PGDT3016 warns when the pack describes another one.
-- A package has a `path`, and a `mode`: `external` (by default) or `merge`. See [sdk-and-package.md](sdk-and-package.md).
+- A package has a `path`, and a `mode`: `external` (by default) or `merge`. `nuGetId` is the NuGet package that contained it, for messages. See [sdk-and-package.md](sdk-and-package.md).
 - Kinds of items: `build`, `preDeploy` and `postDeploy`, in the order in which they run; `refactorlog`, whose files are put together ([refactorlog.md](../user/reference/refactorlog.md)).
 
 Change `BuildManifest.SchemaVersion` when an older reader would be wrong.

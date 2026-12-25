@@ -224,7 +224,9 @@ public sealed class BuildManifest
         {
             var log = Refactorlog.Merge(FilesOf(ManifestItemKind.Refactorlog).Select(file => Refactorlog.Read(file.Content, file.Path, diagnostics)).OfType<Refactorlog>());
             diagnostics.AddRange(log.FindUnknownKinds(kinds));
-            return log;
+
+            // The project deploys the elements of a merged Package, so it renames them too.
+            return Refactorlog.Merge([log, .. references.Refactorlogs]);
         }
     }
 
@@ -313,6 +315,8 @@ internal sealed record ManifestReference
     public string? Version { get; init; }
 
     public PackageReferenceMode Mode { get; init; }
+
+    public string? NuGetId { get; init; }
 }
 
 [JsonSourceGenerationOptions(

@@ -159,6 +159,7 @@ public sealed class WriteBuildManifest : Microsoft.Build.Utilities.Task
                 json.Member("kind").Text("package");
                 json.Member("path").Text(package.ItemSpec);
                 json.Member("mode").Text(mode.Equals("Merge", StringComparison.OrdinalIgnoreCase) ? "merge" : "external");
+                WriteOptional(json, "nuGetId", package.GetMetadata("NuGetPackageId"));
             });
         }
     }

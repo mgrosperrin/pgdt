@@ -80,6 +80,19 @@ public sealed class SdkFixture : IDisposable
         return (process.ExitCode, await output + await error);
     }
 
+    /// <summary>The MSBuild of Visual Studio, or <see langword="null"/> when it is not installed.</summary>
+    public async Task<string?> FindVisualStudioAsync()
+    {
+        var finder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86), "Microsoft Visual Studio", "Installer", "vswhere.exe");
+        if (!OperatingSystem.IsWindows() || !File.Exists(finder))
+        {
+            return null;
+        }
+
+        var (_, found) = await RunAsync(CreateDirectory(), ["-latest", "-prerelease", "-products", "*", "-find", @"MSBuild\**\Bin\MSBuild.exe"], finder);
+        return found.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).FirstOrDefault();
+    }
+
     public void Dispose() => Directory.Delete(_root, recursive: true);
 
     internal static string RepositoryRoot([CallerFilePath] string path = "") => Path.GetFullPath(Path.Combine(Path.GetDirectoryName(path)!, "..", ".."));
@@ -98,6 +111,11 @@ internal sealed class Workspace(SdkFixture sdk)
           <PropertyGroup>{properties}</PropertyGroup>
           <ItemGroup>{items}</ItemGroup>
         </Project>
+        """);
+
+    /// <summary>Adds a NuGet feed for the packages of the test, in the folder <c>feed</c>.</summary>
+    public Workspace Feed() => File("feed/.keep", "").File("nuget.config", """
+        <configuration><packageSources><add key="feed" value="feed" /></packageSources></configuration>
         """);
 
     public Workspace File(string path, string text)

@@ -1,0 +1,10 @@
+<Project Sdk="PGDT.Sdk">
+
+  <!-- Deploys the shell and the plugins together. -->
+  <ItemGroup>
+    <PackageReference Include="Sample.Shell.Db" Version="[2.1,3.0)" Mode="Merge" />
+    <ProjectReference Include="../Billing/Billing.pgproj" Mode="Merge" />
+    <ProjectReference Include="../Planning/Planning.pgproj" Mode="Merge" />
+  </ItemGroup>
+
+</Project>

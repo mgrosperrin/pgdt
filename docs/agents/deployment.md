@@ -76,6 +76,12 @@ The check of the data uses the new names, so it first does the renames in a tran
 
 They run after planning, and not before as the plan of step 09 said: both checks need to know the operations.
 
+### References
+
+A Provided element is never in the plan, so `ReferencesCheck` looks at it: each one that an element of the project depends on must be in the Target. A missing one is PGDT4016, a different one PGDT4017. The check reads the dependency edges, and ignores the filters of the publish. **An edge that a kind forgets is therefore a check that nobody does.** Without a connection, between two packages, there is no check.
+
+`DropGuardCheck` (PGDT4018) stops `dropObjectsNotInSource` without `includeSchemas` when the project has an `External` reference.
+
 ## The executor
 
 - It runs the statements of the script one by one, and tells which step starts.

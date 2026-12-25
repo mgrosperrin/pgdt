@@ -27,6 +27,10 @@
     <value>The name {schema} is reserved: PostgreSQL keeps it for its own schemas. Choose another one.</value>
     <comment>schema: a name.</comment>
   </data>
+  <data name="PGDT3019" xml:space="preserve">
+    <value>{element} cannot be in the schema {schema}, which belongs to the package {package}. Create it in a schema of this project, or set Mode="Merge" on the reference to deploy the package with this project.</value>
+    <comment>element, schema, package: names. Mode="Merge" is what to type.</comment>
+  </data>
   <data name="property.owner" xml:space="preserve">
     <value>owner</value>
     <comment>The role that owns an object. Shown in sentences and lists.</comment>

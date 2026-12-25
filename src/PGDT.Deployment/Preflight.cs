@@ -2,17 +2,25 @@ using System.Collections.Immutable;
 using System.Globalization;
 using Npgsql;
 using NpgsqlTypes;
+using PGDT.Comparison;
 using PGDT.Core.Diagnostics;
 using PGDT.Core.Kinds;
 using PGDT.Core.Messages;
+using PGDT.Core.Modeling;
+using PGDT.Package;
 
 namespace PGDT.Deployment;
 
 /// <summary>What a preflight check can see.</summary>
+/// <param name="Kinds">The element kinds of both sides.</param>
 /// <param name="Plan">What would run.</param>
 /// <param name="Connection">An open connection to the Target, or <see langword="null"/> when it is not a database.</param>
 /// <param name="HasPreDeploymentScripts">Whether scripts of the project run before the plan, and can change the data.</param>
-public sealed record PreflightContext(DeploymentPlan Plan, NpgsqlConnection? Connection, bool HasPreDeploymentScripts = false);
+public sealed record PreflightContext(ElementKindRegistry Kinds, DeploymentPlan Plan, NpgsqlConnection? Connection, bool HasPreDeploymentScripts = false)
+{
+    /// <summary>What the Package of the Source needs.</summary>
+    public ImmutableArray<PackageReference> References { get; init; } = [];
+}
 
 /// <summary>
 /// Looks for what would make a deployment fail or do harm, before anything is written or runs. An error stops the
@@ -39,7 +47,7 @@ public sealed record PreflightResult(Message Description, ImmutableArray<Diagnos
 public static class Preflight
 {
     /// <summary>The checks of every deployment.</summary>
-    public static ImmutableArray<IPreflightCheck> Checks { get; } = [new RolesCheck(), new DataLossCheck()];
+    public static ImmutableArray<IPreflightCheck> Checks { get; } = [new ReferencesCheck(), new DropGuardCheck(), new RolesCheck(), new DataLossCheck()];
 
     /// <summary>Runs checks.</summary>
     /// <param name="checks">Normally <see cref="Checks"/>.</param>
@@ -59,6 +67,116 @@ public static class Preflight
         }
 
         return results.ToImmutable();
+    }
+}
+
+/// <summary>
+/// The database has what the project uses of the Packages that it references, and does not deploy (ADR 0011). Nothing in
+/// the database says which version of a Package it has (ADR 0003), so this looks at the elements.
+/// </summary>
+public sealed class ReferencesCheck : IPreflightCheck
+{
+    /// <summary>PGDT4016: the Target does not have what a referenced Package provides.</summary>
+    public static readonly DiagnosticDescriptor MissingElements = new("PGDT4016", DiagnosticSeverity.Error);
+
+    /// <summary>PGDT4017: the Target has something else than what a referenced Package says.</summary>
+    public static readonly DiagnosticDescriptor OtherElement = new("PGDT4017", DiagnosticSeverity.Warning);
+
+    /// <inheritdoc />
+    public Message Description => DeploymentMessages.PreflightReferences();
+
+    /// <inheritdoc />
+    public Task CheckAsync(PreflightContext context, DiagnosticBag diagnostics, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        ArgumentNullException.ThrowIfNull(diagnostics);
+
+        // A Package only knows what it uses itself, so it cannot tell what is missing.
+        if (context.Connection is null)
+        {
+            return Task.CompletedTask;
+        }
+
+        // Not from the comparison: options can leave out the schemas of others.
+        var (source, target) = (context.Plan.Comparison.Context.Source, context.Plan.Comparison.Context.Target);
+        var used = source.Dependencies.Dependencies
+            .Where(dependency => ProviderOf(dependency.Dependent) is null && ProviderOf(dependency.DependsOn) is not null)
+            .Select(dependency => dependency.DependsOn).Distinct().Order()
+            .GroupBy(id => source.TopLevelOf(id)).ToLookup(element => ProviderOf(element.Key)!);
+        var comparer = new ElementComparer(context.Kinds, context.Plan.Comparison.Context);
+        foreach (var package in used)
+        {
+            var name = NameOf(package.Key, context.References);
+            var missing = new List<ElementId>();
+            foreach (var element in package)
+            {
+                if (target.Find(element.Key) is not { } current)
+                {
+                    missing.Add(element.Key);
+                    continue;
+                }
+
+                missing.AddRange(element.Where(id => target.Find(id) is null));
+                foreach (var difference in Flatten(comparer.Compare(source.Find(element.Key), current)).Where(difference => difference.Kind == DifferenceKind.Alter && element.Contains(difference.Id)))
+                {
+                    foreach (var property in difference.Properties.Where(property => !property.IsUnverifiable && property.Property != ElementProperty.Comment))
+                    {
+                        diagnostics.Add(new(OtherElement, null, DeploymentMessages.PGDT4017(difference.Id, name, ComparisonReport.Describe(property))));
+                    }
+                }
+            }
+
+            if (missing.Count > 0)
+            {
+                diagnostics.Add(new(MissingElements, null, DeploymentMessages.PGDT4016(name, string.Join(", ", missing.Order().Select(id => id.ToDisplay())))));
+            }
+        }
+
+        return Task.CompletedTask;
+
+        string? ProviderOf(ElementId id) => source.Find(source.TopLevelOf(id))?.Provider?.Name;
+
+        static IEnumerable<Difference> Flatten(Difference? difference) => difference is null ? [] : difference.Children.SelectMany(Flatten).Prepend(difference);
+    }
+
+    /// <summary>A Package, with what its users call it.</summary>
+    internal static Message NameOf(string package, ImmutableArray<PackageReference> references)
+    {
+        var reference = references.FirstOrDefault(reference => reference.Kind == PackageReferenceKind.Package && reference.Name == package) ?? new(PackageReferenceKind.Package, package, "");
+        return reference.NuGetId is { } id && !id.Equals(package, StringComparison.OrdinalIgnoreCase)
+            ? DeploymentMessages.ReferenceNuget(package, reference.Version ?? "", id)
+            : DeploymentMessages.ReferencePackage(package, reference.Version ?? "");
+    }
+}
+
+/// <summary>
+/// A project that shares its database does not drop what it does not know, unless it says which schemas are its own
+/// (ADR 0011): the rest can belong to other projects. A project that merges what it references owns all of it.
+/// </summary>
+public sealed class DropGuardCheck : IPreflightCheck
+{
+    /// <summary>PGDT4018: a project with references would drop everything that it does not know.</summary>
+    public static readonly DiagnosticDescriptor NoSchemas = new("PGDT4018", DiagnosticSeverity.Error);
+
+    /// <inheritdoc />
+    public Message Description => DeploymentMessages.PreflightDropGuard();
+
+    /// <inheritdoc />
+    public Task CheckAsync(PreflightContext context, DiagnosticBag diagnostics, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        ArgumentNullException.ThrowIfNull(diagnostics);
+        var options = context.Plan.Comparison.Context.Options;
+        var packages = context.References.Where(reference => reference is { Kind: PackageReferenceKind.Package, Mode: PackageReferenceMode.External, RequiredBy: null }).Select(reference => reference.Name).ToList();
+        if (packages.Count > 0 && options.Get(DeploymentOptions.DropObjectsNotInSource) && options.Get(ComparisonOptions.IncludeSchemas).IsEmpty)
+        {
+            string[] schemas = [.. context.Plan.Comparison.Context.Source.Elements
+                .Where(element => element.Provider is null && context.Kinds.FindRenamer(element.Id.Kind)?.IsNamespace == true).Select(element => element.Id.Name.Name)];
+            diagnostics.Add(new(NoSchemas, null, DeploymentMessages.PGDT4018(string.Join(", ", packages),
+                schemas.Length == 0 ? DeploymentMessages.DropGuardNoSchema() : DeploymentMessages.DropGuardSchemas(string.Join(",", schemas)))));
+        }
+
+        return Task.CompletedTask;
     }
 }
 

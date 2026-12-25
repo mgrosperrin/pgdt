@@ -4,6 +4,7 @@ using PGDT.Catalogs;
 using PGDT.Core.Diagnostics;
 using PGDT.Core.Kinds;
 using PGDT.Core.Modeling;
+using PGDT.Core.Refactoring;
 using PGDT.Package;
 
 namespace PGDT.Compilation;
@@ -14,6 +15,7 @@ internal sealed class ReferenceLoader(BuildManifest manifest, string directory, 
     private readonly Dictionary<string, ReferencedExtension> _extensions = new(StringComparer.Ordinal);
     private readonly Dictionary<string, ReferencedPackage> _packages = new(StringComparer.Ordinal);
     private readonly List<PackageReference> _references = [];
+    private readonly List<Refactorlog> _refactorlogs = [];
 
     public IEnumerable<ReferencedExtension> Extensions => _extensions.Values;
 
@@ -21,6 +23,9 @@ internal sealed class ReferenceLoader(BuildManifest manifest, string directory, 
 
     /// <summary>What the Package of the project says that it needs.</summary>
     public ImmutableArray<PackageReference> References => [.. _references];
+
+    /// <summary>The names that the elements of the merged Packages had.</summary>
+    public IEnumerable<Refactorlog> Refactorlogs => _refactorlogs;
 
     public void Load(IEnumerable<ManifestReference> references)
     {
@@ -57,8 +62,14 @@ internal sealed class ReferenceLoader(BuildManifest manifest, string directory, 
 
         // What a merged Package needs, the project needs.
         _references.AddRange(needed
-            .Where(item => item is { Mode: PackageReferenceMode.Merge, Reference: { Kind: PackageReferenceKind.Package, Mode: PackageReferenceMode.External } })
+            .Where(item => item is { Mode: PackageReferenceMode.Merge, Reference: { Kind: PackageReferenceKind.Package, Mode: PackageReferenceMode.External, RequiredBy: null } })
             .Select(item => item.Reference).DistinctBy(reference => reference.Name)
+            .Where(reference => !_references.Any(known => IsSame(known, reference))).ToArray());
+
+        // Only to say it: the project cannot use them (ADR 0011).
+        _references.AddRange(needed
+            .Where(item => item is { Mode: PackageReferenceMode.External, Reference: { Kind: PackageReferenceKind.Package, Mode: PackageReferenceMode.External } })
+            .Select(item => item.Reference with { RequiredBy = item.Package }).OrderBy(reference => reference.RequiredBy, StringComparer.Ordinal).DistinctBy(reference => reference.Name)
             .Where(reference => !_references.Any(known => IsSame(known, reference))).ToArray());
 
         static bool IsSame(PackageReference left, PackageReference right) => left.Kind == right.Kind && left.Name == right.Name;
@@ -99,7 +110,11 @@ internal sealed class ReferenceLoader(BuildManifest manifest, string directory, 
 
             needed.AddRange(reader.ReadReferences().Select(item => (name, reference.Mode, item)));
             _packages.Add(name, new(name, reference.Mode, model));
-            _references.Add(new(PackageReferenceKind.Package, name, reader.Manifest.Version, reference.Mode));
+            _references.Add(new(PackageReferenceKind.Package, name, reader.Manifest.Version, reference.Mode, reference.NuGetId));
+            if (reference.Mode == PackageReferenceMode.Merge)
+            {
+                _refactorlogs.Add(reader.ReadRefactorlog(diagnostics));
+            }
         }
         catch (InvalidPackageException exception)
         {

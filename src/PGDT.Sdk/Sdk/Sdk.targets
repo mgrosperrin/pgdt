@@ -5,6 +5,13 @@
     <PackageName Condition="'$(PackageName)' == ''">$(MSBuildProjectName)</PackageName>
     <AssemblyName>$(PackageName)</AssemblyName>
     <TargetExt>.pgpac</TargetExt>
+    <!-- NU5128: there is no assembly for the framework of the dependencies. -->
+    <NoWarn>$(NoWarn);NU5128</NoWarn>
+    <!-- The same project gives the same NuGet package: the date of its files is the one of the files in a .pgpac. -->
+    <DeterministicTimestamp Condition="'$(DeterministicTimestamp)' == ''">1980-01-01T00:00:00Z</DeterministicTimestamp>
+    <Description Condition="'$(Description)' == '' and '$(PackageDescription)' == ''">The structure of the PostgreSQL database $(PackageName), for projects of PostgreSQL Data Tools (PGDT).</Description>
+    <PackageTags Condition="'$(PackageTags)' == ''">postgresql;pgdt</PackageTags>
+    <TargetsForTfmSpecificContentInPackage>$(TargetsForTfmSpecificContentInPackage);PgdtAddToNuGetPackage</TargetsForTfmSpecificContentInPackage>
   </PropertyGroup>
 
   <!-- A script that runs before or after the deployment defines nothing. -->
@@ -27,6 +34,7 @@
   </PropertyGroup>
 
   <UsingTask TaskName="PGDT.Build.WriteBuildManifest" AssemblyFile="$(PgdtTasks)" />
+  <UsingTask TaskName="PGDT.Build.FindReferencedPackages" AssemblyFile="$(PgdtTasks)" />
   <UsingTask TaskName="PGDT.Build.CompileDatabaseProject" AssemblyFile="$(PgdtTasks)" />
 
   <!--
@@ -44,11 +52,27 @@
     </TargetPathWithTargetPlatformMoniker>
   </ItemDefinitionGroup>
   <PropertyGroup>
-    <PgdtResolveReferencesDependsOn>ResolveProjectReferences;$(PgdtResolveReferencesDependsOn)</PgdtResolveReferencesDependsOn>
+    <PgdtResolveReferencesDependsOn>ResolveProjectReferences;PgdtResolveNuGetPackages;$(PgdtResolveReferencesDependsOn)</PgdtResolveReferencesDependsOn>
   </PropertyGroup>
-  <Target Name="PgdtResolveReferences" DependsOnTargets="$(PgdtResolveReferencesDependsOn)">
+  <Target Name="PgdtResolveReferences" DependsOnTargets="$(PgdtResolveReferencesDependsOn)" Returns="@(PgdtPackage)">
     <ItemGroup>
-      <PgdtPackage Include="@(PgdtReferencedPackage);@(ArtifactReference)" />
+      <PgdtPackage Include="@(PgdtReferencedPackage)" From="project" />
+      <PgdtPackage Include="@(ArtifactReference)" From="file" />
+    </ItemGroup>
+  </Target>
+
+  <!-- A NuGet package that has a database package says where it is, in the file PackageContent.props of this folder. -->
+  <Target Name="PgdtResolveNuGetPackages">
+    <PGDT.Build.FindReferencedPackages References="@(PackageReference)" Files="@(PgdtNuGetFile)">
+      <Output TaskParameter="Packages" ItemName="PgdtPackage" />
+    </PGDT.Build.FindReferencedPackages>
+  </Target>
+
+  <!-- NuGet imports build/<id>.props in the projects that reference the package, and not in those that depend on them. -->
+  <Target Name="PgdtAddToNuGetPackage">
+    <ItemGroup>
+      <TfmSpecificPackageFile Include="@(IntermediateAssembly->'%(FullPath)')" PackagePath="pgpac/$(PackageId).pgpac" />
+      <TfmSpecificPackageFile Include="$(MSBuildThisFileDirectory)PackageContent.props" PackagePath="build/$(PackageId).props" />
     </ItemGroup>
   </Target>
 

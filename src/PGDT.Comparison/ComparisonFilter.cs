@@ -36,6 +36,12 @@ public sealed class ComparisonFilter
                 || FileSystemName.MatchesSimpleExpression(pattern, WithoutQuotes(id), ignoreCase: false));
     }
 
+    /// <summary>
+    /// Whether an element that only the Target has is compared. When someone names the schemas to compare, an extension of
+    /// another project is not something to drop: it is in no schema.
+    /// </summary>
+    public bool IncludesUnknown(ElementId id) => Includes(id) && (_included.IsEmpty || _kinds.Get(id.Kind).SchemaOf(id) is not null);
+
     // Nobody writes the quotes of uuid-ossp.
     private static string WithoutQuotes(ElementId id) => string.Join('.', id.Name.Parts) + (id.Signature is null ? "" : $"({id.Signature})");
 }
