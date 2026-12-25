@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <data name="collation.displayName" xml:space="preserve">
+    <value>collation</value>
+    <comment>A kind of database object: how texts are sorted. Shown in sentences and lists.</comment>
+  </data>
+  <data name="collation.property.provider" xml:space="preserve">
+    <value>provider</value>
+    <comment>The library that sorts. Shown in sentences and lists.</comment>
+  </data>
+  <data name="collation.property.locale" xml:space="preserve">
+    <value>locale</value>
+    <comment>A language and a country. Shown in sentences and lists.</comment>
+  </data>
+  <data name="collation.property.characterType" xml:space="preserve">
+    <value>locale of the characters</value>
+    <comment>Tells upper case from lower case. Shown in sentences and lists.</comment>
+  </data>
+  <data name="collation.property.isNondeterministic" xml:space="preserve">
+    <value>not deterministic</value>
+    <comment>Two texts with other characters can be equal. Shown in sentences and lists.</comment>
+  </data>
+  <data name="collation.property.rules" xml:space="preserve">
+    <value>rules</value>
+    <comment>Shown in sentences and lists.</comment>
+  </data>
+  <data name="reason.unknownProvider" xml:space="preserve">
+    <value>The provider {provider} does not exist.</value>
+    <comment>provider: a name in SQL.</comment>
+  </data>
+  <data name="reason.unknownLocale" xml:space="preserve">
+    <value>The locale {locale} does not exist for the provider builtin.</value>
+    <comment>locale: a name. builtin is SQL.</comment>
+  </data>
+  <data name="reason.twoLocales" xml:space="preserve">
+    <value>LOCALE replaces LC_COLLATE and LC_CTYPE, and cannot be next to them.</value>
+    <comment>Options of SQL, never translated.</comment>
+  </data>
+  <data name="reason.nondeterministic" xml:space="preserve">
+    <value>Only the provider icu can have DETERMINISTIC = false.</value>
+    <comment>SQL, never translated.</comment>
+  </data>
+  <data name="reason.rules" xml:space="preserve">
+    <value>Only the provider icu can have RULES.</value>
+    <comment>SQL, never translated.</comment>
+  </data>
+</root>

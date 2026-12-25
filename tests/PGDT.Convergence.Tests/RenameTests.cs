@@ -94,6 +94,30 @@ public class RenameTests(PostgresFixture postgres)
         ALTER TABLE app.calls OWNER TO app_owner;
         GRANT SELECT, UPDATE (code) ON app.parent TO app_reader;
         ALTER DEFAULT PRIVILEGES FOR ROLE app_owner IN SCHEMA app GRANT SELECT ON TABLES TO app_reader;
+        CREATE COLLATION app.sorted (LOCALE = 'C');
+        COMMENT ON COLLATION app.sorted IS 'o';
+        CREATE DOMAIN app.word AS text COLLATE app.sorted DEFAULT 'a' CHECK (VALUE < 'z' COLLATE app.sorted);
+        CREATE TYPE app.words AS RANGE (SUBTYPE = text, COLLATION = app.sorted);
+        CREATE TYPE app.entry AS (word text COLLATE app.sorted);
+        CREATE TABLE app.dictionary (word text COLLATE app.sorted DEFAULT 'a', plain text, CONSTRAINT words CHECK (plain > 'a' COLLATE app.sorted)) PARTITION BY RANGE (plain COLLATE app.sorted);
+        CREATE INDEX dictionary_plain ON app.dictionary (plain COLLATE app.sorted, (plain || 'x') COLLATE app.sorted);
+        CREATE VIEW app.sorted_words AS SELECT word, plain COLLATE app.sorted AS plain FROM app.dictionary ORDER BY plain COLLATE app.sorted;
+        CREATE FUNCTION app.first(a text) RETURNS boolean LANGUAGE sql AS 'SELECT a < ''b'' COLLATE app.sorted';
+        CREATE FUNCTION app.second() RETURNS void LANGUAGE plpgsql AS 'DECLARE a text COLLATE app.sorted; BEGIN a := ''x''; END';
+        CREATE FUNCTION app.keep_mood(state app.mood, value app.mood) RETURNS app.mood LANGUAGE sql IMMUTABLE AS 'SELECT $2';
+        CREATE FUNCTION app.done(state app.mood) RETURNS app.mood LANGUAGE sql IMMUTABLE AS 'SELECT $1';
+        CREATE FUNCTION app.done(state int) RETURNS int LANGUAGE sql IMMUTABLE AS 'SELECT $1';
+        CREATE AGGREGATE app.last_mood(app.mood) (SFUNC = app.keep_mood, STYPE = app.mood, FINALFUNC = app.done);
+        CREATE AGGREGATE app.last_mood(int) (SFUNC = int4pl, STYPE = int, FINALFUNC = app.done);
+        COMMENT ON AGGREGATE app.last_mood(app.mood) IS 'a';
+        GRANT EXECUTE ON FUNCTION app.last_mood(app.mood) TO app_reader;
+        CREATE VIEW app.last_moods AS SELECT app.last_mood(mood ORDER BY id) AS mood, app.last_mood(id) AS id FROM app.parent;
+        CREATE FUNCTION app.watch() RETURNS event_trigger LANGUAGE plpgsql AS 'BEGIN END';
+        CREATE STATISTICS app.by_code (mcv) ON id, code, (app.twice(id) + 1), (mood = 'fine') FROM app.parent;
+        ALTER STATISTICS app.by_code SET STATISTICS 100;
+        CREATE EVENT TRIGGER watch ON sql_drop EXECUTE FUNCTION app.watch();
+        ALTER EVENT TRIGGER watch DISABLE;
+        COMMENT ON EVENT TRIGGER watch IS 'e';
         COMMENT ON FUNCTION app.twice(app.positive) IS 'f';
         COMMENT ON PROCEDURE app.add_child IS 'p';
         COMMENT ON VIEW app.people IS 'v';
@@ -122,6 +146,15 @@ public class RenameTests(PostgresFixture postgres)
             ("enum:app.mood", "enum:app.new"),
             ("enum:app.mood", "enum:other.mood"),
             ("enum-value:app.mood.fine", "enum-value:app.mood.new"),
+            ("collation:app.sorted", "collation:app.new"),
+            ("collation:app.sorted", "collation:other.sorted"),
+            ("aggregate:app.last_mood(app.mood)", "aggregate:app.new(app.mood)"),
+            ("aggregate:app.last_mood(app.mood)", "aggregate:other.last_mood(app.mood)"),
+            ("statistics:app.by_code", "statistics:app.new"),
+            ("statistics:app.by_code", "statistics:other.by_code"),
+            ("event-trigger:watch", "event-trigger:new"),
+            ("function:app.watch()", "function:app.new()"),
+            ("function:app.done(app.mood)", "function:app.new(app.mood)"),
             ("composite-type:app.pair", "composite-type:app.new"),
             ("composite-type:app.pair", "composite-type:other.pair"),
             ("attribute:app.pair.a", "attribute:app.pair.new"),

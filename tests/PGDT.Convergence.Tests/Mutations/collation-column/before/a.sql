@@ -1,0 +1,1 @@
+CREATE COLLATION c (LOCALE = 'C'); CREATE TABLE t (a text COLLATE c, b text); CREATE INDEX i ON t (a);

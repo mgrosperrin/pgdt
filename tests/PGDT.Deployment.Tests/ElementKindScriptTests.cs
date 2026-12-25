@@ -5,6 +5,8 @@ using PGDT.Core.Diagnostics;
 using PGDT.Core.Modeling;
 using PGDT.Core.Options;
 using PGDT.Elements;
+using PGDT.Elements.Aggregates;
+using PGDT.Elements.Collations;
 using PGDT.Elements.Indexes;
 using PGDT.Elements.Routines;
 using PGDT.Elements.Schemas;
@@ -273,6 +275,55 @@ public sealed class ElementKindScriptTests
             """;
 
         Snapshot.Sql(Script(Source, Target, (PolicyKind.IdOf(new("app", "t"), "old_name"), PolicyKind.IdOf(new("app", "t"), "new_name"))));
+    }
+
+    [Fact]
+    public void Collations()
+    {
+        const string Common = "CREATE SCHEMA app;";
+        const string Source = Common + """
+            CREATE COLLATION app.added (LC_COLLATE = 'C', LC_CTYPE = 'POSIX'); COMMENT ON COLLATION app.added IS 'x';
+            CREATE COLLATION app.changed (PROVIDER = icu, LOCALE = 'de-u-ks-level2', DETERMINISTIC = false, RULES = '&a < b'); COMMENT ON COLLATION app.changed IS 'y';
+            CREATE COLLATION app.new_name (LOCALE = 'C'); COMMENT ON COLLATION app.new_name IS 'z';
+            CREATE TYPE app.pair AS (a text COLLATE app.changed); CREATE DOMAIN app.word AS text COLLATE app.changed;
+            CREATE TABLE app.t (a text COLLATE app.changed DEFAULT 'x', b app.word); CREATE INDEX t_a ON app.t (a);
+            """;
+        const string Target = Common + """
+            CREATE COLLATION app.changed (LOCALE = 'C'); CREATE COLLATION app.old_name (LOCALE = 'C'); CREATE COLLATION app.dropped (LOCALE = 'C');
+            CREATE TYPE app.pair AS (a text COLLATE app.changed); CREATE DOMAIN app.word AS text COLLATE app.changed;
+            CREATE TABLE app.t (a text COLLATE app.changed DEFAULT 'x', b app.word); CREATE INDEX t_a ON app.t (a);
+            """;
+
+        Snapshot.Sql(Script(Source, Target, (new(CollationKind.KindId, new("app", "old_name")), new(CollationKind.KindId, new("app", "new_name")))));
+    }
+
+    [Fact]
+    public void Aggregates_statistics_and_event_triggers()
+    {
+        const string Common = """
+            CREATE SCHEMA app; CREATE TABLE app.t (a int, b int, c text); CREATE FUNCTION app.add(a int, b int) RETURNS int LANGUAGE sql AS 'SELECT a + b';
+            CREATE FUNCTION app.watch() RETURNS event_trigger LANGUAGE plpgsql AS 'BEGIN END';
+            """;
+        const string Source = Common + """
+            CREATE AGGREGATE app.added(VARIADIC "any" ORDER BY VARIADIC "any") (SFUNC = ordered_set_transition_multi, STYPE = internal, FINALFUNC = rank_final, FINALFUNC_EXTRA, HYPOTHETICAL);
+            CREATE AGGREGATE app.changed(a int) (SFUNC = app.add, STYPE = int, INITCOND = '0', SSPACE = 8, SORTOP = <, PARALLEL = SAFE, COMBINEFUNC = app.add, MSFUNC = app.add, MINVFUNC = int4mi, MSTYPE = int);
+            CREATE AGGREGATE app.replaced(int) (SFUNC = int8pl, STYPE = bigint); COMMENT ON AGGREGATE app.replaced(int) IS 'x'; GRANT EXECUTE ON FUNCTION app.replaced(int) TO reader;
+            CREATE AGGREGATE app.new_name(*) (SFUNC = int8inc, STYPE = bigint, INITCOND = 0);
+            CREATE VIEW app.v AS SELECT app.replaced(a) AS a, app.changed(b) AS b FROM app.t;
+            CREATE STATISTICS app.stats_added (mcv) ON a, lower(c) FROM app.t; ALTER STATISTICS app.stats_added SET STATISTICS 50; COMMENT ON STATISTICS app.stats_added IS 'x';
+            CREATE STATISTICS app.stats_changed ON a, b FROM app.t; ALTER STATISTICS app.stats_changed OWNER TO bob;
+            CREATE EVENT TRIGGER added ON ddl_command_end WHEN TAG IN ('create table') EXECUTE FUNCTION app.watch(); ALTER EVENT TRIGGER added ENABLE ALWAYS; ALTER EVENT TRIGGER added OWNER TO bob;
+            CREATE EVENT TRIGGER changed ON sql_drop EXECUTE FUNCTION app.watch(); ALTER EVENT TRIGGER changed DISABLE; COMMENT ON EVENT TRIGGER changed IS 'x';
+            """;
+        const string Target = Common + """
+            CREATE AGGREGATE app.changed(a int) (SFUNC = app.add, STYPE = int); CREATE AGGREGATE app.replaced(int) (SFUNC = app.add, STYPE = int);
+            CREATE AGGREGATE app.old_name(*) (SFUNC = int8inc, STYPE = bigint, INITCOND = 0); CREATE AGGREGATE app.dropped(int) (SFUNC = app.add, STYPE = int);
+            CREATE VIEW app.v AS SELECT app.replaced(a) AS a, app.changed(b) AS b FROM app.t;
+            CREATE STATISTICS app.stats_changed ON a, b FROM app.t; ALTER STATISTICS app.stats_changed SET STATISTICS 5; CREATE STATISTICS app.stats_dropped ON a, b FROM app.t;
+            CREATE EVENT TRIGGER changed ON sql_drop EXECUTE FUNCTION app.watch(); CREATE EVENT TRIGGER dropped ON sql_drop EXECUTE FUNCTION app.watch();
+            """;
+
+        Snapshot.Sql(Script(Source, Target, (new(AggregateKind.KindId, new("app", "old_name"), ""), new(AggregateKind.KindId, new("app", "new_name"), ""))));
     }
 
     private static string Script(string source, string target, params (ElementId From, ElementId To)[] renames) => Script(source, target, options => options, renames);

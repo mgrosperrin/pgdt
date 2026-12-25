@@ -214,13 +214,13 @@ public static class ModelRenamer
             }
         }
 
-        // The sequences of a table go to its new schema with it. Its partitions do not.
+        // The sequences of a table go to its new schema with it. Its partitions and its extended statistics do not.
         void FollowOwned(Element owner)
         {
             foreach (var id in owner.SelfAndDescendants().SelectMany(element => model.Dependencies.DependentsOf(element.Id))
                 .Where(dependency => dependency.Kind == DependencyKind.Automatic).Select(dependency => dependency.Dependent))
             {
-                if (model.Find(id) is { } found && model.ParentOf(id) is null && id.Kind != from.Kind && !ids.ContainsKey(id) && id.Name.Parts.Length == 2 && id.Name.Parts[0] == from.Name.Parts[0])
+                if (model.Find(id) is { } found && model.ParentOf(id) is null && kinds.FindRenamer(id.Kind)?.FollowsOwner == true && !ids.ContainsKey(id) && id.Name.Parts.Length == 2 && id.Name.Parts[0] == from.Name.Parts[0])
                 {
                     Follow(found, new(id.Kind, new(to.Name.Parts[0], id.Name.Name), id.Signature));
                 }

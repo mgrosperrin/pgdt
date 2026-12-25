@@ -2,6 +2,7 @@ using System.Collections.Immutable;
 using System.Globalization;
 using PGDT.Comparison.Normalization;
 using PGDT.Core.Modeling;
+using PGDT.Elements.Aggregates;
 using PGDT.Elements.Types;
 using PgSqlParser;
 
@@ -98,8 +99,8 @@ internal static class RoutineDefinition
         Cost, Rows, Support, Transforms, Settings, BodyPosition, BodySearchPath, ResolvedBody, RowColumns, DeclaredTypes,
     ];
 
-    /// <summary>Whether a kind is a function or a procedure.</summary>
-    public static bool IsRoutine(string? kind) => kind is FunctionKind.KindId or ProcedureKind.KindId;
+    /// <summary>Whether a kind is a function, a procedure or an aggregate.</summary>
+    public static bool IsRoutine(string? kind) => kind is FunctionKind.KindId or ProcedureKind.KindId or AggregateKind.KindId;
 
     /// <summary>The arguments of an element.</summary>
     public static ImmutableArray<RoutineArgument> ArgumentsOf(Element routine) => RoutineArgument.Read(routine.Get(Arguments));

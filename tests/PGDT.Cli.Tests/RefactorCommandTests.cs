@@ -160,6 +160,21 @@ public sealed class RefactorCommandTests : IDisposable
         Run("", "refactor", "prune", "--project", "project.json").Error.Should().Contain("--before or --all");
     }
 
+    [Theory, UnitTest]
+    [InlineData("public.add")]
+    [InlineData("function:public.add(integer, integer)")]
+    [InlineData("function:public.add(integer,integer)")]
+    public void A_function_keeps_its_arguments(string element)
+    {
+        WriteFile("a.sql", "CREATE FUNCTION add(int, int) RETURNS int LANGUAGE sql AS 'SELECT 1'; CREATE AGGREGATE total(int) (SFUNC = add, STYPE = int);\n");
+        WriteProject("a.sql");
+
+        Run("", "refactor", "rename", "--project", "project.json", "--element", element, "--to", "plus").Code.Should().Be(ExitCode.Success);
+
+        File.ReadAllText(PathOf("a.sql")).Should().Be("CREATE FUNCTION plus(int, int) RETURNS int LANGUAGE sql AS 'SELECT 1'; CREATE AGGREGATE total(int) (SFUNC = plus, STYPE = int);\n");
+        File.ReadAllText(PathOf("p.refactorlog.json")).Should().Contain("add(integer, integer)").And.Contain("plus(integer, integer)");
+    }
+
     private static string WithoutTimes(string output) =>
         System.Text.RegularExpressions.Regex.Replace(output.ReplaceLineEndings("\n"), @"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ", "TIME");
 

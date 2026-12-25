@@ -1,0 +1,14 @@
+{
+  "$schema": "../../../../docs/schemas/template.schema.json",
+  "name": "PostgreSQL Aggregate",
+  "description": "A script that creates an aggregate and its function: it makes one value from many rows.",
+  "kind": "aggregate",
+  "defaultName": "product",
+  "parameters": [
+    {
+      "name": "schema",
+      "description": "The schema of the aggregate.",
+      "default": "public"
+    }
+  ]
+}

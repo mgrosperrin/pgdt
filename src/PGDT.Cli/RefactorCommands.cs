@@ -324,7 +324,7 @@ internal sealed partial class CommandLineTool
         if (ids.Count == 0 && canBeDone && !isId && QualifiedName.TryParse(element, out var old))
         {
             // The kind comes from what has the new name now.
-            ids = [.. Find(Complete(old, name).ToString(), out _).Select(id => new ElementId(id.Kind, Complete(id.Name, old)))];
+            ids = [.. Find(Complete(old, name).ToString(), out _).Select(id => new ElementId(id.Kind, Complete(id.Name, old), id.Signature))];
         }
 
         if (ids.Count != 1)
@@ -333,7 +333,7 @@ internal sealed partial class CommandLineTool
             return default;
         }
 
-        var (from, to) = (ids[0], new ElementId(ids[0].Kind, Complete(ids[0].Name, name)));
+        var (from, to) = (ids[0], new ElementId(ids[0].Kind, Complete(ids[0].Name, name), ids[0].Signature));
         if (RefactorOperation.KindOf(from, to) is null)
         {
             problem = CliMessages.UsageTo();

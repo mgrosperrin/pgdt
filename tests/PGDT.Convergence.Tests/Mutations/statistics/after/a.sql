@@ -1,0 +1,14 @@
+CREATE SCHEMA app;
+CREATE TABLE app.t (a int, b bigint, c text, d text);
+CREATE MATERIALIZED VIEW app.m AS SELECT a, b, c FROM app.t;
+CREATE STATISTICS app.same (dependencies, mcv, ndistinct) ON b, a FROM app.t;
+CREATE STATISTICS app.moved ON a, b FROM app.t;
+CREATE STATISTICS app.columns ON a, b FROM app.t;
+CREATE STATISTICS app.kinds (mcv, dependencies) ON a, b FROM app.t; COMMENT ON STATISTICS app.kinds IS 'a';
+CREATE STATISTICS app.target ON a, b FROM app.t; ALTER STATISTICS app.target SET STATISTICS 1000; COMMENT ON STATISTICS app.target IS 't';
+CREATE STATISTICS app.no_target ON a, b FROM app.t; COMMENT ON STATISTICS app.no_target IS 'n'; ALTER STATISTICS app.no_target OWNER TO app_owner;
+CREATE STATISTICS app.typed ON b, c FROM app.t;
+CREATE STATISTICS app.typed_expression ON (b + 1), a FROM app.t;
+CREATE STATISTICS app.expression ON upper(c) FROM app.t;
+CREATE STATISTICS app.of_view ON a, b FROM app.m;
+CREATE STATISTICS app.added ON d, c FROM app.t; ALTER STATISTICS app.added SET STATISTICS 5;

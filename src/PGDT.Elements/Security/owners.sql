@@ -19,5 +19,16 @@ FROM (
     UNION ALL
     SELECT 'pg_catalog.pg_type'::pg_catalog.regclass, t.oid, t.typowner
     FROM pg_catalog.pg_type t
-    WHERE t.typnamespace = ANY ($1) AND t.typtype IN ('c', 'd', 'e', 'r')) o
+    WHERE t.typnamespace = ANY ($1) AND t.typtype IN ('c', 'd', 'e', 'r')
+    UNION ALL
+    SELECT 'pg_catalog.pg_collation'::pg_catalog.regclass, c.oid, c.collowner
+    FROM pg_catalog.pg_collation c
+    WHERE c.collnamespace = ANY ($1)
+    UNION ALL
+    SELECT 'pg_catalog.pg_event_trigger'::pg_catalog.regclass, e.oid, e.evtowner
+    FROM pg_catalog.pg_event_trigger e
+    UNION ALL
+    SELECT 'pg_catalog.pg_statistic_ext'::pg_catalog.regclass, s.oid, s.stxowner
+    FROM pg_catalog.pg_statistic_ext s
+    WHERE s.stxnamespace = ANY ($1)) o
 JOIN pg_catalog.pg_roles r ON r.oid = o.owner

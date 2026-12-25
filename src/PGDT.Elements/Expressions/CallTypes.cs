@@ -69,10 +69,13 @@ internal sealed class CallTypes(ICatalog catalog, ImmutableArray<string> searchP
     public CatalogRoutine? Choose(IEnumerable<CatalogRoutine> candidates, IReadOnlyCollection<Node> arguments)
     {
         ImmutableArray<QualifiedName?> types = [.. arguments.Select(TypeOf)];
-        return types.Contains(null) ? null : Choose(
-            candidates.Where(item => item.CallArguments.Count() >= types.Length && item.CallArguments.All(argument => argument.Mode != CatalogArgumentMode.Variadic)),
-            item => [.. item.CallArguments.Take(types.Length).Select(argument => argument.Type)], [.. types.OfType<QualifiedName>()]);
+        return types.Contains(null) ? null : Choose(candidates, [.. types.OfType<QualifiedName>()]);
     }
+
+    /// <summary>The function that PostgreSQL chooses for these types, or <see langword="null"/> when it is not certain.</summary>
+    public CatalogRoutine? Choose(IEnumerable<CatalogRoutine> candidates, ImmutableArray<QualifiedName> types) => Choose(
+        candidates.Where(item => item.CallArguments.Count() >= types.Length && item.CallArguments.All(argument => argument.Mode != CatalogArgumentMode.Variadic)),
+        item => [.. item.CallArguments.Take(types.Length).Select(argument => argument.Type)], types);
 
     /// <summary>The type that values get when they must have the same one (<c>select_common_type</c>).</summary>
     /// <returns><see langword="null"/> when there is none, or when it is not certain.</returns>

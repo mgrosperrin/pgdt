@@ -5,6 +5,7 @@ using PGDT.Core.Diagnostics;
 using PGDT.Core.Kinds;
 using PGDT.Core.Messages;
 using PGDT.Core.Modeling;
+using PGDT.Elements.Collations;
 using PGDT.Elements.Constraints;
 using PGDT.Elements.Expressions;
 using PGDT.Elements.Sequences;
@@ -569,13 +570,17 @@ public sealed class ColumnKind : IElementKind, IStatementBinder, IReferenceResol
     /// <summary>The next row gets the same default value.</summary>
     public bool CanSetAgain(ElementProperty definition) => ReferenceEquals(definition, Default) || ReferenceEquals(definition, Storage);
 
-    /// <summary>The values stay when only their type is replaced. PostgreSQL computes those of a generated column again.</summary>
+    /// <summary>
+    /// The values stay when only their type is replaced, or the collation of their domain. PostgreSQL computes those of a
+    /// generated column again.
+    /// </summary>
     public ImmutableArray<ElementProperty> GetReattached(Element current, Element replaced, bool isBeside, PlanningContext context)
     {
         ArgumentNullException.ThrowIfNull(current);
         ArgumentNullException.ThrowIfNull(replaced);
         return current.Get(Generated) is not null ? []
             : TypeNames.IsAbout(current.Get(Type)!, replaced) ? isBeside ? [Type] : []
+            : replaced.Id.Kind == CollationKind.KindId ? isBeside ? [Collation] : []
             : current.Get(Default) is not null ? [Default]
             : [];
     }

@@ -112,11 +112,11 @@ public class DatabaseReaderTests(PostgresFixture postgres)
             CREATE TABLE app.hstore_member (id int); ALTER EXTENSION hstore ADD TABLE app.hstore_member;
             CREATE TABLE app.b (id serial PRIMARY KEY, EXCLUDE (id WITH =)); CREATE TABLE app.a (id int NOT NULL); CREATE INDEX i ON app.a (id);
             CREATE TYPE app.row AS (a int); CREATE UNLOGGED TABLE app.c OF app.row WITH (fillfactor = 50); ALTER TABLE app.c ENABLE ROW LEVEL SECURITY; CREATE INDEX ON app.hstore_member (id);
-            CREATE AGGREGATE app.g (int) (sfunc = int4pl, stype = int); CREATE AGGREGATE other.f (int) (sfunc = int4pl, stype = int);
+            CREATE CONVERSION app.g FOR 'LATIN1' TO 'UTF8' FROM iso8859_1_to_utf8; CREATE CONVERSION other.f FOR 'LATIN1' TO 'UTF8' FROM iso8859_1_to_utf8;
             """, Token);
 
         (await ReadAsync(database)).Diagnostics.Select(diagnostic => $"{diagnostic.Severity} {ProductAssemblies.Render(diagnostic.Message)}").Should().Equal(
-            Unread("aggregate", 2, "app.g(integer)"),
+            Unread("conversion", 2, "app.g"),
             "Warning The result does not have everything about the table app.c, because PGDT does not support this yet: OF.");
 
         // Only about the schemas to read.
@@ -140,7 +140,7 @@ public class DatabaseReaderTests(PostgresFixture postgres)
             """, Token);
 
         (await ReadAsync(database, new([], ["other"]))).Diagnostics.Select(diagnostic => $"{diagnostic.Message.Arguments[0].Value} {diagnostic.Message.Arguments[1].Value}").Should().Equal(
-            "cast 1", "event trigger 1", "foreign-data wrapper 1", "publication 1", "server 1", "type 1", "user mapping 1");
+            "cast 1", "foreign-data wrapper 1", "publication 1", "server 1", "type 1", "user mapping 1");
         (await ReadAsync(database, new(["public"], []))).Diagnostics.Should().ContainSingle();
     }
 

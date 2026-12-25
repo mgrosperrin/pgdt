@@ -1,3 +1,143 @@
+=== aggregate/.template.config/template.json
+{
+  "$schema": "https://json.schemastore.org/template",
+  "author": "PGDT contributors",
+  "classifications": [
+    "Database",
+    "PostgreSQL"
+  ],
+  "identity": "PGDT.Templates.aggregate",
+  "name": "PostgreSQL Aggregate",
+  "description": "A script that creates an aggregate and its function: it makes one value from many rows.",
+  "shortName": "pgdt-aggregate",
+  "tags": {
+    "type": "item"
+  },
+  "sourceName": "{{name}}",
+  "defaultName": "product",
+  "preferDefaultName": true,
+  "preferNameDirectory": false,
+  "symbols": {
+    "nameIdentifier": {
+      "type": "derived",
+      "valueSource": "name",
+      "valueTransform": "identifier",
+      "replaces": "{{name:identifier}}"
+    },
+    "schema": {
+      "type": "parameter",
+      "datatype": "string",
+      "description": "The schema of the aggregate.",
+      "defaultValue": "public",
+      "replaces": "{{schema}}"
+    },
+    "schemaIdentifier": {
+      "type": "derived",
+      "valueSource": "schema",
+      "valueTransform": "identifier",
+      "replaces": "{{schema:identifier}}"
+    }
+  },
+  "forms": {
+    "identifier": {
+      "identifier": "chain",
+      "steps": [
+        "doubleQuotes",
+        "quote"
+      ]
+    },
+    "doubleQuotes": {
+      "identifier": "replace",
+      "pattern": "\"",
+      "replacement": "\"\""
+    },
+    "quote": {
+      "identifier": "replace",
+      "pattern": "^(?!(?!(?:all|analyse|analyze|and|any|array|as|asc|asymmetric|authorization|binary|both|case|cast|check|collate|collation|column|concurrently|constraint|create|cross|current_catalog|current_date|current_role|current_schema|current_time|current_timestamp|current_user|default|deferrable|desc|distinct|do|else|end|except|false|fetch|for|foreign|freeze|from|full|grant|group|having|ilike|in|initially|inner|intersect|into|is|isnull|join|lateral|leading|left|like|limit|localtime|localtimestamp|natural|not|notnull|null|offset|on|only|or|order|outer|overlaps|placing|primary|references|returning|right|select|session_user|similar|some|symmetric|system_user|table|tablesample|then|to|trailing|true|union|unique|user|using|variadic|verbose|when|where|window|with)$)[a-z_][a-z0-9_]*$)(.*)$",
+      "replacement": "\"$1\""
+    }
+  }
+}
+=== aggregate/{{name}}.sql
+-- Multiplies the values of the rows. Rows without a value count for nothing.
+CREATE FUNCTION {{schema:identifier}}.{{name:identifier}}(state numeric, value numeric)
+RETURNS numeric
+LANGUAGE sql
+IMMUTABLE
+STRICT
+PARALLEL SAFE
+RETURN state * value;
+
+CREATE AGGREGATE {{schema:identifier}}.{{name:identifier}}(value numeric) (
+    SFUNC = {{schema:identifier}}.{{name:identifier}},
+    STYPE = numeric,
+    INITCOND = '1',
+    COMBINEFUNC = {{schema:identifier}}.{{name:identifier}},
+    PARALLEL = SAFE
+);
+=== collation/.template.config/template.json
+{
+  "$schema": "https://json.schemastore.org/template",
+  "author": "PGDT contributors",
+  "classifications": [
+    "Database",
+    "PostgreSQL"
+  ],
+  "identity": "PGDT.Templates.collation",
+  "name": "PostgreSQL Collation",
+  "description": "A script that creates a collation, which says how texts are sorted and compared.",
+  "shortName": "pgdt-collation",
+  "tags": {
+    "type": "item"
+  },
+  "sourceName": "{{name}}",
+  "defaultName": "ignore_case",
+  "preferDefaultName": true,
+  "preferNameDirectory": false,
+  "symbols": {
+    "nameIdentifier": {
+      "type": "derived",
+      "valueSource": "name",
+      "valueTransform": "identifier",
+      "replaces": "{{name:identifier}}"
+    },
+    "schema": {
+      "type": "parameter",
+      "datatype": "string",
+      "description": "The schema of the collation.",
+      "defaultValue": "public",
+      "replaces": "{{schema}}"
+    },
+    "schemaIdentifier": {
+      "type": "derived",
+      "valueSource": "schema",
+      "valueTransform": "identifier",
+      "replaces": "{{schema:identifier}}"
+    }
+  },
+  "forms": {
+    "identifier": {
+      "identifier": "chain",
+      "steps": [
+        "doubleQuotes",
+        "quote"
+      ]
+    },
+    "doubleQuotes": {
+      "identifier": "replace",
+      "pattern": "\"",
+      "replacement": "\"\""
+    },
+    "quote": {
+      "identifier": "replace",
+      "pattern": "^(?!(?!(?:all|analyse|analyze|and|any|array|as|asc|asymmetric|authorization|binary|both|case|cast|check|collate|collation|column|concurrently|constraint|create|cross|current_catalog|current_date|current_role|current_schema|current_time|current_timestamp|current_user|default|deferrable|desc|distinct|do|else|end|except|false|fetch|for|foreign|freeze|from|full|grant|group|having|ilike|in|initially|inner|intersect|into|is|isnull|join|lateral|leading|left|like|limit|localtime|localtimestamp|natural|not|notnull|null|offset|on|only|or|order|outer|overlaps|placing|primary|references|returning|right|select|session_user|similar|some|symmetric|system_user|table|tablesample|then|to|trailing|true|union|unique|user|using|variadic|verbose|when|where|window|with)$)[a-z_][a-z0-9_]*$)(.*)$",
+      "replacement": "\"$1\""
+    }
+  }
+}
+=== collation/{{name}}.sql
+-- Two texts that only have other capital letters or accents are equal for this collation.
+CREATE COLLATION {{schema:identifier}}.{{name:identifier}} (PROVIDER = icu, LOCALE = 'und-u-ks-level1', DETERMINISTIC = false);
 === composite-type/.template.config/template.json
 {
   "$schema": "https://json.schemastore.org/template",
@@ -189,6 +329,80 @@ CREATE DOMAIN {{schema:identifier}}.{{name:identifier}} AS text
 }
 === enum/{{name}}.sql
 CREATE TYPE {{schema:identifier}}.{{name:identifier}} AS ENUM ('draft', 'sent', 'closed');
+=== event-trigger/.template.config/template.json
+{
+  "$schema": "https://json.schemastore.org/template",
+  "author": "PGDT contributors",
+  "classifications": [
+    "Database",
+    "PostgreSQL"
+  ],
+  "identity": "PGDT.Templates.event-trigger",
+  "name": "PostgreSQL Event Trigger",
+  "description": "A script that defines an event trigger and its function: it runs when the structure of the database changes.",
+  "shortName": "pgdt-event-trigger",
+  "tags": {
+    "type": "item"
+  },
+  "sourceName": "{{name}}",
+  "defaultName": "watch_changes",
+  "preferDefaultName": true,
+  "preferNameDirectory": false,
+  "symbols": {
+    "nameIdentifier": {
+      "type": "derived",
+      "valueSource": "name",
+      "valueTransform": "identifier",
+      "replaces": "{{name:identifier}}"
+    },
+    "schema": {
+      "type": "parameter",
+      "datatype": "string",
+      "description": "The schema of the function.",
+      "defaultValue": "public",
+      "replaces": "{{schema}}"
+    },
+    "schemaIdentifier": {
+      "type": "derived",
+      "valueSource": "schema",
+      "valueTransform": "identifier",
+      "replaces": "{{schema:identifier}}"
+    }
+  },
+  "forms": {
+    "identifier": {
+      "identifier": "chain",
+      "steps": [
+        "doubleQuotes",
+        "quote"
+      ]
+    },
+    "doubleQuotes": {
+      "identifier": "replace",
+      "pattern": "\"",
+      "replacement": "\"\""
+    },
+    "quote": {
+      "identifier": "replace",
+      "pattern": "^(?!(?!(?:all|analyse|analyze|and|any|array|as|asc|asymmetric|authorization|binary|both|case|cast|check|collate|collation|column|concurrently|constraint|create|cross|current_catalog|current_date|current_role|current_schema|current_time|current_timestamp|current_user|default|deferrable|desc|distinct|do|else|end|except|false|fetch|for|foreign|freeze|from|full|grant|group|having|ilike|in|initially|inner|intersect|into|is|isnull|join|lateral|leading|left|like|limit|localtime|localtimestamp|natural|not|notnull|null|offset|on|only|or|order|outer|overlaps|placing|primary|references|returning|right|select|session_user|similar|some|symmetric|system_user|table|tablesample|then|to|trailing|true|union|unique|user|using|variadic|verbose|when|where|window|with)$)[a-z_][a-z0-9_]*$)(.*)$",
+      "replacement": "\"$1\""
+    }
+  }
+}
+=== event-trigger/{{name}}.sql
+CREATE FUNCTION {{schema:identifier}}.{{name:identifier}}()
+RETURNS event_trigger
+LANGUAGE plpgsql
+AS $$
+BEGIN
+    -- TG_TAG is the command, such as CREATE TABLE.
+    RAISE LOG 'The structure of the database changes: %', tg_tag;
+END;
+$$;
+
+-- Only a superuser can create it. It also runs during a deployment.
+CREATE EVENT TRIGGER {{name:identifier}} ON ddl_command_end
+EXECUTE FUNCTION {{schema:identifier}}.{{name:identifier}}();
 === extension/.template.config/localize/templatestrings.qps-ploc.json
 {
   "name": "[Éxtension]",
@@ -1029,6 +1243,109 @@ CREATE SCHEMA {{name:identifier}};
 }
 === sequence/{{name}}.sql
 CREATE SEQUENCE {{schema:identifier}}.{{name:identifier}};
+=== statistics/.template.config/template.json
+{
+  "$schema": "https://json.schemastore.org/template",
+  "author": "PGDT contributors",
+  "classifications": [
+    "Database",
+    "PostgreSQL"
+  ],
+  "identity": "PGDT.Templates.statistics",
+  "name": "PostgreSQL Extended Statistics",
+  "description": "A script that tells PostgreSQL that two columns go together, so that it chooses better plans.",
+  "shortName": "pgdt-statistics",
+  "tags": {
+    "type": "item"
+  },
+  "sourceName": "{{name}}",
+  "defaultName": "customer_columns",
+  "preferDefaultName": true,
+  "preferNameDirectory": false,
+  "symbols": {
+    "nameIdentifier": {
+      "type": "derived",
+      "valueSource": "name",
+      "valueTransform": "identifier",
+      "replaces": "{{name:identifier}}"
+    },
+    "schema": {
+      "type": "parameter",
+      "datatype": "string",
+      "description": "The schema of the table.",
+      "defaultValue": "public",
+      "replaces": "{{schema}}"
+    },
+    "schemaIdentifier": {
+      "type": "derived",
+      "valueSource": "schema",
+      "valueTransform": "identifier",
+      "replaces": "{{schema:identifier}}"
+    },
+    "table": {
+      "type": "parameter",
+      "datatype": "string",
+      "description": "The table.",
+      "defaultValue": "customer",
+      "replaces": "{{table}}"
+    },
+    "tableIdentifier": {
+      "type": "derived",
+      "valueSource": "table",
+      "valueTransform": "identifier",
+      "replaces": "{{table:identifier}}"
+    },
+    "column": {
+      "type": "parameter",
+      "datatype": "string",
+      "description": "The first column.",
+      "defaultValue": "city",
+      "replaces": "{{column}}"
+    },
+    "columnIdentifier": {
+      "type": "derived",
+      "valueSource": "column",
+      "valueTransform": "identifier",
+      "replaces": "{{column:identifier}}"
+    },
+    "otherColumn": {
+      "type": "parameter",
+      "datatype": "string",
+      "description": "The second column.",
+      "defaultValue": "postal_code",
+      "replaces": "{{otherColumn}}"
+    },
+    "otherColumnIdentifier": {
+      "type": "derived",
+      "valueSource": "otherColumn",
+      "valueTransform": "identifier",
+      "replaces": "{{otherColumn:identifier}}"
+    }
+  },
+  "forms": {
+    "identifier": {
+      "identifier": "chain",
+      "steps": [
+        "doubleQuotes",
+        "quote"
+      ]
+    },
+    "doubleQuotes": {
+      "identifier": "replace",
+      "pattern": "\"",
+      "replacement": "\"\""
+    },
+    "quote": {
+      "identifier": "replace",
+      "pattern": "^(?!(?!(?:all|analyse|analyze|and|any|array|as|asc|asymmetric|authorization|binary|both|case|cast|check|collate|collation|column|concurrently|constraint|create|cross|current_catalog|current_date|current_role|current_schema|current_time|current_timestamp|current_user|default|deferrable|desc|distinct|do|else|end|except|false|fetch|for|foreign|freeze|from|full|grant|group|having|ilike|in|initially|inner|intersect|into|is|isnull|join|lateral|leading|left|like|limit|localtime|localtimestamp|natural|not|notnull|null|offset|on|only|or|order|outer|overlaps|placing|primary|references|returning|right|select|session_user|similar|some|symmetric|system_user|table|tablesample|then|to|trailing|true|union|unique|user|using|variadic|verbose|when|where|window|with)$)[a-z_][a-z0-9_]*$)(.*)$",
+      "replacement": "\"$1\""
+    }
+  }
+}
+=== statistics/{{name}}.sql
+-- ANALYZE computes them.
+CREATE STATISTICS {{schema:identifier}}.{{name:identifier}}
+ON {{column:identifier}}, {{otherColumn:identifier}} FROM {{schema:identifier}}.{{table:identifier}};
 === table/.template.config/template.json
 {
   "$schema": "https://json.schemastore.org/template",

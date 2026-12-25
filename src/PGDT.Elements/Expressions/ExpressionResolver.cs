@@ -250,6 +250,11 @@ internal sealed class ExpressionResolver(
             Report(UnknownCollation, ExpressionMessages.PGDT2013(name));
         }
 
+        if (answer.IsFound && _catalog.FindOwner(CatalogNameKind.Collation, answer.Items[0]) is { } owner)
+        {
+            context.AddDependency(element.Id, owner.Id, location: element.Origin);
+        }
+
         return answer.IsFound ? answer.Items[0] : name;
     }
 

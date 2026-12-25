@@ -1,0 +1,9 @@
+CREATE COLLATION c (PROVIDER = icu, LOCALE = 'de-DE'); CREATE DOMAIN d AS text COLLATE c DEFAULT 'x';
+CREATE TYPE p AS (a text COLLATE c, b integer);
+CREATE TYPE r AS RANGE (SUBTYPE = text, COLLATION = c);
+CREATE TABLE t (id integer PRIMARY KEY, a text COLLATE c NOT NULL DEFAULT 'a', b text COLLATE c UNIQUE, d d, p p, r r, g text COLLATE c GENERATED ALWAYS AS (a || 'x') STORED, plain text, CHECK (plain < 'b' COLLATE c));
+CREATE INDEX i ON t (plain COLLATE c);
+CREATE VIEW v AS SELECT a, b, plain COLLATE c AS plain FROM t ORDER BY a;
+CREATE FUNCTION f(x text) RETURNS boolean LANGUAGE sql IMMUTABLE RETURN x COLLATE c > 'b';
+CREATE TABLE parted (a text COLLATE c, b integer) PARTITION BY LIST (b); CREATE TABLE parted_1 PARTITION OF parted FOR VALUES IN (1);
+ALTER COLLATION c OWNER TO app_owner;

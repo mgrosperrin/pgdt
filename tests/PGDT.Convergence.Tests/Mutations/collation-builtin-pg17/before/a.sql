@@ -1,0 +1,1 @@
+CREATE COLLATION c (PROVIDER = builtin, LOCALE = 'C.UTF8');

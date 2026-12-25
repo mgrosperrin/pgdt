@@ -1,0 +1,29 @@
+{
+  "$schema": "../../../../docs/schemas/template.schema.json",
+  "name": "PostgreSQL Extended Statistics",
+  "description": "A script that tells PostgreSQL that two columns go together, so that it chooses better plans.",
+  "kind": "statistics",
+  "defaultName": "customer_columns",
+  "parameters": [
+    {
+      "name": "schema",
+      "description": "The schema of the table.",
+      "default": "public"
+    },
+    {
+      "name": "table",
+      "description": "The table.",
+      "default": "customer"
+    },
+    {
+      "name": "column",
+      "description": "The first column.",
+      "default": "city"
+    },
+    {
+      "name": "otherColumn",
+      "description": "The second column.",
+      "default": "postal_code"
+    }
+  ]
+}

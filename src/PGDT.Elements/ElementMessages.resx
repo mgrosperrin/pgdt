@@ -24,4 +24,56 @@
     <value>{clause} needs PostgreSQL {version}, and the project is for PostgreSQL {current}.</value>
     <comment>clause: SQL keywords. version, current: PostgreSQL major versions.</comment>
   </data>
+  <data name="PGDT1062" xml:space="preserve">
+    <value>{object} ({kind}) cannot be created. {reason}</value>
+    <comment>kind: the display name of a kind of object. object: a name. reason: a sentence.</comment>
+  </data>
+  <data name="plan.object.create" xml:space="preserve">
+    <value>Create {object} ({kind})</value>
+    <comment>kind: the display name of a kind of object. object: a name.</comment>
+  </data>
+  <data name="plan.object.drop" xml:space="preserve">
+    <value>Drop {object} ({kind})</value>
+    <comment>kind: the display name of a kind of object. object: a name.</comment>
+  </data>
+  <data name="plan.object.alter" xml:space="preserve">
+    <value>Change {object} ({kind})</value>
+    <comment>kind: the display name of a kind of object. object: a name.</comment>
+  </data>
+  <data name="plan.object.comment" xml:space="preserve">
+    <value>Set the comment of {object} ({kind})</value>
+    <comment>kind: the display name of a kind of object. object: a name.</comment>
+  </data>
+  <data name="plan.object.rename" xml:space="preserve">
+    <value>Rename {previous} ({kind}) to {object}</value>
+    <comment>kind: the display name of a kind of object. previous, object: names.</comment>
+  </data>
+  <data name="plan.object.move" xml:space="preserve">
+    <value>Move {previous} ({kind}) to {object}</value>
+    <comment>kind: the display name of a kind of object. previous, object: names with a schema.</comment>
+  </data>
+  <data name="plan.object.setAside" xml:space="preserve">
+    <value>Rename the old version of {object} ({kind}) to {name}, until nothing uses it</value>
+    <comment>kind: the display name of a kind of object. object, name: names.</comment>
+  </data>
+  <data name="reason.object.replaced" xml:space="preserve">
+    <value>PostgreSQL cannot change this in place</value>
+    <comment>Why a deployment creates an object again.</comment>
+  </data>
+  <data name="reason.unknownOption" xml:space="preserve">
+    <value>The option {option} does not exist.</value>
+    <comment>option: an SQL name.</comment>
+  </data>
+  <data name="reason.missingOption" xml:space="preserve">
+    <value>The option {option} is missing.</value>
+    <comment>option: an SQL name.</comment>
+  </data>
+  <data name="reason.optionWithoutValue" xml:space="preserve">
+    <value>The option {option} has no value that PostgreSQL can use.</value>
+    <comment>option: an SQL name.</comment>
+  </data>
+  <data name="reason.optionNotFlag" xml:space="preserve">
+    <value>The option {option} is either true or false.</value>
+    <comment>option: an SQL name. true and false are SQL.</comment>
+  </data>
 </root>

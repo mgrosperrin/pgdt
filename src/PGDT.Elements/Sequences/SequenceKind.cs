@@ -161,6 +161,9 @@ public sealed class SequenceKind : IStatementBinder, IReferenceResolver, ICatalo
         return element.Get(OwnedBy) is { } column && name == GeneratedName.Make(column.Name.Qualifier!.Name, column.Name.Name, label);
     }
 
+    /// <inheritdoc />
+    public bool FollowsOwner => true;
+
     /// <summary>A sequence goes with the table that owns it, and only with it.</summary>
     public bool CanMove(Element element)
     {

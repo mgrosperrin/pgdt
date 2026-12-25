@@ -3,6 +3,7 @@ using PGDT.Core.Diagnostics;
 using PGDT.Core.Kinds;
 using PGDT.Core.Messages;
 using PGDT.Core.Modeling;
+using PGDT.Elements.Aggregates;
 using PGDT.Elements.Routines;
 using PGDT.Elements.Schemas;
 using PGDT.Elements.Sequences;
@@ -99,7 +100,7 @@ public sealed class DefaultPrivilegesKind : IElementKind, IStatementBinder, ICat
         {
             TableKind.KindId or ViewKind.KindId or MaterializedViewKind.KindId => Tables,
             SequenceKind.KindId => Sequences,
-            FunctionKind.KindId or ProcedureKind.KindId => Functions,
+            FunctionKind.KindId or ProcedureKind.KindId or AggregateKind.KindId => Functions,
             EnumKind.KindId or CompositeTypeKind.KindId or RangeTypeKind.KindId or DomainKind.KindId => TypesName,
             SchemaKind.KindId => Schemas,
             _ => null,

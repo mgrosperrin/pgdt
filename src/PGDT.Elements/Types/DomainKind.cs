@@ -232,7 +232,7 @@ public sealed class DomainKind : IElementKind, IStatementBinder, IReferenceResol
     {
         ArgumentNullException.ThrowIfNull(current);
         ArgumentNullException.ThrowIfNull(replaced);
-        return current.Get(Default) is not null && !TypeNames.IsAbout(current.Get(Type)!, replaced) ? [Default] : [];
+        return current.Get(Default) is not null && !TypeNames.IsAbout(current.Get(Type)!, replaced) && !TypeNames.IsCollation(current.Get(Collation), replaced) ? [Default] : [];
     }
 
     /// <inheritdoc />

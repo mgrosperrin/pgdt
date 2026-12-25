@@ -3,6 +3,7 @@ using System.Globalization;
 using PGDT.Core.Diagnostics;
 using PGDT.Core.Kinds;
 using PGDT.Core.Modeling;
+using PGDT.Elements.Aggregates;
 using PGDT.Elements.Indexes;
 using PGDT.Parsing;
 using PGDT.Text;
@@ -55,6 +56,7 @@ internal static class RoutineBinder
         routine.ArgsUnspecified ? null : string.Join(", ", routine.Objargs.Select(type => RoutineDefinition.WithoutLength(type.TypeName))))
     {
         Kind = kind,
+        OtherKind = kind == FunctionKind.KindId ? AggregateKind.KindId : null,
     };
 
     /// <summary>Reads a definition.</summary>

@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <data name="reason.notATable" xml:space="preserve">
+    <value>{relation} is not a table or a materialized view.</value>
+    <comment>A sentence. relation: a name.</comment>
+  </data>
+  <data name="reason.statisticsAlone" xml:space="preserve">
+    <value>One expression alone has no list of kinds before ON.</value>
+    <comment>A sentence. ON: SQL, never translated.</comment>
+  </data>
+  <data name="reason.statisticsKind" xml:space="preserve">
+    <value>The kind of statistics {kind} does not exist.</value>
+    <comment>A sentence. kind: a name as written.</comment>
+  </data>
+  <data name="reason.statisticsRepeated" xml:space="preserve">
+    <value>{column} is there twice.</value>
+    <comment>A sentence. column: a name.</comment>
+  </data>
+  <data name="reason.statisticsTooFew" xml:space="preserve">
+    <value>It needs two columns or more, or one expression.</value>
+    <comment>A sentence.</comment>
+  </data>
+  <data name="reason.statisticsTooMany" xml:space="preserve">
+    <value>It can have {count} columns and expressions at most.</value>
+    <comment>A sentence. count: a number.</comment>
+  </data>
+  <data name="statistics.displayName" xml:space="preserve">
+    <value>extended statistics</value>
+    <comment>A kind of database object: what PostgreSQL learns about several columns together. Shown in sentences and lists.</comment>
+  </data>
+  <data name="statistics.property.columns" xml:space="preserve">
+    <value>columns</value>
+    <comment>Shown in sentences and lists.</comment>
+  </data>
+  <data name="statistics.property.expressions" xml:space="preserve">
+    <value>expressions</value>
+    <comment>Shown in sentences and lists.</comment>
+  </data>
+  <data name="statistics.property.kinds" xml:space="preserve">
+    <value>kinds of statistics</value>
+    <comment>Shown in sentences and lists.</comment>
+  </data>
+  <data name="statistics.property.table" xml:space="preserve">
+    <value>table</value>
+    <comment>Shown in sentences and lists.</comment>
+  </data>
+  <data name="statistics.property.target" xml:space="preserve">
+    <value>amount of detail</value>
+    <comment>Shown in sentences and lists. The number after SET STATISTICS.</comment>
+  </data>
+</root>

@@ -101,6 +101,7 @@ Every problem that PGDT reports has a code. The first digit tells what it is abo
 | [PGDT1059](PGDT1059.md) | error | Default privileges in a schema, for what is not in a schema |
 | [PGDT1060](PGDT1060.md) | error | Default privileges that take nothing |
 | [PGDT1061](PGDT1061.md) | error | A condition that the command of a policy does not have |
+| [PGDT1062](PGDT1062.md) | error | An object cannot be created with these options |
 | [PGDT2001](PGDT2001.md) | error | A name is too long |
 | [PGDT2002](PGDT2002.md) | error | An object is defined twice |
 | [PGDT2003](PGDT2003.md) | error | A statement is about an object that is not in the project |
@@ -176,6 +177,7 @@ Every problem that PGDT reports has a code. The first digit tells what it is abo
 | [PGDT2073](PGDT2073.md) | error | An owner for the sequence of a column |
 | [PGDT2074](PGDT2074.md) | warning | A policy that does nothing |
 | [PGDT2075](PGDT2075.md) | warning | A policy that reads its own table |
+| [PGDT2076](PGDT2076.md) | error | An event trigger calls a function that is not for event triggers |
 | [PGDT3001](PGDT3001.md) | error | An extension is not referenced |
 | [PGDT3002](PGDT3002.md) | warning | Another version of an extension |
 | [PGDT3003](PGDT3003.md) | error | An extension needs another |

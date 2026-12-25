@@ -164,8 +164,11 @@ public static class DatabaseReader
                             }
                         }))),
                 (Command($"""
-                    SELECT classid, objid, refclassid, refobjid, objsubid, refobjsubid, deptype
-                    FROM pg_catalog.pg_depend WHERE deptype IN ('n', 'a', 'i') AND objid >= {FirstUserOid}
+                    -- The query of a view makes its columns: what they need, the view needs.
+                    SELECT d.classid, d.objid, d.refclassid, d.refobjid, CASE WHEN c.relkind IN ('v', 'm') THEN 0 ELSE d.objsubid END, d.refobjsubid, d.deptype
+                    FROM pg_catalog.pg_depend d
+                    LEFT JOIN pg_catalog.pg_class c ON d.classid = 'pg_catalog.pg_class'::pg_catalog.regclass AND c.oid = d.objid AND d.objsubid > 0
+                    WHERE d.deptype IN ('n', 'a', 'i') AND d.objid >= {FirstUserOid}
                     UNION ALL
                     SELECT 'pg_catalog.pg_attrdef'::pg_catalog.regclass, oid, 'pg_catalog.pg_class'::pg_catalog.regclass, adrelid, 0, adnum, 'i'
                     FROM pg_catalog.pg_attrdef

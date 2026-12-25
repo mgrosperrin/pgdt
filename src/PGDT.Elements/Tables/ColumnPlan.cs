@@ -367,7 +367,7 @@ internal sealed class ColumnPlan(Difference difference, PlanningContext context)
         var isLost = !isGenerated && Parse(previousBase).IsArray != Parse(baseType).IsArray && !IsText(Parse(baseType)) && !IsText(Parse(previousBase));
         var conversion = isGenerated || type == previous ? "" : isLost ? $" USING NULL::{type}" : $" USING {_column}::{(HasCast(previousBase, baseType) ? "" : "text::")}{type}";
         var isSafe = isGenerated || IsWider(previousBase, baseType) || (TypeNames.IsEnum(previousBase, context.Target) && IsWider("text", baseType));
-        return Change($"TYPE {ColumnKind.TypeOf(wanted)}{conversion}", TableMessages.PlanAlterType(_id, previous, type)) with
+        return Change($"TYPE {ColumnKind.TypeOf(wanted)}{conversion}", type == previous ? TableMessages.PlanAlterCollation(_id) : TableMessages.PlanAlterType(_id, previous, type)) with
         {
             BreaksDependents = true,
             RequiresExclusiveLock = true,

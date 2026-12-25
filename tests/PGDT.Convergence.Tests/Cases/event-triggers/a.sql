@@ -1,0 +1,11 @@
+CREATE SCHEMA app;
+CREATE EVENT TRIGGER watch ON ddl_command_end EXECUTE FUNCTION app.watch();
+CREATE EVENT TRIGGER "Only tables" ON ddl_command_start WHEN tag IN ('create table', 'ALTER TABLE', 'CREATE TABLE') EXECUTE PROCEDURE app.watch();
+CREATE EVENT TRIGGER rewritten ON table_rewrite WHEN TAG IN ('ALTER TABLE') EXECUTE FUNCTION app.watch();
+CREATE EVENT TRIGGER gone ON sql_drop EXECUTE FUNCTION app.watch();
+ALTER EVENT TRIGGER gone DISABLE;
+ALTER EVENT TRIGGER watch ENABLE ALWAYS;
+COMMENT ON EVENT TRIGGER watch IS 'Sees everything';
+CREATE FUNCTION app.watch() RETURNS event_trigger LANGUAGE plpgsql AS 'BEGIN PERFORM tg_tag; END';
+CREATE FUNCTION app.watch(a int) RETURNS int LANGUAGE sql AS 'SELECT a';
+CREATE TABLE app.t (a int PRIMARY KEY);

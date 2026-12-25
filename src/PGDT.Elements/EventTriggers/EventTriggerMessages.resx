@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <data name="PGDT2076" xml:space="preserve">
+    <value>The event trigger {trigger} cannot call {function}: it returns {type}, and not event_trigger.</value>
+    <comment>trigger, function: names. type: an SQL type. The last word is one too, never translated.</comment>
+  </data>
+  <data name="eventTrigger.displayName" xml:space="preserve">
+    <value>event trigger</value>
+    <comment>A kind of database object: it runs a function when the structure of the database changes. Shown in sentences and lists.</comment>
+  </data>
+  <data name="eventTrigger.property.event" xml:space="preserve">
+    <value>event that makes it run</value>
+    <comment>Shown in sentences and lists.</comment>
+  </data>
+  <data name="eventTrigger.property.function" xml:space="preserve">
+    <value>function</value>
+    <comment>Shown in sentences and lists.</comment>
+  </data>
+  <data name="eventTrigger.property.state" xml:space="preserve">
+    <value>when PostgreSQL runs it</value>
+    <comment>Shown in sentences and lists. Enabled, disabled, or only for replication.</comment>
+  </data>
+  <data name="eventTrigger.property.tags" xml:space="preserve">
+    <value>commands that make it run</value>
+    <comment>Shown in sentences and lists. Such as CREATE TABLE.</comment>
+  </data>
+  <data name="reason.filterTwice" xml:space="preserve">
+    <value>It has two filters. Put all the commands after one TAG IN.</value>
+    <comment>A sentence. TAG IN: SQL, never translated.</comment>
+  </data>
+  <data name="reason.loginFilter" xml:space="preserve">
+    <value>The event login has no commands to choose from: remove WHEN.</value>
+    <comment>A sentence. login: the name of an event. WHEN: SQL, never translated.</comment>
+  </data>
+  <data name="reason.unknownEvent" xml:space="preserve">
+    <value>The event {event} does not exist.</value>
+    <comment>A sentence. event: a name as written.</comment>
+  </data>
+  <data name="reason.unknownFilter" xml:space="preserve">
+    <value>WHEN can only filter on TAG, and not on {filter}.</value>
+    <comment>A sentence. WHEN, TAG: SQL, never translated. filter: a name as written.</comment>
+  </data>
+</root>

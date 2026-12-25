@@ -294,8 +294,9 @@ internal sealed partial class PlpgsqlReader
             }
             else if (!tokens.IsWord(index, "alias"))
             {
+                var known = variables?.Count ?? 0;
                 ReadType(name, index, variables);
-                RemoveCollation(index);
+                RemoveCollation(index, known);
             }
 
             while (index < count && !tokens.IsSymbol(index, ";"))
@@ -307,14 +308,19 @@ internal sealed partial class PlpgsqlReader
         }
 
         // The parser cannot look a collation up, and the body does not depend on it.
-        void RemoveCollation(int type)
+        void RemoveCollation(int type, int known)
         {
             var collate = Next(EndOfType(type));
             var name = Next(collate);
             if (type < count && tokens.IsWord(collate, "collate") && name < count && QualifiedName.IsNamePart(tokens[name].Kind))
             {
-                var span = SpanOf(collate, QualifiedName.LastToken(tokens, name));
+                var last = QualifiedName.LastToken(tokens, name);
+                var span = SpanOf(collate, last);
                 Replace(TextSpan.FromBounds(span.Start, Math.Min(span.End, tokens[count - 1].Span.End)), "");
+                if (known < variables?.Count && last < count)
+                {
+                    variables[known] = variables[known] with { Collation = tokens.Source.GetText(SpanOf(name, last)), CollationSpan = SpanOf(name, last) };
+                }
             }
         }
 

@@ -14,7 +14,7 @@ All notable changes to this project are documented here. The format follows [Kee
 - Schemas and extensions.
 - Packages (`.pgpac`), and references to other projects, to packages and to extensions.
 - `PGDT.Sdk`: builds a database project with `dotnet build` or MSBuild.
-- `PGDT.Templates`: `dotnet new` templates of a project, a schema, an extension, a sequence, a type, a domain, a table, a partitioned table, an index, a view, a materialized view, a function, a procedure, a trigger and a policy.
+- `PGDT.Templates`: `dotnet new` templates of a project, a schema, an extension, a sequence, a type, a domain, a collation, a table, a partitioned table, an index, extended statistics, a view, a materialized view, a function, a procedure, an aggregate, a trigger, an event trigger and a policy.
 - `pgdt extract`: reads the structure of a database, from PostgreSQL 15 to 19, and writes it as a package.
 - `pgdt compare`: says what is different between two packages, projects or databases, as text, Markdown or JSON.
 - `pgdt script`, `pgdt report` and `pgdt publish`: change a database so that it has the structure of a project, in the right order, in a transaction, and without destroying data unless you accept it. Publish profiles hold the options of an environment.
@@ -27,6 +27,10 @@ All notable changes to this project are documented here. The format follows [Kee
 - Views and materialized views, with a check of every table and column that their queries use, and a comparison of what the queries mean and not of their text. The option `populateMaterializedViews` creates materialized views without their data.
 - Functions and procedures, in any language that the server or a referenced extension has. The body of a function in SQL is checked with its tables, columns and result. A deployment keeps what uses a function, and creates functions that call each other.
 - Triggers of tables, views and partitioned tables, with their condition, their state and `CONSTRAINT TRIGGER`.
+- Collations, with the providers `libc`, `icu` and `builtin`. The columns that use a collation move to its new version.
+- Aggregates, whose functions are found from the types of their arguments. What uses an aggregate stays when PostgreSQL can replace it.
+- Event triggers, which come after the other changes of a deployment.
+- Extended statistics on columns and expressions, with `SET STATISTICS`.
 - Warnings about the tables, columns and functions that do not exist in the bodies in PL/pgSQL, and about the names that are both a column and a variable. The property `CheckPlpgsqlBodies` turns them off.
 - Owners, privileges, default privileges and policies of row level security. A project declares the roles that it names (`RoleReference`), and what it does not say stays as it is in each database. The options `dropPrivilegesNotInSource`, `ignoreOwner` and `ignorePrivileges` change this.
 - Renames that keep the data. `pgdt refactor rename` changes the scripts of a project and records the new name in a refactorlog; a deployment then renames schemas, tables, columns, constraints, indexes, sequences, types, their attributes and their values.

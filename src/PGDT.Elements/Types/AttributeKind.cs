@@ -90,7 +90,7 @@ public sealed class AttributeKind : IElementKind, IReferenceResolver, ICatalogRe
     {
         ArgumentNullException.ThrowIfNull(current);
         ArgumentNullException.ThrowIfNull(replaced);
-        return isBeside && TypeNames.IsAbout(current.Get(Type)!, replaced) ? [Type] : [];
+        return isBeside && (TypeNames.IsAbout(current.Get(Type)!, replaced) || TypeNames.IsCollation(current.Get(Collation), replaced)) ? [Type] : [];
     }
 
     /// <inheritdoc />
