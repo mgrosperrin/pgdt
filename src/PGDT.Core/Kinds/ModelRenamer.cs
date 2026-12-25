@@ -72,10 +72,42 @@ public static class ModelRenamer
             return kinds.OwnerOf(from) is { } owner && model.TryFind(owner, out var element) && part.GetPartNames(element).Contains(to.Name.Name) ? to : null;
         }
 
+        // An index has the id of its table in its own, and keeps its name: the table cannot take it.
         var ids = FindNewIds(kinds, model, from, to);
-        var wanted = ids.Keys.Select(model.Find).OfType<Element>().SelectMany(element => NamesOf(kinds, Move(kinds, element, ids))).ToHashSet();
+        var wanted = new Dictionary<(string, QualifiedName), ElementId>();
+        foreach (var element in ids.Keys.Select(model.Find).OfType<Element>())
+        {
+            foreach (var name in NamesOf(kinds, Move(kinds, element, ids)))
+            {
+                if (!wanted.TryAdd(name, element.Id) && !wanted[name].Equals(element.Id))
+                {
+                    return element.Id.Equals(from) ? wanted[name] : element.Id;
+                }
+            }
+        }
+
         return model.Elements.SelectMany(element => element.SelfAndDescendants())
-            .FirstOrDefault(element => !ids.ContainsKey(element.Id) && NamesOf(kinds, element).Any(wanted.Contains))?.Id;
+            .FirstOrDefault(element => !ids.ContainsKey(element.Id) && NamesOf(kinds, element).Any(wanted.ContainsKey))?.Id;
+    }
+
+    /// <summary>What has one of the ids that a rename gives, so that <see cref="Rename"/> is not possible yet.</summary>
+    /// <param name="kinds">The kinds of the Model.</param>
+    /// <param name="model">The Model.</param>
+    /// <param name="from">What it is called.</param>
+    /// <param name="to">What it would be called.</param>
+    /// <returns><see langword="null"/> when all the ids are free.</returns>
+    /// <exception cref="ArgumentException">Nothing has the old id.</exception>
+    public static ElementId? FindSame(ElementKindRegistry kinds, Model model, ElementId from, ElementId to)
+    {
+        ArgumentNullException.ThrowIfNull(kinds);
+        ArgumentNullException.ThrowIfNull(model);
+        if (kinds.FindPart(from.Kind) is not null)
+        {
+            return null;
+        }
+
+        var ids = FindNewIds(kinds, model, from, to);
+        return ids.Values.FirstOrDefault(id => !ids.ContainsKey(id) && model.Find(id) is not null);
     }
 
     /// <summary>The names that nothing else can have while an element has them, with the set of each one.</summary>

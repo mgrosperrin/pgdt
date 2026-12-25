@@ -146,6 +146,18 @@ public class RenameTests(PostgresFixture postgres)
             // Everything at once: the schema of a table has another name, and the table goes to one that takes the old name.
             ("CREATE SCHEMA s; CREATE TABLE s.t (id serial); CREATE SCHEMA r;", "CREATE SCHEMA old; CREATE SCHEMA s; CREATE TABLE s.u (id serial);",
                 "schema:s > schema:old; schema:r > schema:s; table:old.t > table:s.t; table:s.t > table:s.u", "INSERT INTO s.t DEFAULT VALUES", "INSERT INTO s.u DEFAULT VALUES RETURNING id", "2"),
+
+            // Two tables take each other's place, and their sequences too.
+            ("CREATE TABLE cur (id serial PRIMARY KEY, v int); CREATE TABLE next (id serial PRIMARY KEY, v int);", "CREATE TABLE prev (id serial PRIMARY KEY, v int); CREATE TABLE cur (id serial PRIMARY KEY, v int);",
+                "table:public.cur > table:public.prev; table:public.next > table:public.cur", "INSERT INTO cur (v) VALUES (1), (2); INSERT INTO next (v) VALUES (1), (2), (3), (4)",
+                "WITH p AS (INSERT INTO prev (v) VALUES (0) RETURNING id), c AS (INSERT INTO cur (v) VALUES (0) RETURNING id) SELECT p.id * 10 + c.id FROM p, c", "35"),
+            ("CREATE SCHEMA a; CREATE SCHEMA z; CREATE TABLE a.t (id serial, v int); CREATE TABLE z.t (id serial, v int);", "CREATE SCHEMA a; CREATE SCHEMA z; CREATE TABLE z.old (id serial, v int); CREATE TABLE z.t (id serial, v int);",
+                "table:z.t > table:z.old; table:a.t > table:z.t", "INSERT INTO a.t (v) VALUES (1), (2); INSERT INTO z.t (v) VALUES (1), (2), (3), (4)",
+                "WITH o AS (INSERT INTO z.old (v) VALUES (0) RETURNING id), t AS (INSERT INTO z.t (v) VALUES (0) RETURNING id) SELECT o.id * 10 + t.id FROM o, t", "53"),
+
+            // A table takes the name of its index.
+            ("CREATE TABLE a (v int); CREATE INDEX b ON a (v);", "CREATE TABLE b (v int); CREATE INDEX b_v ON b (v);", "index:public.a.b > index:public.a.b_v; table:public.a > table:public.b",
+                "INSERT INTO a VALUES (42)", "SELECT v FROM b", "42"),
         ]
         from version in PostgresVersions.Selected
         select new TheoryDataRow<string, string, string, string, string, string, int>(item.Item1, item.Item2, item.Item3, item.Item4, item.Item5, item.Item6, version);

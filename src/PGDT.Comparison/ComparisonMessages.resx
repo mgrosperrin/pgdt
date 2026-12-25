@@ -130,9 +130,17 @@
     <value>The source has both names, so nobody can tell which one is the object of the target. It keeps its name, and the other one is new.</value>
     <comment>A reason not to rename an object.</comment>
   </data>
-  <data name="renameTaken" xml:space="preserve">
-    <value>In the target, {element} has this name.</value>
-    <comment>Why a rename is not done. element: the name of another object.</comment>
+  <data name="PGDT5004" xml:space="preserve">
+    <value>PGDT cannot rename {from} to {to}: in the target, {element} has this name. Rename or drop it first.</value>
+    <comment>from, to, element: names. Drop: remove from the database.</comment>
+  </data>
+  <data name="PGDT5005" xml:space="preserve">
+    <value>A deployment stopped while objects exchanged their names, and {element} still has the name that PGDT gave it for a moment. Give it its old name or its new one, then deploy again.</value>
+    <comment>element: a name.</comment>
+  </data>
+  <data name="renameReused" xml:space="preserve">
+    <value>Two objects had the old name, one after the other, and the first one is no longer in the project: nobody can tell which one the target has.</value>
+    <comment>A reason not to rename an object.</comment>
   </data>
   <data name="renameCannotMove" xml:space="preserve">
     <value>PostgreSQL cannot take it to another schema.</value>

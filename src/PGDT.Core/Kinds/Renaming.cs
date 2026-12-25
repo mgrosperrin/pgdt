@@ -19,6 +19,13 @@ public interface IElementRenamer : IElementPart
     /// <param name="element">The element as it is before.</param>
     bool CanMove(Element element) => false;
 
+    /// <summary>
+    /// Whether nobody chose the name: PostgreSQL made it from the one of what owns the element, such as the column of a
+    /// sequence. With another name in the Target, it is then the same element.
+    /// </summary>
+    /// <param name="element">The element.</param>
+    bool HasGeneratedName(Element element) => false;
+
     /// <summary>Gives another name.</summary>
     /// <param name="element">The element as it is just before.</param>
     /// <param name="newId">Its new id, in the same place.</param>

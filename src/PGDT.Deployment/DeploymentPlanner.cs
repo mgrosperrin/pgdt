@@ -77,7 +77,9 @@ public static class DeploymentPlanner
             ForgetCarried();
             CheckNames();
             CheckUnverifiable();
+            // All or nothing: a refactorlog only knows the names before and after, and not those of the middle.
             ImmutableArray<Operation> renames = [.. PlanRenames()];
+            renames = [.. renames.Select((operation, place) => operation with { JoinsNext = place < renames.Length - 1 })];
             var early = renames.Where(operation => operation.Kind == OperationKind.Create).Select(operation => operation.Element).ToHashSet();
             var ordering = new OperationOrdering(_kinds, _context, [.. _operations.OrderBy(item => item.Key).SelectMany(item => item.Value).Where(operation => operation.Kind != OperationKind.Create || !early.Contains(operation.Element))]);
             var operations = Join(ordering.Order(out var cycle), ordering.Replaced);

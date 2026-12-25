@@ -149,6 +149,17 @@ public sealed class SequenceKind : IStatementBinder, IReferenceResolver, ICatalo
         context.AddDependency(element.Id, column.Id, DependencyKind.Automatic, isBreakable: true, location: element.Origin);
     }
 
+    /// <inheritdoc />
+    public bool HasGeneratedName(Element element)
+    {
+        ArgumentNullException.ThrowIfNull(element);
+        var name = element.Id.Name.Name;
+
+        // PostgreSQL adds a number when the name is taken.
+        var label = "seq" + name[name.TrimEnd("0123456789".ToCharArray()).Length..];
+        return element.Get(OwnedBy) is { } column && name == GeneratedName.Make(column.Name.Qualifier!.Name, column.Name.Name, label);
+    }
+
     /// <summary>A sequence goes with the table that owns it, and only with it.</summary>
     public bool CanMove(Element element)
     {

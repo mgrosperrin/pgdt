@@ -43,10 +43,12 @@ internal static class RowOrder
             yield break;
         }
 
-        foreach (var element in FindUsers(source, context.Source).Where(element => element.Values.Values.Any(value => WritesRow(value, wanted.Length))))
+        foreach (var element in FindUsers(source, context.Source).Where(element => element.Values.Values.Any(value => WritesRow(value, wanted.Length, IsRow))))
         {
             yield return new(element.Id, new(WrongPlaces, element.Origin, TypeMessages.PGDT5002(element.Id, source.Id, string.Join(", ", order))));
         }
+
+        bool IsRow(QualifiedName type) => context.Source.Find(new(EnumKind.KindId, type)) is null && context.Source.Find(new(RangeTypeKind.KindId, type)) is null;
 
         // In the order of the project, but a generated column comes after the columns that it reads.
         IEnumerable<string> OrderOfAdded()
@@ -99,38 +101,38 @@ internal static class RowOrder
         }
     }
 
-    private static bool WritesRow(PropertyValue value, int count) => value switch
+    private static bool WritesRow(PropertyValue value, int count, Func<QualifiedName, bool> isRow) => value switch
     {
-        PropertyValue.Sql { Value: var sql } => SqlTree.ParseNode($"ROW({sql})") is RowExpr { Args: var values } && values.Any(node => WritesRow(node, count)),
-        PropertyValue.List list => list.Items.Any(item => WritesRow(item, count)),
-        PropertyValue.Map map => map.Entries.Values.Any(item => WritesRow(item, count)),
+        PropertyValue.Sql { Value: var sql } => SqlTree.ParseNode($"ROW({sql})") is RowExpr { Args: var values } && values.Any(node => WritesRow(node, count, isRow)),
+        PropertyValue.List list => list.Items.Any(item => WritesRow(item, count, isRow)),
+        PropertyValue.Map map => map.Entries.Values.Any(item => WritesRow(item, count, isRow)),
         _ => false,
     };
 
     /// <summary>Whether an expression can have a row with a number of parts.</summary>
-    private static bool WritesRow(IMessage node, int count)
+    private static bool WritesRow(IMessage node, int count, Func<QualifiedName, bool> isRow)
     {
         if (!DeepRecursion.HasRoom)
         {
-            return DeepRecursion.Run(() => WritesRow(node, count));
+            return DeepRecursion.Run(() => WritesRow(node, count, isRow));
         }
 
         switch (node)
         {
             // Rows between parentheses that are only compared with each other have no type: (a, b) = (1, 2).
             case A_Expr { Lexpr.RowExpr: { } left, Rexpr: { } right } when right.RowExpr is not null || right.List is not null:
-                return left.Args.Concat(right.List?.Items ?? [right]).SelectMany(item => item.RowExpr?.Args ?? [item]).Any(item => WritesRow(item, count));
+                return left.Args.Concat(right.List?.Items ?? [right]).SelectMany(item => item.RowExpr?.Args ?? [item]).Any(item => WritesRow(item, count, isRow));
             case NullTest { Arg.RowExpr: { } tested }:
-                return tested.Args.Any(item => WritesRow(item, count));
+                return tested.Args.Any(item => WritesRow(item, count, isRow));
             case RowExpr:
                 return true;
 
             // A pattern is not a value.
             case A_Expr { Lexpr: { } text, Name: [{ String.Sval: "~" or "~*" or "!~" or "!~*" or "~~" or "~~*" or "!~~" or "!~~*" }], Rexpr.AConst: not null }:
-                return WritesRow(text, count);
+                return WritesRow(text, count, isRow);
 
             // A text made of pieces can be anything once it is a type of the project.
-            case TypeCast { Arg: { AExpr.Name: [{ String.Sval: "||" }] } or { FuncCall.Funcname: [.., { String.Sval: "format" or "concat" or "concat_ws" }] }, TypeName.Names: [{ String.Sval: not "pg_catalog" }, _] }:
+            case TypeCast { Arg: { AExpr.Name: [{ String.Sval: "||" }] } or { FuncCall.Funcname: [.., { String.Sval: "format" or "concat" or "concat_ws" }] }, TypeName.Names: [{ String.Sval: var schema and not "pg_catalog" }, { String.Sval: var name }] } when isRow(new(schema, name)):
                 return true;
             case A_Const { ValCase: A_Const.ValOneofCase.Sval } constant:
                 return IsRowText(constant.Sval.Sval.AsSpan().Trim(), count);
@@ -138,8 +140,8 @@ internal static class RowOrder
 
         return node.Descriptor.Fields.InFieldNumberOrder().Any(field => field.Accessor.GetValue(node) switch
         {
-            IMessage message => WritesRow(message, count),
-            IList list => list.OfType<IMessage>().Any(item => WritesRow(item, count)),
+            IMessage message => WritesRow(message, count, isRow),
+            IList list => list.OfType<IMessage>().Any(item => WritesRow(item, count, isRow)),
             _ => false,
         });
     }

@@ -61,13 +61,23 @@ public sealed class TargetRenames
             result._renamed[newIds.GetValueOrDefault(id) ?? (kinds.OwnerOf(id) is { } owner && newIds.GetValueOrDefault(owner) is { } moved ? id.Rebase(owner, moved) : id)] = old;
         }
 
-        result._renamed[to] = _renamed.GetValueOrDefault(from) ?? (kinds.OwnerOf(from) is { } parent ? from.Rebase(parent, ToDatabase(parent)) : ToDatabase(from));
+        result._renamed[to] = _renamed.GetValueOrDefault(from) ?? ToDatabase(kinds, from);
         return result;
     }
 
     /// <summary>What an element is called in the database now.</summary>
     /// <param name="id">What it is called once everything is renamed.</param>
     public ElementId ToDatabase(ElementId id) => _oldIds.GetValueOrDefault(id, id);
+
+    /// <summary>What something is called in the database now.</summary>
+    /// <param name="kinds">The kinds of the Model.</param>
+    /// <param name="id">What it is called once everything is renamed. It can be a part of an element.</param>
+    public ElementId ToDatabase(ElementKindRegistry kinds, ElementId id)
+    {
+        ArgumentNullException.ThrowIfNull(kinds);
+        ArgumentNullException.ThrowIfNull(id);
+        return _renamed.GetValueOrDefault(id) ?? (kinds.OwnerOf(id) is { } owner ? id.Rebase(owner, ToDatabase(owner)) : ToDatabase(id));
+    }
 
     /// <summary>Everything that has another name itself, in the order of the steps: what the database calls it, and the new name.</summary>
     public IEnumerable<(ElementId Old, ElementId New)> Renamed => _renamed.Select(pair => (pair.Value, pair.Key));

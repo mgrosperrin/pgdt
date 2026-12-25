@@ -153,3 +153,5 @@ Every problem that PGDT reports has a code. The first digit tells what it is abo
 | [PGDT5001](PGDT5001.md) | warning | A property may be the same on both sides, or not |
 | [PGDT5002](PGDT5002.md) | error | An expression gives values to the wrong places |
 | [PGDT5003](PGDT5003.md) | warning | A rename is ignored |
+| [PGDT5004](PGDT5004.md) | error | The new name is taken by something else |
+| [PGDT5005](PGDT5005.md) | error | A deployment stopped in the middle of a rename |

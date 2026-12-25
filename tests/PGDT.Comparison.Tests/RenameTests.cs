@@ -90,7 +90,7 @@ public class RenameTests
     {
         var comparison = Compare("CREATE TABLE b (id int);", "CREATE TABLE a (id int); CREATE TABLE o (id int); CREATE INDEX b ON o (id);", [AToB]);
 
-        ProductAssemblies.Render(comparison.Diagnostics).Should().Contain("PGDT5003").And.Contain("In the target, public.o.b has this name.");
+        ProductAssemblies.Render(comparison.Diagnostics).Should().Contain("error PGDT5004").And.Contain("in the target, public.o.b has this name.");
         RenamesOf(comparison).Should().BeEmpty();
     }
 
@@ -101,7 +101,37 @@ public class RenameTests
         const string Target = "CREATE SEQUENCE a_id_seq AS int OWNED BY b.id; CREATE TABLE b (id int NOT NULL DEFAULT nextval('a_id_seq'));";
 
         RenamesOf(Compare("CREATE TABLE b (id serial);", Target, [])).Should().Equal("a_id_seq > b_id_seq");
+
+        // The script has another one on purpose.
+        RenamesOf(Compare("CREATE SEQUENCE new_seq AS int START WITH 1000 OWNED BY b.id; CREATE TABLE b (id int NOT NULL DEFAULT nextval('new_seq'));", Target, [])).Should().BeEmpty();
     }
+
+    [Fact]
+    public void Another_sequence_with_the_name_stops_the_deployment()
+    {
+        var comparison = Compare("CREATE TABLE b (id serial);", "CREATE TABLE a (id serial); CREATE SEQUENCE b_id_seq;", [AToB]);
+
+        ProductAssemblies.Render(comparison.Diagnostics).Should().Contain("error PGDT5004").And.Contain("in the target, public.b_id_seq has this name.");
+    }
+
+    [Fact]
+    public void The_first_owner_of_a_name_can_be_gone()
+    {
+        // Column a became z, which is no longer in the project, and another column a became c.
+        string[] log = ["column:public.t.a > column:public.t.z", "column:public.t.a > column:public.t.c"];
+
+        var comparison = Compare("CREATE TABLE t (k int, c int);", "CREATE TABLE t (a int, k int);", log);
+        RenamesOf(comparison).Should().BeEmpty();
+        ProductAssemblies.Render(comparison.Diagnostics).Should().Contain("warning PGDT5003").And.Contain("the first one is no longer in the project");
+
+        // With z in the target, a is the second one.
+        Compare("CREATE TABLE t (k int, c int);", "CREATE TABLE t (z int, a int, k int);", log).Differences.SelectMany(Flatten).Select(difference => difference.RenamedFrom).OfType<ElementId>()
+            .Should().Equal(ElementId.Parse("column:public.t.a"));
+    }
+
+    [Fact]
+    public void A_deployment_that_stopped_in_the_middle_is_seen() =>
+        Codes(Compare("CREATE TABLE b (id int);", "CREATE TABLE pgdt_rename_1 (id int);", [AToB])).Should().Equal("PGDT5005");
 
     [Fact]
     public void What_the_options_leave_out_is_not_renamed()

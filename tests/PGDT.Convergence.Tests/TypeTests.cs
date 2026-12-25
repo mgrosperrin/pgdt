@@ -136,6 +136,7 @@ public class TypeTests(PostgresFixture postgres)
         (await DeployAsync(database, version, Others, options => options.With(ComparisonOptions.ExcludeObjectTypes, ["table"]))).Codes.Should().BeEmpty();
 
         // Nothing here gives a place to a value.
+        (await DeployAsync(database, version, "CREATE TYPE c AS (hi int, lo int); CREATE TYPE e AS ENUM ('ab'); CREATE TABLE t (id int, v c, CHECK ((v).lo > 0 OR 'ab'::e = ('a' || 'b')::e));")).Codes.Should().BeEmpty();
         (await DeployAsync(database, version, "CREATE TYPE c AS (hi int, lo int); CREATE TABLE t (id int, v c, CHECK ((v).lo > 0 OR (v).hi::text ~ '(1|2),(3)'));")).Codes.Should().BeEmpty();
         (await DeployAsync(database, version, "CREATE TYPE c AS (hi int, lo int); CREATE TABLE t (id int, v c, CHECK (((v).lo, (v).hi) <> (0, 9)));")).Codes.Should().BeEmpty();
         (await DeployAsync(database, version, """

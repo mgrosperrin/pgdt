@@ -17,10 +17,19 @@ internal sealed class RenameMatcher(ElementKindRegistry kinds, Model source, Com
     /// <summary>PGDT5003: a rename that cannot be done.</summary>
     public static readonly DiagnosticDescriptor Ambiguous = new("PGDT5003", DiagnosticSeverity.Warning);
 
+    /// <summary>PGDT5004: a rename to a name that something else has, whose data would stay where nothing uses them.</summary>
+    public static readonly DiagnosticDescriptor NameTaken = new("PGDT5004", DiagnosticSeverity.Error);
+
+    /// <summary>PGDT5005: a third name that a deployment did not take away.</summary>
+    public static readonly DiagnosticDescriptor Unfinished = new("PGDT5005", DiagnosticSeverity.Error);
+
     /// <summary>All the names that something had, the last one included.</summary>
     private sealed class Lineage(ElementId first)
     {
         public List<ElementId> Names { get; } = [first];
+
+        /// <summary>Whether something else got the last name later.</summary>
+        public bool IsReplaced { get; set; }
 
         public ElementId Last => Names[^1];
     }
@@ -28,15 +37,22 @@ internal sealed class RenameMatcher(ElementKindRegistry kinds, Model source, Com
     // By the new name: what has it in the Target, and keeps it.
     private readonly Dictionary<ElementId, ElementId> _taken = [];
 
+    // What has a third name, because something else needed its name before it had a new one: what it is called in the
+    // database, the name that it left, and what needed it.
+    private readonly List<(ElementId Old, ElementId Left, ElementId For)> _aside = [];
+
     /// <summary>Renames what has to be in the Target.</summary>
     public TargetRenames Match(Refactorlog log, Model target)
     {
         diagnostics.AddRange(log.FindUnknownKinds(kinds));
+        diagnostics.AddRange(target.Elements.Where(element => !log.Operations.IsEmpty && element.Id.Name.Name.StartsWith(RenameOrdering.Aside, StringComparison.Ordinal) && source.Find(element.Id) is null)
+            .Select(element => new Diagnostic(Unfinished, null, ComparisonMessages.PGDT5005(element.Id))));
         var levels = log.Operations.Where(operation => LevelOf(operation.From.Kind) is not null).ToLookup(operation => LevelOf(operation.From.Kind)!.Value);
         while (true)
         {
-            var problems = new DiagnosticBag();
+            var problems = new List<(ElementId To, Diagnostic Problem)>();
             var renames = TargetRenames.None(target);
+            _aside.Clear();
 
             // What contains others first: the names of the others start with its name.
             foreach (var level in levels.OrderBy(level => level.Key))
@@ -44,12 +60,17 @@ internal sealed class RenameMatcher(ElementKindRegistry kinds, Model source, Com
                 renames = Apply(renames, [.. LineagesOf(level.Key, levels[level.Key], log.Operations)], problems);
             }
 
-            renames = FollowSequences(renames);
             var count = _taken.Count;
-            FindTaken(renames);
+            renames = FinishAside(FollowSequences(renames, problems));
             if (_taken.Count == count)
             {
-                diagnostics.AddRange(problems.ToImmutable());
+                FindTaken(renames);
+            }
+
+            if (_taken.Count == count)
+            {
+                // What one operation could not do, something else can have done: a sequence follows its column.
+                diagnostics.AddRange(problems.Where(item => renames.FindOldName(item.To) is null).Select(item => item.Problem));
                 return new RenameOrdering(kinds, renames).Order();
             }
         }
@@ -106,22 +127,46 @@ internal sealed class RenameMatcher(ElementKindRegistry kinds, Model source, Com
     /// A column that owns one sequence on each side owns the same one, whatever its name: the sequence of a serial column
     /// has the name that the column had when it was made. Another sequence would start again from 1.
     /// </summary>
-    private TargetRenames FollowSequences(TargetRenames renames)
+    private TargetRenames FollowSequences(TargetRenames renames, List<(ElementId To, Diagnostic Problem)> problems)
     {
-        foreach (var wanted in source.Elements.Where(element => element.Provider is null && CanFollow(element.Id)))
+        // By the new name: what gets it.
+        var chosen = new Dictionary<ElementId, ElementId>();
+        var isMoved = new HashSet<ElementId>();
+        foreach (var wanted in source.Elements.Where(element => element.Provider is null && element.Id.Name.Parts.Length == 2 && kinds.FindRenamer(element.Id.Kind) is not null))
         {
-            if (OwnerOf(source, wanted.Id) is { } owner && renames.After.Find(owner) is not null
-                && OwnedBy(source, owner, wanted.Id.Kind) is [_] && OwnedBy(renames.After, owner, wanted.Id.Kind) is [var current]
-                && !Exists(renames.After, wanted.Id) && !Exists(source, current) && IsCompared(wanted.Id, current, renames.After)
-                && RefactorOperation.KindOf(current, wanted.Id) == RefactorOperationKind.Rename)
+            if (OwnerOf(source, wanted.Id) is not { } owner || renames.After.Find(owner) is null
+                || OwnedBy(source, owner, wanted.Id.Kind) is not [_] || OwnedBy(renames.After, owner, wanted.Id.Kind) is not [var current]
+                || current.Equals(wanted.Id) || RefactorOperation.KindOf(current, wanted.Id) != RefactorOperationKind.Rename || !IsCompared(wanted.Id, current, renames.After))
             {
-                renames = renames.Then(kinds, current, wanted.Id);
+                continue;
+            }
+
+            // When someone chose the name, this can be another sequence on purpose.
+            var isRenamed = !renames.ToDatabase(kinds, owner).Equals(owner);
+            if (kinds.FindRenamer(wanted.Id.Kind)!.HasGeneratedName(wanted) || (isRenamed && wanted.Values.OrderBy(value => value.Key, StringComparer.Ordinal).SequenceEqual(renames.After.Find(current)!.Values.OrderBy(value => value.Key, StringComparer.Ordinal))))
+            {
+                chosen.Add(wanted.Id, current);
+                if (isRenamed)
+                {
+                    isMoved.Add(wanted.Id);
+                }
             }
         }
 
-        return renames;
+        while (chosen.Keys.Where(wanted => _taken.ContainsKey(wanted) || (renames.After.Find(wanted) is not null && !chosen.ContainsValue(wanted))).ToList() is { Count: > 0 } impossible)
+        {
+            foreach (var wanted in impossible)
+            {
+                if (isMoved.Contains(wanted))
+                {
+                    problems.Add((wanted, new(NameTaken, null, ComparisonMessages.PGDT5004(renames.ToDatabase(kinds, chosen[wanted]), wanted, _taken.GetValueOrDefault(wanted) ?? renames.ToDatabase(kinds, wanted)))));
+                }
 
-        bool CanFollow(ElementId id) => id.Name.Parts.Length == 2 && kinds.FindRenamer(id.Kind) is not null && !_taken.ContainsKey(id);
+                chosen.Remove(wanted);
+            }
+        }
+
+        return Rename(renames, chosen.OrderBy(pair => pair.Key).Select(pair => (pair.Value, pair.Key)));
 
         // Only what belongs to one part of something else: a column.
         ElementId? OwnerOf(Model model, ElementId id) => model.Dependencies.DependenciesOf(id)
@@ -130,6 +175,30 @@ internal sealed class RenameMatcher(ElementKindRegistry kinds, Model source, Com
         ImmutableArray<ElementId> OwnedBy(Model model, ElementId owner, string kind) => [.. model.Dependencies.DependentsOf(owner)
             .Where(dependency => dependency.Kind == DependencyKind.Automatic && dependency.Dependent.Kind == kind && model.ParentOf(dependency.Dependent) is null)
             .Select(dependency => dependency.Dependent).Distinct()];
+    }
+
+    /// <summary>What still has a third name takes its own one again, or keeps what needed it from having it.</summary>
+    private TargetRenames FinishAside(TargetRenames renames)
+    {
+        foreach (var (old, left, @for) in _aside)
+        {
+            var now = renames.FromDatabase(kinds, old);
+            if (!now.Name.Name.StartsWith(RenameOrdering.Aside, StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            if (ModelRenamer.FindSame(kinds, renames.After, now, left) is null)
+            {
+                renames = renames.Then(kinds, now, left);
+            }
+            else
+            {
+                _taken.TryAdd(@for, old);
+            }
+        }
+
+        return renames;
     }
 
     private int? LevelOf(string kind) => kinds.FindRenamer(kind) is { } renamer ? renamer.IsNamespace ? 0 : kinds.DepthOf(kind) + 1
@@ -156,7 +225,8 @@ internal sealed class RenameMatcher(ElementKindRegistry kinds, Model source, Com
         }
 
         // When two things had the same last name, the last one kept it.
-        return [.. lineages.Where(lineage => current.GetValueOrDefault(lineage.Last) == lineage)];
+        lineages.ForEach(lineage => lineage.IsReplaced = current.GetValueOrDefault(lineage.Last) != lineage);
+        return lineages;
     }
 
     private ElementId Follow(ElementId id, RefactorOperation container)
@@ -170,16 +240,24 @@ internal sealed class RenameMatcher(ElementKindRegistry kinds, Model source, Com
     private bool CanContain(string container, string kind) => kinds.OwnerOf(new(kind, new("a", "b", "c"))) is { } owner ? owner.Kind == container || CanContain(container, owner.Kind)
         : kinds.Contains(kind) && kinds.Get(kind).ParentKinds.Any(parent => parent == container || CanContain(container, parent));
 
-    private TargetRenames Apply(TargetRenames renames, List<Lineage> lineages, DiagnosticBag problems)
+    private TargetRenames Apply(TargetRenames renames, List<Lineage> lineages, List<(ElementId To, Diagnostic Problem)> problems)
     {
         // By the new name: what gets it.
         var chosen = new Dictionary<ElementId, ElementId>();
-        foreach (var lineage in lineages)
+        var unclear = new HashSet<ElementId>();
+        foreach (var (place, lineage) in lineages.Index().Where(item => !item.Item.IsReplaced))
         {
             var old = lineage.Names.SkipLast(1).Reverse().FirstOrDefault(name => !name.Equals(lineage.Last) && Exists(renames.After, name));
             if (old is not null && !_taken.ContainsKey(lineage.Last) && Exists(source, lineage.Last) && IsCompared(lineage.Last, old, renames.After))
             {
-                chosen[lineage.Last] = old;
+                if (lineages.Take(place).Any(other => IsGone(other, old)))
+                {
+                    unclear.Add(lineage.Last);
+                }
+                else
+                {
+                    chosen[lineage.Last] = old;
+                }
             }
         }
 
@@ -193,19 +271,24 @@ internal sealed class RenameMatcher(ElementKindRegistry kinds, Model source, Com
             }
         }
 
-        foreach (var lineage in lineages)
+        foreach (var lineage in lineages.Where(lineage => !lineage.IsReplaced))
         {
-            Report(renames.After, lineage, chosen, problems);
+            Report(renames, lineage, chosen, unclear, problems);
         }
 
-        return Order(chosen, renames.After).Aggregate(renames, Rename);
+        return Rename(renames, Order(chosen, renames.After));
+
+        // Something had the name before, and is no longer in the project: it can be what the Target has. When the Target
+        // has one of its later names, this is where it is.
+        bool IsGone(Lineage other, ElementId name) => other.Names.FindLastIndex(other.Names.Count - 2, item => item.Equals(name)) is >= 0 and var index
+            && (other.IsReplaced || !Exists(source, other.Last)) && !other.Names.Skip(index + 1).Any(later => !later.Equals(name) && Exists(renames.After, later));
 
         // Two things had one name, one after the other. The one in the Target is the first: if it were the second, the
         // first would already have its new name.
         List<ElementId> FindReused()
         {
             var isUsed = new HashSet<ElementId>();
-            return [.. lineages.Where(lineage => chosen.TryGetValue(lineage.Last, out var old) && !isUsed.Add(old)).Select(lineage => lineage.Last)];
+            return [.. lineages.Where(lineage => !lineage.IsReplaced && chosen.TryGetValue(lineage.Last, out var old) && !isUsed.Add(old)).Select(lineage => lineage.Last)];
         }
 
         bool IsPossible(ElementId to, ElementId from) =>
@@ -260,8 +343,9 @@ internal sealed class RenameMatcher(ElementKindRegistry kinds, Model source, Com
         .Where(dependency => dependency.Kind == DependencyKind.Automatic && target.Find(dependency.DependsOn) is not null)
         .Select(dependency => target.TopLevelOf(dependency.DependsOn));
 
-    private void Report(Model target, Lineage lineage, Dictionary<ElementId, ElementId> chosen, DiagnosticBag problems)
+    private void Report(TargetRenames renames, Lineage lineage, Dictionary<ElementId, ElementId> chosen, HashSet<ElementId> unclear, List<(ElementId To, Diagnostic Problem)> problems)
     {
+        var target = renames.After;
         if (chosen.ContainsKey(lineage.Last) || !Exists(source, lineage.Last)
             || lineage.Names.SkipLast(1).Reverse().FirstOrDefault(name => !name.Equals(lineage.Last) && Exists(target, name) && !chosen.ContainsValue(name)) is not { } old
             || !IsCompared(lineage.Last, old, target))
@@ -269,8 +353,15 @@ internal sealed class RenameMatcher(ElementKindRegistry kinds, Model source, Com
             return;
         }
 
-        Message? reason = _taken.TryGetValue(lineage.Last, out var taken) ? ComparisonMessages.RenameTaken(taken) : (Exists(source, old), Exists(target, lineage.Last)) switch
+        if (_taken.TryGetValue(lineage.Last, out var taken))
         {
+            problems.Add((lineage.Last, new(NameTaken, null, ComparisonMessages.PGDT5004(renames.ToDatabase(kinds, old), lineage.Last, taken))));
+            return;
+        }
+
+        Message? reason = (Exists(source, old), Exists(target, lineage.Last)) switch
+        {
+            _ when unclear.Contains(lineage.Last) => ComparisonMessages.RenameReused(),
             (false, true) => ComparisonMessages.RenameBothInTarget(),
             (true, false) => ComparisonMessages.RenameBothInSource(),
             (false, false) when !CanChange(lineage.Last, old, target, chosen) => ComparisonMessages.RenameCannotMove(),
@@ -278,7 +369,7 @@ internal sealed class RenameMatcher(ElementKindRegistry kinds, Model source, Com
         };
         if (reason is not null)
         {
-            problems.Add(new(Ambiguous, null, ComparisonMessages.PGDT5003(old, lineage.Last, reason)));
+            problems.Add((lineage.Last, new(Ambiguous, null, ComparisonMessages.PGDT5003(old, lineage.Last, reason))));
         }
     }
 
@@ -295,21 +386,31 @@ internal sealed class RenameMatcher(ElementKindRegistry kinds, Model source, Com
         }
     }
 
-    private TargetRenames Rename(TargetRenames renames, (ElementId From, ElementId To) names)
+    private TargetRenames Rename(TargetRenames renames, IEnumerable<(ElementId From, ElementId To)> all)
     {
-        var (from, to) = names;
-        if (!Exists(renames.After, from))
+        // Something can have another name because of another rename: what belongs to a table goes with it.
+        foreach (var (old, to) in all.Select(names => (renames.ToDatabase(kinds, names.From), names.To)).ToList())
         {
-            // It went to the other schema with what it belongs to, but its name can be another one too.
-            from = from.Name.Parts.Length == 2 ? new(from.Kind, new(to.Name.Parts[0], from.Name.Name), from.Signature) : from;
-            if (from.Equals(to) || !Exists(renames.After, from))
+            var now = renames.FromDatabase(kinds, old);
+            if (now.Equals(to))
             {
-                return renames;
+                continue;
             }
+
+            // The sequence of another table can still have the name, for example.
+            while (ModelRenamer.FindSame(kinds, renames.After, now, to) is { } other)
+            {
+                var top = renames.After.TopLevelOf(other);
+                _aside.Add((renames.ToDatabase(kinds, top), top, to));
+                renames = renames.Then(kinds, top, RenameOrdering.FindFreeName(kinds, renames.After, top));
+                now = renames.FromDatabase(kinds, old);
+            }
+
+            // Another schema and another name are two operations: the order comes later.
+            renames = renames.Then(kinds, now, to);
         }
 
-        // Another schema and another name are two operations: the order comes later.
-        return renames.Then(kinds, from, to);
+        return renames;
     }
 
     private bool Exists(Model model, ElementId id) => kinds.OwnerOf(id) is { } owner

@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Globalization;
 using PGDT.Core.Kinds;
 using PGDT.Core.Modeling;
 using PGDT.Core.Refactoring;
@@ -13,6 +14,9 @@ namespace PGDT.Comparison;
 /// <param name="wanted">The renames in any order. All the names are different once they are done.</param>
 internal sealed class RenameOrdering(ElementKindRegistry kinds, TargetRenames wanted)
 {
+    /// <summary>How a third name starts.</summary>
+    public const string Aside = "pgdt_rename_";
+
     /// <summary>One thing with a new name of its own.</summary>
     /// <param name="Old">What the database calls it.</param>
     /// <param name="New">What it is called at the end.</param>
@@ -34,7 +38,7 @@ internal sealed class RenameOrdering(ElementKindRegistry kinds, TargetRenames wa
                 goal = _waiting.FirstOrDefault(item => !isAside.Contains(item.Old) && item.New.Name.Parts.Length > 1)
                     ?? throw new InvalidOperationException($"No order is possible for {string.Join(", ", _waiting)}.");
                 isAside.Add(goal.Old);
-                next = FindFreeName(NameNow(goal.Old));
+                next = FindFreeName(kinds, _done.After, NameNow(goal.Old));
             }
 
             _done = _done.Then(kinds, NameNow(goal.Old), next!);
@@ -93,8 +97,9 @@ internal sealed class RenameOrdering(ElementKindRegistry kinds, TargetRenames wa
 
     private bool IsNamespace(ElementId id) => kinds.FindRenamer(id.Kind)?.IsNamespace == true;
 
-    private ElementId FindFreeName(ElementId now) => Enumerable.Range(1, int.MaxValue).Select(number => WithName(now, $"pgdt_rename_{number}"))
-        .First(name => ModelRenamer.FindTaken(kinds, _done.After, now, name) is null);
+    /// <summary>A name that nothing has, for a moment.</summary>
+    public static ElementId FindFreeName(ElementKindRegistry kinds, Model model, ElementId now) => Enumerable.Range(1, int.MaxValue)
+        .Select(number => WithName(now, string.Create(CultureInfo.InvariantCulture, $"{Aside}{number}"))).First(name => ModelRenamer.FindTaken(kinds, model, now, name) is null);
 
     private static ElementId WithName(ElementId id, string name) => new(id.Kind, new([.. id.Name.Parts[..^1], name]), id.Signature);
 }
