@@ -9,11 +9,8 @@ namespace PGDT.Parsing;
 /// </summary>
 public static class DeepRecursion
 {
-    /// <summary>A tree with fewer nodes, or a text with fewer characters, cannot be deep.</summary>
-    internal const int SafeNodes = 64, SafeLength = 128;
-
     // Only what is used takes memory. A level takes up to 8 KB in the code that reads the trees of libpg_query.
-    private const int Size = 64 * 1024 * 1024;
+    internal const int StackSize = 64 * 1024 * 1024;
 
     /// <summary>Whether a method that calls itself has enough stack for one more level. If not, it continues with <see cref="Run"/>.</summary>
     public static bool HasRoom => RuntimeHelpers.TryEnsureSufficientExecutionStack();
@@ -36,7 +33,7 @@ public static class DeepRecursion
                     failure = ExceptionDispatchInfo.Capture(exception);
                 }
             },
-            Size)
+            StackSize)
         { IsBackground = true, Name = nameof(DeepRecursion) };
         thread.Start();
         thread.Join();

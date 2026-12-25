@@ -86,6 +86,24 @@ public class RenameTests
     }
 
     [Fact]
+    public void Something_of_another_kind_can_have_the_name()
+    {
+        var comparison = Compare("CREATE TABLE b (id int);", "CREATE TABLE a (id int); CREATE TABLE o (id int); CREATE INDEX b ON o (id);", [AToB]);
+
+        ProductAssemblies.Render(comparison.Diagnostics).Should().Contain("PGDT5003").And.Contain("In the target, public.o.b has this name.");
+        RenamesOf(comparison).Should().BeEmpty();
+    }
+
+    [Fact]
+    public void The_sequence_of_a_column_is_the_same_whatever_its_name()
+    {
+        // Someone renamed the table, or gave the sequence another name.
+        const string Target = "CREATE SEQUENCE a_id_seq AS int OWNED BY b.id; CREATE TABLE b (id int NOT NULL DEFAULT nextval('a_id_seq'));";
+
+        RenamesOf(Compare("CREATE TABLE b (id serial);", Target, [])).Should().Equal("a_id_seq > b_id_seq");
+    }
+
+    [Fact]
     public void What_the_options_leave_out_is_not_renamed()
     {
         var comparison = Compare("CREATE TABLE b (id int);", "CREATE TABLE a (id int);", [AToB], OptionSet.Default.With(ComparisonOptions.ExcludeObjectTypes, ["table"]));

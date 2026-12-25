@@ -28,27 +28,8 @@ public static class ModelRenamer
             return RenamePart(kinds, model, part, from, to, out newIds);
         }
 
-        if (!model.TryFind(from, out var renamed))
-        {
-            throw new ArgumentException($"The Model does not have {from}.", nameof(from));
-        }
-
         // What contains the names is in several places: ids, other names that elements take, and texts.
-        var ids = new Dictionary<ElementId, ElementId>();
-        var isNamespace = kinds.FindRenamer(from.Kind)?.IsNamespace == true;
-        Follow(renamed, to);
-        if (isNamespace)
-        {
-            foreach (var element in model.Elements.Where(element => element.Id.Name.Parts is [var schema, _, ..] && schema == from.Name.Name))
-            {
-                Follow(element, new(element.Id.Kind, new([to.Name.Name, .. element.Id.Name.Parts.Skip(1)]), element.Id.Signature));
-            }
-        }
-        else if (from.Name.Parts.Length == 2 && from.Name.Parts[0] != to.Name.Parts[0])
-        {
-            FollowOwned(renamed);
-        }
-
+        var ids = FindNewIds(kinds, model, from, to);
         newIds = ids;
         if (ids.Values.FirstOrDefault(id => !ids.ContainsKey(id) && model.Find(id) is not null) is { } taken)
         {
@@ -67,7 +48,68 @@ public static class ModelRenamer
             }
         }
 
-        return Rewrite(kinds, model, new(from, to, ids, names, isNamespace ? (from.Name.Name, to.Name.Name) : null));
+        return Rewrite(kinds, model, new(from, to, ids, names, kinds.FindRenamer(from.Kind)?.IsNamespace == true ? (from.Name.Name, to.Name.Name) : null));
+    }
+
+    /// <summary>
+    /// What has one of the names that a rename gives, in any set of names: no table can have the name of an index.
+    /// PostgreSQL would refuse the rename.
+    /// </summary>
+    /// <param name="kinds">The kinds of the Model.</param>
+    /// <param name="model">The Model.</param>
+    /// <param name="from">What it is called.</param>
+    /// <param name="to">What it would be called.</param>
+    /// <returns><see langword="null"/> when all the names are free.</returns>
+    /// <exception cref="ArgumentException">Nothing has the old id.</exception>
+    public static ElementId? FindTaken(ElementKindRegistry kinds, Model model, ElementId from, ElementId to)
+    {
+        ArgumentNullException.ThrowIfNull(kinds);
+        ArgumentNullException.ThrowIfNull(model);
+        ArgumentNullException.ThrowIfNull(from);
+        ArgumentNullException.ThrowIfNull(to);
+        if (kinds.FindPart(from.Kind) is { } part)
+        {
+            return kinds.OwnerOf(from) is { } owner && model.TryFind(owner, out var element) && part.GetPartNames(element).Contains(to.Name.Name) ? to : null;
+        }
+
+        var ids = FindNewIds(kinds, model, from, to);
+        var wanted = ids.Keys.Select(model.Find).OfType<Element>().SelectMany(element => NamesOf(kinds, Move(kinds, element, ids))).ToHashSet();
+        return model.Elements.SelectMany(element => element.SelfAndDescendants())
+            .FirstOrDefault(element => !ids.ContainsKey(element.Id) && NamesOf(kinds, element).Any(wanted.Contains))?.Id;
+    }
+
+    /// <summary>The names that nothing else can have while an element has them, with the set of each one.</summary>
+    public static IEnumerable<(string Scope, QualifiedName Name)> NamesOf(ElementKindRegistry kinds, Element element)
+    {
+        ArgumentNullException.ThrowIfNull(kinds);
+        ArgumentNullException.ThrowIfNull(element);
+        var kind = kinds.Get(element.Id.Kind);
+        return kind.GetOtherNames(element).Where(name => name.IsExclusive).Select(name => (name.Scope, name.Name)).Prepend((kind.NameScope, element.Id.Name)).Distinct();
+    }
+
+    /// <summary>The ids that change: with the element, its parts, and what goes to another schema with it.</summary>
+    private static Dictionary<ElementId, ElementId> FindNewIds(ElementKindRegistry kinds, Model model, ElementId from, ElementId to)
+    {
+        if (!model.TryFind(from, out var renamed))
+        {
+            throw new ArgumentException($"The Model does not have {from}.", nameof(from));
+        }
+
+        var ids = new Dictionary<ElementId, ElementId>();
+        Follow(renamed, to);
+        if (kinds.FindRenamer(from.Kind)?.IsNamespace == true)
+        {
+            foreach (var element in model.Elements.Where(element => element.Id.Name.Parts is [var schema, _, ..] && schema == from.Name.Name))
+            {
+                Follow(element, new(element.Id.Kind, new([to.Name.Name, .. element.Id.Name.Parts.Skip(1)]), element.Id.Signature));
+            }
+        }
+        else if (from.Name.Parts.Length == 2 && from.Name.Parts[0] != to.Name.Parts[0])
+        {
+            FollowOwned(renamed);
+        }
+
+        return ids;
 
         void Follow(Element element, ElementId id)
         {

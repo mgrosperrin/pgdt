@@ -27,7 +27,7 @@ PostgreSQL cannot move a column, so **the order of the columns is never a differ
 
 ## `serial` columns
 
-`id serial` is an `integer` column that refuses NULL, with a sequence that belongs to it and a default value that uses this sequence. PGDT and PostgreSQL both see these three things, so a script with `serial` is equal to a database where they were written one by one.
+`id serial` is an `integer` column that refuses NULL, with a sequence that belongs to it and a default value that uses this sequence. PGDT and PostgreSQL both see these three things, so a script with `serial` is equal to a database where they were written one by one. When the sequence has another name in the database, because someone renamed the table, PGDT renames it, and it keeps its value.
 
 The sequence has the name that PostgreSQL gives: the table, the column and `seq`, as in `orders_id_seq`. Long names are cut to 63 bytes, and a number is added when something else has the name. When another object of the project has it, wherever it is in the scripts, the sequence is the one that gets the number.
 

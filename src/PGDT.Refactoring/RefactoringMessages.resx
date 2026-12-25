@@ -48,6 +48,14 @@
     <value>The project looks for names in the schema {schema}. Change DefaultSchema or SearchPath in the project file, change the scripts, and use --no-propagate.</value>
     <comment>Follows: PGDT cannot rename x. schema: a name. The other names are properties and an option.</comment>
   </data>
+  <data name="rename.noSchema" xml:space="preserve">
+    <value>The project has no schema {schema}. Create it first.</value>
+    <comment>Why a rename is not possible. schema: its name.</comment>
+  </data>
+  <data name="rename.tooLong" xml:space="preserve">
+    <value>The new name {name} has {length} bytes, and PostgreSQL keeps only {maximum}.</value>
+    <comment>Why a rename is not possible.</comment>
+  </data>
   <data name="rename.taken" xml:space="preserve">
     <value>The project already has {element}.</value>
     <comment>Follows: PGDT cannot rename x. element: a name.</comment>

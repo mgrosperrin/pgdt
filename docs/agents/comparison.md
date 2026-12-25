@@ -21,9 +21,10 @@ Some elements without a match are not Differences:
 
 [ADR 0016](../adr/0016-renames-come-first-and-one-at-a-time.md) has the reasons.
 
-1. `RenameMatcher` reads the Refactorlog and finds the operations that the Target still needs. It works by level: schemas, then what is in them, then columns. An operation has the names of its time, so it follows the later renames of what contains it. `RenameTests` has the table of all cases.
-2. `TargetRenames` applies them one by one with `ModelRenamer`, and keeps the Model before each one for the planner.
-3. The Target that everything else sees, `ComparisonContext.Target`, has the new names. Never translate an id or a name after this point. `Difference.RenamedFrom` is only for people.
+1. `RenameMatcher` reads the Refactorlog and finds the operations that the Target still needs. It works by level: schemas, then what is in them, then columns. An operation has the names of its time, so it follows the later renames of what contains it. A sequence that a column owns follows this column without an operation. `RenameTests` has the table of all cases.
+2. `RenameOrdering` puts them in an order where each new name is free, in all sets of names.
+3. `TargetRenames` applies them one by one with `ModelRenamer`, and keeps the Model before each one for the planner.
+4. The Target that everything else sees, `ComparisonContext.Target`, has the new names. Never translate an id or a name after this point. `Difference.RenamedFrom` is only for people.
 
 A rename alone is a Difference without a property. The parts that only follow, such as the columns of a renamed table, are not Differences.
 

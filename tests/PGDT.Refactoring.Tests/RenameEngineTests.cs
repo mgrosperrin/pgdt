@@ -120,6 +120,27 @@ public class RenameEngineTests
         result.Diagnostics.Select(diagnostic => diagnostic.Location!.ToString()).Should().Equal("a.sql(1,33)", "a.sql(2,30)", "post.sql(1,13)", "post.sql(2,15)");
     }
 
+    [Fact, UnitTest]
+    public void The_values_of_an_enumeration_are_changed_or_listed()
+    {
+        Check("enum-value:public.e.new", "enum-value:public.e.open", "CREATE TYPE e AS ENUM («'new'»'open'», 'old'); CREATE TABLE t (e e, CONSTRAINT c CHECK (e = ANY (ARRAY[«'new'»'open'», 'old']::e[])));");
+        var project = Create([
+            """
+            CREATE TYPE e AS ENUM ('new', 'old'); -- a new e
+            CREATE TABLE t (
+              a e DEFAULT 'new', -- new by default
+              b text DEFAULT 'new',
+              c text DEFAULT 'a new one');
+            CREATE TABLE u (a text DEFAULT 'new', b text DEFAULT 'a new one');
+            """,
+        ]);
+
+        var result = RenameEngine.Rename(ElementKinds.All, project, ElementId.Parse("enum-value:public.e.new"), ElementId.Parse("enum-value:public.e.open"), cancellationToken: Token);
+
+        result.Edits.Should().HaveCount(2);
+        result.Diagnostics.Select(diagnostic => diagnostic.Location!.ToString()).Should().Equal("a.sql(1,44)", "a.sql(3,25)", "a.sql(4,19)", "a.sql(5,21)", "a.sql(6,33)");
+    }
+
     [Theory, UnitTest]
     [InlineData("table:public.x", "table:public.y", "The project does not have it.")]
     [InlineData("table:public.t", "table:public.u", "The project already has public.u.")]
@@ -127,6 +148,8 @@ public class RenameEngineTests
     [InlineData("constraint:public.t.t_pkey", "constraint:public.t.p", "No script gives it a name")]
     [InlineData("sequence:public.t_id_seq", "sequence:public.s", "No script gives it a name")]
     [InlineData("index:public.u.i", "index:app.u.i", "PostgreSQL cannot move it alone")]
+    [InlineData("table:public.u", "table:other.u", "The project has no schema other. Create it first.")]
+    [InlineData("column:public.u.id", "column:public.u.a_name_that_has_more_characters_than_the_sixty_three_that_postgres_keeps", "has 72 bytes")]
     [InlineData("schema:public", "schema:x", "The project looks for names in the schema public.")]
     public void What_is_not_possible_is_explained(string from, string to, string reason)
     {

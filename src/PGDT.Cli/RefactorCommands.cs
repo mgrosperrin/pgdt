@@ -18,6 +18,9 @@ internal sealed partial class CommandLineTool
     /// <summary>PGDT0023: a project that cannot be used.</summary>
     public static readonly DiagnosticDescriptor UnusableProject = new("PGDT0023", DiagnosticSeverity.Error);
 
+    /// <summary>PGDT0024: new names in a file that the project does not have.</summary>
+    public static readonly DiagnosticDescriptor UnlistedLog = new("PGDT0024", DiagnosticSeverity.Error);
+
     private const string LogExtension = ".refactorlog.json";
 
     private static readonly CommandOption Project = new("--project", "<path>", CliMessages.HelpOptionProject());
@@ -46,8 +49,8 @@ internal sealed partial class CommandLineTool
             return failure;
         }
 
-        var project = manifest.Load(ElementKinds.All, problems, invocation.CancellationToken);
         var log = FindLog(manifest, values.GetValueOrDefault(Log));
+        var project = manifest.Load(ElementKinds.All, problems, log, invocation.CancellationToken);
         if (problems.ToImmutable().Any(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error))
         {
             diagnostics = problems.ToImmutable(manifest.Options.Diagnostics);
@@ -58,9 +61,18 @@ internal sealed partial class CommandLineTool
         var result = project.Compilation.GetResult(invocation.CancellationToken);
         var wrong = log is null ? CliMessages.UsageLog() : null;
         var (from, to) = wrong is null ? ReadRename(result.Model, manifest, values[RenamedElement], values[NewName], canBeDone: !isPropagated, out wrong) : default;
+        wrong ??= isPropagated ? null : RenameEngine.FindProblem(to!);
         if (wrong is not null)
         {
             diagnostics = [new(WrongArguments, null, CliMessages.PGDT0004(wrong))];
+            return ExitCode.ToolFailure;
+        }
+
+        // A build finds the files of a project folder, but nothing completes the file that a person writes.
+        var isListed = IsListed(manifest, log!);
+        if (!isListed && (!IsBuilt(values[Project]) || !IsInside(manifest.Directory, log!)))
+        {
+            diagnostics = [NotListed(log!)];
             return ExitCode.ToolFailure;
         }
 
@@ -110,7 +122,17 @@ internal sealed partial class CommandLineTool
 
         Say(CliMessages.RefactorRecorded(Show(log!)), invocation.Culture);
         WriteOperations(operations);
+        if (!isListed && TryReadProject(invocation, problems, out manifest, out _) && !IsListed(manifest, log!))
+        {
+            diagnostics = [.. diagnostics, NotListed(log!)];
+            return ExitCode.ToolFailure;
+        }
+
         return ExitCode.Success;
+
+        Diagnostic NotListed(string path) => new(UnlistedLog, null, CliMessages.PGDT0024(Show(path)));
+
+        static bool IsInside(string directory, string path) => Path.GetRelativePath(directory, path) is var relative && !Path.IsPathRooted(relative) && relative.Split('/', '\\')[0] != "..";
 
         IEnumerable<KeyValuePair<string, SourceText>> OtherScripts() =>
             project.PreDeploymentScripts.Concat(project.PostDeploymentScripts).Select(file => KeyValuePair.Create(file.Path, SourceText.FromBytes(file.Content.Span)));
@@ -244,7 +266,7 @@ internal sealed partial class CommandLineTool
         {
             reason = CliMessages.ProjectMissing();
         }
-        else if (!path.EndsWith(".json", StringComparison.OrdinalIgnoreCase))
+        else if (IsBuilt(path))
         {
             var builder = new ProjectBuilder(_environment, invocation.Culture, _error, invocation.CancellationToken);
             (var outcome, path) = builder.RunAsync(path, "PgdtWriteBuildManifest", "PgdtBuildManifest").GetAwaiter().GetResult();
@@ -266,6 +288,11 @@ internal sealed partial class CommandLineTool
         manifest = BuildManifest.Read(path, Show(path), problems);
         return manifest is not null;
     }
+
+    /// <summary>Whether MSBuild makes the manifest of a project.</summary>
+    private static bool IsBuilt(string project) => !project.EndsWith(".json", StringComparison.OrdinalIgnoreCase);
+
+    private static bool IsListed(BuildManifest manifest, string log) => manifest.RefactorlogPaths.Any(path => Path.GetFullPath(path, manifest.Directory) == log);
 
     /// <summary>The file to add to, or <see langword="null"/> when there are several and the user does not say which.</summary>
     private string? FindLog(BuildManifest manifest, string? asked) =>

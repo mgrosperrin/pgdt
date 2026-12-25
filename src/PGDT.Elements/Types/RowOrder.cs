@@ -124,6 +124,14 @@ internal static class RowOrder
                 return tested.Args.Any(item => WritesRow(item, count));
             case RowExpr:
                 return true;
+
+            // A pattern is not a value.
+            case A_Expr { Lexpr: { } text, Name: [{ String.Sval: "~" or "~*" or "!~" or "!~*" or "~~" or "~~*" or "!~~" or "!~~*" }], Rexpr.AConst: not null }:
+                return WritesRow(text, count);
+
+            // A text made of pieces can be anything once it is a type of the project.
+            case TypeCast { Arg: { AExpr.Name: [{ String.Sval: "||" }] } or { FuncCall.Funcname: [.., { String.Sval: "format" or "concat" or "concat_ws" }] }, TypeName.Names: [{ String.Sval: not "pg_catalog" }, _] }:
+                return true;
             case A_Const { ValCase: A_Const.ValOneofCase.Sval } constant:
                 return IsRowText(constant.Sval.Sval.AsSpan().Trim(), count);
         }

@@ -177,14 +177,28 @@ public sealed class BuildManifest
     }
 
     /// <summary>Reads the files and the references. What cannot be read is reported and left out.</summary>
-    public LoadedProject Load(ElementKindRegistry kinds, DiagnosticBag diagnostics, CancellationToken cancellationToken = default)
+    public LoadedProject Load(ElementKindRegistry kinds, DiagnosticBag diagnostics, CancellationToken cancellationToken = default) =>
+        Load(kinds, diagnostics, null, cancellationToken);
+
+    /// <summary>Reads the files and the references, for someone who is about to write one of them.</summary>
+    /// <param name="kinds">The kinds of elements.</param>
+    /// <param name="diagnostics">Where to report what cannot be read.</param>
+    /// <param name="newFile">The complete path of a file that can be missing.</param>
+    /// <param name="cancellationToken">Stops the work.</param>
+    public LoadedProject Load(ElementKindRegistry kinds, DiagnosticBag diagnostics, string? newFile, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(diagnostics);
         var files = new (SourceText? Text, PackageFile? File)[_items.Length];
         Parallel.For(0, _items.Length, new ParallelOptions { CancellationToken = cancellationToken }, index =>
         {
             var path = _items[index].Path;
-            if (SourceFile.TryRead(Path.GetFullPath(path, Directory), path, out var text, out var bytes, diagnostics))
+            var fullPath = Path.GetFullPath(path, Directory);
+            if (fullPath == newFile && !File.Exists(newFile))
+            {
+                return;
+            }
+
+            if (SourceFile.TryRead(fullPath, path, out var text, out var bytes, diagnostics))
             {
                 files[index] = (text, new(path, bytes));
             }

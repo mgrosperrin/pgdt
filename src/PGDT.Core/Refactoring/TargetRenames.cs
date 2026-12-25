@@ -35,12 +35,15 @@ public sealed class TargetRenames
     public static TargetRenames None(Model target) => new(target);
 
     /// <summary>Renames one more thing.</summary>
+    /// <remarks>To see the result, it can go to another schema with another name. A deployment needs two operations for that.</remarks>
     /// <exception cref="ArgumentException">Nothing has the old name.</exception>
     /// <exception cref="InvalidOperationException">Something else has the new name.</exception>
     public TargetRenames Then(ElementKindRegistry kinds, ElementId from, ElementId to)
     {
         ArgumentNullException.ThrowIfNull(kinds);
-        var kind = RefactorOperation.KindOf(from, to) ?? throw new ArgumentException($"Not one operation: {from} to {to}.", nameof(to));
+        ArgumentNullException.ThrowIfNull(from);
+        ArgumentNullException.ThrowIfNull(to);
+        var kind = RefactorOperation.KindOf(from, to) ?? RefactorOperationKind.MoveSchema;
         var model = ModelRenamer.Rename(kinds, After, from, to, out var newIds);
         var result = new TargetRenames(Before) { After = model, Steps = Steps.Add(new(kind, After.Find(kinds.OwnerOf(from) ?? from)!, from, to)) };
         foreach (var element in After.Elements.SelectMany(element => element.SelfAndDescendants()))
@@ -52,20 +55,33 @@ public sealed class TargetRenames
             }
         }
 
-        foreach (var (id, old) in _renamed)
+        foreach (var (id, old) in _renamed.Where(pair => !pair.Key.Equals(from)))
         {
             // What contains it can have another name now. A part is not an element.
             result._renamed[newIds.GetValueOrDefault(id) ?? (kinds.OwnerOf(id) is { } owner && newIds.GetValueOrDefault(owner) is { } moved ? id.Rebase(owner, moved) : id)] = old;
         }
 
-        result._renamed.Remove(from, out var first);
-        result._renamed[to] = first ?? (kinds.OwnerOf(from) is { } parent ? from.Rebase(parent, ToDatabase(parent)) : ToDatabase(from));
+        result._renamed[to] = _renamed.GetValueOrDefault(from) ?? (kinds.OwnerOf(from) is { } parent ? from.Rebase(parent, ToDatabase(parent)) : ToDatabase(from));
         return result;
     }
 
     /// <summary>What an element is called in the database now.</summary>
     /// <param name="id">What it is called once everything is renamed.</param>
     public ElementId ToDatabase(ElementId id) => _oldIds.GetValueOrDefault(id, id);
+
+    /// <summary>Everything that has another name itself, in the order of the steps: what the database calls it, and the new name.</summary>
+    public IEnumerable<(ElementId Old, ElementId New)> Renamed => _renamed.Select(pair => (pair.Value, pair.Key));
+
+    /// <summary>What something is called once everything is renamed.</summary>
+    /// <param name="kinds">The kinds of the Model.</param>
+    /// <param name="id">What it is called in the database now. It can be a part of an element.</param>
+    public ElementId FromDatabase(ElementKindRegistry kinds, ElementId id)
+    {
+        ArgumentNullException.ThrowIfNull(kinds);
+        ArgumentNullException.ThrowIfNull(id);
+        return _renamed.FirstOrDefault(pair => pair.Value.Equals(id)).Key
+            ?? (kinds.OwnerOf(id) is { } owner ? id.Rebase(owner, FromDatabase(kinds, owner)) : _oldIds.FirstOrDefault(pair => pair.Value.Equals(id)).Key ?? id);
+    }
 
     /// <summary>
     /// What an element is called in the database now when it has another name itself, and not only what contains it.

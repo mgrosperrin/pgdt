@@ -53,7 +53,7 @@ For another name and another schema, do one after the other.
 pgdt refactor rename --project Shop.pgproj --element app.orders --to purchases --no-propagate
 ```
 
-The names that PostgreSQL makes are not recorded then: their constraints and indexes are created again, which does not lose data. Write the names of your constraints to avoid it.
+The names that PostgreSQL makes are not recorded then. The constraints and indexes that have one are created again, which does not lose data. Write the names of your constraints to avoid it. The sequence of a `serial` column follows its column, and keeps its value.
 
 ## Deploy
 

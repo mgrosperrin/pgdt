@@ -73,6 +73,10 @@
     <value>Usage: {command}</value>
     <comment>command: what to type, never translated.</comment>
   </data>
+  <data name="PGDT0024" xml:space="preserve">
+    <value>The project does not have the file {path}, so no deployment would know the new names in it. Add it to the project: a Refactorlog item in a project file, or an item of the kind refactorlog in a build manifest.</value>
+    <comment>path: a file. Refactorlog and refactorlog are what to type.</comment>
+  </data>
   <data name="usage.command" xml:space="preserve">
     <value>{command} is not a command.</value>
     <comment>command: a word that the user typed.</comment>

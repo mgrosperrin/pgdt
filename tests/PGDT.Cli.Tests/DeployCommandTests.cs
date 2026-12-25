@@ -154,6 +154,35 @@ public sealed class DeployCommandTests(PostgresFixture postgres) : IDisposable
         (await database.ScalarAsync<long>("SELECT count(*) FROM pg_extension WHERE extname = 'hstore'", token)).Should().Be(0);
     }
 
+    [Theory, PostgresVersionData, IntegrationTest]
+    public async Task A_rename_that_cannot_run_is_explained(int version)
+    {
+        var token = TestContext.Current.CancellationToken;
+        await using var database = await postgres.CreateDatabaseAsync(version, cancellationToken: token);
+        await database.ExecuteAsync("CREATE TABLE a (id int, old int); INSERT INTO a VALUES (1, 1)", token);
+        File.WriteAllText(Path.Combine(_directory, "a.sql"), "CREATE TABLE b (id int);");
+        File.WriteAllText(Path.Combine(_directory, "p.refactorlog.json"), """
+            { "formatVersion": 1, "operations": [ { "id": "0197a2f4-0000-7000-8000-000000000001", "time": "2026-01-01T00:00:00Z", "operation": "rename", "kind": "table", "from": "public.a", "to": "public.b" } ] }
+            """);
+        File.WriteAllText(Path.Combine(_directory, "p.json"), """{ "schemaVersion": 1, "output": "p.pgpac", "items": [ { "kind": "build", "path": "a.sql" }, { "kind": "refactorlog", "path": "p.refactorlog.json" } ] }""");
+        Run("", "compile", "--manifest=p.json").Code.Should().Be(ExitCode.Success);
+
+        // Someone reads the table for a long time.
+        await using var reader = await database.OpenConnectionAsync(token);
+        await using var transaction = await reader.BeginTransactionAsync(token);
+        await using (var command = new Npgsql.NpgsqlCommand("SELECT * FROM a", reader, transaction))
+        {
+            await command.ExecuteNonQueryAsync(token);
+        }
+
+        var (code, _, error) = Run("", "publish", "--source=p.pgpac", "--target", database.ConnectionString, "--lock-timeout=1");
+        code.Should().Be(ExitCode.ToolFailure);
+        error.Should().Contain("error PGDT4010: Rename the table public.a to public.b failed: canceling statement due to lock timeout. Nothing was changed.");
+
+        await transaction.RollbackAsync(token);
+        Run("", "publish", "--source=p.pgpac", "--target", database.ConnectionString).Code.Should().Be(ExitCode.DataLossBlocked);
+    }
+
     private void WritePackage(string name, string[] schemas, string? before = null, string? after = null) => File.WriteAllBytes(Path.Combine(_directory, name), PackageWriter.Write(new()
     {
         Name = Path.GetFileNameWithoutExtension(name),

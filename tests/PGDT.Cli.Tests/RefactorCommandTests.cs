@@ -42,7 +42,6 @@ public sealed class RefactorCommandTests : IDisposable
         WriteFile("a.sql", "CREATE SCHEMA app; CREATE TYPE e AS ENUM ('x'); CREATE TABLE t (id int, CONSTRAINT p PRIMARY KEY (id));");
         WriteProject("a.sql");
         Run("", "refactor", "rename", "--project", "project.json", "--element", "public.t", "--to", "app.t").Code.Should().Be(ExitCode.Success);
-        WriteProject(["p.refactorlog.json"], "a.sql");
         Run("", "refactor", "rename", "--project", "project.json", "--element", "column:app.t.id", "--to", "key").Code.Should().Be(ExitCode.Success);
         Run("", "refactor", "rename", "--project", "project.json", "--element", "e.x", "--to", "y").Code.Should().Be(ExitCode.Success);
         File.ReadAllText(PathOf("a.sql")).Should().Be("CREATE SCHEMA app; CREATE TYPE e AS ENUM ('y'); CREATE TABLE app.t (key int, CONSTRAINT p PRIMARY KEY (key));");
@@ -69,7 +68,7 @@ public sealed class RefactorCommandTests : IDisposable
     {
         const string Script = "CREATE TABLE new_name (id int);";
         WriteFile("a.sql", Script);
-        WriteProject("a.sql");
+        WriteProject(["other.refactorlog.json"], "a.sql");
 
         var (code, output, error) = Run("", "refactor", "rename", "--project", "project.json", "--element", "public.old_name", "--to", "new_name", "--no-propagate", "--log", "other");
 
@@ -83,6 +82,8 @@ public sealed class RefactorCommandTests : IDisposable
     [InlineData("t", "app.u", "--to must be another name")]
     [InlineData("t", "t", "--to must be another name")]
     [InlineData("t", "a b", "--to cannot be a b.")]
+    [InlineData("t", "nowhere.t", "The project has no schema nowhere.")]
+    [InlineData("t", "a_name_that_has_more_characters_than_the_sixty_three_that_postgres_keeps", "has 72 bytes, and PostgreSQL keeps only 63")]
     [InlineData("a.a", "b", "a.a can be several things. Write one of: column:public.a.a, constraint:public.a.a.")]
     [InlineData("constraint:t.t_pkey", "b", "No script gives it a name")]
     public void What_is_wrong_is_explained(string element, string to, string expected)
@@ -95,6 +96,36 @@ public sealed class RefactorCommandTests : IDisposable
         code.Should().NotBe(ExitCode.Success);
         output.Should().BeEmpty();
         error.Should().Contain(expected);
+        File.Exists(PathOf("p.refactorlog.json")).Should().BeFalse();
+    }
+
+    [Theory]
+    [InlineData()]
+    [InlineData("--log", "other")]
+    [InlineData("--log", "../other")]
+    [InlineData("--no-propagate")]
+    public void The_project_must_have_the_file(params string[] options)
+    {
+        const string Script = "CREATE TABLE t (id int);";
+        WriteFile("a.sql", Script);
+        WriteProject([], "a.sql");
+
+        var (code, output, error) = Run("", ["refactor", "rename", "--project", "project.json", "--element", "public.t", "--to", "u", .. options]);
+
+        (code, output).Should().Be((ExitCode.ToolFailure, ""));
+        error.Should().Contain("error PGDT0024: The project does not have the file ").And.Contain(".refactorlog.json");
+        File.ReadAllText(PathOf("a.sql")).Should().Be(Script);
+        Directory.GetFiles(_directory, "*.refactorlog.json").Should().BeEmpty();
+    }
+
+    [Fact]
+    public void A_long_name_is_never_recorded()
+    {
+        WriteFile("a.sql", "CREATE TABLE t (id int);");
+        WriteProject("a.sql");
+
+        Run("", "refactor", "rename", "--project", "project.json", "--element", "t", "--to", new('x', 64), "--no-propagate").Error.Should().Contain("PostgreSQL keeps only 63");
+
         File.Exists(PathOf("p.refactorlog.json")).Should().BeFalse();
     }
 
@@ -134,7 +165,7 @@ public sealed class RefactorCommandTests : IDisposable
 
     private string PathOf(string path) => Path.Combine(_directory, path);
 
-    private void WriteProject(params string[] scripts) => WriteProject([], scripts);
+    private void WriteProject(params string[] scripts) => WriteProject(["p.refactorlog.json"], scripts);
 
     private void WriteProject(string[] logs, params string[] scripts)
     {

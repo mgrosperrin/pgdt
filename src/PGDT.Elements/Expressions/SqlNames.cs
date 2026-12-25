@@ -116,6 +116,13 @@ internal sealed class SqlNames(RenamedNames names, QualifiedName? table = null)
             case CollateClause collate:
                 Rename("collation", collate.Collname);
                 break;
+            case TypeCast { Arg.AArrayExpr: not null, TypeName.ArrayBounds.Count: > 0 } cast:
+                foreach (var label in Labels.InArray(cast.Arg))
+                {
+                    RenameLabel(label.AConst, cast.TypeName, isItem: true);
+                }
+
+                break;
             case TypeCast { Arg.AConst: { ValCase: A_Const.ValOneofCase.Sval } constant } cast:
                 if (cast.TypeName is { ArrayBounds.Count: 0, Names: [.., { String.Sval: "regclass" }] })
                 {
@@ -199,7 +206,10 @@ internal sealed class SqlNames(RenamedNames names, QualifiedName? table = null)
     }
 
     /// <summary>A value of an enumeration, alone or in the text of an array.</summary>
-    private void RenameLabel(A_Const constant, TypeName type)
+    /// <param name="constant">The text.</param>
+    /// <param name="type">The type of the cast.</param>
+    /// <param name="isItem">Whether the text is one item of the array that the type is about.</param>
+    private void RenameLabel(A_Const constant, TypeName type, bool isItem = false)
     {
         if (names.From.Kind != EnumKind.LabelKind || constant.ValCase != A_Const.ValOneofCase.Sval || type.Names.Count != 2
             || !new QualifiedName(type.Names[0].String.Sval, type.Names[1].String.Sval).Equals(names.From.Name.Qualifier))
@@ -209,7 +219,7 @@ internal sealed class SqlNames(RenamedNames names, QualifiedName? table = null)
 
         var (from, to) = (names.From.Name.Name, names.To.Name.Name);
         var text = constant.Sval.Sval;
-        if (type.ArrayBounds.Count == 0)
+        if (isItem || type.ArrayBounds.Count == 0)
         {
             Set(constant.Sval, text == from ? to : text);
         }

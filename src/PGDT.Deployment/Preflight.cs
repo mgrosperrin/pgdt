@@ -116,8 +116,13 @@ public sealed class DataLossCheck : IPreflightCheck
 
         // A pre-deployment script can save the data: the deployment looks once it has run.
         var operations = context.Plan.Operations.Where(operation => operation.DataLoss is not null && (operation.DataLossCondition is null || !context.HasPreDeploymentScripts)).ToList();
-        await using var renames = context.Connection is null || operations.TrueForAll(operation => operation.DataLossCondition is null) ? null
-            : await TryRenamesAsync(context.Plan, context.Connection, cancellationToken);
+        await using var renames = context.Connection is null || context.Plan.Renames.IsEmpty || operations.TrueForAll(operation => operation.DataLossCondition is null) ? null
+            : await context.Connection.BeginTransactionAsync(cancellationToken);
+        if (renames is not null && !await TryRenamesAsync(context.Plan, renames, diagnostics, cancellationToken))
+        {
+            return;
+        }
+
         foreach (var operation in operations)
         {
             if (operation.DataLossCondition is null || context.Connection is null || await IsTrueAsync(operation, context.Connection, cancellationToken))
@@ -128,35 +133,33 @@ public sealed class DataLossCheck : IPreflightCheck
     }
 
     /// <summary>The conditions use the new names, so everything must have them for a moment.</summary>
-    /// <returns>The transaction that has the new names. Nothing commits it.</returns>
-    private static async Task<NpgsqlTransaction?> TryRenamesAsync(DeploymentPlan plan, NpgsqlConnection connection, CancellationToken cancellationToken)
+    /// <returns><see langword="false"/> after a Diagnostic: the deployment would fail there too.</returns>
+    private static async Task<bool> TryRenamesAsync(DeploymentPlan plan, NpgsqlTransaction transaction, DiagnosticBag diagnostics, CancellationToken cancellationToken)
     {
-        if (plan.Renames.IsEmpty)
+        if (plan.Comparison.Context.Options.Get(DeploymentOptions.LockTimeout) is > 0 and var wait)
         {
-            return null;
+            await ExecuteAsync(string.Create(CultureInfo.InvariantCulture, $"SET LOCAL lock_timeout = '{wait}s'"));
         }
 
-        var transaction = await connection.BeginTransactionAsync(cancellationToken);
-        try
+        foreach (var operation in plan.Renames)
         {
-            var statements = plan.Renames.Select(operation => operation.Sql);
-            if (plan.Comparison.Context.Options.Get(DeploymentOptions.LockTimeout) is > 0 and var wait)
+            try
             {
-                statements = statements.Prepend(string.Create(CultureInfo.InvariantCulture, $"SET LOCAL lock_timeout = '{wait}s'"));
+                await ExecuteAsync(operation.Sql);
             }
-
-            foreach (var statement in statements)
+            catch (PostgresException exception)
             {
-                await using var command = new NpgsqlCommand(statement, connection, transaction);
-                await command.ExecuteNonQueryAsync(cancellationToken);
+                diagnostics.Add(new(DeploymentExecutor.StepFailed, null, DeploymentMessages.PGDT4010(operation.Description, exception.MessageText, DeploymentMessages.ResultNothing())));
+                return false;
             }
-
-            return transaction;
         }
-        catch
+
+        return true;
+
+        async Task ExecuteAsync(string sql)
         {
-            await transaction.DisposeAsync();
-            throw;
+            await using var command = new NpgsqlCommand(sql, transaction.Connection, transaction);
+            await command.ExecuteNonQueryAsync(cancellationToken);
         }
     }
 

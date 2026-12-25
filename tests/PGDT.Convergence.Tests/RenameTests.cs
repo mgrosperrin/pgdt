@@ -106,12 +106,64 @@ public class RenameTests(PostgresFixture postgres)
         (await ConvergenceHarness.CompareAsync(after, database)).Differences.Should().BeEmpty("{0}", script);
         (await ConvergenceHarness.PublishAsync(after, database, refactorlog: log)).Should().EndWith("-- Steps: 0\n", "the log does nothing the second time");
 
-        static ConvergenceCase Case(string script) => new("rename", [KeyValuePair.Create("a.sql", SourceText.From(script))]);
-
         // Two rows for each table, in the order in which the tables were made.
         Task<string> ReadRowsAsync() => database.ScalarAsync<string>("""
             SELECT string_agg(query_to_xml('SELECT t::text AS row FROM ' || oid::regclass || ' t ORDER BY 1', true, true, '')::text, '; ' ORDER BY oid)
             FROM pg_class WHERE relkind = 'r' AND oid >= 16384
             """, Token)!;
+    }
+
+    private static ConvergenceCase Case(string script) => new("rename", [KeyValuePair.Create("a.sql", SourceText.From(script))]);
+
+    /// <summary>The scripts, the log, some rows, and what a query must then give.</summary>
+    public static IEnumerable<TheoryDataRow<string, string, string, string, string, string, int>> Orders() =>
+        from item in ((string, string, string, string, string, string)[])
+        [
+            // The log says nothing about the sequence, which goes on where it was.
+            ("CREATE TABLE a (id serial PRIMARY KEY, n int);", "CREATE TABLE b (key serial PRIMARY KEY, n int);", "table:public.a > table:public.b; column:public.b.id > column:public.b.key",
+                "INSERT INTO a (n) VALUES (1), (2)", "INSERT INTO b (n) VALUES (3) RETURNING key", "3"),
+
+            // Two columns, then two tables, had the same name, one after the other. The rows are those of the first.
+            ("CREATE TABLE t (a int);", "CREATE TABLE t (z int, c int);", "column:public.t.a > column:public.t.z; column:public.t.a > column:public.t.c", "INSERT INTO t VALUES (42)", "SELECT z FROM t", "42"),
+            ("CREATE TABLE a (n int);", "CREATE TABLE z (n int); CREATE TABLE c (n int);", "table:public.a > table:public.z; table:public.a > table:public.c", "INSERT INTO a VALUES (42)", "SELECT n FROM z", "42"),
+            ("CREATE TABLE a (n int); CREATE TABLE z (n int);", "CREATE TABLE z (n int); CREATE TABLE c (n int);", "table:public.a > table:public.z; table:public.a > table:public.c", "INSERT INTO a VALUES (42)", "SELECT n FROM c", "42"),
+
+            // Something of another kind has the name first.
+            ("CREATE TABLE a (id int); CREATE TABLE o (v int); CREATE INDEX x ON o (v);", "CREATE TABLE x (id int); CREATE TABLE o (v int); CREATE INDEX o_v ON o (v);",
+                "index:public.o.x > index:public.o.o_v; table:public.a > table:public.x", "INSERT INTO a VALUES (42)", "SELECT id FROM x", "42"),
+            ("CREATE TABLE b (id int); CREATE SEQUENCE a;", "CREATE TABLE c (id int); CREATE SEQUENCE b;", "table:public.b > table:public.c; sequence:public.a > sequence:public.b",
+                "INSERT INTO b VALUES (42); SELECT nextval('a')", "SELECT id + nextval('b') FROM c", "44"),
+            ("""
+             CREATE SCHEMA s; CREATE SCHEMA r; CREATE TABLE s.t (id int CONSTRAINT t_pk PRIMARY KEY); CREATE TABLE r.t (id int CONSTRAINT t_pk PRIMARY KEY);
+             """, """
+             CREATE SCHEMA s; CREATE SCHEMA r; CREATE TABLE r.u (id int CONSTRAINT t_pk PRIMARY KEY); CREATE TABLE r.t (id int CONSTRAINT r_pk PRIMARY KEY);
+             """, "constraint:r.t.t_pk > constraint:r.t.r_pk; table:s.t > table:s.u; table:s.u > table:r.u", "INSERT INTO s.t VALUES (42)", "SELECT id FROM r.u", "42"),
+
+            // They exchange their names.
+            ("CREATE TABLE a (id int); CREATE SEQUENCE b;", "CREATE TABLE b (id int); CREATE SEQUENCE a;",
+                "table:public.a > table:public.t; sequence:public.b > sequence:public.a; table:public.t > table:public.b", "INSERT INTO a VALUES (42); SELECT nextval('b')", "SELECT id + nextval('a') FROM b", "44"),
+
+            // Everything at once: the schema of a table has another name, and the table goes to one that takes the old name.
+            ("CREATE SCHEMA s; CREATE TABLE s.t (id serial); CREATE SCHEMA r;", "CREATE SCHEMA old; CREATE SCHEMA s; CREATE TABLE s.u (id serial);",
+                "schema:s > schema:old; schema:r > schema:s; table:old.t > table:s.t; table:s.t > table:s.u", "INSERT INTO s.t DEFAULT VALUES", "INSERT INTO s.u DEFAULT VALUES RETURNING id", "2"),
+        ]
+        from version in PostgresVersions.Selected
+        select new TheoryDataRow<string, string, string, string, string, string, int>(item.Item1, item.Item2, item.Item3, item.Item4, item.Item5, item.Item6, version);
+
+    [Theory]
+    [MemberData(nameof(Orders))]
+    public async Task Each_name_is_free_when_something_gets_it(string before, string after, string log, string rows, string query, string expected, int version)
+    {
+        await using var database = await postgres.CreateDatabaseAsync(version, cancellationToken: Token);
+        await ConvergenceHarness.PublishAsync(ConvergenceHarness.Compile(Case(before), version).Model, database);
+        await database.ExecuteAsync(rows, Token);
+        var renames = Renames.Log(log.Split("; ").Select(line => line.Split(" > ")).Select(parts => (parts[0], parts[1])));
+        var model = ConvergenceHarness.Compile(Case(after), version).Model;
+
+        var script = await ConvergenceHarness.PublishAsync(model, database, refactorlog: renames);
+
+        (await ConvergenceHarness.CompareAsync(model, database)).Differences.Should().BeEmpty("{0}", script);
+        (await ConvergenceHarness.PublishAsync(model, database, refactorlog: renames)).Should().EndWith("-- Steps: 0\n", "the log does nothing the second time");
+        (await database.ScalarAsync<object>(query, Token))!.ToString().Should().Be(expected, "{0}", script);
     }
 }

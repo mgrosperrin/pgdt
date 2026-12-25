@@ -294,6 +294,15 @@ internal sealed class ExpressionResolver(ElementBuilder element, ElementId? tabl
             case TypeCast { Arg.AConst: { ValCase: A_Const.ValOneofCase.Sval } constant } cast when cast.TypeName.Names[^1].String.Sval == "regclass" && cast.TypeName.ArrayBounds.Count == 0:
                 ResolveRelation(constant);
                 break;
+            case TypeCast { TypeName.ArrayBounds.Count: > 0 } cast:
+                var item = cast.TypeName.Clone();
+                item.ArrayBounds.Clear();
+                foreach (var label in Labels.InArray(cast.Arg))
+                {
+                    CheckLabel(label, _calls.Resolve(item));
+                }
+
+                break;
             case TypeCast { Arg: { AConst: not null } label } cast:
                 CheckLabel(label, _calls.Resolve(cast.TypeName));
                 break;
@@ -308,9 +317,9 @@ internal sealed class ExpressionResolver(ElementBuilder element, ElementId? tabl
                     Visit(message);
                     break;
                 case IList list:
-                    foreach (var item in list.OfType<IMessage>())
+                    foreach (var child in list.OfType<IMessage>())
                     {
-                        Visit(item);
+                        Visit(child);
                     }
 
                     break;

@@ -38,6 +38,7 @@ Every problem that PGDT reports has a code. The first digit tells what it is abo
 | [PGDT0021](PGDT0021.md) | warning | A refactorlog has an unknown operation |
 | [PGDT0022](PGDT0022.md) | warning | A refactorlog renames something that PGDT cannot rename |
 | [PGDT0023](PGDT0023.md) | error | A project cannot be used |
+| [PGDT0024](PGDT0024.md) | error | New names are in a file that the project does not have |
 | [PGDT1001](PGDT1001.md) | error | A syntax error |
 | [PGDT1002](PGDT1002.md) | error | A NUL character in a script |
 | [PGDT1003](PGDT1003.md) | error | A statement is nested too deeply |

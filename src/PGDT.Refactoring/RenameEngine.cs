@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Text;
 using System.Text.RegularExpressions;
 using PGDT.Comparison;
 using PGDT.Compilation;
@@ -39,13 +40,16 @@ public sealed partial class RenameEngine
     private readonly Dictionary<string, ParsedScript> _scripts;
     private readonly HashSet<ElementId> _changed;
     private readonly Model _expected;
+
+    // The element that has the new name, or that contains what has it.
+    private readonly ElementId _renamed;
     private readonly HashSet<NameChange> _changes = [];
     private readonly Dictionary<Place, Candidate> _candidates = [];
     private ProjectCompilation _current;
 
-    private RenameEngine(ElementKindRegistry kinds, ProjectCompilation project, Model model, Model expected, IReadOnlyDictionary<ElementId, ElementId> newIds, bool isPart, CancellationToken cancellationToken)
+    private RenameEngine(ElementKindRegistry kinds, ProjectCompilation project, Model model, Model expected, IReadOnlyDictionary<ElementId, ElementId> newIds, ElementId renamed, bool isPart, CancellationToken cancellationToken)
     {
-        (_kinds, _original, _current, _expected, _cancellationToken) = (kinds, project, project, expected, cancellationToken);
+        (_kinds, _original, _current, _expected, _renamed, _cancellationToken) = (kinds, project, project, expected, renamed, cancellationToken);
         _scripts = project.Paths.ToDictionary(path => path, path => PostgresSqlParser.Instance.ParseScript(project.GetText(path)!));
         _changed = [.. model.Elements.SelectMany(element => element.SelfAndDescendants())
             .Where(element => newIds.ContainsKey(element.Id) || !element.Equals(expected.Find(newIds.GetValueOrDefault(element.Id, element.Id)))).Select(element => element.Id)];
@@ -96,12 +100,21 @@ public sealed partial class RenameEngine
             return Refuse(RefactoringMessages.RenameTaken(to));
         }
 
-        var engine = new RenameEngine(kinds, project, result.Model, expected, newIds, kinds.FindPart(from.Kind) is not null, cancellationToken);
+        var engine = new RenameEngine(kinds, project, result.Model, expected, newIds, expected.TopLevelOf(kinds.OwnerOf(to) ?? to), kinds.FindPart(from.Kind) is not null, cancellationToken);
         return engine.Run(NameChange.Create(kinds, from, to), newIds) is { } found
             ? found with { Diagnostics = [.. engine.FindTexts(from, found.Edits, otherScripts ?? [])] }
             : Refuse(RefactoringMessages.RenameNoEdit());
 
         RenameResult Refuse(Message reason) => new([], [], [new(CannotRename, null, RefactoringMessages.PGDT3017(from, reason))]);
+    }
+
+    /// <summary>What is wrong with a new name, wherever it is.</summary>
+    /// <returns><see langword="null"/> when nothing is.</returns>
+    public static Message? FindProblem(ElementId to)
+    {
+        ArgumentNullException.ThrowIfNull(to);
+        var name = to.Name.Name;
+        return SqlIdentifier.IsTooLong(name) ? RefactoringMessages.RenameTooLong(name, Encoding.UTF8.GetByteCount(name), SqlIdentifier.MaximumBytes) : null;
     }
 
     private static Message? FindProblem(ElementKindRegistry kinds, ProjectCompilation project, CompilationResult result, ElementId from, ElementId to)
@@ -117,8 +130,13 @@ public sealed partial class RenameEngine
             : element.Provider is { } provider ? RefactoringMessages.RenameProvided(provider.Name)
             : !IsNamed(element, path => project.GetText(path)!.Text) ? RefactoringMessages.RenameNoName()
             : isMove && renamer?.CanMove(element) != true ? RefactoringMessages.RenameCannotMove()
+            : from.Name.Parts.Length == 2 && !HasSchema(to.Name.Parts[0]) ? RefactoringMessages.RenameNoSchema(to.Name.Parts[0])
+            : FindProblem(to) is { } tooLong ? tooLong
             : IsTaken() ? RefactoringMessages.RenameTaken(to)
             : null;
+
+        bool HasSchema(string schema) => schema == from.Name.Parts[0] || kinds.OfType<IElementKind>().Any(kind => kinds.FindRenamer(kind.Id)?.IsNamespace == true
+            && new ElementId(kind.Id, new([schema])) is var id && (result.Model.Find(id) is not null || kind.IsInNewDatabase(id)));
 
         // Two kinds can share their names: no index can have the name of a table.
         bool IsTaken()
@@ -311,7 +329,7 @@ public sealed partial class RenameEngine
     {
         var generated = ImmutableArray.CreateBuilder<(ElementId, ElementId)>();
         var expected = _expected;
-        var missing = Generated(expected, current, path => _scripts[path].Source.Text, _ => []).ToLookup(item => item.Key, item => item.Id);
+        var missing = Generated(expected, current, path => _scripts[path].Source.Text, _ => []).Where(item => IsNamedAfter(expected, item.Id)).ToLookup(item => item.Key, item => item.Id);
         foreach (var added in Generated(current, expected, TextNow, edits).GroupBy(item => item.Key, item => item.Id))
         {
             foreach (var (from, to) in missing[added.Key].Zip(added))
@@ -329,6 +347,10 @@ public sealed partial class RenameEngine
         }
 
         return (expected, generated.ToImmutable());
+
+        // Only names made from the one that changes: all the others are wrong because a place should not have changed.
+        bool IsNamedAfter(Model model, ElementId id) => model.TopLevelOf(id).Equals(_renamed)
+            || model.Dependencies.DependenciesOf(id).Any(dependency => dependency.Kind == DependencyKind.Automatic && model.TopLevelOf(dependency.DependsOn).Equals(_renamed));
 
         // By statement, in the order of the script, which no edit changes.
         IEnumerable<((string Kind, Place Statement) Key, ElementId Id)> Generated(Model model, Model other, Func<string, string> getText, Func<string, IEnumerable<TextEdit>> done) =>
@@ -500,16 +522,20 @@ public sealed partial class RenameEngine
     {
         var name = WordOf(from.Name.Name);
 
-        // Many things can be called id: then only where the name of the table is too.
+        // Many things can be called id: then only where the name of the table is too, in the text or in its statement.
         var owner = from.Name.Parts.Length > 2 ? WordOf(from.Name.Parts[^2]) : null;
+        var isPart = _kinds.FindPart(from.Kind) is not null;
+        var done = edits.Select(edit => (edit.Path, edit.Span)).ToHashSet();
         foreach (var (path, script) in _scripts)
         {
             for (var index = 0; index < script.Tokens.Count; index++)
             {
                 var token = script.Tokens[index];
-                if (token.Kind is SqlTokenKind.Comment or SqlTokenKind.StringLiteral && !edits.Any(edit => edit.Path == path && edit.Span == token.Span))
+                if (token.Kind is SqlTokenKind.Comment or SqlTokenKind.StringLiteral && !done.Contains((path, token.Span)))
                 {
-                    foreach (var diagnostic in FindIn(path, script.Source, token.Span))
+                    // A value of an enumeration alone in a text is probably this value.
+                    var isLabel = isPart && token.Kind == SqlTokenKind.StringLiteral && script.Tokens.TextOf(index).Equals(SqlLiteral.Quote(from.Name.Name), StringComparison.Ordinal);
+                    foreach (var diagnostic in FindIn(path, script.Source, token.Span, isLabel ? null : StatementAround(path, token.Span)))
                     {
                         yield return diagnostic;
                     }
@@ -519,16 +545,28 @@ public sealed partial class RenameEngine
 
         foreach (var (path, text) in otherScripts)
         {
-            foreach (var diagnostic in FindIn(path, text, new(0, text.Length)))
+            foreach (var diagnostic in FindIn(path, text, new(0, text.Length), new(0, text.Length)))
             {
                 yield return diagnostic;
             }
         }
 
-        IEnumerable<Diagnostic> FindIn(string path, SourceText text, TextSpan span)
+        // With the comments before it.
+        TextSpan StatementAround(string path, TextSpan span)
+        {
+            if (StatementAt(path, span.Start) is not { Index: >= 0 and var index })
+            {
+                return span;
+            }
+
+            var statement = _scripts[path].Statements[index].Span;
+            return TextSpan.FromBounds(Math.Min(span.Start, statement.Start), Math.Max(span.End, statement.End));
+        }
+
+        IEnumerable<Diagnostic> FindIn(string path, SourceText text, TextSpan span, TextSpan? around)
         {
             var part = text.GetText(span);
-            return owner?.IsMatch(part) == false ? []
+            return around is { } context && owner?.IsMatch(text.GetText(context)) == false ? []
                 : name.Matches(part).Select(match => new Diagnostic(
                     ToReview, SourceLocation.Create(path, text, new(span.Start + match.Index, match.Length)), RefactoringMessages.PGDT3018(from)));
         }
