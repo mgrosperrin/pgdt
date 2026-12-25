@@ -1,4 +1,4 @@
-# Makes the packages of the command line: the .NET tool, and one file for each platform that needs no .NET.
+# Makes the .NET tool, and the programs that need no .NET: the command line and the language server, for each platform.
 # It publishes nothing. A release calls it and takes its artifacts.
 name: Distribution
 
@@ -63,11 +63,14 @@ jobs:
         with:
           name: pgdt-dist
           path: dist
-      - run: mkdir pgdt && tar -xzf dist/pgdt-${{ matrix.runtime }}.tar.gz -C pgdt
+      - run: |
+          mkdir pgdt server
+          tar -xzf dist/pgdt-${{ matrix.runtime }}.tar.gz -C pgdt
+          tar -xzf dist/pgdt-language-server-${{ matrix.runtime }}.tar.gz -C server
       - if: matrix.runtime != 'linux-musl-x64'
-        run: eng/smoke.sh pgdt/pgdt
+        run: eng/smoke.sh pgdt/pgdt server/pgdt-language-server
       - if: matrix.runtime == 'linux-musl-x64'
-        run: docker run --rm -v "$PWD:/work:ro" mcr.microsoft.com/dotnet/runtime-deps:11.0-alpine /work/eng/smoke.sh /work/pgdt/pgdt
+        run: docker run --rm -v "$PWD:/work:ro" mcr.microsoft.com/dotnet/runtime-deps:11.0-alpine /work/eng/smoke.sh /work/pgdt/pgdt /work/server/pgdt-language-server
 
   tool:
     name: Try the .NET tool

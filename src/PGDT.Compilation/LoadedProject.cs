@@ -26,7 +26,8 @@ public sealed class LoadedProject
     /// <summary>What runs after a deployment.</summary>
     public ImmutableArray<PackageFile> PostDeploymentScripts { get; internal init; } = [];
 
-    internal ImmutableArray<PackageReference> References { get; init; } = [];
+    /// <summary>The Packages and the extensions that the project needs.</summary>
+    public ImmutableArray<PackageReference> References { get; internal init; } = [];
 
     /// <summary>The names that the elements had, from all the files of the project.</summary>
     public Refactorlog Refactorlog { get; internal init; } = Refactorlog.Empty;

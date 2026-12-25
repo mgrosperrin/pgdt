@@ -21,18 +21,25 @@ local_feed() {
 # One file for each platform, that needs no .NET. It has no ICU, which small Linux images do not have: PGDT compares
 # and writes texts in the same way everywhere, and its own messages do not need it.
 dist() {
-  local runtime folder
+  local runtime
   for runtime in "$@"; do
-    folder="artifacts/dist/$runtime"
-    rm -rf "$folder"
-    dotnet publish src/PGDT.Cli --configuration Release --runtime "$runtime" --self-contained --output "$folder" \
-      -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true \
-      -p:InvariantGlobalization=true -p:PredefinedCulturesOnly=false
-    find "$folder" -name '*.xml' -delete
-    if [ -f "$folder/PGDT.Cli.exe" ]; then mv "$folder/PGDT.Cli.exe" "$folder/pgdt.exe"; else mv "$folder/PGDT.Cli" "$folder/pgdt"; fi
-    cp LICENSE THIRD-PARTY-NOTICES.md "$folder/"
-    tar -czf "artifacts/dist/pgdt-$runtime.tar.gz" -C "$folder" .
+    publish PGDT.Cli pgdt "$runtime" -p:EnableCompressionInSingleFile=true
+    # An editor starts it with each window: not compressed, and compiled in advance.
+    publish PGDT.LanguageServer pgdt-language-server "$runtime" -p:PublishReadyToRun=true
   done
+}
+# publish <project> <name of the program> <runtime identifier> <option>...
+publish() {
+  local project="$1" program="$2" runtime="$3" folder="artifacts/dist/$2-$3"
+  shift 3
+  rm -rf "$folder"
+  dotnet publish "src/$project" --configuration Release --runtime "$runtime" --self-contained --output "$folder" \
+    -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true \
+    -p:InvariantGlobalization=true -p:PredefinedCulturesOnly=false "$@"
+  find "$folder" -name '*.xml' -delete
+  if [ -f "$folder/$project.exe" ]; then mv "$folder/$project.exe" "$folder/$program.exe"; else mv "$folder/$project" "$folder/$program"; fi
+  cp LICENSE THIRD-PARTY-NOTICES.md "$folder/"
+  tar -czf "$folder.tar.gz" -C "$folder" .
 }
 # dotnet format loads the projects in Debug, and needs the source generator to exist there.
 format()      { dotnet build src/PGDT.Messages.Generator; dotnet format PGDT.slnx --verify-no-changes; }

@@ -11,7 +11,7 @@ namespace PGDT.Compilation;
 /// Puts together what the statements say, in any order: gives every element its final id, adds the implicit ones, then
 /// what completes them. Its work grows with the number of elements only.
 /// </summary>
-internal sealed class Assembler(CompilationSettings settings, DiagnosticBag diagnostics)
+internal sealed class Assembler(CompilationSettings settings, DiagnosticBag diagnostics, IReadOnlyDictionary<ElementId, ExpansionMemo>? known = null)
 {
     private readonly ElementKindRegistry _kinds = settings.Kinds;
     private readonly Dictionary<ElementId, Slot> _slots = [];
@@ -19,11 +19,16 @@ internal sealed class Assembler(CompilationSettings settings, DiagnosticBag diag
     private readonly ILookup<string, IElementKind> _kindsByScope = settings.Kinds.Kinds.ToLookup(kind => kind.NameScope, StringComparer.Ordinal);
     private readonly List<(ElementId Template, ElementId From, ElementId Copy, ElementId To)> _comments = [];
 
+    private readonly Dictionary<ElementId, ExpansionMemo> _expansions = [];
+
     // From the provisional ids of the copies.
     private readonly Dictionary<ElementId, ElementId> _generated = [];
     private Dictionary<(string Scope, QualifiedName Name), (Slot Slot, ElementId Element)>? _ownNames;
     private SymbolTable? _symbols;
     private bool _areNamesKnown;
+
+    /// <summary>What elements took from others, for the next version of the project.</summary>
+    public IReadOnlyDictionary<ElementId, ExpansionMemo> Expansions => _expansions;
 
     /// <summary>Puts bound elements together.</summary>
     /// <param name="bound">Sorted: when two statements disagree, the first one wins.</param>
@@ -216,7 +221,10 @@ internal sealed class Assembler(CompilationSettings settings, DiagnosticBag diag
         {
             isDone.Add(slot.Id, false);
             var expander = (ITemplateExpander)_kinds.Get(slot.Id.Kind);
-            foreach (var target in expander.GetTemplates(slot.Build()))
+            var input = slot.Build();
+            var memo = known?.GetValueOrDefault(slot.Id) is { } before && ExpansionMemo.IsSame(before.Input, input) ? before : null;
+            var templates = memo?.Templates ?? expander.GetTemplates(input);
+            foreach (var target in templates)
             {
                 if (!TryFind(target, out var template, out _) || !copies.Contains(template.Id))
                 {
@@ -233,12 +241,15 @@ internal sealed class Assembler(CompilationSettings settings, DiagnosticBag diag
                 }
             }
 
-            slot.IsChanged = true;
-            expander.Expand(slot.Builder, new(
-                Find,
-                (scope, name) => (_names.GetValueOrDefault((scope, name)) ?? []).Select(found => found.Build()),
-                (template, from, to) => _comments.Add((template.Id, from, slot.Id, to)),
-                diagnostics, settings.Options, settings.Services));
+            if (memo?.Matches(Find, FindAll) != true)
+            {
+                memo = ExpandNow(slot, expander, input, templates);
+            }
+
+            _expansions.Add(slot.Id, memo);
+            slot.Replace(memo.Output);
+            diagnostics.AddRange(memo.Diagnostics);
+            _comments.AddRange(memo.Comments.Select(comment => (comment.Template, comment.From, slot.Id, comment.To)));
             if (AddNames(slot.Build(), names))
             {
                 GenerateNames([slot], names, naming);
@@ -246,6 +257,30 @@ internal sealed class Assembler(CompilationSettings settings, DiagnosticBag diag
 
             isDone[slot.Id] = true;
         }
+
+        ExpansionMemo ExpandNow(Slot slot, ITemplateExpander expander, Element input, ImmutableArray<ElementTarget> templates)
+        {
+            var (questions, comments, problems) = (new List<ExpansionQuestion>(), new List<(ElementId, ElementId, ElementId)>(), new DiagnosticBag());
+            var builder = input.ToBuilder();
+            expander.Expand(builder, new(
+                target =>
+                {
+                    var found = Find(target);
+                    questions.Add(new(target, "", null, found is null ? [] : [found]));
+                    return found;
+                },
+                (scope, name) =>
+                {
+                    ImmutableArray<Element> found = [.. FindAll(scope, name)];
+                    questions.Add(new(null, scope, name, found));
+                    return found;
+                },
+                (template, from, to) => comments.Add((template.Id, from, to)),
+                problems, settings.Options, settings.Services));
+            return new(input, templates, builder.Build(), [.. questions], [.. comments], problems.ToImmutable());
+        }
+
+        IEnumerable<Element> FindAll(string scope, QualifiedName name) => (_names.GetValueOrDefault((scope, name)) ?? []).Select(found => found.Build());
 
         Element? Find(ElementTarget target)
         {
@@ -270,6 +305,7 @@ internal sealed class Assembler(CompilationSettings settings, DiagnosticBag diag
         foreach (var (template, from, copy, to) in _comments)
         {
             // What a script says about the copy wins.
+            _slots[copy].IsChanged = true;
             var child = _slots[copy].Builder.Child(_generated.GetValueOrDefault(to, to));
             child.Comment ??= _slots[template].Build().Children.First(item => item.Id.Equals(from)).Comment;
         }
@@ -580,5 +616,8 @@ internal sealed class Assembler(CompilationSettings settings, DiagnosticBag diag
         public ElementBuilder Builder => _builder ??= element.ToBuilder();
 
         public Element Build() => IsChanged ? Builder.Build() : element;
+
+        /// <summary>Takes another version of the element, with the same id.</summary>
+        public void Replace(Element other) => (element, _builder, IsChanged) = (other, null, false);
     }
 }

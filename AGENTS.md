@@ -35,5 +35,6 @@ Read `docs/plan/00-overview.md` before starting any numbered step `docs/plan/NN-
 - `docs/agents/database-reader.md`: how a live database becomes a Model, and how to write the queries of a kind. Read it before changing `PGDT.Database` or writing an `ICatalogReader`.
 - `docs/agents/comparison.md`: how two Models are compared, normalizers, Unverifiable, and how to add convergence cases. Read it before changing `PGDT.Comparison`, or adding a property or an element kind.
 - `docs/agents/deployment.md`: the planner, what an operation says, scripts, preflight checks and the executor. Read it before changing `PGDT.Deployment` or writing an `IElementPlanner`.
+- `docs/agents/language-server.md`: the language server, how to add a feature, and the protocol that the extensions use. Read it before changing `PGDT.LanguageServer` or an extension that talks to it.
 - `docs/agents/extension-points.md`: how to add an element kind, a Diagnostic, an option or a Message.
 - `docs/agents/localization.md`: how to write text that users see, and the pseudo-locale. Read it before adding a Message.

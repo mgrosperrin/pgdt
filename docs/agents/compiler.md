@@ -28,6 +28,7 @@ A Model is always there, even with errors: it has what could be understood. Use 
 
 - **A file** is parsed and bound once, as long as its text does not change. So a binder must not know anything about other files.
 - **An element** is resolved again only if it changed, if it moved (its Diagnostics have places), or if a name that it looks for now means something else. `SymbolTrace` records each question that a resolver asks to the `SymbolTable`, and its answer. So a resolver must ask through its `ResolutionContext`, and **must not use the `Origin` of another element**: a move is not in the trace.
+- **A copy** (a view that takes columns, a table made with `LIKE` or `INHERITS`) is made again only if the element changed, or if what it asked to its `ExpansionContext` now has another answer. `ExpansionMemo` records the questions, as `SymbolTrace` does. So an `ITemplateExpander` must ask through its context.
 - **The catalogs** change only with the elements that provide them. Then everything is resolved again.
 - Assembly, validation and ordering run each time, on all elements. Their cost grows with the number of elements only. With 10,000 tables of four columns, one changed file takes about a second on a small machine; with 10,000 elements in total, about a fifth of that.
 

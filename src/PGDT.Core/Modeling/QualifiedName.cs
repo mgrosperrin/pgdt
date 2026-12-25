@@ -12,6 +12,8 @@ namespace PGDT.Core.Modeling;
 /// </remarks>
 public sealed class QualifiedName : IEquatable<QualifiedName>, IComparable<QualifiedName>
 {
+    private int _hash;
+
     /// <summary>Creates a name from its parts.</summary>
     public QualifiedName(params ImmutableArray<string> parts)
     {
@@ -85,13 +87,18 @@ public sealed class QualifiedName : IEquatable<QualifiedName>, IComparable<Quali
     /// <inheritdoc />
     public override int GetHashCode()
     {
+        if (_hash != 0)
+        {
+            return _hash;
+        }
+
         var hash = new HashCode();
         foreach (var part in Parts)
         {
             hash.Add(part, StringComparer.Ordinal);
         }
 
-        return hash.ToHashCode();
+        return _hash = hash.ToHashCode();
     }
 
     /// <summary>Orders part by part, by character code.</summary>

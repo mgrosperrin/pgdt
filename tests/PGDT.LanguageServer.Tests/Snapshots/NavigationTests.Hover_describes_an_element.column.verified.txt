@@ -1,0 +1,7 @@
+**column** `app.orders.id`
+
+```sql
+app.orders.id bigint NOT NULL
+```
+
+Project: shop

@@ -10,7 +10,7 @@ using PGDT.Package;
 namespace PGDT.Compilation;
 
 /// <summary>Finds what the references of a manifest name. What cannot be used is reported and left out.</summary>
-internal sealed class ReferenceLoader(BuildManifest manifest, string directory, ElementKindRegistry kinds, DiagnosticBag diagnostics)
+internal sealed class ReferenceLoader(BuildManifest manifest, string directory, ElementKindRegistry kinds, DiagnosticBag diagnostics, Func<string, byte[]?>? findPackage)
 {
     private readonly Dictionary<string, ReferencedExtension> _extensions = new(StringComparer.Ordinal);
     private readonly Dictionary<string, ReferencedPackage> _packages = new(StringComparer.Ordinal);
@@ -78,7 +78,9 @@ internal sealed class ReferenceLoader(BuildManifest manifest, string directory, 
     private void LoadPackage(ManifestReference reference, List<(string Package, PackageReferenceMode Mode, PackageReference Reference)> needed)
     {
         var path = reference.Path!;
-        if (!SourceFile.TryReadBytes(Path.GetFullPath(path, directory), path, out var bytes, diagnostics))
+        var fullPath = Path.GetFullPath(path, directory);
+        var bytes = findPackage?.Invoke(fullPath);
+        if (bytes is null && !SourceFile.TryReadBytes(fullPath, path, out bytes, diagnostics))
         {
             return;
         }

@@ -1,0 +1,25 @@
+{
+  "range": {
+    "start": {
+      "line": 0,
+      "character": 12
+    },
+    "end": {
+      "line": 0,
+      "character": 13
+    }
+  },
+  "severity": 1,
+  "code": "PGDT2014",
+  "codeDescription": {
+    "href": "https://github.com/mgrosperrin/pgdt/blob/main/docs/user/diagnostics/PGDT2014.md"
+  },
+  "source": "pgdt",
+  "message": "The table or sequence missing does not exist.",
+  "data": {
+    "messageId": "PGDT2014",
+    "arguments": {
+      "relation": "missing"
+    }
+  }
+}

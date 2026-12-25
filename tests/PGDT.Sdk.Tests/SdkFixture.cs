@@ -103,7 +103,8 @@ internal sealed class Workspace(SdkFixture sdk)
 {
     public string Directory { get; } = sdk.CreateDirectory();
 
-    public string this[string path] => Path.Combine(Directory, path);
+    /// <summary>The path of a file, as the system writes it: with <c>\</c> on Windows.</summary>
+    public string this[string path] => Path.GetFullPath(path, Directory);
 
     /// <summary>Writes a project file.</summary>
     public Workspace Project(string path, string properties = "", string items = "") => File(path, $"""

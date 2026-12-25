@@ -44,6 +44,7 @@ Every problem that PGDT reports has a code. The first digit tells what it is abo
 | [PGDT0027](PGDT0027.md) | error | A token needs an encrypted connection |
 | [PGDT0028](PGDT0028.md) | error | A selection file cannot be used |
 | [PGDT0029](PGDT0029.md) | error | The database does not have the extension |
+| [PGDT0030](PGDT0030.md) | error | The editor cannot read the project |
 | [PGDT1001](PGDT1001.md) | error | A syntax error |
 | [PGDT1002](PGDT1002.md) | error | A NUL character in a script |
 | [PGDT1003](PGDT1003.md) | error | A statement is nested too deeply |

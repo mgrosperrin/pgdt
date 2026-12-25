@@ -11,8 +11,9 @@ namespace PGDT.Parsing;
 /// The splitter of the parser library is not used: it cuts <c>BEGIN ATOMIC</c> bodies. Unlike psql, a missing
 /// parenthesis does not swallow the statements that follow, and <c>end</c> can be the name of a column.
 /// </remarks>
-internal static class StatementSplitter
+public static class StatementSplitter
 {
+    /// <summary>The statements, without the semicolon after each.</summary>
     public static IReadOnlyList<TextSpan> Split(TokenList tokens)
     {
         var statements = new List<TextSpan>();

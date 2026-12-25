@@ -1,0 +1,90 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <data name="PGDT0030" xml:space="preserve">
+    <value>PGDT cannot read this project. {reason}</value>
+    <comment>reason: a sentence, or what the .NET SDK says.</comment>
+  </data>
+  <data name="project.noSdk" xml:space="preserve">
+    <value>PGDT did not find the command dotnet. Install the .NET SDK.</value>
+    <comment>Follows: PGDT cannot read this project. dotnet is the name of a program.</comment>
+  </data>
+  <data name="project.buildTool" xml:space="preserve">
+    <value>The .NET SDK says: {text}</value>
+    <comment>Follows: PGDT cannot read this project. text: in the language of the .NET SDK.</comment>
+  </data>
+  <data name="state.loading" xml:space="preserve">
+    <value>Loading</value>
+    <comment>The state of a project in a list.</comment>
+  </data>
+  <data name="state.ready" xml:space="preserve">
+    <value>Ready</value>
+    <comment>The state of a project in a list.</comment>
+  </data>
+  <data name="state.failed" xml:space="preserve">
+    <value>Cannot be read</value>
+    <comment>The state of a project in a list.</comment>
+  </data>
+  <data name="hover.project" xml:space="preserve">
+    <value>Project: {name}</value>
+    <comment>Where an object comes from. name: the name of a project.</comment>
+  </data>
+  <data name="hover.package" xml:space="preserve">
+    <value>Package: {name}</value>
+    <comment>Where an object comes from. name: the name of a package.</comment>
+  </data>
+  <data name="hover.extension" xml:space="preserve">
+    <value>Extension: {name}</value>
+    <comment>Where an object comes from. name: the name of an extension of PostgreSQL.</comment>
+  </data>
+  <data name="hover.builtIn" xml:space="preserve">
+    <value>Part of PostgreSQL {version}</value>
+    <comment>Where a function or a type comes from. version: a number.</comment>
+  </data>
+  <data name="tree.noSchema" xml:space="preserve">
+    <value>Database</value>
+    <comment>In a tree, the group of the objects that are in no schema.</comment>
+  </data>
+  <data name="reference.package" xml:space="preserve">
+    <value>Package</value>
+    <comment>A sort of reference of a project.</comment>
+  </data>
+  <data name="reference.extension" xml:space="preserve">
+    <value>Extension</value>
+    <comment>A sort of reference of a project: an extension of PostgreSQL.</comment>
+  </data>
+  <data name="reference.external" xml:space="preserve">
+    <value>Only checked</value>
+    <comment>How a project uses a package: it checks its scripts with it, and does not deploy it.</comment>
+  </data>
+  <data name="reference.merge" xml:space="preserve">
+    <value>Deployed too</value>
+    <comment>How a project uses a package: it deploys the objects of the package with its own.</comment>
+  </data>
+  <data name="source.project" xml:space="preserve">
+    <value>Project</value>
+    <comment>Where a referenced package comes from: another project.</comment>
+  </data>
+  <data name="source.nuGet" xml:space="preserve">
+    <value>NuGet</value>
+    <comment>Where a referenced package comes from. A name: do not translate.</comment>
+  </data>
+  <data name="source.file" xml:space="preserve">
+    <value>File</value>
+    <comment>Where a referenced package comes from: a file.</comment>
+  </data>
+  <data name="project.internal" xml:space="preserve">
+    <value>PGDT could not read the project because of an error in PGDT itself ({type}). Please report it, with the log of the language server.</value>
+  </data>
+</root>

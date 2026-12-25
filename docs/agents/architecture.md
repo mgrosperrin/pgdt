@@ -18,6 +18,7 @@ What exists today. The target layout and the reasons behind it are in `docs/plan
 | `src/PGDT.Refactoring` | Changes a name in the scripts of a project ([compiler.md](compiler.md#the-edit-engine)) |
 | `src/PGDT.Elements` | The element kinds, one folder per family ([element-kinds/](element-kinds/)) |
 | `src/PGDT.Cli` | The program `pgdt`, the only one that writes to the console |
+| `src/PGDT.LanguageServer` | The language server of Visual Studio and VS Code ([language-server.md](language-server.md)) |
 | `src/PGDT.Messages.Generator` | Source generator: one method per entry of the `*Messages.resx` catalogs ([localization.md](localization.md)) |
 | `tests/PGDT.TestKit` | PostgreSQL fixture, version selection, snapshots, test categories, toy element kinds ([testing.md](testing.md)) |
 | `tests/PGDT.Convergence.Tests` | Projects that must give the same Model once they are in a database ([comparison.md](comparison.md#convergence)) |

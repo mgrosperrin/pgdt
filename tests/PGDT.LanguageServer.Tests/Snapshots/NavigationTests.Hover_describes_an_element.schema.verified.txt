@@ -1,0 +1,7 @@
+**schema** `app`
+
+```sql
+CREATE SCHEMA app
+```
+
+Project: shop

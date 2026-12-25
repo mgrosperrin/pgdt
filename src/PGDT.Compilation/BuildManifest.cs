@@ -62,6 +62,12 @@ public sealed class BuildManifest
     /// <summary>The files that remember the names that things had.</summary>
     public ImmutableArray<string> RefactorlogPaths => [.. _items.Where(item => item.Kind == ManifestItemKind.Refactorlog).Select(item => item.Path)];
 
+    /// <summary>The definition scripts, as Diagnostics show them. They start in <see cref="Directory"/>.</summary>
+    public ImmutableArray<string> ScriptPaths => [.. _items.Where(item => item.Kind == ManifestItemKind.Build).Select(item => item.Path)];
+
+    /// <summary>The complete paths of the Packages that the project references.</summary>
+    public ImmutableArray<string> PackagePaths => [.. _references.Where(reference => reference.Kind == ManifestReferenceKind.Package).Select(reference => Path.GetFullPath(reference.Path!, Directory)).Distinct()];
+
     /// <summary>The settings of the project.</summary>
     public ProjectOptions Options { get; }
 
@@ -180,14 +186,25 @@ public sealed class BuildManifest
 
     /// <summary>Reads the files and the references. What cannot be read is reported and left out.</summary>
     public LoadedProject Load(ElementKindRegistry kinds, DiagnosticBag diagnostics, CancellationToken cancellationToken = default) =>
-        Load(kinds, diagnostics, null, cancellationToken);
+        Load(kinds, diagnostics, null, null, cancellationToken);
 
     /// <summary>Reads the files and the references, for someone who is about to write one of them.</summary>
     /// <param name="kinds">The kinds of elements.</param>
     /// <param name="diagnostics">Where to report what cannot be read.</param>
     /// <param name="newFile">The complete path of a file that can be missing.</param>
     /// <param name="cancellationToken">Stops the work.</param>
-    public LoadedProject Load(ElementKindRegistry kinds, DiagnosticBag diagnostics, string? newFile, CancellationToken cancellationToken = default)
+    public LoadedProject Load(ElementKindRegistry kinds, DiagnosticBag diagnostics, string? newFile, CancellationToken cancellationToken = default) =>
+        Load(kinds, diagnostics, newFile, null, cancellationToken);
+
+    /// <summary>Reads the files and the references, for an editor that has a newer version of some Packages.</summary>
+    /// <param name="kinds">The kinds of elements.</param>
+    /// <param name="diagnostics">Where to report what cannot be read.</param>
+    /// <param name="findPackage">Gives the content of a Package by its complete path, or nothing to read the disk.</param>
+    /// <param name="cancellationToken">Stops the work.</param>
+    public LoadedProject Load(ElementKindRegistry kinds, DiagnosticBag diagnostics, Func<string, byte[]?> findPackage, CancellationToken cancellationToken = default) =>
+        Load(kinds, diagnostics, null, findPackage, cancellationToken);
+
+    private LoadedProject Load(ElementKindRegistry kinds, DiagnosticBag diagnostics, string? newFile, Func<string, byte[]?>? findPackage, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(diagnostics);
         var files = new (SourceText? Text, PackageFile? File)[_items.Length];
@@ -206,7 +223,7 @@ public sealed class BuildManifest
             }
         });
 
-        var references = new ReferenceLoader(this, Directory, kinds, diagnostics);
+        var references = new ReferenceLoader(this, Directory, kinds, diagnostics, findPackage);
         references.Load(_references);
         var scripts = _items.Zip(files).Where(item => item.First.Kind == ManifestItemKind.Build && item.Second.Text is not null)
             .Select(item => KeyValuePair.Create(item.First.Path, item.Second.Text!));
