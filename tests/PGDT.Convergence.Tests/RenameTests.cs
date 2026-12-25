@@ -51,6 +51,17 @@ public class RenameTests(PostgresFixture postgres)
         CREATE MATERIALIZED VIEW app.stored AS SELECT id, count(*) AS total FROM app.pairs GROUP BY id;
         CREATE UNIQUE INDEX stored_id ON app.stored (id);
         CREATE VIEW app.last AS SELECT s.total, span FROM app.stored s, (SELECT span FROM app.child) x;
+        CREATE TABLE app.log (id int NOT NULL, day date NOT NULL, mood app.mood DEFAULT 'fine', note text, CONSTRAINT log_key PRIMARY KEY (id, day), CONSTRAINT noted CHECK (note <> '' OR id > 0)) PARTITION BY RANGE (day);
+        CREATE INDEX log_note ON app.log (note, (id + 1));
+        CREATE TABLE app.log_old PARTITION OF app.log (note DEFAULT 'old', CONSTRAINT short CHECK (length(note) < 9)) FOR VALUES FROM (MINVALUE) TO ('2025-01-01') PARTITION BY LIST (id);
+        CREATE TABLE app.log_old_all PARTITION OF app.log_old DEFAULT;
+        CREATE INDEX log_all_day ON app.log_old_all (day);
+        CREATE TABLE app.log_new PARTITION OF app.log FOR VALUES FROM ('2025-01-01') TO (MAXVALUE);
+        CREATE TABLE app.moods (mood app.mood, n int) PARTITION BY LIST ((CASE WHEN n > 0 THEN mood END));
+        CREATE TABLE app.moods_fine PARTITION OF app.moods FOR VALUES IN ('fine', NULL);
+        CREATE TABLE app.base (a int, b text DEFAULT 'b', CONSTRAINT base_a CHECK (a > 0));
+        CREATE TABLE app.derived (b text DEFAULT 'own', c int) INHERITS (app.base);
+        CREATE VIEW app.logs AS SELECT o.day, l.id, d.a FROM app.log_old o JOIN app.log l USING (id), app.derived d;
         COMMENT ON VIEW app.people IS 'v';
         COMMENT ON COLUMN app.people.code IS 'vc';
         """;
@@ -89,6 +100,23 @@ public class RenameTests(PostgresFixture postgres)
             ("materialized-view:app.stored", "materialized-view:app.new"),
             ("materialized-view:app.stored", "materialized-view:other.stored"),
             ("index:app.stored.stored_id", "index:app.stored.new"),
+            ("table:app.log", "table:app.new"),
+            ("table:app.log", "table:other.log"),
+            ("table:app.log_old", "table:app.new"),
+            ("table:app.log_new", "table:other.log_new"),
+            ("column:app.log.day", "column:app.log.new"),
+            ("column:app.log.note", "column:app.log.\"New note\""),
+            ("constraint:app.log.log_key", "constraint:app.log.new"),
+            ("constraint:app.log.noted", "constraint:app.log.new"),
+            ("constraint:app.log_old.short", "constraint:app.log_old.new"),
+            ("index:app.log.log_note", "index:app.log.new"),
+            ("index:app.log_old_all.log_all_day", "index:app.log_old_all.new"),
+            ("column:app.moods.n", "column:app.moods.new"),
+            ("table:app.base", "table:app.new"),
+            ("column:app.base.a", "column:app.base.new"),
+            ("column:app.base.b", "column:app.base.new"),
+            ("column:app.derived.c", "column:app.derived.new"),
+            ("constraint:app.base.base_a", "constraint:app.base.new"),
         ]
         from version in PostgresVersions.Selected
         select new TheoryDataRow<string, string, int>(rename.From, rename.To, version);
@@ -103,6 +131,7 @@ public class RenameTests(PostgresFixture postgres)
         await database.ExecuteAsync("""
             INSERT INTO app.parent (code) VALUES ('a'), ('b');
             INSERT INTO app.child (parent, spans, positive, whole) SELECT id, '{[1,2)}', id, parent FROM app.parent;
+            INSERT INTO app.log (id, day) VALUES (1, '2024-01-01'), (2, '2026-01-01'); INSERT INTO app.derived (a) VALUES (1);
             """, Token);
         var rows = await ReadRowsAsync();
         rows.Should().Contain("fine");

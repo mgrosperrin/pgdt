@@ -96,6 +96,14 @@ public interface IElementKind : IElementPart
     bool IsAsCreated(Element element) => element?.Comment is null;
 
     /// <summary>
+    /// For a kind of children: whether another element decides that one side has this child and the other does not, as
+    /// for the columns that a partition gets from its table. The Difference about that element says enough.
+    /// </summary>
+    /// <param name="element">The child. Only one side has it.</param>
+    /// <param name="context">The two sides.</param>
+    bool IsDecidedElsewhere(Element element, ComparisonContext context) => false;
+
+    /// <summary>
     /// Whether what uses an element depends on all its parts, as for a type: a column does not name the attributes of its
     /// type. Otherwise, what uses a part names it, as the columns of a table.
     /// </summary>

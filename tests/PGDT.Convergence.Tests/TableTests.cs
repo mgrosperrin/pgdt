@@ -38,8 +38,9 @@ public class TableTests(PostgresFixture postgres)
     {
         await using var database = await postgres.CreateDatabaseAsync(version, cancellationToken: TestContext.Current.CancellationToken);
         await database.ExecuteAsync("""
-            CREATE TABLE p (id serial, d int) PARTITION BY RANGE (id);
-            CREATE TABLE q (a int) PARTITION BY RANGE (a); CREATE SEQUENCE s OWNED BY q.a;
+            CREATE FOREIGN DATA WRAPPER w; CREATE SERVER s FOREIGN DATA WRAPPER w;
+            CREATE FOREIGN TABLE p (id serial, d int) SERVER s;
+            CREATE FOREIGN TABLE q (a int) SERVER s; CREATE SEQUENCE s OWNED BY q.a;
             """, TestContext.Current.CancellationToken);
 
         var problems = new DiagnosticBag();
@@ -99,7 +100,7 @@ public class TableTests(PostgresFixture postgres)
     public async Task A_foreign_key_to_something_that_is_not_read_is_not_dropped(int version)
     {
         await using var database = await postgres.CreateDatabaseAsync(version, cancellationToken: TestContext.Current.CancellationToken);
-        await database.ExecuteAsync("CREATE TABLE parts (a int PRIMARY KEY) PARTITION BY RANGE (a); CREATE TABLE t (a int REFERENCES parts)", TestContext.Current.CancellationToken);
+        await database.ExecuteAsync("CREATE EXTENSION hstore; CREATE TABLE parts (a int PRIMARY KEY); ALTER EXTENSION hstore ADD TABLE parts; CREATE TABLE t (a int REFERENCES parts)", TestContext.Current.CancellationToken);
 
         var problems = new DiagnosticBag();
         await using var connection = DatabaseConnection.Create(database.ConnectionString, null, _ => null, problems);

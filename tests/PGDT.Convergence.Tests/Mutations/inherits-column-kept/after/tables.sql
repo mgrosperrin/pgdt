@@ -1,0 +1,3 @@
+CREATE TABLE a (x int);
+CREATE TABLE b (y text) INHERITS (a);
+CREATE TABLE c () INHERITS (a);

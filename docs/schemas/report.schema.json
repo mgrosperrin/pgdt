@@ -50,7 +50,7 @@
         "allOf": [{ "$ref": "#/definitions/message" }],
         "required": ["kind", "element"],
         "properties": {
-          "kind": { "enum": ["dataLoss", "privileges"] },
+          "kind": { "enum": ["dataLoss", "privileges", "refusal"] },
           "element": { "type": "string" }
         }
       }

@@ -66,6 +66,14 @@ public sealed partial record SqlTree(string Label, string? Value, ImmutableArray
     /// <summary>The same for what is already read.</summary>
     public static SqlTree Of(IMessage node) => Convert(node);
 
+    /// <summary>The text of a constant, with a type or not; <see langword="null"/> for what must be computed.</summary>
+    public string? ConstantText => this switch
+    {
+        { Label: Boolean or Decimal or Integer or Literal } => Value,
+        { Label: Cast, Children: [{ Label: Literal, Value: { } text }, ..] } => text,
+        _ => null,
+    };
+
     /// <summary>The names of the columns that the tree uses, each as many times as it is there.</summary>
     public IEnumerable<QualifiedName> Columns()
     {

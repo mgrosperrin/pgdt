@@ -28,6 +28,9 @@ public sealed class IndexKind : IStatementBinder, INameGenerator, IReferenceReso
     /// <summary>Whether PostgreSQL does not use it, because it never finished to build it. Only a database says it.</summary>
     public static readonly ElementProperty<bool> IsInvalid = ElementProperty.Flag("isInvalid", IndexMessages.IndexPropertyInvalid());
 
+    /// <summary>Whether the script says <c>ON ONLY</c>, until the table is known. It only means something for a partitioned one.</summary>
+    private static readonly ElementProperty<bool> IsOnly = ElementProperty.Flag("isOnly", IndexMessages.IndexPropertyInvalid(), PropertyComparison.NotCompared);
+
     /// <summary>Builds the indexes of tables that exist without stopping those who write in them.</summary>
     public static readonly OptionDefinition<bool> CreateConcurrently =
         OptionDefinition.Flag("createIndexesConcurrently", OptionScope.Deployment, IndexMessages.OptionCreateIndexesConcurrently());
@@ -50,8 +53,8 @@ public sealed class IndexKind : IStatementBinder, INameGenerator, IReferenceReso
     /// <inheritdoc />
     public ImmutableArray<ElementProperty> Properties =>
     [
-        IndexDefinition.Method, IndexDefinition.Keys, IndexDefinition.Included, IndexDefinition.Predicate, IndexDefinition.Storage, IndexDefinition.Tablespace,
-        IsUnique, IsNullsNotDistinct, IsInvalid,
+        IndexDefinition.Method, IndexDefinition.Keys, IndexDefinition.Included, IndexDefinition.Predicate, IndexDefinition.Storage, IndexDefinition.Tablespace, IndexDefinition.IsReplicaIdentity,
+        IsUnique, IsNullsNotDistinct, IsInvalid, IsOnly,
     ];
 
     /// <inheritdoc />
@@ -75,7 +78,8 @@ public sealed class IndexKind : IStatementBinder, INameGenerator, IReferenceReso
         // The server only writes a schema that the name needs.
         index.Set(IndexDefinition.Keys, [.. IndexKey.Read(index.Get(IndexDefinition.Keys)).Select(key => IndexResolver.WithSchemas(key).ToValue())])
             .Set(IndexDefinition.Tablespace, row.IsDBNull(6) ? null : row.GetString(6))
-            .Set(IsInvalid, !row.GetBoolean(8));
+            .Set(IsInvalid, !row.GetBoolean(8))
+            .Set(IndexDefinition.IsReplicaIdentity, row.GetBoolean(9));
         index.Comment = row.IsDBNull(7) ? null : row.GetString(7);
         if (index.Get(IsInvalid))
         {
@@ -120,6 +124,7 @@ public sealed class IndexKind : IStatementBinder, INameGenerator, IReferenceReso
             isUnnamed ? tableSpan : statement.GetNameSpanAfter(create.Concurrent ? "CONCURRENTLY" : "INDEX"));
         index.IsNameGenerated = isUnnamed;
         Read(index, table, create);
+        index.Set(IsOnly, !create.Relation.Inh);
         IndexDefinition.Check(
             index.Get(IndexDefinition.Method)!, [.. create.IndexParams.Select(node => node.IndexElem)], create.IndexIncludingParams, create.Options, create.Unique, isExclusion: false,
             index, statement, context);
@@ -144,6 +149,13 @@ public sealed class IndexKind : IStatementBinder, INameGenerator, IReferenceReso
     {
         ArgumentNullException.ThrowIfNull(element);
         ArgumentNullException.ThrowIfNull(context);
+        if (element.Get(IsOnly) && context.Parent?.Get(TableKind.PartitionStrategy) is not null)
+        {
+            // PostgreSQL would not build it for the partitions, and never use it.
+            context.Diagnostics.Add(new(UnsupportedClause.Unsupported, element.Origin, ElementMessages.PGDT1021("ON ONLY")));
+        }
+
+        element.Set(IsOnly, false);
         new IndexResolver(element, context).Resolve();
     }
 

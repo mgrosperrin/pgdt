@@ -1,0 +1,2 @@
+18+ column:public.p.a notNullName
+18+ column:public.q_copy.a notNullName

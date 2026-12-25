@@ -200,4 +200,176 @@
     <value>Move the table {previous} to {table}</value>
     <comment>previous, table: names, with different schemas.</comment>
   </data>
+  <data name="column.property.compression" xml:space="preserve">
+    <value>compression method</value>
+    <comment>Shown in sentences and lists.</comment>
+  </data>
+  <data name="column.property.statistics" xml:space="preserve">
+    <value>statistics target</value>
+    <comment>Shown in sentences and lists.</comment>
+  </data>
+  <data name="column.property.storage" xml:space="preserve">
+    <value>storage mode</value>
+    <comment>Shown in sentences and lists.</comment>
+  </data>
+  <data name="table.property.accessMethod" xml:space="preserve">
+    <value>access method</value>
+    <comment>Shown in sentences and lists.</comment>
+  </data>
+  <data name="table.property.replicaIdentity" xml:space="preserve">
+    <value>replica identity</value>
+    <comment>Shown in sentences and lists.</comment>
+  </data>
+  <data name="table.property.unlogged" xml:space="preserve">
+    <value>unlogged</value>
+    <comment>Shown in sentences and lists.</comment>
+  </data>
+  <data name="plan.setStorage" xml:space="preserve">
+    <value>Change how the values of the column {column} are stored</value>
+    <comment>column: a name.</comment>
+  </data>
+  <data name="plan.setStatistics" xml:space="preserve">
+    <value>Change the statistics target of the column {column}</value>
+    <comment>column: a name.</comment>
+  </data>
+  <data name="plan.setCompression" xml:space="preserve">
+    <value>Change how the values of the column {column} are compressed</value>
+    <comment>column: a name.</comment>
+  </data>
+  <data name="plan.storeTable" xml:space="preserve">
+    <value>Change how the rows of the table {table} are stored</value>
+    <comment>table: a name.</comment>
+  </data>
+  <data name="plan.alterTableStorage" xml:space="preserve">
+    <value>Change the storage parameters of the table {table}</value>
+    <comment>table: a name.</comment>
+  </data>
+  <data name="plan.setLogged" xml:space="preserve">
+    <value>Write the changes of the table {table} to the log of the server from now on</value>
+    <comment>table: a name.</comment>
+  </data>
+  <data name="plan.setUnlogged" xml:space="preserve">
+    <value>Stop to write the changes of the table {table} to the log of the server</value>
+    <comment>table: a name.</comment>
+  </data>
+  <data name="plan.setReplicaIdentity" xml:space="preserve">
+    <value>Change what the replicas of {table} use to find a row</value>
+    <comment>table: a name.</comment>
+  </data>
+  <data name="PGDT1046" xml:space="preserve">
+    <value>{table} is a partitioned table, and PostgreSQL does not accept {clause} for it.</value>
+    <comment>table: a name. clause: SQL key words.</comment>
+  </data>
+  <data name="PGDT1047" xml:space="preserve">
+    <value>{table} is a partition, and PostgreSQL does not accept {clause} for it.</value>
+    <comment>table: a name. clause: SQL key words.</comment>
+  </data>
+  <data name="PGDT2050" xml:space="preserve">
+    <value>PostgreSQL refuses the bound {bound} in {table}, which is partitioned by {key}. Check the kind of bound, how many values it has, and their order.</value>
+    <comment>bound, key: SQL. table: a name.</comment>
+  </data>
+  <data name="PGDT2051" xml:space="preserve">
+    <value>A row can belong to both {first} and {second}. Two partitions cannot have the same rows.</value>
+    <comment>first, second: names of partitions.</comment>
+  </data>
+  <data name="PGDT2052" xml:space="preserve">
+    <value>{index} must have all the columns by which {table} is partitioned, without any expression: {key}.</value>
+    <comment>index, table: names. key: SQL.</comment>
+  </data>
+  <data name="PGDT2053" xml:space="preserve">
+    <value>{partition} cannot be a partition of {table}, which has no PARTITION BY.</value>
+    <comment>partition, table: names. PARTITION BY is SQL and stays as it is.</comment>
+  </data>
+  <data name="PGDT2054" xml:space="preserve">
+    <value>{table} cannot inherit from {parent}, which is a partitioned table or a partition.</value>
+    <comment>table, parent: names.</comment>
+  </data>
+  <data name="PGDT2055" xml:space="preserve">
+    <value>The column {column} of {table} does not agree with the one of {parent}: they have different types, collations, default values or expressions.</value>
+    <comment>column, table, parent: names.</comment>
+  </data>
+  <data name="PGDT2056" xml:space="preserve">
+    <value>The index {index} of {table} does the same as {other}, which {parent} gives to all its partitions. PostgreSQL would use one for the other. Remove {index} from the project.</value>
+    <comment>index, table, other, parent: names.</comment>
+  </data>
+  <data name="PGDT2057" xml:space="preserve">
+    <value>{table} already gets a constraint with the name {constraint} from {parent}, and it is not the same.</value>
+    <comment>table, constraint, parent: names.</comment>
+  </data>
+  <data name="PGDT2058" xml:space="preserve">
+    <value>{table} cannot have a foreign key to {other}, which is UNLOGGED and can lose its rows.</value>
+    <comment>table, other: names. UNLOGGED is SQL and stays as it is.</comment>
+  </data>
+  <data name="table.property.partitionStrategy" xml:space="preserve">
+    <value>partitioning method</value>
+    <comment>Shown in sentences and lists.</comment>
+  </data>
+  <data name="table.property.partitionKeys" xml:space="preserve">
+    <value>partition key</value>
+    <comment>Shown in sentences and lists.</comment>
+  </data>
+  <data name="table.property.partitionOf" xml:space="preserve">
+    <value>partitioned table</value>
+    <comment>Shown in sentences and lists. The table that a partition belongs to.</comment>
+  </data>
+  <data name="table.property.bound" xml:space="preserve">
+    <value>partition bound</value>
+    <comment>Shown in sentences and lists. Which rows a partition has.</comment>
+  </data>
+  <data name="table.property.parents" xml:space="preserve">
+    <value>inherited tables</value>
+    <comment>Shown in sentences and lists. The tables of INHERITS.</comment>
+  </data>
+  <data name="table.property.derived" xml:space="preserve">
+    <value>inherited constraints and indexes</value>
+    <comment>Shown in sentences and lists.</comment>
+  </data>
+  <data name="column.property.local" xml:space="preserve">
+    <value>defined in the table</value>
+    <comment>Shown in sentences and lists. Said of a column that also comes from another table.</comment>
+  </data>
+  <data name="plan.detach" xml:space="preserve">
+    <value>Take the partition {partition} out of {table}</value>
+    <comment>partition, table: names.</comment>
+  </data>
+  <data name="plan.attach" xml:space="preserve">
+    <value>Put {partition} into {table} as a partition</value>
+    <comment>partition, table: names.</comment>
+  </data>
+  <data name="plan.noInherit" xml:space="preserve">
+    <value>Stop the inheritance of {table} from {parent}</value>
+    <comment>table, parent: names.</comment>
+  </data>
+  <data name="plan.inherit" xml:space="preserve">
+    <value>Make {table} inherit from {parent}</value>
+    <comment>table, parent: names.</comment>
+  </data>
+  <data name="plan.addCheck" xml:space="preserve">
+    <value>Add the constraint {constraint} to {table}, as in the table that it joins</value>
+    <comment>constraint, table: names.</comment>
+  </data>
+  <data name="plan.dropDerivedConstraint" xml:space="preserve">
+    <value>Drop the constraint {constraint}, which {table} got from another table</value>
+    <comment>constraint, table: names.</comment>
+  </data>
+  <data name="plan.dropDerivedIndex" xml:space="preserve">
+    <value>Drop the index {index}, which {table} got from another table</value>
+    <comment>index, table: names.</comment>
+  </data>
+  <data name="reason.attach" xml:space="preserve">
+    <value>PostgreSQL reads all the rows, and stops the deployment without changing anything when one does not fit the bound</value>
+    <comment>Why an operation needs attention.</comment>
+  </data>
+  <data name="reason.defaultPartition" xml:space="preserve">
+    <value>PostgreSQL reads the default partition of {table}, and stops the deployment without changing anything when one of its rows belongs to the new partition</value>
+    <comment>Why an operation needs attention. table: a name.</comment>
+  </data>
+  <data name="risk.moveRows" xml:space="preserve">
+    <value>The deployment stops when {partition} has rows outside its new bound.</value>
+    <comment>partition: a name.</comment>
+  </data>
+  <data name="risk.defaultRows" xml:space="preserve">
+    <value>The deployment stops when the default partition of {table} has rows that belong to {partition}.</value>
+    <comment>table, partition: names.</comment>
+  </data>
 </root>

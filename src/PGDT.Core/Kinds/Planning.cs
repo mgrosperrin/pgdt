@@ -51,6 +51,12 @@ public enum OperationPhase
     Late,
 
     /// <summary>
+    /// The end of the changes that are together, once several elements made room for each other, such as attaching a
+    /// partition with other bounds.
+    /// </summary>
+    Final,
+
+    /// <summary>
     /// After everything else is committed, such as building an index while the table is in use. When it fails, the database
     /// has all the rest, and nothing is missing that was dropped for a while.
     /// </summary>
@@ -207,6 +213,9 @@ public sealed record ReplacedElement(Element Element, ImmutableArray<Operation> 
 public sealed class PlanningContext(ElementKindRegistry kinds, ComparisonContext comparison, int postgresVersion, KindServices? services = null)
     : KindContext(services)
 {
+    /// <summary>What the comparison saw, for what a kind asks in both phases.</summary>
+    public ComparisonContext Comparison => comparison;
+
     /// <summary>The wanted structure.</summary>
     public Model Source => comparison.Source;
 
@@ -227,6 +236,10 @@ public sealed class PlanningContext(ElementKindRegistry kinds, ComparisonContext
 
     /// <summary>What the deployment renames before anything else.</summary>
     public TargetRenames Renames => comparison.Renames;
+
+    /// <summary>Whether both sides have an element, with the same content.</summary>
+    public bool IsUnchanged(ElementId id) =>
+        Source.Find(id) is { } wanted && Target.Find(id) is { } current && new ElementComparer(kinds, comparison).Compare(wanted, current) is null;
 
     /// <summary>The operations for a Difference, from its kind, the facets of the kind, and its children.</summary>
     /// <exception cref="InvalidOperationException">Something differs that nothing can plan.</exception>

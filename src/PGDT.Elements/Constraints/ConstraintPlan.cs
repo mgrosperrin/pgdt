@@ -34,8 +34,8 @@ internal sealed class ConstraintPlan(Difference difference, PlanningContext cont
     private bool CanAlter(Element wanted) => difference.Properties.All(item =>
         ReferenceEquals(item.Property, ElementProperty.Comment)
         || ReferenceEquals(item.Property, ConstraintKind.IsNotValidated)
-        || ReferenceEquals(item.Property, IndexDefinition.Storage)
-        || ReferenceEquals(item.Property, IndexDefinition.Tablespace)
+        || (!IndexPlan.IsPartitioned(_id, context) && (ReferenceEquals(item.Property, IndexDefinition.Storage) || ReferenceEquals(item.Property, IndexDefinition.Tablespace)))
+        || ReferenceEquals(item.Property, IndexDefinition.IsReplicaIdentity)
         || (wanted.Get(ConstraintKind.Type) == ConstraintKind.ForeignKey
             && (ReferenceEquals(item.Property, ConstraintKind.IsDeferrable) || ReferenceEquals(item.Property, ConstraintKind.IsInitiallyDeferred))));
 
@@ -51,6 +51,11 @@ internal sealed class ConstraintPlan(Difference difference, PlanningContext cont
             Phase = PhaseOf(wanted),
             RequiresExclusiveLock = !wanted.Get(ConstraintKind.IsNotEnforced),
         };
+        foreach (var operation in IndexPlan.SetReplicaIdentity(wanted))
+        {
+            yield return operation;
+        }
+
         if (wanted.Comment is not null)
         {
             yield return Comment(wanted);
@@ -69,6 +74,11 @@ internal sealed class ConstraintPlan(Difference difference, PlanningContext cont
     private IEnumerable<Operation> Alter(Element wanted, Element current)
     {
         foreach (var operation in IndexPlan.AlterOptions(difference, IndexKind.NameInSchema(_id)))
+        {
+            yield return operation;
+        }
+
+        foreach (var operation in difference.Find(IndexDefinition.IsReplicaIdentity) is null ? [] : IndexPlan.SetReplicaIdentity(wanted))
         {
             yield return operation;
         }

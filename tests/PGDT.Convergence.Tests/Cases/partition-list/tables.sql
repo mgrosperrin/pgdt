@@ -1,0 +1,13 @@
+CREATE TABLE people (country text COLLATE "C", name varchar(20), age int) PARTITION BY LIST (country);
+CREATE TABLE people_fr PARTITION OF people FOR VALUES IN ('fr', 'be', 'it''s');
+CREATE TABLE people_none PARTITION OF people FOR VALUES IN (NULL);
+CREATE TABLE numbers (n int, b boolean) PARTITION BY LIST (n);
+CREATE TABLE numbers_few PARTITION OF numbers FOR VALUES IN (3, -1, 2);
+CREATE TABLE flags (b boolean) PARTITION BY LIST (b);
+CREATE TABLE flags_on PARTITION OF flags FOR VALUES IN (true);
+CREATE TYPE state AS ENUM ('new', 'paid', 'sent', 'lost');
+CREATE TABLE bills (id int, state state) PARTITION BY LIST (state);
+CREATE TABLE bills_open PARTITION OF bills FOR VALUES IN ('new', 'sent');
+CREATE TABLE bills_paid PARTITION OF bills FOR VALUES IN ('paid');
+CREATE TABLE late (id int, state state) PARTITION BY RANGE (state);
+CREATE TABLE late_some PARTITION OF late FOR VALUES FROM ('paid') TO ('lost');

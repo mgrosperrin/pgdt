@@ -32,9 +32,10 @@ SELECT 'pg_catalog.pg_constraint'::pg_catalog.regclass::pg_catalog.oid, c.oid,
        COALESCE(x.reloptions, '{}'),
 
        -- What PGDT does not read, or not as something of this database.
-       c.contype = 'f' AND (r.relkind <> 'r' OR r.relispartition OR EXISTS (
+       c.contype = 'f' AND (r.relkind NOT IN ('r', 'p') OR EXISTS (
            SELECT FROM pg_catalog.pg_depend e
-           WHERE e.classid = 'pg_catalog.pg_class'::pg_catalog.regclass AND e.objid = r.oid AND e.deptype = 'e'))
+           WHERE e.classid = 'pg_catalog.pg_class'::pg_catalog.regclass AND e.objid = r.oid AND e.deptype = 'e')),
+       COALESCE(i.indisreplident, false)
 FROM pg_catalog.pg_constraint c
 JOIN pg_catalog.pg_class t ON t.oid = c.conrelid
 LEFT JOIN pg_catalog.pg_class r ON r.oid = c.confrelid
@@ -44,5 +45,6 @@ LEFT JOIN pg_catalog.pg_class x ON x.oid = i.indexrelid
 LEFT JOIN pg_catalog.pg_tablespace s ON s.oid = x.reltablespace
 JOIN pg_catalog.pg_database d ON d.datname = pg_catalog.current_database()
 JOIN pg_catalog.pg_tablespace ds ON ds.oid = d.dattablespace
-WHERE c.contype IN ('p', 'u', 'x', 'c', 'f') AND t.relkind = 'r' AND NOT t.relispartition AND t.relnamespace = ANY ($1)
-    AND c.conparentid = 0
+WHERE c.contype IN ('p', 'u', 'x', 'c', 'f') AND t.relkind IN ('r', 'p') AND t.relnamespace = ANY ($1)
+    -- Not those that come from another table.
+    AND c.conparentid = 0 AND c.coninhcount = 0

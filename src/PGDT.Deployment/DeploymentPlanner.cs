@@ -171,7 +171,7 @@ public static class DeploymentPlanner
                 // What belongs to an element goes with it, and does not mind a change.
                 var carried = new HashSet<(ElementId, ElementId)>(Target.Dependencies.Dependencies
                     .Where(dependency => dependency.Kind == DependencyKind.Automatic).Select(dependency => (dependency.Dependent, dependency.DependsOn)));
-                var broken = operations.Where(operation => operation.BreaksDependents).Select(operation => operation.Element).Where(id => Target.Find(id) is not null)
+                var broken = operations.Where(operation => operation.BreaksDependents).Select(operation => operation.Element).Where(id => Target.Find(id) is not null).SelectMany(WithCopies)
                     .Concat(dropped).Distinct()
 
                     // What is around says more than its parts.
@@ -181,7 +181,7 @@ public static class DeploymentPlanner
                     foreach (var dependent in Target.Dependencies.DependentsOf(needed)
                         .Where(dependency => dependency.Kind != DependencyKind.Soft).Select(dependency => dependency.Dependent).Distinct())
                     {
-                        if (dropped.Contains(dependent) || (carried.Contains((dependent, needed)) && !dropped.Contains(needed)) || Target.Find(dependent) is not { } current || IsPartOf(dependent, needed) || reported.Contains(dependent))
+                        if (dropped.Contains(dependent) || (carried.Contains((dependent, needed)) && !dropped.Contains(needed)) || Target.Find(dependent) is not { } current || IsPartOf(dependent, needed) || IsCopy(current, needed) || reported.Contains(dependent))
                         {
                             continue;
                         }
@@ -238,6 +238,13 @@ public static class DeploymentPlanner
             }
             while (hasChanged);
         }
+
+        /// <summary>Whether something comes from the element that contains the needed one, as for a column of a partition: the plan of that one takes care of it.</summary>
+        private bool IsCopy(Element current, ElementId needed) => needed.Equals(current.ImpliedBy) && Target.ParentOf(current.Id) is not null;
+
+        /// <summary>A column, with those that its change also changes.</summary>
+        private IEnumerable<ElementId> WithCopies(ElementId id) => Target.Dependencies.DependentsOf(id).Select(dependency => dependency.Dependent).Distinct()
+            .Where(dependent => IsCopy(Target.Find(dependent)!, id)).SelectMany(WithCopies).Prepend(id);
 
         /// <summary>
         /// PostgreSQL drops by itself what belongs to an element that goes, such as the sequence of a <c>serial</c> column.

@@ -35,6 +35,15 @@ internal static class IndexDefinition
     public static readonly ElementProperty<string?> Tablespace =
         ElementProperty.Text("tablespace", IndexMessages.IndexPropertyTablespace(), absence: PropertyAbsence.Unmanaged);
 
+    /// <summary>Whether replicas find the rows of the table with it (<c>REPLICA IDENTITY USING INDEX</c>).</summary>
+    public static readonly ElementProperty<bool> IsReplicaIdentity = ElementProperty.Flag("isReplicaIdentity", IndexMessages.IndexPropertyReplicaIdentity());
+
+    /// <summary>PGDT2048: a replica identity without its index.</summary>
+    public static readonly DiagnosticDescriptor NoReplicaIndex = new("PGDT2048", DiagnosticSeverity.Error);
+
+    /// <summary>PGDT2049: an index that can find several rows, or none.</summary>
+    public static readonly DiagnosticDescriptor WrongReplicaIndex = new("PGDT2049", DiagnosticSeverity.Error);
+
     /// <summary>The tablespace that every server uses unless told otherwise.</summary>
     public const string UsualTablespace = "pg_default";
 
@@ -145,12 +154,15 @@ internal static class IndexDefinition
     {
         var sql = new SqlNames(names, table);
         element.Set(Predicate, sql.InExpression(element.Get(Predicate)));
-        element.Set(Keys, [.. IndexKey.Read(element.Get(Keys)).Select(key => (key with
-        {
-            Expression = sql.InExpression(key.Expression),
-            Collation = sql.InName("collation", key.Collation),
-            OperatorClass = sql.InName("operator-class", key.OperatorClass),
-            Operator = sql.InName("operator", key.Operator),
-        }).ToValue())]);
+        element.Set(Keys, RewriteKeys(element.Get(Keys), sql));
     }
+
+    /// <summary>Writes new names in keys.</summary>
+    public static ImmutableArray<PropertyValue> RewriteKeys(ImmutableArray<PropertyValue> keys, SqlNames sql) => [.. IndexKey.Read(keys).Select(key => (key with
+    {
+        Expression = sql.InExpression(key.Expression),
+        Collation = sql.InName("collation", key.Collation),
+        OperatorClass = sql.InName("operator-class", key.OperatorClass),
+        Operator = sql.InName("operator", key.Operator),
+    }).ToValue())];
 }

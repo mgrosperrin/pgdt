@@ -162,9 +162,17 @@ internal sealed class OperationOrdering
         foreach (var dependency in source.Dependencies.Dependencies)
         {
             var isPreference = dependency.Kind == DependencyKind.Soft || dependency.IsBreakable && broken.Contains((source.TopLevelOf(dependency.Dependent), source.TopLevelOf(dependency.DependsOn)));
-            foreach (var needed in MakersOf(dependency.DependsOn))
+            var makers = MakersOf(dependency.DependsOn).ToList();
+            var others = MakersOf(dependency.Dependent).ToList();
+            if (makers.SequenceEqual(others))
             {
-                foreach (var dependent in MakersOf(dependency.Dependent))
+                // The columns of a partition come with those of its table.
+                continue;
+            }
+
+            foreach (var needed in makers)
+            {
+                foreach (var dependent in others)
                 {
                     Add(needed, dependent, isPreference);
                 }
@@ -187,8 +195,8 @@ internal sealed class OperationOrdering
                 }
             }
 
-            // It comes with another element.
-            if (_context.Source.Find(_context.Source.TopLevelOf(id))?.ImpliedBy is not { } origin)
+            // It comes with another element, as does a column of a partition.
+            if ((_context.Source.Find(id)?.ImpliedBy ?? _context.Source.Find(_context.Source.TopLevelOf(id))?.ImpliedBy) is not { } origin)
             {
                 break;
             }
@@ -271,7 +279,10 @@ internal sealed class OperationOrdering
             // The sequence of a serial column belongs to it, and the column uses the sequence: the change of the column comes first.
             var isMutual = dependency.Kind == DependencyKind.Automatic
                 && target.Dependencies.DependenciesOf(dependency.DependsOn).Any(other => other.DependsOn.Equals(dependency.Dependent));
-            var after = DroppersOf(dependency.DependsOn).Concat(isMutual ? [] : breakers[dependency.DependsOn]).ToList();
+
+            // What comes from the parent changes with it, and can only be different after.
+            var isCopy = target.ParentOf(dependency.Dependent) is not null && dependency.DependsOn.Equals(target.Find(dependency.Dependent)?.ImpliedBy);
+            var after = DroppersOf(dependency.DependsOn).Concat(isMutual || isCopy ? [] : BreakersOf(dependency.DependsOn)).ToList();
             if (after.Count == 0)
             {
                 continue;
@@ -287,6 +298,20 @@ internal sealed class OperationOrdering
                 }
             }
         }
+
+        // A column that changes also changes those of the partitions.
+        IEnumerable<int> BreakersOf(ElementId id)
+        {
+            var places = breakers[id];
+            for (var origin = OriginOf(id); origin is not null; origin = OriginOf(origin))
+            {
+                places = places.Concat(breakers[origin]);
+            }
+
+            return places;
+        }
+
+        ElementId? OriginOf(ElementId id) => target.ParentOf(id) is null ? null : target.Find(id)?.ImpliedBy;
 
         // Once an element uses the new version, what is left to do has nothing to do with the old one.
         IEnumerable<int> DetachersOf(ElementId id, ElementId needed)

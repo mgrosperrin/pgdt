@@ -11,7 +11,7 @@ namespace PGDT.Comparison.Normalization;
 /// Compares two texts that are values of the same type. A script says <c>'2020-1-1'</c>, and PostgreSQL shows
 /// <c>'2020-01-01 00:00:00'</c>: it stores the value, and writes it in its own way.
 /// </summary>
-internal static partial class ConstantComparer
+public static partial class ConstantComparer
 {
     private static readonly ImmutableArray<(string Name, long Months, long Days, long Microseconds)> Units =
     [
@@ -19,6 +19,23 @@ internal static partial class ConstantComparer
         ("minute", 0, 0, 60_000_000), ("min", 0, 0, 60_000_000), ("hour", 0, 0, 3_600_000_000), ("day", 0, 1, 0), ("week", 0, 7, 0),
         ("month", 1, 0, 0), ("mon", 1, 0, 0), ("year", 12, 0, 0),
     ];
+
+    /// <summary>Which of two values comes first, for the types whose order never depends on a setting.</summary>
+    /// <returns>Less than zero, zero or more than zero, or <see langword="null"/> when only a database can tell.</returns>
+    public static int? Order(string type, string left, string right)
+    {
+        return type switch
+        {
+            "smallint" or "integer" or "bigint" or "oid" or "numeric" => Compare(Exact(left), Exact(right)),
+            "date" => Compare(Timestamp(left)?.Local.Date, Timestamp(right)?.Local.Date),
+            "timestamp without time zone" => Compare(Timestamp(left)?.Local, Timestamp(right)?.Local),
+            "timestamp with time zone" => (Timestamp(left), Timestamp(right)) is ({ Offset: { } first } one, { Offset: { } second } two) ? (one.Local - first).CompareTo(two.Local - second) : null,
+            _ => AreEqual(type, left, right) == true ? 0 : null,
+        };
+
+        static int? Compare<T>(T? first, T? second)
+            where T : struct, IComparable<T> => first is { } one && second is { } two ? one.CompareTo(two) : null;
+    }
 
     /// <summary>Whether both texts are the same value, or <see langword="null"/> when only a database can tell.</summary>
     /// <param name="type">The type, as PostgreSQL writes it.</param>

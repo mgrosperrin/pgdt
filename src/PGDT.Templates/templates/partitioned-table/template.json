@@ -1,0 +1,14 @@
+{
+  "$schema": "../../../../docs/schemas/template.schema.json",
+  "name": "PostgreSQL Partitioned Table",
+  "description": "A script that defines a table partitioned by date, with its default partition.",
+  "kind": "table",
+  "defaultName": "event",
+  "parameters": [
+    {
+      "name": "schema",
+      "description": "The schema of the table and of its partition.",
+      "default": "public"
+    }
+  ]
+}

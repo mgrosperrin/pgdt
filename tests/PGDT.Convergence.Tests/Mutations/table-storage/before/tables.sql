@@ -1,0 +1,8 @@
+CREATE TABLE a (id int, t text) WITH (fillfactor = 70, toast.autovacuum_enabled = false);
+CREATE UNLOGGED TABLE b (id int);
+CREATE TABLE c (id int, t text COMPRESSION pglz);
+ALTER TABLE c ALTER COLUMN t SET STATISTICS 10;
+CREATE TABLE d (id int NOT NULL, k int NOT NULL CONSTRAINT d_k UNIQUE);
+ALTER TABLE d REPLICA IDENTITY USING INDEX d_k;
+CREATE TABLE e (id int);
+ALTER TABLE e REPLICA IDENTITY FULL;

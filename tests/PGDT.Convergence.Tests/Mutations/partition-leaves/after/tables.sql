@@ -1,0 +1,5 @@
+CREATE TABLE p (a int NOT NULL, b text, c int, CONSTRAINT p_c CHECK (c > 0)) PARTITION BY RANGE (a);
+CREATE INDEX p_b ON p (b);
+CREATE UNIQUE INDEX p_a ON p (a);
+CREATE TABLE p1 PARTITION OF p FOR VALUES FROM (0) TO (10);
+CREATE TABLE p2 (a int NOT NULL, b text, c int);
