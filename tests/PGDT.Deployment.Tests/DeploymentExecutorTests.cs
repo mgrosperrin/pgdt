@@ -122,7 +122,7 @@ public sealed class DeploymentExecutorTests(PostgresFixture postgres)
         async Task<string> CheckAsync(bool hasScripts = false)
         {
             await using var connection = await database.OpenConnectionAsync(Token);
-            return ProductAssemblies.Render((await Preflight.RunAsync(Preflight.Checks, new(Plan(OptionSet.Default, [drop]), connection, hasScripts), true, Token)).SelectMany(result => result.Diagnostics));
+            return ProductAssemblies.Render((await Preflight.RunAsync(Preflight.Checks, new(ToyProject.Kinds, Plan(OptionSet.Default, [drop]), connection, hasScripts), true, Token)).SelectMany(result => result.Diagnostics));
         }
     }
 
@@ -137,7 +137,7 @@ public sealed class DeploymentExecutorTests(PostgresFixture postgres)
         (await TablesAsync(database)).Should().Be("");
 
         await using var connection = await database.OpenConnectionAsync(Token);
-        var result = await Preflight.RunAsync(Preflight.Checks, new(Plan(OptionSet.Default, [operation]), connection), false, Token);
+        var result = await Preflight.RunAsync(Preflight.Checks, new(ToyProject.Kinds, Plan(OptionSet.Default, [operation]), connection), false, Token);
         ProductAssemblies.Render(result.SelectMany(check => check.Diagnostics)).Should().Contain("The role no 'such' role does not exist").And.Contain("The role nor this does not exist").And.NotContain("postgres");
     }
 

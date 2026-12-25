@@ -7,6 +7,7 @@
   <ItemGroup>
     <ProjectReference Include="../PGDT.Catalogs/PGDT.Catalogs.csproj" />
     <ProjectReference Include="../PGDT.Core/PGDT.Core.csproj" />
+    <ProjectReference Include="../PGDT.Package/PGDT.Package.csproj" />
     <ProjectReference Include="../PGDT.Parsing/PGDT.Parsing.csproj" />
   </ItemGroup>
 

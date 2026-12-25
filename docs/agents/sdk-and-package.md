@@ -21,7 +21,10 @@
 - During a compilation, every part of a referenced element has a `Provider`. The Assembler takes it as it is; no resolver, validator or implicit source runs on it, because its own project did that with its own search path. Its dependencies come from its Model.
 - `External`: the `Provider` stays, so `Element.IsDeployed` is false. Nothing can define, complete or extend the element (PGDT3008, PGDT3010).
 - `Merge`: the `Provider` is removed from the result. A script can comment on the element or add a child, such as a trigger. The resolvers run on the new child, **but not on a property that a statement adds to an existing part**. If a kind reads a statement that adds a reference to an object, such as `ALTER SEQUENCE ... OWNED BY`, resolve it in the binder or extend `ResolvedElements`.
-- The pre- and post-deployment scripts of a merged package are not merged: their order with those of the project would be a guess.
+- The pre- and post-deployment scripts of a merged package are not merged: their order with those of the project would be a guess. Its refactorlog is, because the project now deploys its tables (`ReferenceLoader.Refactorlogs`).
+- The schemas of an `External` package have one owner: `SchemaMembership` reports an element of the project in one of them (PGDT3019). A new kind has nothing to do for that.
+- `references.json` also has the packages that a referenced package needs, with `requiredBy`. Nothing resolves against them.
+- What a deployment checks is in [deployment.md](deployment.md#references).
 - An extension that a referenced package needs is loaded when PGDT has its pack; otherwise PGDT3015 says that names are not all checked.
 
 ## The SDK
@@ -42,9 +45,21 @@
 
 `PgdtWriteBuildManifest` writes `obj/<configuration>/<project>.build.json` ([the build manifest](compiler.md#the-build-manifest)) only when its content changes. It is an input of `CoreCompile`, so a new, removed or excluded file, a property or a reference starts a compilation, whatever the dates of the files. An editor runs this target alone, with `-p:DesignTimeBuild=true;BuildProjectReferences=false`, to know what a project has.
 
-**To add a way to reference a package** (step 20 adds `PackageReference`), add a target to `PgdtResolveReferencesDependsOn` that creates `PgdtPackage` items: a path, with the metadata `Mode`.
+The target `PgdtResolveReferences` returns the packages that a project references, as `PgdtPackage` items: the path, `Mode`, `From` (`project`, `nuget` or `file`) and, from NuGet, `NuGetPackageId`. An editor calls it like the previous one, after a restore.
+
+**To add a way to reference a package**, add a target to `PgdtResolveReferencesDependsOn` that creates `PgdtPackage` items: a path, with the metadata `Mode`.
 
 `PGDT.Build` never loads the compiler (ADR 0007). It starts `dotnet exec PGDT.Cli.dll compile` with the `dotnet` of `DOTNET_HOST_PATH`, then the one of the .NET SDK that Visual Studio uses, then the one of the `PATH`. The compiler prints lines that MSBuild reads. The few errors of the tasks themselves are in `BuildStrings.resx`, with their code at the start: MSBuild separates them. `WriteBuildManifest` writes JSON itself: in MSBuild, another version of a library can already be loaded.
+
+### NuGet packages
+
+`dotnet pack` gives `pgpac/<PackageId>.pgpac` and `build/<PackageId>.props`, a copy of `Sdk/PackageContent.props`, which finds the id in its own name. [ADR 0011](../adr/0011-packages-are-shared-as-nuget-packages.md) says why this form.
+
+- NuGet imports this `.props` file only for direct references. It adds a `PgdtNuGetFile` item. The task `FindReferencedPackages` joins it with the `PackageReference` of the same id, whatever its case, to take its `Mode`. Never give `PackageReference` a default `Mode` in `Sdk.props`: the task reports a package without a `.pgpac` only when someone wrote one (PGDT0025).
+- A package without a `.pgpac` file, such as an MSBuild extension, is left alone.
+- NuGet does not make a dependency of a `ProjectReference` with `ReferenceOutputAssembly="false"`, so ours does not have it. A database project gives no assembly anyway.
+- `DeterministicTimestamp` needs a date. `true` has no effect, and no message says so.
+- `NuGetTests` does all this with the real tools. The test with the MSBuild of Visual Studio only runs on Windows. Another test builds `samples/shell-and-plugins`.
 
 ### Try the SDK
 

@@ -144,7 +144,7 @@ public sealed class ExtensionKind : ICatalogSource, IStatementBinder, IImplicitE
 
         if (difference.Find(Schema) is not null && extension.Get(Schema) is { } moved)
         {
-            yield return new(id, OperationKind.Alter, $"ALTER EXTENSION {name} SET SCHEMA {SqlIdentifier.Quote(moved.Name.Name)}", ExtensionMessages.PlanMoveExtension(id, moved));
+            yield return new(id, OperationKind.Alter, $"ALTER EXTENSION {name} SET SCHEMA {SqlIdentifier.Quote(moved.Name.Name)}", ExtensionMessages.PlanMoveExtension(id, moved)) { ConcernsWholeDatabase = true };
         }
 
         if (difference.Find(ElementProperty.Comment) is not null || (difference.Kind == DifferenceKind.Create && extension.Get(SchemaKind.HasOwnComment)))

@@ -1,0 +1,6 @@
+<Solution>
+  <Project Path="Shell/Shell.pgproj" Type="76a8f216-c60f-4b48-8e10-d46ee49d5a1c" />
+  <Project Path="Billing/Billing.pgproj" Type="76a8f216-c60f-4b48-8e10-d46ee49d5a1c" />
+  <Project Path="Planning/Planning.pgproj" Type="76a8f216-c60f-4b48-8e10-d46ee49d5a1c" />
+  <Project Path="All/All.pgproj" Type="76a8f216-c60f-4b48-8e10-d46ee49d5a1c" />
+</Solution>

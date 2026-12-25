@@ -17,6 +17,12 @@ A database project is a `.pgproj` file, built by MSBuild with the SDK `PGDT.Sdk`
 
 `dotnet build`, `dotnet clean`, solutions and `Directory.Build.props` files work as with any .NET project.
 
+`dotnet sln add` puts a project in a solution. If you write the `.slnx` file yourself, the project needs its type:
+
+```xml
+<Project Path="Shop/Shop.pgproj" Type="76a8f216-c60f-4b48-8e10-d46ee49d5a1c" />
+```
+
 ## Properties
 
 | Property | Default | Meaning |
@@ -44,6 +50,7 @@ A database project is a `.pgproj` file, built by MSBuild with the SDK `PGDT.Sdk`
 | `Refactorlog` | `**/*.refactorlog.json` | The [renamed objects](refactorlog.md) |
 | `ExtensionReference` | | An extension of PostgreSQL that the project uses |
 | `ProjectReference` | | Another database project. It is built first |
+| `PackageReference` | | A NuGet package that contains a `.pgpac` file |
 | `ArtifactReference` | | A `.pgpac` file |
 
 A file outside the folder of the project can be an item too: `<Build Include="../common/audit.sql" />`.
@@ -62,6 +69,7 @@ A file outside the folder of the project can be an item too: `<Build Include="..
 
 ```xml
 <ProjectReference Include="../Shell/Shell.pgproj" />
+<PackageReference Include="Contoso.Shell.Db" Version="[2.1,3.0)" />
 <ArtifactReference Include="../packages/Audit.pgpac" Mode="Merge" />
 ```
 
@@ -70,11 +78,17 @@ A file outside the folder of the project can be an item too: `<Build Include="..
 | `External` (default) | The scripts can use the objects of the other project. This project does not deploy them: the other one does, in the same database |
 | `Merge` | The objects join this project, and are deployed with it |
 
-Only the objects that the other project defines are visible, not those that it takes from its own references: reference these too. The deployment scripts of a merged package are not merged.
+Only the objects that the other project defines are visible, not those that it takes from its own references: reference these too. The deployment scripts of a merged package are not merged, but its [renames](refactorlog.md) are. The guide [Share a package](../guides/packages-and-references.md) says which reference to choose.
+
+With `External`, the project cannot create an object in a schema of the other project ([PGDT3019](../diagnostics/PGDT3019.md)).
 
 Merged packages can have an object in common when it is exactly the same one, because each of them merged a third package. What an extension brings (its schema, or other extensions with `CASCADE`) can also be in several of them, in an `External` package or in the project. When nothing else provides it, the project creates it itself, before what needs it.
 
 A C# project can reference a database project, to build it first. It gets no assembly from it.
+
+### NuGet packages
+
+`dotnet pack` puts the `.pgpac` file in a NuGet package. The usual properties apply, such as `PackageId`, `PackageVersion`, `Authors` and `PackageReadmeFile`. See [make a NuGet package](../guides/packages-and-references.md#make-a-nuget-package).
 
 ## Files that a build writes
 

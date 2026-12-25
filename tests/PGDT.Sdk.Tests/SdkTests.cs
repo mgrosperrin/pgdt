@@ -308,10 +308,7 @@ public partial class SdkTests(SdkFixture sdk)
     [Fact]
     public async Task The_msbuild_of_visual_studio_builds_the_same_package()
     {
-        var finder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86), "Microsoft Visual Studio", "Installer", "vswhere.exe");
-        Assert.SkipUnless(OperatingSystem.IsWindows() && File.Exists(finder), "Visual Studio is not installed.");
-        var (_, found) = await sdk.RunAsync(sdk.CreateDirectory(), ["-latest", "-prerelease", "-products", "*", "-find", @"MSBuild\**\Bin\MSBuild.exe"], finder);
-        var program = found.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).FirstOrDefault();
+        var program = await sdk.FindVisualStudioAsync();
         Assert.SkipWhen(program is null, "Visual Studio does not have MSBuild.");
         var workspace = new Workspace(sdk).Project("Shop.pgproj").File("a.sql", "CREATE SCHEMA a;");
         await workspace.BuildAsync("Shop.pgproj");

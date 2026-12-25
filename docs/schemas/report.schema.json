@@ -86,7 +86,23 @@
         "name": { "type": "string", "description": "The name of the package, or where the database is. Never a password." },
         "postgresVersion": { "type": "integer" },
         "version": { "type": "string", "description": "The version of the package." },
-        "serverVersion": { "type": "string", "description": "The version of the server." }
+        "serverVersion": { "type": "string", "description": "The version of the server." },
+        "references": {
+          "type": "array",
+          "description": "What the package needs, as in the file references.json of a package. Absent for a database.",
+          "items": {
+            "type": "object",
+            "required": ["kind", "name", "mode"],
+            "properties": {
+              "kind": { "enum": ["extension", "package"] },
+              "name": { "type": "string" },
+              "version": { "type": "string" },
+              "mode": { "enum": ["external", "merge"] },
+              "nuGetId": { "type": "string", "description": "The id of the NuGet package that has it, when it comes from one." },
+              "requiredBy": { "type": "string", "description": "The name of the package that references it, when the project itself does not." }
+            }
+          }
+        }
       }
     },
     "message": {

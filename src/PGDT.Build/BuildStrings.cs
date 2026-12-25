@@ -10,6 +10,7 @@ internal static class BuildStrings
 {
     public const string WrongValue = nameof(WrongValue);
     public const string NoHost = nameof(NoHost);
+    public const string NoPackage = nameof(NoPackage);
     public const string NoRuntime = nameof(NoRuntime);
 
     public static ResourceManager Resources { get; } = new("PGDT.Build.BuildStrings", typeof(BuildStrings).Assembly);

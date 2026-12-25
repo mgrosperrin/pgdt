@@ -39,6 +39,7 @@ Every problem that PGDT reports has a code. The first digit tells what it is abo
 | [PGDT0022](PGDT0022.md) | warning | A refactorlog renames something that PGDT cannot rename |
 | [PGDT0023](PGDT0023.md) | error | A project cannot be used |
 | [PGDT0024](PGDT0024.md) | error | New names are in a file that the project does not have |
+| [PGDT0025](PGDT0025.md) | error | A reference gives no database package |
 | [PGDT1001](PGDT1001.md) | error | A syntax error |
 | [PGDT1002](PGDT1002.md) | error | A NUL character in a script |
 | [PGDT1003](PGDT1003.md) | error | A statement is nested too deeply |
@@ -135,6 +136,7 @@ Every problem that PGDT reports has a code. The first digit tells what it is abo
 | [PGDT3016](PGDT3016.md) | warning | A catalog pack is for another version of an extension |
 | [PGDT3017](PGDT3017.md) | error | Something cannot be renamed |
 | [PGDT3018](PGDT3018.md) | info | A text has the old name of something |
+| [PGDT3019](PGDT3019.md) | error | An object is in a schema of a referenced package |
 | [PGDT4001](PGDT4001.md) | warning | A step can destroy data |
 | [PGDT4002](PGDT4002.md) | error | Data would be destroyed |
 | [PGDT4003](PGDT4003.md) | error | An object that stays needs one that goes |
@@ -150,6 +152,10 @@ Every problem that PGDT reports has a code. The first digit tells what it is abo
 | [PGDT4013](PGDT4013.md) | error | A script is not in UTF-8 |
 | [PGDT4014](PGDT4014.md) | error | Values of an enumeration go or move |
 | [PGDT4015](PGDT4015.md) | warning | The trial of a deployment stopped before the end |
+| [PGDT4016](PGDT4016.md) | error | The target does not have what a referenced package provides |
+| [PGDT4017](PGDT4017.md) | warning | The target has another version of an object of a referenced package |
+| [PGDT4018](PGDT4018.md) | error | Objects of other projects would be dropped |
+| [PGDT4019](PGDT4019.md) | error | A change concerns the other projects of the database |
 | [PGDT5001](PGDT5001.md) | warning | A property may be the same on both sides, or not |
 | [PGDT5002](PGDT5002.md) | error | An expression gives values to the wrong places |
 | [PGDT5003](PGDT5003.md) | warning | A rename is ignored |

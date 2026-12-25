@@ -43,7 +43,7 @@ They are the same as for [`pgdt compare`](../guides/comparing.md#choose-what-to-
 
 | Name | Default | Effect | Example |
 |---|---|---|---|
-| `includeSchemas` | `[]` | Only these schemas, and what does not belong to a schema. Empty: all | `["app"]` |
+| `includeSchemas` | `[]` | Only these schemas, and what does not belong to a schema. An extension that only the target has is then never dropped. Empty: all | `["app"]` |
 | `excludeSchemas` | `[]` | Not these schemas | `["audit"]` |
 | `excludeObjectTypes` | `[]` | Not these types of objects | `["extension"]` |
 | `excludeObjects` | `[]` | Not the objects with these names, where `*` replaces any text | `["app.tmp_*"]` |

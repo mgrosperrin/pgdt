@@ -4,7 +4,8 @@
     "type": "package",
     "name": "Shop",
     "postgresVersion": 18,
-    "version": "1.2.0"
+    "version": "1.2.0",
+    "references": []
   },
   "target": {
     "type": "database",

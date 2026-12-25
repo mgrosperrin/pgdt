@@ -47,6 +47,9 @@ public sealed class DomainKind : IElementKind, IStatementBinder, IReferenceResol
     public ImmutableArray<ElementProperty> Properties => [Type, Collation, IsNotNull, Default];
 
     /// <inheritdoc />
+    public bool IsUsedAsWhole => true;
+
+    /// <inheritdoc />
     public string DocumentationPage => TypeNames.DocumentationPage;
 
     /// <inheritdoc />

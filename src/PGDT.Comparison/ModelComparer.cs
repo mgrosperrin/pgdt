@@ -75,7 +75,7 @@ public static class ModelComparer
 
         foreach (var (id, element) in targets)
         {
-            if (!filter.Includes(id))
+            if (!filter.IncludesUnknown(id))
             {
                 continue;
             }

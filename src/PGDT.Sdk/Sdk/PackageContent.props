@@ -1,0 +1,8 @@
+<Project>
+
+  <!-- Part of every NuGet package that PGDT makes, as build/<id>.props. It tells a database project what to reference. -->
+  <ItemGroup>
+    <PgdtNuGetFile Include="$(MSBuildThisFileDirectory)../pgpac/$(MSBuildThisFileName).pgpac" NuGetPackageId="$(MSBuildThisFileName)" />
+  </ItemGroup>
+
+</Project>

@@ -1,0 +1,7 @@
+<Project Sdk="PGDT.Sdk">
+
+  <ItemGroup>
+    <PackageReference Include="Sample.Shell.Db" Version="[2.1,3.0)" />
+  </ItemGroup>
+
+</Project>

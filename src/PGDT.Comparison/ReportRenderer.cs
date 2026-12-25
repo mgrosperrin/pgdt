@@ -137,6 +137,32 @@ public sealed class ReportRenderer(IMessageCatalog catalog, CultureInfo culture)
             writer.WriteString("serverVersion", serverVersion);
         }
 
+        if (side.ServerVersion is null)
+        {
+            writer.WriteStartArray("references");
+            foreach (var reference in side.References)
+            {
+                writer.WriteStartObject();
+                writer.WriteString("kind", JsonNamingPolicy.CamelCase.ConvertName(reference.Kind.ToString()));
+                writer.WriteString("name", reference.Name);
+                WriteOptional("version", reference.Version);
+                writer.WriteString("mode", JsonNamingPolicy.CamelCase.ConvertName(reference.Mode.ToString()));
+                WriteOptional("nuGetId", reference.NuGetId);
+                WriteOptional("requiredBy", reference.RequiredBy);
+                writer.WriteEndObject();
+            }
+
+            writer.WriteEndArray();
+        }
+
+        void WriteOptional(string member, string? value)
+        {
+            if (value is not null)
+            {
+                writer.WriteString(member, value);
+            }
+        }
+
         writer.WriteEndObject();
     }
 

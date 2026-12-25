@@ -57,6 +57,7 @@ The schema is [compare-result.schema.json](../../schemas/compare-result.schema.j
 - **`messageId`** and **`arguments`** say the same thing as `message`, without a language. Do not read `message` in a program.
 - **`children`** are the differences of the parts of an object, such as the columns of a table. The summary does not count them.
 - **`providedByReference`** has the objects of the packages that the source or the target refers to. They are never differences: their own package deploys them.
+- **`references`**, in `source` and `target`, has the packages that a side refers to, with their versions. It is not there for a database, which has no references.
 - **`unverifiable`** has what PGDT [cannot compare](../guides/comparing.md#what-pgdt-cannot-tell).
 
 ## pgdt report

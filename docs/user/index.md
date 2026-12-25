@@ -11,6 +11,8 @@ PGDT is in early development: no version is released yet. The pages below are ad
   - [Compare two structures](guides/comparing.md)
   - [Deploy to a database](guides/deploying.md)
   - [Rename an object](guides/renaming.md)
+  - [Share a package](guides/packages-and-references.md)
+  - [A shell and its plugins](guides/shell-and-plugins.md)
   - [Build problems](guides/build-problems.md)
 - **Reference**
   - [Command line](reference/cli.md)
