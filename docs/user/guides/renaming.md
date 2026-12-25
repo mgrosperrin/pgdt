@@ -29,6 +29,13 @@ PGDT compiles the project with its changes, and only keeps them when the structu
 
 PGDT lists the places that still have the old name and that it cannot check ([PGDT3018](../diagnostics/PGDT3018.md)): comments, texts between quotes, and the scripts that run before or after the deployment. Texts are only changed where PostgreSQL reads a name in them, as in `nextval('app.numbers')`.
 
+In the body of a function:
+
+- in `sql`, the names are changed as in a view, unless the body is an `E'...'` string with backslashes;
+- in another language, such as `plpgsql`, nothing is changed. PGDT shows the places. Change them before you deploy: PostgreSQL does not check these names, and the function fails when someone calls it.
+
+A deployment then replaces the function: PostgreSQL renames what it knows, and a body is only a text for it.
+
 The code of your applications does not know the new name either. A view with the old name can help until all of them have changed.
 
 ## Names of other things

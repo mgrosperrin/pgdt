@@ -87,6 +87,13 @@ Every problem that PGDT reports has a code. The first digit tells what it is abo
 | [PGDT1045](PGDT1045.md) | error | A view has an option or a value that does not exist |
 | [PGDT1046](PGDT1046.md) | error | A clause that a partitioned table cannot have |
 | [PGDT1047](PGDT1047.md) | error | A clause that a partition cannot have |
+| [PGDT1048](PGDT1048.md) | error | A function or a procedure has a clause that it cannot have |
+| [PGDT1049](PGDT1049.md) | error | A function or a procedure needs another clause |
+| [PGDT1050](PGDT1050.md) | error | Two arguments of a function have the same name |
+| [PGDT1051](PGDT1051.md) | error | An argument needs a default value |
+| [PGDT1052](PGDT1052.md) | error | `SET ... FROM CURRENT` depends on who deploys |
+| [PGDT1053](PGDT1053.md) | error | A clause of a function has a wrong value |
+| [PGDT1054](PGDT1054.md) | error | The syntax of a body is wrong |
 | [PGDT2001](PGDT2001.md) | error | A name is too long |
 | [PGDT2002](PGDT2002.md) | error | An object is defined twice |
 | [PGDT2003](PGDT2003.md) | error | A statement is about an object that is not in the project |
@@ -145,6 +152,13 @@ Every problem that PGDT reports has a code. The first digit tells what it is abo
 | [PGDT2056](PGDT2056.md) | warning | An index that a partition already has |
 | [PGDT2057](PGDT2057.md) | error | Two checks with the same name are different |
 | [PGDT2058](PGDT2058.md) | error | A foreign key to a table that can lose its rows |
+| [PGDT2059](PGDT2059.md) | error | `RETURNS` and the `OUT` arguments do not agree |
+| [PGDT2060](PGDT2060.md) | error | A function is in an unknown language |
+| [PGDT2061](PGDT2061.md) | error | An `INSERT` has too many or too few values |
+| [PGDT2062](PGDT2062.md) | error | A function has no argument with this number |
+| [PGDT2063](PGDT2063.md) | error | A statement gives two values to a column |
+| [PGDT2064](PGDT2064.md) | error | A function cannot use a type for an argument or a result |
+| [PGDT2065](PGDT2065.md) | error | The last statement of a function does not give its result |
 | [PGDT2066](PGDT2066.md) | error | A table inherits from another one twice |
 | [PGDT3001](PGDT3001.md) | error | An extension is not referenced |
 | [PGDT3002](PGDT3002.md) | warning | Another version of an extension |

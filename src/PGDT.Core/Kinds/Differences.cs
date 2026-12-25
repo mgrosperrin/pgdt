@@ -26,7 +26,14 @@ public enum DifferenceKind
 /// <param name="Target">The current value, or <see langword="null"/> for the default.</param>
 /// <param name="IsUnverifiable">Whether the values may mean the same.</param>
 public sealed record PropertyDifference(
-    ElementProperty Property, PropertyValue? Source, PropertyValue? Target, bool IsUnverifiable = false);
+    ElementProperty Property, PropertyValue? Source, PropertyValue? Target, bool IsUnverifiable = false)
+{
+    /// <summary>
+    /// What the current value uses and that is dropped before the new version of it exists: the value must first go, with
+    /// an operation that says so (<see cref="Operation.Leaves"/>), and the new one comes after.
+    /// </summary>
+    public ImmutableArray<ElementId> Leaves { get; init; } = [];
+}
 
 /// <summary>What is not the same about one element. An Alter contains the Differences of the children.</summary>
 /// <param name="Kind">What to do.</param>

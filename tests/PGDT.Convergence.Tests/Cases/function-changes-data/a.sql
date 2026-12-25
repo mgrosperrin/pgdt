@@ -1,0 +1,62 @@
+CREATE TABLE t (a int PRIMARY KEY, b text, c timestamptz DEFAULT now(), v varchar(4), n int[], x bigint);
+CREATE TABLE u (a int, w text);
+CREATE DOMAIN d AS text;
+CREATE TABLE k (a int, d d, c char(3));
+CREATE FUNCTION d1(k int, l text) RETURNS void LANGUAGE sql BEGIN ATOMIC
+    INSERT INTO t AS x VALUES (k, l) ON CONFLICT (a) DO UPDATE SET b = excluded.b, c = DEFAULT WHERE x.b <> excluded.b RETURNING a;
+END;
+CREATE FUNCTION d2(k int, l text) RETURNS void LANGUAGE sql BEGIN ATOMIC
+    INSERT INTO t (b, a) SELECT w, a FROM u;
+END;
+CREATE FUNCTION d3(k int, l text) RETURNS void LANGUAGE sql BEGIN ATOMIC
+    INSERT INTO t (b, a) SELECT 'x', 1;
+END;
+CREATE FUNCTION d4(k int, l text) RETURNS void LANGUAGE sql BEGIN ATOMIC
+    INSERT INTO t DEFAULT VALUES;
+END;
+CREATE FUNCTION d5(k int, l text) RETURNS void LANGUAGE sql BEGIN ATOMIC
+    INSERT INTO t (a, v) VALUES (1, 'x'), (2, DEFAULT);
+END;
+CREATE FUNCTION d6(k int, l text) RETURNS void LANGUAGE sql BEGIN ATOMIC
+    INSERT INTO t (v, a, x) VALUES ('x', 1, 2);
+END;
+CREATE FUNCTION d7(k int, l text) RETURNS void LANGUAGE sql BEGIN ATOMIC
+    INSERT INTO t VALUES (1, 'x') ON CONFLICT ON CONSTRAINT t_pkey DO NOTHING;
+END;
+CREATE FUNCTION d8(k int, l text) RETURNS void LANGUAGE sql BEGIN ATOMIC
+    INSERT INTO t (n[1], n[2], a) VALUES (1, 2, 3);
+END;
+CREATE FUNCTION d9(k int, l text) RETURNS void LANGUAGE sql BEGIN ATOMIC
+    INSERT INTO k VALUES (1, 'x', 'y');
+END;
+CREATE FUNCTION d10(k int, l text) RETURNS void LANGUAGE sql BEGIN ATOMIC
+    UPDATE t SET b = u.w, (c, v) = (SELECT now(), 'x') FROM u WHERE u.a = t.a AND t.a IN (1, 2) RETURNING t.*;
+END;
+CREATE FUNCTION d11(k int, l text) RETURNS void LANGUAGE sql BEGIN ATOMIC
+    UPDATE t SET (b, v) = (l, 'z'), n[1] = 4, x = 5;
+END;
+CREATE FUNCTION d12(k int, l text) RETURNS void LANGUAGE sql BEGIN ATOMIC
+    UPDATE t SET (b, v) = ROW (l, 'z');
+END;
+CREATE FUNCTION d13(k int, l text) RETURNS void LANGUAGE sql BEGIN ATOMIC
+    WITH g AS (DELETE FROM t RETURNING *) INSERT INTO u SELECT a, b FROM g;
+END;
+CREATE FUNCTION d14(k int, l text) RETURNS void LANGUAGE sql BEGIN ATOMIC
+    WITH g AS (INSERT INTO u VALUES (1, 'x') RETURNING a AS z), h (q) AS (SELECT z FROM g) UPDATE t SET a = q FROM h;
+END;
+CREATE FUNCTION d15(k int, l text) RETURNS void LANGUAGE sql BEGIN ATOMIC
+    DELETE FROM t USING u WHERE u.a = t.a RETURNING t.a, 'x', u.w AS y;
+END;
+CREATE FUNCTION d16(k int, l text) RETURNS void LANGUAGE sql BEGIN ATOMIC
+    MERGE INTO t USING u ON t.a = u.a
+        WHEN MATCHED AND u.w IS NULL THEN DELETE
+        WHEN MATCHED THEN UPDATE SET b = u.w, (v, x) = ('x', 2)
+        WHEN NOT MATCHED AND u.a > 3 THEN DO NOTHING
+        WHEN NOT MATCHED THEN INSERT (a, v) VALUES (u.a, 'x');
+END;
+CREATE FUNCTION d17(k int, l text) RETURNS void LANGUAGE sql BEGIN ATOMIC
+    MERGE INTO t AS z USING (SELECT a, w FROM u) AS s ON z.a = s.a WHEN NOT MATCHED THEN INSERT VALUES (s.a, s.w);
+END;
+CREATE FUNCTION d18(k int, l text) RETURNS void LANGUAGE sql BEGIN ATOMIC
+    DELETE FROM t WHERE EXISTS (SELECT FROM u WHERE a = t.a) RETURNING a;
+END;

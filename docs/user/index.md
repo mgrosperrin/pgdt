@@ -10,6 +10,7 @@ PGDT is in early development: no version is released yet. The pages below are ad
   - [Connect to a database](guides/connecting.md)
   - [Compare two structures](guides/comparing.md)
   - [Deploy to a database](guides/deploying.md)
+  - [What PGDT checks in functions](guides/function-bodies.md)
   - [Rename an object](guides/renaming.md)
   - [Share a package](guides/packages-and-references.md)
   - [A shell and its plugins](guides/shell-and-plugins.md)
@@ -30,6 +31,7 @@ PGDT is in early development: no version is released yet. The pages below are ad
   - [Constraints](objects/constraints.md)
   - [Indexes](objects/indexes.md)
   - [Views and materialized views](objects/views.md)
+  - [Functions and procedures](objects/routines.md)
 - **[Diagnostics](diagnostics/index.md)**: one page per `PGDT####` code
 - **IDEs**: Visual Studio and VS Code
 - **[Limitations](limitations.md)**: what PGDT does not handle

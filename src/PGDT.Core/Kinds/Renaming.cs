@@ -77,6 +77,15 @@ public interface INameRewriter : IElementPart
     /// <param name="before">The element before.</param>
     /// <param name="names">What has another name.</param>
     void RewriteNames(ElementBuilder element, Element before, RenamedNames names);
+
+    /// <summary>
+    /// Replaces the texts that PostgreSQL keeps as they are after a rename, such as the body of a function, by what they
+    /// mean: names that <see cref="RewriteNames"/> finds. To change a project, one compares two of its versions this way.
+    /// </summary>
+    /// <param name="element">An element of a project.</param>
+    void ReadTexts(ElementBuilder element)
+    {
+    }
 }
 
 /// <summary>Everything that has another name after one rename. Immutable.</summary>

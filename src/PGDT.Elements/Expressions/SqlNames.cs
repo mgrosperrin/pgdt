@@ -6,6 +6,7 @@ using Google.Protobuf.Collections;
 using PGDT.Comparison.Normalization;
 using PGDT.Core.Kinds;
 using PGDT.Core.Modeling;
+using PGDT.Elements.Routines;
 using PGDT.Elements.Tables;
 using PGDT.Elements.Types;
 using PGDT.Parsing;
@@ -46,6 +47,9 @@ internal sealed class SqlNames(RenamedNames names, QualifiedName? table = null)
         Visit(node);
         return _isChanged ? PostgresSqlParser.Instance.Deparse(node) : sql;
     }
+
+    /// <summary>A whole statement, which it changes.</summary>
+    public void InStatement(IMessage statement) => Visit(statement);
 
     /// <summary>A type, with its length or its brackets.</summary>
     [return: NotNullIfNotNull(nameof(type))]
@@ -109,6 +113,7 @@ internal sealed class SqlNames(RenamedNames names, QualifiedName? table = null)
                 }
 
                 Rename(RangeTypeKind.ConstructorScope, function.Funcname);
+                Rename(RoutineDefinition.Scope, function.Funcname);
                 break;
             case A_Expr expression:
                 Rename("operator", expression.Name);

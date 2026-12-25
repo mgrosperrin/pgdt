@@ -17,18 +17,20 @@ namespace PGDT.Elements.Queries;
 /// Reads a query as PostgreSQL does: what each name means, the columns that it gives, and their types when they are
 /// certain. It changes nothing. A name that nobody can know is not an error.
 /// </summary>
-internal sealed class QueryAnalysis
+internal sealed partial class QueryAnalysis
 {
     /// <summary>The name of the columns that nothing else names.</summary>
     public const string NoName = "?column?";
 
-    private const string Untyped = "unknown", Text = "text";
+    internal const string Untyped = "unknown", Text = "text";
 
     // Every table has them, and the star does not show them.
     private static readonly ImmutableHashSet<string> SystemColumns = ["tableoid", "ctid", "xmin", "xmax", "cmin", "cmax"];
 
     private readonly QuerySource _source;
+    private readonly QueryParameters? _parameters;
     private readonly Dictionary<object, ColumnUse> _uses = new(ReferenceEqualityComparer.Instance);
+    private readonly List<(Node Value, string Type)> _assigned = [];
     private readonly Dictionary<object, ImmutableArray<(VisibleItem Item, VisibleColumn Column)>> _stars = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<object, (Node Row, ImmutableArray<(QueryColumn Column, ColumnUse? Use)> Parts)> _rows = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<object, ColumnUse> _firstParts = new(ReferenceEqualityComparer.Instance);
@@ -37,17 +39,19 @@ internal sealed class QueryAnalysis
     private readonly Dictionary<object, QueryOutput> _outputs = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<object, CommonTable> _recursive = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<object, ImmutableArray<(string Name, ColumnUse? Left, ColumnUse? Right)>> _merged = new(ReferenceEqualityComparer.Instance);
-    private readonly List<(DiagnosticDescriptor Descriptor, Message Message)> _problems = [];
+    private readonly List<(DiagnosticDescriptor Descriptor, Message Message, int Location)> _problems = [];
     private static readonly QualifiedName Bit = new("pg_catalog", "bit");
     private static readonly QualifiedName Character = new("pg_catalog", "bpchar");
     private readonly Dictionary<object, ImmutableArray<VisibleItem>> _visible = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<object, int> _commonTables = new(ReferenceEqualityComparer.Instance);
     private int _count;
+    private int _location = -1;
     private bool _isBeforeGroups;
 
-    private QueryAnalysis(QuerySource source)
+    private QueryAnalysis(QuerySource source, QueryParameters? parameters)
     {
         _source = source;
+        _parameters = parameters;
         Calls = new(source.Catalog, source.SearchPath, column => _uses.TryGetValue(column, out var use) ? use.Type : null, TypeOfOther);
     }
 
@@ -87,19 +91,34 @@ internal sealed class QueryAnalysis
     /// <summary>A number for each query of <c>WITH</c>, by what says it and by what reads it.</summary>
     public IReadOnlyDictionary<object, int> CommonTables => _commonTables;
 
-    /// <summary>What PostgreSQL would refuse, for certain.</summary>
-    public IReadOnlyList<(DiagnosticDescriptor Descriptor, Message Message)> Problems => _problems;
+    /// <summary>What PostgreSQL would refuse, for certain, with the place that the parser gives to the last name before it.</summary>
+    public IReadOnlyList<(DiagnosticDescriptor Descriptor, Message Message, int Location)> Problems => _problems;
+
+    /// <summary>The values that go in a column, with the type that a text has there.</summary>
+    public IReadOnlyList<(Node Value, string Type)> Assigned => _assigned;
 
     /// <summary>Whether something could not be understood: another conclusion could be wrong too.</summary>
     public bool IsCertain { get; private set; } = true;
 
+    /// <summary>Whether a number in the text gives the place of a parameter that there is, or that nobody knows.</summary>
+    private QueryColumn? FindParameter(int number) => _parameters is not null && number >= 1 && number <= _parameters.Columns.Length ? _parameters.Columns[number - 1] : null;
+
     /// <summary>Reads a query.</summary>
-    public static QueryAnalysis Of(SelectStmt query, QuerySource source)
+    public static QueryAnalysis Of(SelectStmt query, QuerySource source) => Of(query, source, parameters: null);
+
+    /// <summary>Reads a statement of the body of a function, which can also change data.</summary>
+    /// <param name="statement">The statement.</param>
+    /// <param name="source">What it can use.</param>
+    /// <param name="parameters">What the function gives to it, or <see langword="null"/> outside a function.</param>
+    public static QueryAnalysis Of(IMessage statement, QuerySource source, QueryParameters? parameters)
     {
-        var analysis = new QueryAnalysis(source);
-        analysis.Output = Final(analysis.Read(query, null, ImmutableDictionary<string, CommonTable>.Empty));
+        var analysis = new QueryAnalysis(source, parameters);
+        analysis.Output = Final(analysis.ReadStatement(statement, analysis.ScopeOfParameters(), ImmutableDictionary<string, CommonTable>.Empty));
         return analysis;
     }
+
+    /// <summary>Whether a statement gives rows or changes data, so that this class can read it.</summary>
+    public static bool CanRead(IMessage? statement) => statement is SelectStmt or InsertStmt or UpdateStmt or DeleteStmt or MergeStmt;
 
     /// <summary>The type of an expression with its length, as PostgreSQL writes it, or <see langword="null"/>.</summary>
     public string? TypeOf(Node? node) => node?.NodeCase switch
@@ -213,6 +232,38 @@ internal sealed class QueryAnalysis
         return parts.IsEmpty ? null : [.. parts.Select(part => (part, (ColumnUse?)null))];
     }
 
+    /// <summary>What is outside the statement: a column of a table comes before a parameter with the same name.</summary>
+    private QueryScope? ScopeOfParameters()
+    {
+        if (_parameters is null)
+        {
+            return null;
+        }
+
+        var item = new RangeItem(0, _parameters) { Output = new([.. _parameters.Columns], IsComplete: true) };
+        ParameterItem = item;
+        var items = ImmutableArray.CreateBuilder<VisibleItem>();
+        items.Add(new(item, _parameters.Name, [.. ColumnsOf(item).Where(column => column.Name.Length > 0)]));
+        foreach (var (index, column) in _parameters.Columns.Index().Where(column => column.Item.Name.Length > 0))
+        {
+            // p.a is a part of the parameter p.
+            if (Parse(column.Type) is { } type && _source.AttributesOf(Calls.BaseOf(type)) is { IsEmpty: false } parts)
+            {
+                var part = new RangeItem(0, column) { Output = new(parts, IsComplete: true), HasNamedType = true, Parameter = index + 1 };
+                items.Add(new(part, column.Name, ColumnsOf(part), AreColumnsVisible: false) { FullName = new(_parameters.Name, column.Name) });
+            }
+            else if (Parse(column.Type) is not { } known || known.Name is "record" || (known.Parts[0] != "pg_catalog" && _source.Catalog.FindTypes(known).Items is [] or [{ Kind: Catalogs.CatalogTypeKind.Composite }, ..]))
+            {
+                items.Add(new(new(0, column) { Output = QueryOutput.Unknown, Parameter = index + 1 }, column.Name, [], AreColumnsVisible: false) { FullName = new(_parameters.Name, column.Name) });
+            }
+        }
+
+        return new(null, ImmutableDictionary<string, CommonTable>.Empty) { Items = items.ToImmutable() };
+    }
+
+    /// <summary>The parameters of the function, when the statement is in one. Its columns are the parameters.</summary>
+    public RangeItem? ParameterItem { get; private set; }
+
     private QueryColumn? OutputOf(SubLink link) => link.Subselect?.SelectStmt is { } query && _outputs.TryGetValue(query, out var output) && output is { IsComplete: true, Columns: [var only] } ? only : null;
 
     /// <summary>What only the whole query tells about types.</summary>
@@ -228,6 +279,7 @@ internal sealed class QueryAnalysis
         Node.NodeOneofCase.ColumnRef => _uses.TryGetValue(node.ColumnRef, out var use) && use.Index == ColumnUse.WholeRow ? use.Item.Relation?.Name ?? (use.Item.HasNamedType ? null : new("pg_catalog", "record")) : null,
         Node.NodeOneofCase.AIndirection => Parse(TypeOf(node.AIndirection)),
         Node.NodeOneofCase.GroupingFunc => new("pg_catalog", "int4"),
+        Node.NodeOneofCase.ParamRef => Parse(FindParameter(node.ParamRef.Number)?.Type),
         _ => null,
     };
 
@@ -238,7 +290,7 @@ internal sealed class QueryAnalysis
     private static QueryOutput Final(QueryOutput output) => output.Columns.All(column => column.Type != Untyped) ? output
         : output with { Columns = [.. output.Columns.Select(column => column.Type == Untyped ? column with { Type = Text } : column)] };
 
-    private void Report(DiagnosticDescriptor descriptor, Message message) => _problems.Add((descriptor, message));
+    private void Report(DiagnosticDescriptor descriptor, Message message) => _problems.Add((descriptor, message, _location));
 
     private QueryOutput Read(SelectStmt query, QueryScope? outer, ImmutableDictionary<string, CommonTable> tables)
     {
@@ -252,7 +304,7 @@ internal sealed class QueryAnalysis
         var scope = new QueryScope(outer, tables);
         if (query.WithClause is { } with)
         {
-            Read(with, scope);
+            ReadTables(with, scope);
         }
 
         var output = query.Op is SetOperation.SetopUnion or SetOperation.SetopIntersect or SetOperation.SetopExcept ? ReadSet(query, scope)
@@ -271,7 +323,7 @@ internal sealed class QueryAnalysis
 
     private QueryOutput ReadElsewhere(SelectStmt query, QueryScope? outer, ImmutableDictionary<string, CommonTable> tables) => DeepRecursion.Run(() => Read(query, outer, tables));
 
-    private void Read(WithClause with, QueryScope scope)
+    private void ReadTables(WithClause with, QueryScope scope)
     {
         ImmutableArray<CommonTable> tables = [.. with.Ctes.Select(node => new CommonTable(node.CommonTableExpr))];
         var seen = new HashSet<string>(StringComparer.Ordinal);
@@ -313,7 +365,8 @@ internal sealed class QueryAnalysis
             return;
         }
 
-        if (table.Node.Ctequery.SelectStmt is not { } query)
+        var query = table.Node.Ctequery.Unwrap();
+        if (!CanRead(query) || (_parameters is null && query is not SelectStmt))
         {
             Report(QueryProblems.NotQuery, QueryMessages.PGDT2044(table.Node.Ctename));
             table.Output = QueryOutput.Unknown;
@@ -321,8 +374,8 @@ internal sealed class QueryAnalysis
         }
 
         table.IsBeingRead = true;
-        _recursive[query] = table;
-        var output = WithAliases(Final(Read(query, table.Scope!.Outer, table.Scope.Tables)), table.Node.Aliascolnames, table.Node.Ctename);
+        _recursive[query!] = table;
+        var output = WithAliases(Final(ReadStatement(query!, table.Scope!.Outer, table.Scope.Tables)), table.Node.Aliascolnames, table.Node.Ctename);
         if (table.Node.SearchClause is { } search)
         {
             output = output with { Columns = output.Columns.Add(new(search.SearchSeqColumn, null)) };
@@ -394,7 +447,7 @@ internal sealed class QueryAnalysis
     /// A constant gets the type of the other values, but not its length: they do not have the same any more. For the same
     /// reason, a domain gives the type under it.
     /// </summary>
-    private string? WithoutLength(string? type) => Parse(type) is not { } name ? null
+    public string? WithoutLength(string? type) => Parse(type) is not { } name ? null
         : Calls.BaseOf(name) is var under && !under.Equals(name) ? Display(under)
         : type!.Contains('(', StringComparison.Ordinal) ? Display(name) : type;
 
@@ -440,7 +493,7 @@ internal sealed class QueryAnalysis
         }
 
         VisitBeforeGroups(query.WhereClause, scope);
-        var output = ReadTargets(query, scope);
+        var output = ReadTargets(query.TargetList, scope);
         foreach (var node in query.GroupClause)
         {
             ReadGroup(node, scope, output);
@@ -539,11 +592,11 @@ internal sealed class QueryAnalysis
         return null;
     }
 
-    private QueryOutput ReadTargets(SelectStmt query, QueryScope scope)
+    private QueryOutput ReadTargets(IEnumerable<Node> targets, QueryScope scope)
     {
         var columns = ImmutableArray.CreateBuilder<QueryColumn>();
         var isComplete = true;
-        foreach (var target in query.TargetList.Select(node => node.ResTarget))
+        foreach (var target in targets.Select(node => node.ResTarget))
         {
             if (target.Val.ColumnRef is { Fields: [.., { NodeCase: Node.NodeOneofCase.AStar }] } star)
             {
@@ -814,6 +867,7 @@ internal sealed class QueryAnalysis
 
     private VisibleItem ReadTable(RangeVar table, QueryScope scope)
     {
+        _location = table.Location;
         var alias = table.Alias?.Aliasname;
         if (table.Schemaname.Length == 0 && scope.Tables.TryGetValue(table.Relname, out var common))
         {
@@ -1054,6 +1108,7 @@ internal sealed class QueryAnalysis
 
     private void Read(ColumnRef column, QueryScope scope)
     {
+        _location = column.Location;
         ImmutableArray<string> parts = [.. column.Fields.Where(field => field.String is not null).Select(field => field.String.Sval)];
         if (column.Fields[^1].NodeCase == Node.NodeOneofCase.AStar)
         {
@@ -1210,6 +1265,17 @@ internal sealed class QueryAnalysis
                 break;
             case SelectStmt query:
                 Read(query, scope, scope.Tables);
+                return;
+            case FuncCall function:
+                _location = function.Location;
+                break;
+            case ParamRef parameter when _parameters is not null:
+                _location = parameter.Location;
+                if (FindParameter(parameter.Number) is null)
+                {
+                    Report(QueryProblems.UnknownParameter, QueryMessages.PGDT2062(parameter.Number, _parameters.Columns.Length));
+                }
+
                 return;
             case A_Indirection { Arg.ColumnRef: { } whole, Indirection: [{ String.Sval: { } name }, ..] } path:
                 Read(whole, scope);

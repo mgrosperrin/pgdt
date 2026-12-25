@@ -1,8 +1,10 @@
 using System.Collections.Immutable;
+using System.Runtime.CompilerServices;
 using PGDT.Catalogs;
 using PGDT.Core.Kinds;
 using PGDT.Core.Modeling;
 using PGDT.Elements.Extensions;
+using PGDT.Elements.Routines;
 
 namespace PGDT.Elements.Types;
 
@@ -14,11 +16,14 @@ namespace PGDT.Elements.Types;
 /// <param name="find">What a complete name means in a set of names of the project, or of a Model.</param>
 /// <param name="searchPath">The search path of the scripts.</param>
 /// <param name="use">Called with the extensions that something comes from.</param>
-internal sealed class ProjectCatalog(ICatalog catalog, Func<string, QualifiedName, Element?> find, ImmutableArray<string> searchPath, Action<string>? use = null) : ICatalog
+/// <param name="findRoutines">The functions and the procedures with a complete name.</param>
+internal sealed class ProjectCatalog(
+    ICatalog catalog, Func<string, QualifiedName, Element?> find, ImmutableArray<string> searchPath, Action<string>? use = null, Func<QualifiedName, IEnumerable<Element>>? findRoutines = null) : ICatalog
 {
     private const int MaximumDepth = 100;
 
     private readonly ICatalog _catalog = catalog;
+    private readonly ConditionalWeakTable<CatalogRoutine, Element> _routines = [];
     private int _depth;
 
     /// <summary>For the resolution of an element.</summary>
@@ -35,7 +40,8 @@ internal sealed class ProjectCatalog(ICatalog catalog, Func<string, QualifiedNam
                 {
                     context.AddDependency(element.Id, id, location: element.Origin);
                 }
-            })
+            },
+            name => context.Symbols.Find(RoutineDefinition.Scope, name).Select(context.Symbols.Find).OfType<Element>())
     {
     }
 
@@ -64,11 +70,24 @@ internal sealed class ProjectCatalog(ICatalog catalog, Func<string, QualifiedNam
             : _catalog.FindTypes(name);
     }
 
-    /// <summary>The functions of the catalogs, and those that make a range from its bounds.</summary>
+    /// <summary>The element that defines a function that this catalog found, or <see langword="null"/>.</summary>
+    public Element? FindOwner(CatalogRoutine routine) => _routines.TryGetValue(routine, out var element) ? element : null;
+
+    /// <summary>The functions of the project and of the catalogs, and those that make a range from its bounds.</summary>
     public CatalogAnswer<CatalogRoutine> FindRoutines(QualifiedName name)
     {
         ArgumentNullException.ThrowIfNull(name);
         var known = _catalog.FindRoutines(name);
+        if (findRoutines is not null && name.Parts.Length == 2)
+        {
+            foreach (var owner in findRoutines(name))
+            {
+                var routine = Describe(owner);
+                _routines.Add(routine, owner);
+                known = known with { Items = known.Items.Add(routine) };
+            }
+        }
+
         if (name.Parts.Length != 2 || find(RangeTypeKind.ConstructorScope, name) is not { } range)
         {
             return known;
@@ -134,6 +153,38 @@ internal sealed class ProjectCatalog(ICatalog catalog, Func<string, QualifiedNam
             default:
                 return type;
         }
+    }
+
+    private CatalogRoutine Describe(Element element)
+    {
+        var arguments = RoutineDefinition.ArgumentsOf(element);
+        var isProcedure = element.Id.Kind == ProcedureKind.KindId;
+        return new()
+        {
+            Name = element.Id.Name,
+            Kind = isProcedure ? CatalogRoutineKind.Procedure : element.Get(RoutineDefinition.IsWindow) ? CatalogRoutineKind.Window : CatalogRoutineKind.Function,
+            Arguments = [.. arguments.Select(argument => new CatalogArgument
+            {
+                Name = argument.Name,
+                Type = Named(argument.Type),
+                Mode = argument.Mode switch
+                {
+                    RoutineArgument.Out => CatalogArgumentMode.Out,
+                    RoutineArgument.InOut => CatalogArgumentMode.InOut,
+                    RoutineArgument.Variadic => CatalogArgumentMode.Variadic,
+                    RoutineArgument.Table => CatalogArgumentMode.Table,
+                    _ => CatalogArgumentMode.In,
+                },
+            })],
+            DefaultCount = arguments.Count(argument => argument.Default is not null),
+            Returns = element.Get(RoutineDefinition.Returns) is { } returned ? Named(returned) : null,
+            ReturnsSet = element.Get(RoutineDefinition.ReturnsSet),
+            Volatility = element.Get(RoutineDefinition.Volatility) switch { "immutable" => CatalogVolatility.Immutable, "stable" => CatalogVolatility.Stable, _ => CatalogVolatility.Volatile },
+            IsStrict = element.Get(RoutineDefinition.IsStrict),
+        };
+
+        // A name that means nothing here stays, and nothing has this type.
+        QualifiedName Named(string type) => Resolve(type)?.Name ?? TypeNames.NameOf(type).Name ?? new QualifiedName(type);
     }
 
     /// <summary>A type as another element writes it, which is not resolved yet.</summary>

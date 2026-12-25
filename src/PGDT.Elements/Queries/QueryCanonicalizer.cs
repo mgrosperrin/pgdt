@@ -14,7 +14,7 @@ namespace PGDT.Elements.Queries;
 /// Writes a query in one way, whatever its author or PostgreSQL chose: each column says the place of its table in the
 /// query and its own name there, and nothing has an alias any more. The result is only good to be compared.
 /// </summary>
-internal sealed class QueryCanonicalizer
+internal sealed partial class QueryCanonicalizer
 {
     private readonly QueryAnalysis _analysis;
     private readonly Dictionary<string, string> _types = new(StringComparer.Ordinal);
@@ -28,12 +28,12 @@ internal sealed class QueryCanonicalizer
 
     /// <summary>Rewrites a query, which it changes.</summary>
     /// <returns>The query, the types of its columns, and whether all of it is understood.</returns>
-    public static (SelectStmt Query, IReadOnlyDictionary<string, string> Types, bool IsCertain) Canonicalize(SelectStmt query, Model model)
+    public static (IMessage Query, IReadOnlyDictionary<string, string> Types, bool IsCertain) Canonicalize(IMessage query, Model model, QueryParameters? parameters)
     {
         Simplify(query);
-        var analysis = QueryAnalysis.Of(query, QuerySources.Of(model));
+        var analysis = QueryAnalysis.Of(query, QuerySources.Of(model), parameters);
         var canonicalizer = new QueryCanonicalizer(analysis);
-        canonicalizer.Write(query, default);
+        canonicalizer.Visit(query);
         return (query, canonicalizer._types, analysis.IsCertain && analysis.Problems.Count == 0);
     }
 
@@ -271,13 +271,13 @@ internal sealed class QueryCanonicalizer
     private Node Convert(Node node, string? type, bool isValue)
     {
         var own = _analysis.TypeOf(node);
-        var isText = own == "unknown";
+        var isText = own == QueryAnalysis.Untyped;
         if (isText ? type is null : !isValue || type is null || own is null || own == type)
         {
             return node;
         }
 
-        return TypeCast(node, isText && type == "unknown" ? "text" : type!);
+        return TypeCast(node, isText && type == QueryAnalysis.Untyped ? "text" : type!);
     }
 
     /// <summary>A text where PostgreSQL only accepts one type, which it writes.</summary>
@@ -400,6 +400,19 @@ internal sealed class QueryCanonicalizer
                 _done.Remove(query);
                 Write(query, default);
                 return;
+            case InsertStmt insert:
+                WriteInsert(insert);
+                break;
+            case UpdateStmt update:
+                WriteAssignments(update.TargetList, _analysis.Items[update.Relation]);
+                WriteReturning(update.ReturningClause);
+                break;
+            case DeleteStmt delete:
+                WriteReturning(delete.ReturningClause);
+                break;
+            case MergeStmt merge:
+                WriteMerge(merge);
+                break;
             case Node wrapper:
                 Replace(wrapper);
                 break;

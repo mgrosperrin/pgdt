@@ -358,6 +358,27 @@ internal sealed class CallTypes(ICatalog catalog, ImmutableArray<string> searchP
         _ => true,
     };
 
+    /// <summary>Whether a value can go where another type is wanted, as in a column, or <see langword="null"/> when nobody knows.</summary>
+    public bool? CanAssign(QualifiedName from, QualifiedName to)
+    {
+        (from, to) = (BaseOf(from), BaseOf(to));
+        if (from.Equals(Untyped) || from.Equals(to))
+        {
+            return true;
+        }
+
+        if (Find(from) is not { Kind: not (CatalogTypeKind.Pseudo or CatalogTypeKind.Composite) } source || Find(to) is not { Kind: not (CatalogTypeKind.Pseudo or CatalogTypeKind.Composite) } target)
+        {
+            return null;
+        }
+
+        // Everything can become a text.
+        var casts = catalog.FindCasts(from, to);
+        return target.Category == 'S' || casts.Items.Any(cast => cast.Context != CatalogCastContext.Explicit) ? true
+            : source.Kind == CatalogTypeKind.Array && target.Kind == CatalogTypeKind.Array && source.Element is { } item && target.Element is { } other ? CanAssign(item, other)
+            : casts.Extensions.IsEmpty ? false : null;
+    }
+
     private bool IsImplicit(QualifiedName from, QualifiedName to) =>
         catalog.FindCasts(from, to).Items.Any(cast => cast.Context == CatalogCastContext.Implicit)
 

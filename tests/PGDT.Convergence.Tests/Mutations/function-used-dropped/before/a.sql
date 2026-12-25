@@ -1,0 +1,4 @@
+CREATE FUNCTION f(a int) RETURNS int LANGUAGE sql IMMUTABLE AS 'SELECT 1';
+CREATE TABLE t (a int DEFAULT f(1), b int CONSTRAINT k CHECK (f(b) > 0), c int);
+CREATE INDEX i ON t (f(c));
+CREATE VIEW v AS SELECT f(a) AS k FROM t;

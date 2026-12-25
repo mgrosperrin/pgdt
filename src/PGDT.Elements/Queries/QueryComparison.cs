@@ -1,8 +1,8 @@
+using Google.Protobuf;
 using PGDT.Comparison.Normalization;
 using PGDT.Core.Kinds;
 using PGDT.Core.Modeling;
 using PGDT.Elements.Types;
-using PgSqlParser;
 
 namespace PGDT.Elements.Queries;
 
@@ -14,10 +14,11 @@ internal static class QueryComparison
     /// <param name="source">What it reads.</param>
     /// <param name="current">The query of the Target.</param>
     /// <param name="target">What that one reads.</param>
-    public static ComparisonResult Compare(SelectStmt wanted, Model source, SelectStmt current, Model target)
+    /// <param name="parameters">For statements in the body of a function, what each version gives to them.</param>
+    public static ComparisonResult Compare(IMessage wanted, Model source, IMessage current, Model target, (QueryParameters Source, QueryParameters Target)? parameters = null)
     {
-        var left = QueryCanonicalizer.Canonicalize(wanted, source);
-        var right = QueryCanonicalizer.Canonicalize(current, target);
+        var left = QueryCanonicalizer.Canonicalize(wanted, source, parameters?.Source);
+        var right = QueryCanonicalizer.Canonicalize(current, target, parameters?.Target);
         var result = ExpressionNormalizer.CompareQueries(left.Query, TypeNames.WithDomains(new(left.Types), source), right.Query, TypeNames.WithDomains(new(right.Types), target));
 
         // What is not understood can look different and be the same.

@@ -4,11 +4,12 @@ What PGDT does not handle. This page grows with each feature.
 
 ## Objects
 
-Projects can contain [schemas and extensions](objects/schemas-extensions.md), [types and domains](objects/types.md), [sequences](objects/sequences.md) and [tables](objects/tables.md) with their [constraints](objects/constraints.md), [indexes](objects/indexes.md) and [partitions](objects/partitioning.md), and [views](objects/views.md). Statements about other objects are errors ([PGDT1016](diagnostics/PGDT1016.md)) until PGDT supports them.
+Projects can contain [schemas and extensions](objects/schemas-extensions.md), [types and domains](objects/types.md), [sequences](objects/sequences.md) and [tables](objects/tables.md) with their [constraints](objects/constraints.md), [indexes](objects/indexes.md) and [partitions](objects/partitioning.md), [views](objects/views.md), and [functions and procedures](objects/routines.md). Statements about other objects are errors ([PGDT1016](diagnostics/PGDT1016.md)) until PGDT supports them.
 
 PGDT finds most errors of a project, but only PostgreSQL finds them all. A build does not see:
 
 - an operator that does not exist for its types, such as the comparison of an enumeration with `'a'::text`, or of a domain on an enumeration with a value of this enumeration;
+- the tables, the columns and the functions that a [function in `plpgsql`](guides/function-bodies.md) uses;
 - a value that an enumeration does not have when it is inside an array: `'{unknown}'::status[]`;
 - a text that its type refuses, such as `DEFAULT 'abc'` for an integer;
 - a value of a storage parameter that is out of its limits, such as `fillfactor = 5`;
@@ -48,7 +49,9 @@ PGDT finds most errors of a project, but only PostgreSQL finds them all. A build
 - When the source is a database, the roles that own its new schemas must exist in the target.
 - Renames are not detected: record them with [`pgdt refactor rename`](guides/renaming.md). Otherwise an object, an attribute or a value of an enumeration with a new name is a new one, and the old one is only in the target.
 - `pgdt publish --dry-run` cannot try a step that PostgreSQL refuses in a transaction, or a script with `COMMIT`.
+- A function that is [dropped and created again](objects/routines.md#changes) loses its rights (`GRANT`) and belongs to the role that deploys.
 - A view that is [created again](objects/views.md#changes) loses its rights (`GRANT`) and belongs to the role that deploys.
+- A function that an index, a generated column or a materialized view calls needs the schema in its names, or its own search path: the one of the session is empty during a deployment, and since PostgreSQL 17 each time that an index is built or a materialized view is refreshed. PGDT does not check it.
 - Creating an index again loses what [PGDT does not read](objects/indexes.md#not-supported-yet), such as `CLUSTER`.
 - With a type of an extension that has its own operators, such as `citext`, `IS DISTINCT FROM`, `NULLIF` and `CASE a WHEN b` have no place for the schema of an operator. PGDT refuses them with [PGDT2030](diagnostics/PGDT2030.md), which says how to write them.
 - Some functions of extensions look for others with the search path, and a deployment has an empty one: in an expression, `earth_distance` and `earth_box` of `earthdistance` can fail with PostgreSQL 15, and `unaccent('unaccent', text)` needs the schema in the name of its dictionary, such as `'public.unaccent'`.

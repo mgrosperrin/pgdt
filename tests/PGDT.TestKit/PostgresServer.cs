@@ -1,6 +1,8 @@
 using System.Collections.Concurrent;
 using System.Globalization;
 using Npgsql;
+using PGDT.Parsing;
+using PGDT.Text;
 using Testcontainers.PostgreSql;
 
 namespace PGDT.TestKit;
@@ -71,7 +73,30 @@ public sealed class PostgresServer : IAsyncDisposable
     {
         await using var connection = new NpgsqlConnection(connectionString);
         await connection.OpenAsync(cancellationToken);
-        await using var command = new NpgsqlCommand(sql, connection);
-        await command.ExecuteNonQueryAsync(cancellationToken);
+        await ExecuteAsync(connection, sql, cancellationToken);
+    }
+
+    /// <summary>Runs a script, which may hold several statements: all of them or none.</summary>
+    public static async Task ExecuteAsync(NpgsqlConnection connection, string sql, CancellationToken cancellationToken)
+    {
+        // Npgsql cuts a text at each semicolon, even between BEGIN ATOMIC and END, but not the commands of a batch.
+        var script = PostgresSqlParser.Instance.ParseScript(SourceText.From(sql));
+        if (script.Errors.Count > 0)
+        {
+            await using var command = new NpgsqlCommand(sql, connection);
+            await command.ExecuteNonQueryAsync(cancellationToken);
+            return;
+        }
+
+        await using var batch = new NpgsqlBatch(connection);
+        foreach (var statement in script.Statements)
+        {
+            batch.BatchCommands.Add(new(statement.Text));
+        }
+
+        if (batch.BatchCommands.Count > 0)
+        {
+            await batch.ExecuteNonQueryAsync(cancellationToken);
+        }
     }
 }

@@ -21,6 +21,9 @@ public sealed class SharedDatabaseTests(PostgresFixture postgres) : IDisposable
         CREATE TABLE shell.events (id integer, source text NOT NULL, PRIMARY KEY (id, source)) PARTITION BY LIST (source);
         CREATE INDEX events_source ON shell.events (source);
         CREATE TABLE shell.events_shell PARTITION OF shell.events FOR VALUES IN ('shell') WITH (fillfactor = 90);
+        CREATE FUNCTION shell.label_of(person integer) RETURNS text LANGUAGE sql STABLE AS 'SELECT name FROM shell.users WHERE id = person';
+        CREATE FUNCTION shell.next_day(day date, days integer DEFAULT 1) RETURNS date LANGUAGE sql IMMUTABLE RETURN day + days;
+        CREATE PROCEDURE shell.clean() LANGUAGE sql AS 'DELETE FROM shell.events';
         CREATE VIEW shell.active AS SELECT id, name FROM shell.users WHERE state = 'on';
         CREATE MATERIALIZED VIEW shell.totals AS SELECT state, count(*) AS count FROM shell.users GROUP BY state;
         """;
@@ -38,6 +41,9 @@ public sealed class SharedDatabaseTests(PostgresFixture postgres) : IDisposable
             label shell.citext);
         CREATE TABLE billing.events PARTITION OF shell.events (CHECK (id > 0)) FOR VALUES IN ('billing');
         CREATE TABLE billing.notes (event integer, source text, FOREIGN KEY (event, source) REFERENCES shell.events);
+        CREATE FUNCTION billing.owner_of(invoice integer) RETURNS text LANGUAGE sql STABLE AS 'SELECT shell.label_of(owner) FROM billing.invoices WHERE id = invoice';
+        CREATE FUNCTION billing.is_late(due date) RETURNS boolean LANGUAGE sql STABLE RETURN shell.next_day(due) < current_date;
+        CREATE PROCEDURE billing.close(state shell.state) LANGUAGE sql BEGIN ATOMIC UPDATE billing.invoices SET state = close.state WHERE shell.label_of(owner) IS NULL; END;
         CREATE VIEW billing.users AS SELECT * FROM shell.users;
         CREATE VIEW billing.owners AS SELECT i.id, a.name, t.count FROM billing.invoices i JOIN shell.active a ON i.owner = a.id LEFT JOIN shell.totals t ON t.state = i.state;
         """;
@@ -69,7 +75,7 @@ public sealed class SharedDatabaseTests(PostgresFixture postgres) : IDisposable
         var (code, output, error) = Run("publish", "--source=Billing.pgpac", "--target", database.ConnectionString);
         (code, output).Should().Be((ExitCode.ToolFailure, ""));
         error.Should().Contain("error PGDT4016: The target does not have what this project uses of the package Shell 2.1.0: ")
-            .And.Contain("shell.users").And.Contain("shell.positive").And.NotContain("shell.users.id", "the table says enough").And.NotContain("users_by_state");
+            .And.Contain("shell.users").And.Contain("shell.positive").And.Contain("shell.label_of(integer)").And.NotContain("shell.users.id", "the table says enough").And.NotContain("users_by_state");
         (await SchemasAsync()).Should().Be("public", "nothing was changed");
 
         foreach (var name in new[] { "Shell", "Billing", "Planning" })

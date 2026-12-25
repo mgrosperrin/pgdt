@@ -200,16 +200,17 @@ internal sealed class ColumnPlan(Difference difference, PlanningContext context)
         var changesDefault = difference.Find(ColumnKind.Default) is not null;
 
         // PostgreSQL would convert the default value too, and it cannot always.
-        var dropsDefault = previousValue is not null && (value is null ? changesDefault : changesType);
+        var left = difference.Find(ColumnKind.Default)?.Leaves ?? [];
+        var dropsDefault = previousValue is not null && (value is null ? changesDefault : changesType || !left.IsEmpty);
         if (changesType && (dropsDefault || Copies(_id).Any(copy => context.Target.Find(copy.Id)?.Get(ColumnKind.Default) is not null)))
         {
-            yield return Change("DROP DEFAULT", TableMessages.PlanDropDefault(_id));
+            yield return Change("DROP DEFAULT", TableMessages.PlanDropDefault(_id)) with { Leaves = left };
         }
         else if (dropsDefault)
         {
-            foreach (var operation in Spread(ColumnKind.Default, _ => "DROP DEFAULT", TableMessages.PlanDropDefault(_id)))
+            foreach (var operation in Spread(ColumnKind.Default, _ => "DROP DEFAULT", TableMessages.PlanDropDefault(_id), mustSetAll: !left.IsEmpty))
             {
-                yield return operation;
+                yield return operation with { Leaves = left };
             }
         }
 
@@ -237,7 +238,7 @@ internal sealed class ColumnPlan(Difference difference, PlanningContext context)
         if (value is not null && (changesDefault || dropsDefault))
         {
             var reason = difference.Find(ColumnKind.Default) is { IsUnverifiable: true } ? TableMessages.ReasonUnsureDefault() : null;
-            foreach (var operation in Spread(ColumnKind.Default, column => column.Get(ColumnKind.Default) is { } text ? $"SET DEFAULT {ColumnKind.DefaultOf(text)}" : null, TableMessages.PlanSetDefault(_id), mustSetAll: changesType))
+            foreach (var operation in Spread(ColumnKind.Default, column => column.Get(ColumnKind.Default) is { } text ? $"SET DEFAULT {ColumnKind.DefaultOf(text)}" : null, TableMessages.PlanSetDefault(_id), mustSetAll: changesType || !left.IsEmpty))
             {
                 yield return operation with { Reason = reason };
             }

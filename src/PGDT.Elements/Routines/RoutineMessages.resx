@@ -1,0 +1,167 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <data name="PGDT1048" xml:space="preserve">
+    <value>{routine} cannot have the clause {clause}.</value>
+    <comment>routine: a name. clause: SQL key words.</comment>
+  </data>
+  <data name="PGDT1049" xml:space="preserve">
+    <value>{routine} must have the clause {clause}.</value>
+    <comment>routine: a name. clause: SQL key words.</comment>
+  </data>
+  <data name="PGDT1050" xml:space="preserve">
+    <value>{routine} has two arguments with the name {argument}.</value>
+    <comment>routine, argument: names.</comment>
+  </data>
+  <data name="PGDT1051" xml:space="preserve">
+    <value>The argument {number} of {routine} must have a default value, because an argument before it has one.</value>
+    <comment>number: the place of the argument, from 1. routine: a name.</comment>
+  </data>
+  <data name="PGDT1052" xml:space="preserve">
+    <value>{routine} takes the value of {setting} from the session that creates it, so each deployment could give another one. Write the value.</value>
+    <comment>routine: a name. setting: a setting of PostgreSQL, such as search_path. The script says SET ... FROM CURRENT.</comment>
+  </data>
+  <data name="PGDT1053" xml:space="preserve">
+    <value>{routine} cannot have the value {value} after {clause}.</value>
+    <comment>routine: a name. value: what the script says. clause: SQL key words.</comment>
+  </data>
+  <data name="PGDT1054" xml:space="preserve">
+    <value>PostgreSQL cannot read the body of {routine}: {detail}.</value>
+    <comment>routine: a name. detail: the message of the parser, always in English.</comment>
+  </data>
+  <data name="PGDT2059" xml:space="preserve">
+    <value>The arguments of {routine} give the result {expected}, but its RETURNS clause says {actual}.</value>
+    <comment>routine: a name. expected, actual: types.</comment>
+  </data>
+  <data name="PGDT2060" xml:space="preserve">
+    <value>{routine} is in the language {language}, which neither PostgreSQL nor a referenced extension has.</value>
+    <comment>routine: a name. language: the name of a language.</comment>
+  </data>
+  <data name="PGDT2064" xml:space="preserve">
+    <value>{routine} cannot use the type {type} for {place}.</value>
+    <comment>routine: a name. type: a type. place: SQL key words, such as RETURNS or VARIADIC.</comment>
+  </data>
+  <data name="PGDT2065" xml:space="preserve">
+    <value>The last statement of {routine} must be a query that gives {result}.</value>
+    <comment>routine: a name. result: a type, or a list of columns with their types.</comment>
+  </data>
+  <data name="function.displayName" xml:space="preserve">
+    <value>function</value>
+    <comment>The kind of an object.</comment>
+  </data>
+  <data name="procedure.displayName" xml:space="preserve">
+    <value>procedure</value>
+    <comment>The kind of an object.</comment>
+  </data>
+  <data name="plan.alterRoutine" xml:space="preserve">
+    <value>Change the attributes of {routine}</value>
+    <comment>routine: the name of a function or of a procedure.</comment>
+  </data>
+  <data name="plan.commentRoutine" xml:space="preserve">
+    <value>Change the comment of {routine}</value>
+    <comment>routine: the name of a function or of a procedure.</comment>
+  </data>
+  <data name="plan.createRoutine" xml:space="preserve">
+    <value>Create {routine}</value>
+    <comment>routine: the name of a function or of a procedure.</comment>
+  </data>
+  <data name="plan.dropRoutine" xml:space="preserve">
+    <value>Drop {routine}</value>
+    <comment>routine: the name of a function or of a procedure.</comment>
+  </data>
+  <data name="plan.moveRoutine" xml:space="preserve">
+    <value>Move {routine} to the schema of {newName}</value>
+    <comment>routine, newName: names of a function or of a procedure.</comment>
+  </data>
+  <data name="plan.renameRoutine" xml:space="preserve">
+    <value>Rename {routine} to {newName}</value>
+    <comment>routine, newName: names of a function or of a procedure.</comment>
+  </data>
+  <data name="plan.replaceRoutine" xml:space="preserve">
+    <value>Replace the definition of {routine}</value>
+    <comment>routine: the name of a function or of a procedure.</comment>
+  </data>
+  <data name="routine.propertyArguments" xml:space="preserve">
+    <value>arguments</value>
+    <comment>The arguments of a function, with their types.</comment>
+  </data>
+  <data name="routine.propertyBody" xml:space="preserve">
+    <value>body</value>
+    <comment>The text of a function.</comment>
+  </data>
+  <data name="routine.propertyCost" xml:space="preserve">
+    <value>cost</value>
+    <comment>The estimated cost of a call (COST).</comment>
+  </data>
+  <data name="routine.propertyLanguage" xml:space="preserve">
+    <value>language</value>
+    <comment>The programming language of a function.</comment>
+  </data>
+  <data name="routine.propertyLeakproof" xml:space="preserve">
+    <value>leakproof</value>
+    <comment>Whether nothing but the result says something about the arguments (LEAKPROOF).</comment>
+  </data>
+  <data name="routine.propertyLibrary" xml:space="preserve">
+    <value>library</value>
+    <comment>The file that has a function in C.</comment>
+  </data>
+  <data name="routine.propertyParallel" xml:space="preserve">
+    <value>parallel safety</value>
+    <comment>Whether a parallel query can use the function (PARALLEL).</comment>
+  </data>
+  <data name="routine.propertyReturns" xml:space="preserve">
+    <value>type of the result</value>
+    <comment>The type after RETURNS.</comment>
+  </data>
+  <data name="routine.propertyReturnsSet" xml:space="preserve">
+    <value>returns several rows</value>
+    <comment>Whether the function returns a set (SETOF, TABLE).</comment>
+  </data>
+  <data name="routine.propertyRows" xml:space="preserve">
+    <value>number of rows</value>
+    <comment>The estimated number of rows of the result (ROWS).</comment>
+  </data>
+  <data name="routine.propertySecurityDefiner" xml:space="preserve">
+    <value>rights of the owner</value>
+    <comment>Whether the function runs with the rights of its owner (SECURITY DEFINER).</comment>
+  </data>
+  <data name="routine.propertySettings" xml:space="preserve">
+    <value>settings</value>
+    <comment>The settings of PostgreSQL while the function runs (SET).</comment>
+  </data>
+  <data name="routine.propertySqlBody" xml:space="preserve">
+    <value>SQL body</value>
+    <comment>The statements between BEGIN ATOMIC and END, or after RETURN.</comment>
+  </data>
+  <data name="routine.propertyStrict" xml:space="preserve">
+    <value>no call with NULL</value>
+    <comment>Whether the result is NULL when an argument is NULL (STRICT).</comment>
+  </data>
+  <data name="routine.propertySupport" xml:space="preserve">
+    <value>support function</value>
+    <comment>The function that helps the planner of queries (SUPPORT).</comment>
+  </data>
+  <data name="routine.propertyTransforms" xml:space="preserve">
+    <value>transformed types</value>
+    <comment>The types after TRANSFORM.</comment>
+  </data>
+  <data name="routine.propertyVolatility" xml:space="preserve">
+    <value>volatility</value>
+    <comment>IMMUTABLE, STABLE or VOLATILE.</comment>
+  </data>
+  <data name="routine.propertyWindow" xml:space="preserve">
+    <value>window function</value>
+    <comment>Whether it is a window function (WINDOW).</comment>
+  </data>
+</root>

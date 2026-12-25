@@ -1,0 +1,14 @@
+CREATE TYPE mood AS ENUM ('sad', 'happy');
+CREATE FUNCTION a1(INOUT a int, OUT b text) LANGUAGE sql AS 'SELECT a, ''x''::text';
+CREATE FUNCTION a2(OUT a int) LANGUAGE sql AS 'SELECT 1';
+CREATE FUNCTION a3(OUT a int, OUT b text) RETURNS SETOF record LANGUAGE sql AS 'SELECT 1, ''x''::text';
+CREATE FUNCTION a4(k int DEFAULT 1 + 2, l text DEFAULT 'a' || 'b', m mood DEFAULT 'sad', n timestamptz DEFAULT now(), o int[] DEFAULT '{1,2}', p numeric DEFAULT 1) RETURNS int LANGUAGE sql AS 'SELECT k';
+CREATE FUNCTION a5(VARIADIC p text[] DEFAULT ARRAY['x']::text[]) RETURNS text LANGUAGE sql AS 'SELECT p[1]';
+CREATE FUNCTION a6(int, text) RETURNS text LANGUAGE sql AS 'SELECT $2';
+CREATE FUNCTION a7(a varchar(10), b numeric(4, 2), c char(3), d timestamp(3)) RETURNS varchar(5) LANGUAGE sql AS 'SELECT a';
+CREATE FUNCTION a8() RETURNS TABLE (k int, "Total" numeric(10, 2)) LANGUAGE sql AS 'SELECT 1, 2.0';
+CREATE FUNCTION a9(p anyelement, q anyarray DEFAULT NULL) RETURNS anyarray LANGUAGE sql AS 'SELECT ARRAY[p]';
+CREATE FUNCTION a10("Mixed" int, "select" int) RETURNS int LANGUAGE sql AS 'SELECT "Mixed" + "select"';
+CREATE FUNCTION a11(int, "any") RETURNS int LANGUAGE internal AS 'int4pl';
+CREATE FUNCTION a12(a int = NULL, b mood[] = '{sad}') RETURNS int LANGUAGE sql AS 'SELECT a';
+CREATE FUNCTION a13(a interval DEFAULT '1 day', b date DEFAULT CURRENT_DATE, c text DEFAULT CURRENT_USER) RETURNS date LANGUAGE sql AS 'SELECT b';

@@ -30,12 +30,39 @@ public static class ModelRenamer
 
         // What contains the names is in several places: ids, other names that elements take, and texts.
         var ids = FindNewIds(kinds, model, from, to);
+        FollowSignatures(kinds, model, from, to, ids);
         newIds = ids;
         if (ids.Values.FirstOrDefault(id => !ids.ContainsKey(id) && model.Find(id) is not null) is { } taken)
         {
             throw new InvalidOperationException($"The Model already has {taken}.");
         }
 
+        return Rewrite(kinds, model, NamesFor(kinds, model, from, to, ids));
+    }
+
+    /// <summary>A Model where the texts are what they mean (<see cref="INameRewriter.ReadTexts"/>).</summary>
+    /// <param name="kinds">The kinds of the Model.</param>
+    /// <param name="model">The Model of a project.</param>
+    public static Model ReadTexts(ElementKindRegistry kinds, Model model)
+    {
+        ArgumentNullException.ThrowIfNull(kinds);
+        ArgumentNullException.ThrowIfNull(model);
+        return Model.Create(model.Elements.Select(Read), model.Dependencies.Dependencies);
+
+        Element Read(Element element)
+        {
+            var result = element.ToBuilder();
+            foreach (var part in kinds.PartsOf(element.Id.Kind).OfType<INameRewriter>())
+            {
+                part.ReadTexts(result);
+            }
+
+            return result.Build() is var built && built.Equals(element) ? element : built;
+        }
+    }
+
+    private static RenamedNames NamesFor(ElementKindRegistry kinds, Model model, ElementId from, ElementId to, Dictionary<ElementId, ElementId> ids)
+    {
         var moved = ids.Keys.Select(model.Find).OfType<Element>().ToDictionary(element => element.Id, element => Move(kinds, element, ids));
         var names = new Dictionary<(string, QualifiedName), QualifiedName>();
         foreach (var (id, after) in moved)
@@ -48,7 +75,21 @@ public static class ModelRenamer
             }
         }
 
-        return Rewrite(kinds, model, new(from, to, ids, names, kinds.FindRenamer(from.Kind)?.IsNamespace == true ? (from.Name.Name, to.Name.Name) : null) { Before = model });
+        return new(from, to, ids, names, kinds.FindRenamer(from.Kind)?.IsNamespace == true ? (from.Name.Name, to.Name.Name) : null) { Before = model };
+    }
+
+    /// <summary>The id of a function has the types of its arguments.</summary>
+    private static void FollowSignatures(ElementKindRegistry kinds, Model model, ElementId from, ElementId to, Dictionary<ElementId, ElementId> ids)
+    {
+        RenamedNames? names = null;
+        foreach (var id in model.Elements.Select(element => element.Id).Where(id => id.Signature is { Length: > 0 } && kinds.Get(id.Kind) is ISignatureResolver))
+        {
+            names ??= NamesFor(kinds, model, from, to, ids);
+            if (((ISignatureResolver)kinds.Get(id.Kind)).RenameInSignature(id.Signature!, names) is var signature && signature != id.Signature)
+            {
+                ids[id] = new(id.Kind, ids.GetValueOrDefault(id, id).Name, signature);
+            }
+        }
     }
 
     /// <summary>

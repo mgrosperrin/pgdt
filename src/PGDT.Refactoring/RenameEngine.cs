@@ -89,18 +89,19 @@ public sealed partial class RenameEngine
             return Refuse(problem);
         }
 
-        Model expected;
+        Model model, expected;
         IReadOnlyDictionary<ElementId, ElementId> newIds;
         try
         {
-            expected = ModelRenamer.Rename(kinds, result.Model, from, to, out newIds);
+            model = ModelRenamer.ReadTexts(kinds, result.Model);
+            expected = ModelRenamer.Rename(kinds, model, from, to, out newIds);
         }
         catch (InvalidOperationException)
         {
             return Refuse(RefactoringMessages.RenameTaken(to));
         }
 
-        var engine = new RenameEngine(kinds, project, result.Model, expected, newIds, expected.TopLevelOf(kinds.OwnerOf(to) ?? to), kinds.FindPart(from.Kind) is not null, cancellationToken);
+        var engine = new RenameEngine(kinds, project, model, expected, newIds, expected.TopLevelOf(kinds.OwnerOf(to) ?? to), kinds.FindPart(from.Kind) is not null, cancellationToken);
         return engine.Run(NameChange.Create(kinds, from, to), newIds) is { } found
             ? found with { Diagnostics = [.. engine.FindTexts(from, found.Edits, otherScripts ?? [])] }
             : Refuse(RefactoringMessages.RenameNoEdit());
@@ -186,12 +187,12 @@ public sealed partial class RenameEngine
         }
 
         var best = Evaluate();
-        for (var pass = 0; pass < MaximumPasses && best.Total > 0; pass++)
+        TryAllAgain(ref best);
+
+        // One change after the other finds nothing when a statement needs two of them at once.
+        foreach (var isOn in (bool[])[false, true])
         {
-            if (!TryAll(ref best))
-            {
-                break;
-            }
+            TryFrom(isOn, ref best);
         }
 
         TryEach(ref best);
@@ -206,6 +207,43 @@ public sealed partial class RenameEngine
             [.. _candidates.Values.Where(candidate => candidate.IsOn).Select(candidate => candidate.Edit).OrderBy(edit => edit.Path, StringComparer.Ordinal).ThenBy(edit => edit.Span)],
             [(change.From, change.To), .. best.Generated],
             []);
+    }
+
+    /// <summary>Changes all the places of the statements that are not right, or none of them, and goes on from there.</summary>
+    private void TryFrom(bool isOn, ref Evaluation best)
+    {
+        if (best.Total == 0)
+        {
+            return;
+        }
+
+        var before = _candidates.Values.Select(candidate => (Candidate: candidate, candidate.IsOn)).ToList();
+        foreach (var (candidate, _) in before)
+        {
+            candidate.IsOn = best.Scores.GetValueOrDefault(candidate.Statement) > 0 ? isOn : candidate.IsOn;
+        }
+
+        var found = Evaluate();
+        TryAllAgain(ref found);
+        if (found.Total < best.Total)
+        {
+            best = found;
+            return;
+        }
+
+        foreach (var (candidate, wasOn) in before)
+        {
+            candidate.IsOn = wasOn;
+        }
+
+        best = Evaluate();
+    }
+
+    private void TryAllAgain(ref Evaluation best)
+    {
+        for (var pass = 0; pass < MaximumPasses && best.Total > 0 && TryAll(ref best); pass++)
+        {
+        }
     }
 
     /// <summary>
@@ -307,7 +345,8 @@ public sealed partial class RenameEngine
             }
 
             var result = _current.GetResult(_cancellationToken);
-            var (expected, generated) = FollowGeneratedNames(result.Model, path => edits[path]);
+            var current = ModelRenamer.ReadTexts(_kinds, result.Model);
+            var (expected, generated) = FollowGeneratedNames(current, path => edits[path]);
             var count = _candidates.Count;
             foreach (var (from, to) in generated)
             {
@@ -316,7 +355,7 @@ public sealed partial class RenameEngine
 
             if (_candidates.Count == count)
             {
-                return Score(result, expected, generated, path => edits[path]);
+                return Score(result, current, expected, generated, path => edits[path]);
             }
         }
     }
@@ -369,7 +408,7 @@ public sealed partial class RenameEngine
                 .Select(element => ((element.Id.Kind, StatementAt(element.Origin!.Path, ToOriginal(done(element.Origin.Path), element.Origin.Span.Start))), element.Id));
     }
 
-    private Evaluation Score(CompilationResult result, Model expected, ImmutableArray<(ElementId From, ElementId To)> generated, Func<string, IEnumerable<TextEdit>> edits)
+    private Evaluation Score(CompilationResult result, Model current, Model expected, ImmutableArray<(ElementId From, ElementId To)> generated, Func<string, IEnumerable<TextEdit>> edits)
     {
         var scores = new Dictionary<Place, long>();
         List<((string Kind, Place Statement, int Number) Key, ElementId Id)> created = [];
@@ -379,7 +418,7 @@ public sealed partial class RenameEngine
             Add(error.Location, isEdited: true, ErrorWeight);
         }
 
-        var comparison = ModelComparer.Compare(_kinds, result.Model, expected, isTargetDatabase: true);
+        var comparison = ModelComparer.Compare(_kinds, current, expected, isTargetDatabase: true);
         foreach (var difference in comparison.Differences)
         {
             Visit(difference.Difference);
@@ -393,7 +432,7 @@ public sealed partial class RenameEngine
 
         foreach (var item in comparison.Unverifiable)
         {
-            Add(result.Model.Find(item.Element)?.Origin, isEdited: true, Distance(item.Property));
+            Add(current.Find(item.Element)?.Origin, isEdited: true, Distance(item.Property));
         }
 
         return new(scores, generated);
@@ -524,15 +563,27 @@ public sealed partial class RenameEngine
             var script = _scripts[group.Key];
             foreach (var place in group)
             {
-                var span = script.Statements[place.Index].Span;
-                for (var index = script.Tokens.IndexAt(span.Start); index < script.Tokens.Count && script.Tokens[index].Span.Start < span.End; index++)
+                var statement = script.Statements[place.Index];
+                AddCandidates(change, place, script.Tokens, statement.Span, body: null);
+
+                // The body of a function is a text for the parser.
+                if (RoutineText.Find(statement) is { IsExact: true, Language: "sql" } body)
                 {
-                    if (change.Find(script.Tokens, index) is { } found)
-                    {
-                        // Two changes can be about one word. The first one is what was asked.
-                        _candidates.TryAdd(new(place.Path, found.Span.Start), new(place, new(place.Path, found.Span, found.NewText), found.IsLikely));
-                    }
+                    AddCandidates(change, place, PostgresSqlParser.Instance.Scan(SourceText.From(body.Content)), new(0, body.Content.Length), body);
                 }
+            }
+        }
+    }
+
+    private void AddCandidates(NameChange change, Place statement, TokenList tokens, TextSpan span, RoutineText? body)
+    {
+        for (var index = tokens.IndexAt(span.Start); index < tokens.Count && tokens[index].Span.Start < span.End; index++)
+        {
+            if (change.Find(tokens, index) is { } found)
+            {
+                // Two changes can be about one word. The first one is what was asked.
+                var place = body?.ToScript(found.Span) ?? found.Span;
+                _candidates.TryAdd(new(statement.Path, place.Start), new(statement, new(statement.Path, place, body?.Escape(found.NewText) ?? found.NewText), found.IsLikely));
             }
         }
     }
@@ -599,8 +650,8 @@ public sealed partial class RenameEngine
         {
             var part = text.GetText(span);
             return around is { } context && owner?.IsMatch(text.GetText(context)) == false ? []
-                : name.Matches(part).Select(match => new Diagnostic(
-                    ToReview, SourceLocation.Create(path, text, new(span.Start + match.Index, match.Length)), RefactoringMessages.PGDT3018(from)));
+                : name.Matches(part).Select(match => new TextSpan(span.Start + match.Index, match.Length)).Where(match => !done.Contains((path, match)))
+                    .Select(match => new Diagnostic(ToReview, SourceLocation.Create(path, text, match), RefactoringMessages.PGDT3018(from)));
         }
 
         static Regex WordOf(string name) => new($@"(?<![\w$]){Regex.Escape(name)}(?![\w$])", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, TimeSpan.FromSeconds(5));

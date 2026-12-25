@@ -14,7 +14,8 @@ public class ConvergenceTests(PostgresFixture postgres, ConvergenceReport report
         await using var database = await postgres.CreateDatabaseAsync(version, cancellationToken: TestContext.Current.CancellationToken);
         foreach (var statement in ConvergenceHarness.Statements(convergenceCase, project))
         {
-            await database.ExecuteAsync(statement, TestContext.Current.CancellationToken);
+            // Two functions can call each other. The deployment of the same project lets PostgreSQL check what they say.
+            await database.ExecuteAsync($"SET check_function_bodies = off; {statement}", TestContext.Current.CancellationToken);
         }
 
         var result = await ConvergenceHarness.CompareAsync(project.Model, database);

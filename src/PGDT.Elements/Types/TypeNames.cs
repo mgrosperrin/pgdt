@@ -81,7 +81,14 @@ internal static class TypeNames
     /// <summary>The same with the types of one Model.</summary>
     public static ExpressionTypes WithDomains(ExpressionTypes types, Model model)
     {
-        return types with { BaseOf = type => BaseOf(type, model), RangeOf = type => RangeOf(type, model), AttributesOf = type => AttributesOf(type, model), IsEnum = type => IsEnum(type, model) };
+        return types with
+        {
+            BaseOf = type => BaseOf(type, model),
+            RangeOf = type => RangeOf(type, model),
+            AttributesOf = type => AttributesOf(type, model),
+            IsEnum = type => IsEnum(type, model),
+            RoutinesOf = name => Queries.QuerySources.Of(model).Catalog.FindRoutines(name).Items,
+        };
     }
 
     /// <summary>Whether a type is an enumeration of a Model.</summary>

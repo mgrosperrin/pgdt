@@ -57,7 +57,7 @@ internal sealed partial class PlpgsqlReader
         }
 
         var reader = new PlpgsqlReader(routine);
-        var body = new PlpgsqlBody(statement, bodyOption.Location, reader._body);
+        var body = new RoutineText(statement, bodyOption.Location, reader._body);
         var variables = new List<PlpgsqlVariable>();
 
         var function = reader.TryParse(reader._tokens.Count, guessScalars: false, variables, out var error);
@@ -143,7 +143,7 @@ internal sealed partial class PlpgsqlReader
     /// The parser only gives the line where the last complete statement started. It reads the body once, from start
     /// to end, so the shortest beginning of the body that gives the same error ends where the parser noticed it.
     /// </summary>
-    private TextSpan LocateError(ReaderError error, PlpgsqlBody body)
+    private TextSpan LocateError(ReaderError error, RoutineText body)
     {
         if (_tokens.Count == 0 || error.Message.EndsWith("at end of input", StringComparison.Ordinal))
         {

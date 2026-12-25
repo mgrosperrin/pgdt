@@ -194,6 +194,11 @@ public sealed class RangeTypeKind : IElementKind, IStatementBinder, IReferenceRe
             {
                 element.Set(SubtypeDifference, routine.Name.ToString());
                 catalog.Use(catalog.FindRoutines(routine.Name));
+                if (catalog.FindOwner(routine) is { } owner)
+                {
+                    context.AddDependency(element.Id, owner.Id, location: element.Origin);
+                }
+
                 if (routine.Returns is { } returned && !returned.Equals(new(CatalogPack.SystemSchema, "float8")))
                 {
                     Report(WrongClause, TypeMessages.PGDT1043(element.Id, TypeMessages.RangeWrongDifference()));

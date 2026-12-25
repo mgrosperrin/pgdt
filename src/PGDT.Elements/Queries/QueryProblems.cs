@@ -43,4 +43,13 @@ internal static class QueryProblems
 
     /// <summary>PGDT2047: a column of a view that is a row without a type.</summary>
     public static readonly DiagnosticDescriptor RecordColumn = new("PGDT2047", DiagnosticSeverity.Error);
+
+    /// <summary>PGDT2061: another number of values than of columns.</summary>
+    public static readonly DiagnosticDescriptor WrongValueCount = new("PGDT2061", DiagnosticSeverity.Error);
+
+    /// <summary>PGDT2062: a number of parameter that the function does not have.</summary>
+    public static readonly DiagnosticDescriptor UnknownParameter = new("PGDT2062", DiagnosticSeverity.Error);
+
+    /// <summary>PGDT2063: a column that gets two values.</summary>
+    public static readonly DiagnosticDescriptor RepeatedValue = new("PGDT2063", DiagnosticSeverity.Error);
 }

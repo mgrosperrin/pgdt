@@ -84,7 +84,7 @@ public sealed class DeployCommandTests(PostgresFixture postgres) : IDisposable
         var token = TestContext.Current.CancellationToken;
         await using var database = await postgres.CreateDatabaseAsync(version, cancellationToken: token);
         await database.ExecuteAsync("CREATE SCHEMA app; CREATE SCHEMA old; CREATE TABLE app.log (text text)", token);
-        WritePackage("Shop.pgpac", ["app", "new"], before: "INSERT INTO app.log VALUES ('before')", after: "INSERT INTO app.log VALUES ('${Secret}'); CREATE FUNCTION new.t() RETURNS int LANGUAGE sql AS 'SELECT 1'");
+        WritePackage("Shop.pgpac", ["app", "new"], before: "INSERT INTO app.log VALUES ('before')", after: "INSERT INTO app.log VALUES ('${Secret}'); CREATE AGGREGATE new.t (int) (sfunc = int4pl, stype = int)");
         File.WriteAllText(Path.Combine(_directory, "p.json"), """{ "connection": "SHOP_DB", "variables": { "Secret": "x" }, "dropObjectsNotInSource": true, "excludeObjects": ["app.log"] }""");
         _environment["SHOP_DB"] = database.ConnectionString;
         string[] publish = ["publish", "--source=Shop.pgpac", "--profile=p.json", "--var=Secret=hunter2"];
@@ -134,7 +134,7 @@ public sealed class DeployCommandTests(PostgresFixture postgres) : IDisposable
     {
         var token = TestContext.Current.CancellationToken;
         await using var database = await postgres.CreateDatabaseAsync(version, cancellationToken: token);
-        await database.ExecuteAsync("CREATE EXTENSION hstore; CREATE TABLE member (id int); INSERT INTO member VALUES (1); ALTER EXTENSION hstore ADD TABLE member; CREATE FUNCTION t(h hstore) RETURNS int LANGUAGE sql AS 'SELECT 1'", token);
+        await database.ExecuteAsync("CREATE EXTENSION hstore; CREATE TABLE member (id int); INSERT INTO member VALUES (1); ALTER EXTENSION hstore ADD TABLE member; CREATE AGGREGATE t (hstore) (sfunc = hs_concat, stype = hstore)", token);
         WritePackage("Shop.pgpac", ["public"]);
         string[] publish = ["publish", "--source=Shop.pgpac", "--target", database.ConnectionString, "--drop-objects-not-in-source"];
 
@@ -149,7 +149,7 @@ public sealed class DeployCommandTests(PostgresFixture postgres) : IDisposable
         error.Should().Contain("PGDT4010").And.Contain("Nothing was changed.");
         (await database.ScalarAsync<long>("SELECT count(*) FROM member", token)).Should().Be(1);
 
-        await database.ExecuteAsync("DROP FUNCTION t", token);
+        await database.ExecuteAsync("DROP AGGREGATE t (hstore)", token);
         Run("", [.. publish, "--block-on-possible-data-loss=false"]).Code.Should().Be(ExitCode.Success);
         (await database.ScalarAsync<long>("SELECT count(*) FROM pg_extension WHERE extname = 'hstore'", token)).Should().Be(0);
     }

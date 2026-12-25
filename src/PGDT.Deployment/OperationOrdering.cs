@@ -60,7 +60,20 @@ internal sealed class OperationOrdering
         // A soft dependency, such as a table in the body of a function, is only a preference.
         var order = Sort([.. _hard, .. _soft], ranks) ?? Sort(_hard, ranks);
         cycle = order is null ? FindCycle() : [];
-        return [.. (order ?? Enumerable.Range(0, _operations.Length)).Select(place => _operations[place])];
+        order ??= [.. Enumerable.Range(0, _operations.Length)];
+        var early = FindEarly(order);
+        return [.. order.Select(place => early.Contains(place) ? _operations[place] with { Settings = _operations[place].SettingsWhenEarly } : _operations[place])];
+    }
+
+    /// <summary>The operations that come before something that they prefer to have, and that have other settings then.</summary>
+    private HashSet<int> FindEarly(List<int> order)
+    {
+        var positions = order.Select((place, position) => (place, position)).ToDictionary(item => item.place, item => (_operations[item.place].Phase, item.position));
+        return [.. _context.Source.Dependencies.Dependencies.Where(dependency => dependency.Kind == DependencyKind.Soft).SelectMany(dependency =>
+        {
+            var waiting = MakersOf(dependency.Dependent).Where(place => !_operations[place].SettingsWhenEarly.IsEmpty).ToList();
+            return waiting.Count == 0 ? [] : MakersOf(dependency.DependsOn).SelectMany(needed => waiting.Where(place => positions[place].CompareTo(positions[needed]) < 0));
+        })];
     }
 
     /// <summary>The operations of one element stay in the order of its kind, inside those of what contains it.</summary>
@@ -188,8 +201,8 @@ internal sealed class OperationOrdering
         {
             for (var current = id; current is not null; current = _context.Source.ParentOf(current)?.Id)
             {
-                // What follows the creation of its parent, such as a comment, is not what others need.
-                var places = _makers[current].Where(place => (current.Equals(id) && !IsCreatedWithParent(id) && !IsCompletion(place)) || _operations[place].Kind == OperationKind.Create);
+                // What follows the creation of its parent, such as a comment, is not what others need, nor what only removes something.
+                var places = _makers[current].Where(place => _operations[place].Leaves.IsEmpty && (current.Equals(id) && !IsCreatedWithParent(id) && !IsCompletion(place)) || _operations[place].Kind == OperationKind.Create);
                 if (places.Any())
                 {
                     return places;
@@ -298,6 +311,12 @@ internal sealed class OperationOrdering
                 {
                     Add(place, other);
                 }
+
+                // Its statement names the types of the arguments, and one of them is about to have another name.
+                if (dependency.Dependent.Signature is { Length: > 0 } && _operations[place].Kind == OperationKind.Drop && _replacements.ContainsKey(target.TopLevelOf(dependency.DependsOn)))
+                {
+                    Add(place, _makers[target.TopLevelOf(dependency.DependsOn)].First());
+                }
             }
         }
 
@@ -319,7 +338,8 @@ internal sealed class OperationOrdering
         IEnumerable<int> DetachersOf(ElementId id, ElementId needed)
         {
             var places = _makers[id].ToList();
-            var last = _replacements.ContainsKey(target.TopLevelOf(needed)) ? places.FindLastIndex(place => _operations[place].Reattaches) : -1;
+            var last = _replacements.ContainsKey(target.TopLevelOf(needed)) ? places.FindLastIndex(place => _operations[place].Reattaches)
+                : places.FindLastIndex(place => _operations[place].Leaves.Contains(needed));
             return last < 0 ? places : places.Take(last + 1);
         }
 
