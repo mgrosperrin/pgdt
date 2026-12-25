@@ -1,0 +1,6 @@
+CREATE TYPE a AS ENUM ('x');
+CREATE TYPE b AS (n int);
+CREATE DOMAIN c AS text;
+CREATE TYPE d AS RANGE (SUBTYPE = int);
+CREATE TABLE e (n int);
+CREATE TABLE t (a a, c c);

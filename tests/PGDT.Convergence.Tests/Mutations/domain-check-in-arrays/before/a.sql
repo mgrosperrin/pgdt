@@ -1,0 +1,3 @@
+CREATE DOMAIN d AS int CHECK (VALUE > 0);
+CREATE TYPE c AS (d d);
+CREATE TABLE t (l d[], c c);

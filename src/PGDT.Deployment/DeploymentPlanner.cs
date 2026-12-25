@@ -84,16 +84,36 @@ public static class DeploymentPlanner
             ForgetCarried();
             CheckNames();
             CheckUnverifiable();
-            var operations = new OperationOrdering(_kinds, _context, [.. _operations.OrderBy(item => item.Key).SelectMany(item => item.Value)], ToTarget)
-                .Order(out var cycle);
+            var ordering = new OperationOrdering(_kinds, _context, [.. _operations.OrderBy(item => item.Key).SelectMany(item => item.Value)], ToTarget);
+            var operations = Join(ordering.Order(out var cycle), ordering.Replaced);
             if (!cycle.IsEmpty)
             {
                 _diagnostics.Add(new(DeploymentPlan.NoOrder, null, DeploymentMessages.PGDT4004(string.Join(", ", cycle.Select(id => id.ToDisplay())))));
             }
 
+            _diagnostics.AddRange(operations.Select(operation => operation.Refusal).OfType<Diagnostic>());
             _diagnostics.AddRange(operations.Where(operation => operation.DataLoss is not null)
                 .Select(operation => new Diagnostic(DeploymentPlan.PossibleDataLoss, null, DeploymentMessages.PGDT4001(operation.Description, operation.DataLoss!))));
             return new(operations, _kept, _comparison, _diagnostics.ToImmutable());
+        }
+
+        /// <summary>
+        /// When a replacement stops in the middle, nothing tells the next deployment that the two versions are the same
+        /// element. So it happens in one transaction, with all that is between its first and its last operation.
+        /// </summary>
+        private static ImmutableArray<Operation> Join(ImmutableArray<Operation> operations, IEnumerable<ElementId> replaced)
+        {
+            var result = operations.ToBuilder();
+            foreach (var id in replaced)
+            {
+                var places = Enumerable.Range(0, operations.Length).Where(place => operations[place].Element.Equals(id)).ToList();
+                for (var place = places[0]; place < places[^1]; place++)
+                {
+                    result[place] = result[place] with { JoinsNext = true };
+                }
+            }
+
+            return result.ToImmutable();
         }
 
         private void Set(Difference difference)
@@ -112,6 +132,7 @@ public static class DeploymentPlanner
         {
             var recreated = new HashSet<ElementId>();
             var separated = new HashSet<ElementId>();
+            var reattached = new HashSet<(ElementId, ElementId)>();
             var reported = new HashSet<ElementId>();
             bool hasChanged;
             do
@@ -145,6 +166,18 @@ public static class DeploymentPlanner
                         if (wanted is not null && changed.Contains(id) && !Needs(id, needed))
                         {
                             // Its own change is enough, if it comes first.
+                            continue;
+                        }
+
+                        if (wanted is { Provider: null } && _filter.Includes(Source.TopLevelOf(id)) && IsReplacedBeside(needed) && ReattachedOf(current, needed) is { IsEmpty: false } properties)
+                        {
+                            // It goes from the old one to the new one, with its data.
+                            if (reattached.Add((dependent, needed)))
+                            {
+                                SetAgain(current, wanted, properties);
+                                hasChanged = true;
+                            }
+
                             continue;
                         }
 
@@ -221,16 +254,14 @@ public static class DeploymentPlanner
         private void Separate(Element current, Element wanted, ElementId needed)
         {
             var target = Target.Find(needed)!;
-            ImmutableArray<PropertyDifference> properties = [.. _kinds.PartsOf(current.Id.Kind).SelectMany(part => part.Properties)
-                .Where(property => IsAbout(current.ValueOf(property)))
-                .Select(property => new PropertyDifference(property, wanted.ValueOf(property), current.ValueOf(property)))];
+            ImmutableArray<ElementProperty> properties = [.. _kinds.PartsOf(current.Id.Kind).SelectMany(part => part.Properties).Where(property => IsAbout(current.ValueOf(property)))];
             if (properties.IsEmpty)
             {
                 Recreate(current, wanted, DeploymentMessages.ReasonDependent(DisplayName(needed), needed));
                 return;
             }
 
-            Change(wanted.Id, known => known with { Properties = [.. known.Properties, .. properties.Where(item => known.Find(item.Property) is null)] });
+            SetAgain(current, wanted, properties);
 
             bool IsAbout(PropertyValue? value) => value switch
             {
@@ -239,6 +270,23 @@ public static class DeploymentPlanner
                 _ => false,
             };
         }
+
+        /// <summary>Plans properties as if they had changed.</summary>
+        private void SetAgain(Element current, Element wanted, ImmutableArray<ElementProperty> properties) => Change(wanted.Id, known => known with
+        {
+            Properties = [.. known.Properties, .. properties.Where(property => known.Find(property) is null).Select(property => new PropertyDifference(property, wanted.ValueOf(property), current.ValueOf(property)))],
+        });
+
+        /// <summary>Whether the old version of an element is still there when the new one is made.</summary>
+        private bool IsReplacedBeside(ElementId target)
+        {
+            var id = _context.ToSource(Target.TopLevelOf(target));
+            var kinds = _operations.GetValueOrDefault(id, []).Where(operation => operation.Element.Equals(id)).Select(operation => operation.Kind).ToList();
+            return kinds.IndexOf(OperationKind.Create) is >= 0 and var created && kinds.LastIndexOf(OperationKind.Drop) > created;
+        }
+
+        private ImmutableArray<ElementProperty> ReattachedOf(Element current, ElementId needed) =>
+            _kinds.PartsOf(current.Id.Kind)[0] is IElementPlanner planner ? planner.GetReattached(current, Target.Find(Target.TopLevelOf(needed))!, _context) : [];
 
         private Message DisplayName(ElementId id) => _kinds.Get(id.Kind).DisplayName;
 
@@ -340,7 +388,7 @@ public static class DeploymentPlanner
                 {
                     if (kept[name].FirstOrDefault(other => !other.Equals(ToTarget(id))) is { } other)
                     {
-                        _diagnostics.Add(new(DeploymentPlan.NameTaken, null, DeploymentMessages.PGDT4005(DisplayName(id), id, DisplayName(other))));
+                        _diagnostics.Add(new(DeploymentPlan.NameTaken, null, DeploymentMessages.PGDT4005(id, DisplayName(id), DisplayName(other))));
                     }
                 }
             }
@@ -348,15 +396,16 @@ public static class DeploymentPlanner
 
         private void CheckUnverifiable()
         {
+            _diagnostics.AddRange(_comparison.Problems);
             var action = _context.Options.Get(DeploymentOptions.OnUnverifiable);
             _diagnostics.AddRange(action switch
             {
                 UnverifiableAction.Ignore => [],
                 // The plan has a step for them.
-                UnverifiableAction.Warn when _setAgain.Count > 0 => [.. (_comparison with { Unverifiable = _comparison.Unverifiable.RemoveAll(_setAgain.Contains) }).Diagnostics],
+                UnverifiableAction.Warn when _setAgain.Count > 0 => [.. (_comparison with { Unverifiable = _comparison.Unverifiable.RemoveAll(_setAgain.Contains) }).UnverifiableDiagnostics],
                 UnverifiableAction.Fail => _comparison.Unverifiable.Select(item => new Diagnostic(
                     DeploymentPlan.UnverifiableNotAllowed, null, DeploymentMessages.PGDT4006(item.Property.Property.DisplayName, item.Element))),
-                _ => _comparison.Diagnostics,
+                _ => _comparison.UnverifiableDiagnostics,
             });
         }
     }

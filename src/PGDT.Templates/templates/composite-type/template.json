@@ -1,0 +1,14 @@
+{
+  "$schema": "../../../../docs/schemas/template.schema.json",
+  "name": "PostgreSQL Composite Type",
+  "description": "A script that defines a type with several attributes.",
+  "kind": "composite-type",
+  "defaultName": "address",
+  "parameters": [
+    {
+      "name": "schema",
+      "description": "The schema of the type.",
+      "default": "public"
+    }
+  ]
+}

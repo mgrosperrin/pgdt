@@ -85,6 +85,10 @@
     <value>PGDT does not support {statement} yet.</value>
     <comment>statement: SQL key words, such as CREATE TABLE. Never translated.</comment>
   </data>
+  <data name="PGDT1038" xml:space="preserve">
+    <value>PGDT does not support {statement}: a base type needs functions in C, and a type without a definition is only a step towards one.</value>
+    <comment>statement: SQL key words, such as CREATE TYPE. Never translated.</comment>
+  </data>
   <data name="PGDT2002" xml:space="preserve">
     <value>{element} is already defined in {place}. Keep one definition.</value>
     <comment>element: a name. place: a file, a line and a column.</comment>
@@ -191,5 +195,9 @@
   <data name="manifest.version" xml:space="preserve">
     <value>Its version is {version}, and this version of PGDT reads version {supported}.</value>
     <comment>Follows: The build manifest cannot be used. Both are numbers.</comment>
+  </data>
+  <data name="PGDT1044" xml:space="preserve">
+    <value>{type} comes with {element}, and PGDT does not support a statement about it yet.</value>
+    <comment>type, element: names.</comment>
   </data>
 </root>

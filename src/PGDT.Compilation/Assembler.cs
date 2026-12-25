@@ -21,8 +21,9 @@ internal sealed class Assembler(CompilationSettings settings, DiagnosticBag diag
 
     // From the provisional ids of the copies.
     private readonly Dictionary<ElementId, ElementId> _generated = [];
-    private Dictionary<(string Scope, QualifiedName Name), (Slot Slot, ElementId Child)>? _children;
+    private Dictionary<(string Scope, QualifiedName Name), (Slot Slot, ElementId Element)>? _ownNames;
     private SymbolTable? _symbols;
+    private bool _areNamesKnown;
 
     /// <summary>Puts bound elements together.</summary>
     /// <param name="bound">Sorted: when two statements disagree, the first one wins.</param>
@@ -68,11 +69,7 @@ internal sealed class Assembler(CompilationSettings settings, DiagnosticBag diag
         AddImplicitElements(names, context);
         CheckOtherNames();
         cancellationToken.ThrowIfCancellationRequested();
-        if (bound.Any(item => item is { IsSupplement: true, Target.Parent: null }))
-        {
-            IndexChildren();
-        }
-
+        _areNamesKnown = true;
         foreach (var supplement in bound.Where(item => item.IsSupplement))
         {
             Complete(supplement.Element, supplement.Target!);
@@ -411,10 +408,10 @@ internal sealed class Assembler(CompilationSettings settings, DiagnosticBag diag
         {
             slot = FindTopLevel(target);
             element = slot?.Builder;
-            if (slot is null && _children is not null && settings.Options.GetCandidates(target.Name).Select(name => (target.NameScope, name)).FirstOrDefault(_children.ContainsKey) is { name: not null } key)
+            if (slot is null && _areNamesKnown && settings.Options.GetCandidates(target.Name).Select(name => (target.NameScope, name)).FirstOrDefault((_ownNames ??= IndexOwnNames()).ContainsKey) is { name: not null } key)
             {
-                (slot, var child) = _children[key];
-                element = Descendant(slot.Builder, child);
+                (slot, var child) = _ownNames[key];
+                element = child == slot.Id ? slot.Builder : Descendant(slot.Builder, child);
             }
         }
         else if (TryFind(target.Parent, out slot, out var parent))
@@ -424,23 +421,28 @@ internal sealed class Assembler(CompilationSettings settings, DiagnosticBag diag
                 .Where(parent.HasChild).Select(parent.Child).FirstOrDefault();
         }
 
-        return slot is not null && element is not null;
+        return slot is not null && element is not null && (target.Kind is null || target.Kind == element.Id.Kind);
     }
 
-    /// <summary>Finds what statements name as if it was not a part of something, such as an index. Once all the names are known.</summary>
-    private void IndexChildren()
+    /// <summary>
+    /// Finds what statements call by another name than its id, such as an index, which is a part of its table. Once all the
+    /// names are known.
+    /// </summary>
+    private Dictionary<(string Scope, QualifiedName Name), (Slot Slot, ElementId Element)> IndexOwnNames()
     {
-        _children = [];
+        var found = new Dictionary<(string Scope, QualifiedName Name), (Slot Slot, ElementId Element)>();
         foreach (var slot in _slots.Values.OrderBy(slot => slot.Id))
         {
-            foreach (var child in slot.Build().SelfAndDescendants().Skip(1))
+            foreach (var element in slot.Build().SelfAndDescendants())
             {
-                foreach (var name in _kinds.Get(child.Id.Kind).GetOtherNames(child).Where(name => name.IsOwnName))
+                foreach (var name in _kinds.Get(element.Id.Kind).GetOtherNames(element).Where(name => name.IsOwnName))
                 {
-                    _children.TryAdd((name.Scope, name.Name), (slot, child.Id));
+                    found.TryAdd((name.Scope, name.Name), (slot, element.Id));
                 }
             }
         }
+
+        return found;
     }
 
     private static ElementBuilder? Descendant(ElementBuilder element, ElementId id) =>
@@ -512,8 +514,22 @@ internal sealed class Assembler(CompilationSettings settings, DiagnosticBag diag
         return true;
     }
 
-    private void ReportUnknown(Element element, ElementTarget target) => diagnostics.Add(new(
-        CompilationDiagnostics.UnknownTarget, element.Origin, CompilationMessages.PGDT2003(target.FullName)));
+    private void ReportUnknown(Element element, ElementTarget target) => diagnostics.Add(FindBringer(target) is { } bringer
+        ? new(CompilationDiagnostics.ComesWith, element.Origin, CompilationMessages.PGDT1044(target.FullName, bringer))
+        : new(CompilationDiagnostics.UnknownTarget, element.Origin, CompilationMessages.PGDT2003(target.FullName)));
+
+    /// <summary>The element that something without an id of its own comes with, such as the multirange of a range.</summary>
+    private ElementId? FindBringer(ElementTarget target)
+    {
+        if (target.Parent is not null || target.Kind is not null)
+        {
+            return null;
+        }
+
+        var names = settings.Options.GetCandidates(target.Name).ToHashSet();
+        return _slots.Values.OrderBy(slot => slot.Id).FirstOrDefault(slot => _kinds.Get(slot.Id.Kind).GetOtherNames(slot.Build())
+            .Any(name => name.IsReference && name.Scope == target.NameScope && names.Contains(name.Name)))?.Id;
+    }
 
     /// <summary>A top-level element. It is copied only if something changes it, so that the others are recognised as the same.</summary>
     private sealed class Slot(Element element)

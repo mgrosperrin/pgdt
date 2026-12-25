@@ -10,6 +10,12 @@ namespace PGDT.Catalogs;
 /// </param>
 public sealed record CatalogAnswer<T>(ImmutableArray<T> Items, bool IsComplete)
 {
+    /// <summary>
+    /// The extensions that bring the items. When there are none, those that nobody described: the name can come from
+    /// one of them.
+    /// </summary>
+    public ImmutableArray<string> Extensions { get; init; } = [];
+
     /// <summary>Whether the name certainly means nothing.</summary>
     public bool IsAbsent => Items.IsEmpty && IsComplete;
 
@@ -18,7 +24,12 @@ public sealed record CatalogAnswer<T>(ImmutableArray<T> Items, bool IsComplete)
 
     /// <summary>Both answers together.</summary>
     internal CatalogAnswer<T> Add(CatalogAnswer<T> other) => new(
-        Items.IsEmpty ? other.Items : other.Items.IsEmpty ? Items : [.. Items, .. other.Items], IsComplete && other.IsComplete);
+        Items.IsEmpty ? other.Items : other.Items.IsEmpty ? Items : [.. Items, .. other.Items], IsComplete && other.IsComplete)
+    {
+        Extensions = IsFound != other.IsFound ? (IsFound ? this : other).Extensions
+            : other.Extensions.IsEmpty ? Extensions
+            : [.. Extensions.Union(other.Extensions, StringComparer.Ordinal)],
+    };
 }
 
 /// <summary>Kinds of objects of which a catalog only knows the names.</summary>

@@ -71,6 +71,9 @@ public sealed class CatalogPack : ICatalog
     /// <summary>Where the pack comes from.</summary>
     public CatalogPackInfo Info => Content.Info;
 
+    /// <summary>The extension that the pack describes, unless every database has it.</summary>
+    private ImmutableArray<string> Extensions => Info.Extension is { } extension and not CatalogPacks.DefaultExtension ? [extension] : [];
+
     internal CatalogPackContent Content { get; }
 
     /// <inheritdoc />
@@ -81,21 +84,20 @@ public sealed class CatalogPack : ICatalog
     }
 
     /// <inheritdoc />
-    public CatalogAnswer<CatalogRoutine> FindRoutines(QualifiedName name) => new([.. _routines[name]], IsComplete: true);
+    public CatalogAnswer<CatalogRoutine> FindRoutines(QualifiedName name) => Several(_routines[name]);
 
     /// <inheritdoc />
-    public CatalogAnswer<CatalogOperator> FindOperators(QualifiedName name) => new([.. _operators[name]], IsComplete: true);
+    public CatalogAnswer<CatalogOperator> FindOperators(QualifiedName name) => Several(_operators[name]);
 
     /// <inheritdoc />
     public CatalogAnswer<CatalogRelation> FindRelations(QualifiedName name) => One(_relations.GetValueOrDefault(name));
 
     /// <inheritdoc />
-    public CatalogAnswer<CatalogOperatorClass> FindOperatorClasses(QualifiedName name) =>
-        new([.. _operatorClasses[name]], IsComplete: true);
+    public CatalogAnswer<CatalogOperatorClass> FindOperatorClasses(QualifiedName name) => Several(_operatorClasses[name]);
 
     /// <inheritdoc />
     public CatalogAnswer<CatalogOperatorClass> FindDefaultOperatorClass(string accessMethod, QualifiedName type) =>
-        new CatalogAnswer<CatalogOperatorClass>([.. _defaultOperatorClasses[(accessMethod, type)]], IsComplete: false);
+        Several(_defaultOperatorClasses[(accessMethod, type)]) with { IsComplete = false };
 
     /// <inheritdoc />
     public CatalogAnswer<CatalogCast> FindCasts(QualifiedName source, QualifiedName target) =>
@@ -125,8 +127,14 @@ public sealed class CatalogPack : ICatalog
             };
     }
 
-    private static CatalogAnswer<T> One<T>(T? item)
-        where T : class => new(item is null ? [] : [item], IsComplete: true);
+    private CatalogAnswer<T> One<T>(T? item)
+        where T : class => Several<T>(item is null ? [] : [item]);
+
+    private CatalogAnswer<T> Several<T>(IEnumerable<T> items)
+    {
+        ImmutableArray<T> found = [.. items];
+        return new(found, IsComplete: true) { Extensions = found.IsEmpty ? [] : Extensions };
+    }
 
     /// <summary>The row types of relations, and their arrays, are not in the pack: they follow from the relations.</summary>
     private CatalogType? RowType(QualifiedName name)

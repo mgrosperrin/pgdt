@@ -1,0 +1,11 @@
+CREATE SCHEMA shop;
+CREATE TYPE shop.order_status AS ENUM ('draft', 'paid', 'sent');
+CREATE DOMAIN shop.email AS text CONSTRAINT email_format CHECK (VALUE ~ '^[^@]+@[^@]+$');
+CREATE DOMAIN shop.quantity AS integer DEFAULT 1 NOT NULL CHECK (VALUE > 0);
+CREATE TYPE shop.address AS (street text, zip varchar(10), city text);
+CREATE TYPE shop.price_range AS RANGE (SUBTYPE = numeric);
+CREATE TABLE shop.customer (id int GENERATED ALWAYS AS IDENTITY PRIMARY KEY, email shop.email NOT NULL UNIQUE, home shop.address);
+CREATE TABLE shop.orders (id int GENERATED ALWAYS AS IDENTITY PRIMARY KEY, customer_id int NOT NULL REFERENCES shop.customer, status shop.order_status NOT NULL DEFAULT 'draft', history shop.order_status[] NOT NULL DEFAULT '{}');
+CREATE TABLE shop.line (order_id int REFERENCES shop.orders, n shop.quantity, prices shop.price_range, PRIMARY KEY (order_id, n));
+CREATE INDEX orders_open ON shop.orders (customer_id) WHERE status <> 'sent';
+CREATE INDEX customer_city ON shop.customer (((home).city));

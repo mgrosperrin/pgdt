@@ -28,6 +28,7 @@
           "element": { "type": "string", "description": "The id of the object, such as schema:app." },
           "sql": { "type": "string" },
           "nonTransactional": { "type": "boolean", "description": "It cannot run in a transaction." },
+          "committedFirst": { "type": "boolean", "description": "It is committed before all the others, which can need it." },
           "exclusiveLock": { "type": "boolean", "description": "Nobody else can use the object meanwhile." },
           "reason": { "$ref": "#/definitions/message", "description": "Why it is needed, when it is not obvious." },
           "dataLoss": { "$ref": "#/definitions/message", "description": "What data it can destroy." }

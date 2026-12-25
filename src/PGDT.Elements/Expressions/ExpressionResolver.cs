@@ -7,6 +7,7 @@ using PGDT.Core.Diagnostics;
 using PGDT.Core.Kinds;
 using PGDT.Core.Modeling;
 using PGDT.Elements.Tables;
+using PGDT.Elements.Types;
 using PGDT.Parsing;
 using PgSqlParser;
 
@@ -20,7 +21,8 @@ namespace PGDT.Elements.Expressions;
 /// <param name="table">The table whose columns it can use, or <see langword="null"/> when it cannot use any.</param>
 /// <param name="context">Looks names up.</param>
 /// <param name="mustBeImmutable">Whether PostgreSQL stores the results, and so refuses a function that can give another one tomorrow.</param>
-internal sealed class ExpressionResolver(ElementBuilder element, ElementId? table, ResolutionContext context, bool mustBeImmutable = false)
+/// <param name="valueType">In the check of a domain, the type of <c>VALUE</c>.</param>
+internal sealed class ExpressionResolver(ElementBuilder element, ElementId? table, ResolutionContext context, bool mustBeImmutable = false, string? valueType = null)
 {
     /// <summary>PGDT2010: a type that does not exist.</summary>
     public static readonly DiagnosticDescriptor UnknownType = new("PGDT2010", DiagnosticSeverity.Error);
@@ -61,11 +63,26 @@ internal sealed class ExpressionResolver(ElementBuilder element, ElementId? tabl
     // They are STABLE, but PostgreSQL replaces them by the conversion to a text and by the function for a text, which are not.
     private static readonly ImmutableHashSet<string> InlinedFunctions = ["quote_literal", "quote_nullable"];
 
+    // Two domains can be on each other in a script. Something else reports it.
+    private const int MaximumDepth = 100;
+
     // Their argument is the name of a sequence, even without a cast.
     private static readonly ImmutableHashSet<string> SequenceFunctions = ["nextval", "currval", "setval"];
 
-    private readonly ICatalog _catalog = context.Services.Get<ICatalog>();
-    private readonly CallTypes _calls = new(context.Services.Get<ICatalog>(), context.Options.SearchPath, column => FindType(column, table, context));
+    /// <summary>PGDT2032: a type that no value can have.</summary>
+    public static readonly DiagnosticDescriptor PseudoType = new("PGDT2032", DiagnosticSeverity.Error);
+
+    /// <summary>PGDT2033: a column in the check of a domain.</summary>
+    public static readonly DiagnosticDescriptor ColumnInDomain = new("PGDT2033", DiagnosticSeverity.Error);
+
+    /// <summary>PGDT2034: a text that is not a value of an enumeration.</summary>
+    public static readonly DiagnosticDescriptor UnknownLabel = new("PGDT2034", DiagnosticSeverity.Error);
+
+    /// <summary>How the check of a domain calls the value that it checks.</summary>
+    public const string Value = "value";
+
+    private readonly ProjectCatalog _catalog = new(element, context);
+    private readonly CallTypes _calls = new(new ProjectCatalog(element, context), context.Options.SearchPath, column => valueType is not null && IsValue(column) ? valueType : FindType(column, table, context));
 
     /// <summary>The expression with complete names.</summary>
     public string Resolve(string sql)
@@ -85,6 +102,15 @@ internal sealed class ExpressionResolver(ElementBuilder element, ElementId? tabl
         var root = node is A_Expr expression ? new Node { AExpr = expression } : node;
         Visit(root);
         return PostgresSqlParser.Instance.Deparse(root is Node holder ? holder.Unwrap()! : root);
+    }
+
+    /// <summary>A default value with complete names.</summary>
+    /// <param name="sql">The expression.</param>
+    /// <param name="type">The type that it is for.</param>
+    public string ResolveDefault(string sql, string type)
+    {
+        CheckLabel(SqlTree.ParseNode($"ROW({sql})") is RowExpr { Args: [var only] } ? only : null, Find(type)?.Name);
+        return Resolve(sql);
     }
 
     /// <summary>The column that an expression gives as it is: a conversion to the type that it already has does nothing.</summary>
@@ -112,6 +138,29 @@ internal sealed class ExpressionResolver(ElementBuilder element, ElementId? tabl
         return SqlTree.NameOf(name);
     }
 
+    /// <summary>The type of stored values, with a complete name.</summary>
+    public string ResolveStoredType(string type)
+    {
+        var resolved = ResolveType(type);
+        if (Find(resolved) is { Kind: CatalogTypeKind.Pseudo })
+        {
+            Report(PseudoType, ExpressionMessages.PGDT2032(resolved));
+        }
+        else if (FindOwner(resolved) is { } owner && (owner.Id.Equals(element.Id) || owner.Id.Equals(context.Parent?.Id)))
+        {
+            // It does not exist yet when PostgreSQL reads the statement.
+            Report(UnknownType, ExpressionMessages.PGDT2010(NameOf(TypeNames.Parse(type)!.Names)));
+        }
+
+        return resolved;
+    }
+
+    /// <summary>Whether a type is a domain, whatever defines it.</summary>
+    public bool IsDomain(string type) => Find(type) is { Kind: CatalogTypeKind.Domain };
+
+    /// <summary>The element of the project that defines a type, or <see langword="null"/>.</summary>
+    public Element? FindOwner(string type) => Find(type) is { } found ? _catalog.FindOwner(found.Name) : null;
+
     /// <summary>The name in a type, without its length.</summary>
     public static QualifiedName TypeNameOf(string type) => SqlTree.ParseNode($"NULL::{type}") is TypeCast { TypeName: { } name }
         ? name.ArrayBounds.Count == 0 ? NameOf(name.Names) : new([.. NameOf(name.Names).Parts[..^1], "_" + name.Names[^1].String.Sval])
@@ -120,25 +169,54 @@ internal sealed class ExpressionResolver(ElementBuilder element, ElementId? tabl
     /// <summary>Reports a collation on a type that is not a text.</summary>
     public void CheckCollation(string type)
     {
-        if (SqlTree.ParseNode($"NULL::{type}") is not TypeCast { TypeName: { } name } || _catalog.ResolveType(NameOf(name.Names), context.Options.SearchPath) is not { IsFound: true } answer)
+        // A domain has the collation of its type, and an array the one of its elements.
+        var found = FindItem(type);
+        for (var steps = 0; steps < MaximumDepth && found is { Kind: CatalogTypeKind.Domain, Base: { } next }; steps++)
         {
-            return;
+            found = FindItem(next);
         }
 
-        // The category S has the types of texts. A domain, a range or an array has the collation of what it is made of.
-        var found = answer.Items[0];
-        if (found is { Category: not 'S', Element: null, Base: null, Kind: CatalogTypeKind.Base } && found.Name.Parts[0] == CatalogPack.SystemSchema)
+        // The category S has the types of texts. An extension can have others.
+        if (found is { Kind: CatalogTypeKind.Enum or CatalogTypeKind.Composite or CatalogTypeKind.Range or CatalogTypeKind.Multirange }
+            || (found is { Category: not 'S', Element: null, Kind: CatalogTypeKind.Base } && found.Name.Parts[0] == CatalogPack.SystemSchema))
         {
             Report(NoCollation, ExpressionMessages.PGDT2017(type));
         }
     }
 
-    /// <summary>The complete name of a collation, or <see langword="null"/> for the one that every type has.</summary>
-    public string? ResolveCollation(string collation)
+    /// <summary>The complete name of a collation, or <see langword="null"/> for the one that the type already has.</summary>
+    /// <param name="collation">The name as written.</param>
+    /// <param name="type">The type of the column.</param>
+    public string? ResolveCollation(string collation, string type)
     {
         var found = FindCollation(collation);
-        return found is { Parts: [CatalogPack.SystemSchema, "default"] } ? null : found.ToString();
+        return found.Equals(CollationOf(type)) ? null : found.ToString();
     }
+
+    /// <summary>The collation of a type, when nothing else is said.</summary>
+    public QualifiedName CollationOf(string type)
+    {
+        var found = FindItem(type);
+        for (var steps = 0; steps < MaximumDepth && found is { Kind: CatalogTypeKind.Domain }; steps++)
+        {
+            if (_catalog.FindOwner(found.Name) is { } domain && domain.Id.Kind == DomainKind.KindId && domain.Get(DomainKind.Collation) is { } collation)
+            {
+                return FindCollation(collation);
+            }
+
+            found = found.Base is { } next ? FindItem(next) : null;
+        }
+
+        return new(CatalogPack.SystemSchema, found?.Name is { Parts: [CatalogPack.SystemSchema, "name"] } ? "C" : "default");
+    }
+
+    private CatalogType? FindItem(string type) => Find(type) is { } found ? FindItem(found.Name) : null;
+
+    /// <summary>A type, or that of the elements of an array.</summary>
+    private CatalogType? FindItem(QualifiedName type) =>
+        _catalog.FindTypes(type).Items.FirstOrDefault() is { Kind: CatalogTypeKind.Array, Element: { } element } ? _catalog.FindTypes(element).Items.FirstOrDefault() : _catalog.FindTypes(type).Items.FirstOrDefault();
+
+    private CatalogType? Find(string type) => TypeNames.Parse(type) is { } name && _calls.Resolve(name) is { } resolved ? _catalog.FindTypes(resolved).Items.FirstOrDefault() : null;
 
     /// <summary>The complete name of a collation.</summary>
     public QualifiedName FindCollation(string collation)
@@ -188,6 +266,7 @@ internal sealed class ExpressionResolver(ElementBuilder element, ElementId? tabl
                 Resolve(function);
                 break;
             case A_Expr expression:
+                CheckLabels(expression);
                 ResolveOperator(expression);
                 break;
             case CollateClause collate:
@@ -198,6 +277,7 @@ internal sealed class ExpressionResolver(ElementBuilder element, ElementId? tabl
                 {
                     var comparison = new A_Expr { Kind = A_Expr_Kind.AexprNullif, Lexpr = compared, Rexpr = when.CaseWhen.Expr };
                     comparison.Name.Add(new Node { String = new() { Sval = "=" } });
+                    CheckLabels(comparison);
                     ResolveOperator(comparison);
                 }
 
@@ -213,6 +293,9 @@ internal sealed class ExpressionResolver(ElementBuilder element, ElementId? tabl
                 break;
             case TypeCast { Arg.AConst: { ValCase: A_Const.ValOneofCase.Sval } constant } cast when cast.TypeName.Names[^1].String.Sval == "regclass" && cast.TypeName.ArrayBounds.Count == 0:
                 ResolveRelation(constant);
+                break;
+            case TypeCast { Arg: { AConst: not null } label } cast:
+                CheckLabel(label, _calls.Resolve(cast.TypeName));
                 break;
         }
 
@@ -244,20 +327,26 @@ internal sealed class ExpressionResolver(ElementBuilder element, ElementId? tabl
     private void Resolve(TypeName type)
     {
         var name = NameOf(type.Names);
-
-        // A table is also the type of its rows. The types of PostgreSQL come first: a table can have the name date.
-        if (!(name.Parts.Length == 1 && _catalog.FindTypes(new(CatalogPack.SystemSchema, name.Name)).IsFound)
-            && context.Find(name, TableKind.RelationScope) is [{ Kind: not Sequences.SequenceKind.KindId } relation, ..])
-        {
-            context.AddDependency(element.Id, relation, location: element.Origin);
-            Replace(type.Names, relation.Name);
-            return;
-        }
-
         var answer = _catalog.ResolveType(name, context.Options.SearchPath);
+        _catalog.Use(answer);
         if (answer.IsFound)
         {
-            Replace(type.Names, answer.Items[0].Name);
+            var found = answer.Items[0];
+            if (_catalog.FindOwner(found.Name) is { } owner)
+            {
+                context.AddDependency(element.Id, owner.Id, location: element.Origin);
+            }
+
+            // Nobody writes _color for color[], but PostgreSQL accepts it.
+            if (found is { Kind: CatalogTypeKind.Array, Element: { } item } && CallTypes.IsOwn(item))
+            {
+                Replace(type.Names, item);
+                type.ArrayBounds.Clear();
+                type.ArrayBounds.Add(new Node { Integer = new() { Ival = -1 } });
+                return;
+            }
+
+            Replace(type.Names, found.Name);
         }
         else if (answer.IsAbsent)
         {
@@ -284,8 +373,16 @@ internal sealed class ExpressionResolver(ElementBuilder element, ElementId? tabl
         var answer = _catalog.ResolveRoutines(name, context.Options.SearchPath, function.Args.Count);
         if (answer.IsFound)
         {
-            Replace(function.Funcname, Choose(answer.Items, function).Name);
-            if (answer.Items.All(routine => routine.Kind is CatalogRoutineKind.Aggregate or CatalogRoutineKind.Window))
+            var routine = Choose(answer.Items, function);
+            Replace(function.Funcname, routine.Name);
+            _catalog.Use(_catalog.FindRoutines(routine.Name));
+            if (routine.Returns is { } returned && _catalog.FindOwner(returned) is { } range)
+            {
+                // The function comes with the range.
+                context.AddDependency(element.Id, range.Id, location: element.Origin);
+            }
+
+            if (answer.Items.All(item => item.Kind is CatalogRoutineKind.Aggregate or CatalogRoutineKind.Window))
             {
                 Report(AggregateInside, ExpressionMessages.PGDT2031(name));
             }
@@ -297,6 +394,10 @@ internal sealed class ExpressionResolver(ElementBuilder element, ElementId? tabl
         else if (answer.IsAbsent)
         {
             Report(UnknownFunction, ExpressionMessages.PGDT2011(name, function.Args.Count));
+        }
+        else
+        {
+            _catalog.Use(answer);
         }
     }
 
@@ -376,6 +477,7 @@ internal sealed class ExpressionResolver(ElementBuilder element, ElementId? tabl
         var answer = _catalog.ResolveOperators(NameOf(expression.Name), context.Options.SearchPath);
         if (!answer.IsFound || answer.Items.All(item => !CallTypes.IsOwn(item.Name)))
         {
+            _catalog.Use(answer);
             return;
         }
 
@@ -389,10 +491,33 @@ internal sealed class ExpressionResolver(ElementBuilder element, ElementId? tabl
 
         if (names is [var name] && Operands.Use(expression, name))
         {
+            _catalog.Use(_catalog.FindOperators(name));
             return;
         }
 
         Report(HiddenOperator, ExpressionMessages.PGDT2030(names.First(CallTypes.IsOwn)));
+    }
+
+    /// <summary>A text next to a value of an enumeration is one too.</summary>
+    private void CheckLabels(A_Expr expression)
+    {
+        foreach (var (left, right) in Operands.ComparisonsOf(expression).Pairs)
+        {
+            CheckLabel(left, Operands.TypeOf(expression, right, _calls));
+            if (expression.Kind is not (A_Expr_Kind.AexprOpAny or A_Expr_Kind.AexprOpAll))
+            {
+                CheckLabel(right, _calls.TypeOf(left));
+            }
+        }
+    }
+
+    private void CheckLabel(Node? value, QualifiedName? type)
+    {
+        if (value?.AConst is { Isnull: false, Sval.Sval: { } label } && type is not null
+            && _catalog.FindTypes(_calls.BaseOf(type)).Items is [{ Kind: CatalogTypeKind.Enum } found, ..] && _catalog.FindOwner(found.Name) is { } owner && owner.Id.Kind == EnumKind.KindId && !owner.Get(EnumKind.Labels).Contains(label))
+        {
+            Report(UnknownLabel, ExpressionMessages.PGDT2034(owner.Id, SqlLiteral.Quote(label)));
+        }
     }
 
     private QualifiedName Choose(ImmutableArray<CatalogOperator> candidates, QualifiedName? left, QualifiedName? right, bool isUnary)
@@ -413,7 +538,14 @@ internal sealed class ExpressionResolver(ElementBuilder element, ElementId? tabl
     {
         var answer = _catalog.ResolveOperators(name, context.Options.SearchPath);
         var type = SqlTree.ParseNode($"ROW({key})") is RowExpr { Args: [var only] } ? _calls.TypeOf(only) : null;
-        return answer.IsFound ? Choose(answer.Items, type, type, isUnary: false) : name;
+        if (!answer.IsFound)
+        {
+            return name;
+        }
+
+        var found = Choose(answer.Items, type, type, isUnary: false);
+        _catalog.Use(_catalog.FindOperators(found));
+        return found;
     }
 
     /// <summary>The type of a column of the table, as the script writes it.</summary>
@@ -422,6 +554,16 @@ internal sealed class ExpressionResolver(ElementBuilder element, ElementId? tabl
 
     private void Resolve(ColumnRef column)
     {
+        if (valueType is not null)
+        {
+            if (!IsValue(column))
+            {
+                Report(ColumnInDomain, ExpressionMessages.PGDT2033(NameOf(column.Fields.Where(field => field.String is not null))));
+            }
+
+            return;
+        }
+
         var isRow = column.Fields is [.., { NodeCase: Node.NodeOneofCase.AStar }];
         if (isRow && column.Fields.Count == 1)
         {
@@ -450,6 +592,12 @@ internal sealed class ExpressionResolver(ElementBuilder element, ElementId? tabl
             {
                 // PostgreSQL drops a check or an index with its columns, but not a generated column.
                 context.AddDependency(element.Id, found.Id, element.Id.Kind != ColumnKind.KindId ? DependencyKind.Automatic : DependencyKind.Normal, location: element.Origin);
+
+                // PostgreSQL keeps constants of this type in the expression: a new version of the type needs a new expression.
+                if (found.Get(ColumnKind.Type) is { } type && FindOwner(type) is { } owner && !owner.Id.Equals(table))
+                {
+                    context.AddDependency(element.Id, owner.Id, location: element.Origin);
+                }
             }
 
             Replace(column.Fields, new(name.Name));
@@ -474,9 +622,9 @@ internal sealed class ExpressionResolver(ElementBuilder element, ElementId? tabl
 
     private void ResolveCollation(CollateClause collate)
     {
-        if (ResolveCollation(NameOf(collate.Collname).ToString()) is { } collation)
+        if (FindCollation(NameOf(collate.Collname).ToString()) is var collation && collation is not { Parts: [CatalogPack.SystemSchema, "default"] })
         {
-            Replace(collate.Collname, QualifiedName.Parse(collation));
+            Replace(collate.Collname, collation);
         }
     }
 
@@ -502,6 +650,8 @@ internal sealed class ExpressionResolver(ElementBuilder element, ElementId? tabl
             Report(UnknownRelation, ExpressionMessages.PGDT2014(name));
         }
     }
+
+    private static bool IsValue(ColumnRef column) => column.Fields is [{ String.Sval: Value }];
 
     private void Report(DiagnosticDescriptor descriptor, Core.Messages.Message message) => context.Diagnostics.Add(new(descriptor, element.Origin, message));
 

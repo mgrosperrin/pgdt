@@ -121,8 +121,9 @@ public sealed class DeploymentScript
         var problems = new List<Diagnostic>();
         List<(ScriptStepKind Kind, Message Description, ImmutableArray<string> Statements, Operation? Operation, string? Text, ImmutableArray<string> Values)> parts =
         [
+            .. plan.Operations.Take(plan.FirstCount).Select(Step),
             .. content.PreDeploymentScripts.Select(file => Read(file, ScriptStepKind.PreDeployment, DeploymentMessages.StepPreDeployment(file.Path))),
-            .. plan.Operations.Select(operation => (ScriptStepKind.Operation, operation.Description, ImmutableArray.Create(operation.Sql), (Operation?)operation, (string?)null, ImmutableArray<string>.Empty)),
+            .. plan.Operations.Skip(plan.FirstCount).Select(Step),
             .. content.PostDeploymentScripts.Select(file => Read(file, ScriptStepKind.PostDeployment, DeploymentMessages.StepPostDeployment(file.Path))),
         ];
         problems.AddRange(undefined.Select(name => new Diagnostic(UndefinedVariable, null, DeploymentMessages.PGDT4008(name))));
@@ -148,7 +149,12 @@ public sealed class DeploymentScript
                 : [];
             for (var index = 0; index <= parts.Count; index++)
             {
-                if (index == content.PreDeploymentScripts.Length)
+                if (index == plan.FirstCount && index > 0 && isOpen)
+                {
+                    Close();
+                }
+
+                if (index == plan.FirstCount + content.PreDeploymentScripts.Length)
                 {
                     // Not before: these scripts can save the data, and can also add some.
                     foreach (var (operation, number) in guards)
@@ -172,12 +178,15 @@ public sealed class DeploymentScript
 
         return new(Header(plan, content, parts.Count, used), steps.ToImmutable(), catalog);
 
+        static (ScriptStepKind, Message, ImmutableArray<string>, Operation?, string?, ImmutableArray<string>) Step(Operation operation) =>
+            (ScriptStepKind.Operation, operation.Description, [operation.Sql], operation, null, []);
+
         IEnumerable<string> Guard(Operation operation, int number)
         {
             // Until the end of the transaction, so that nobody adds data between the check and the change.
-            if (operation.DataLossTable is { } table && mode == TransactionMode.Single)
+            if (!operation.DataLossTables.IsEmpty && mode == TransactionMode.Single)
             {
-                yield return $"LOCK TABLE {table.ToSql()} IN ACCESS EXCLUSIVE MODE";
+                yield return $"LOCK TABLE {string.Join(", ", operation.DataLossTables.Select(table => table.ToSql()))} IN ACCESS EXCLUSIVE MODE";
             }
 
             yield return DataLossCheck(operation, number, catalog);
@@ -200,7 +209,7 @@ public sealed class DeploymentScript
 
             statements.AddRange(sql.Select(statement => new ScriptStatement(statement)));
             steps.Add(step with { Statements = statements.ToImmutable() });
-            if (isOpen && mode == TransactionMode.PerBatch)
+            if (isOpen && mode == TransactionMode.PerBatch && step.Operation is not { JoinsNext: true })
             {
                 Close();
             }
@@ -356,6 +365,11 @@ public sealed class DeploymentScript
         {
             // Not their values: they are in the text already, and one can be a secret.
             lines.Add($"Variables: {string.Join(", ", variables)}");
+        }
+
+        if (plan.FirstCount > 0)
+        {
+            lines.Add("The first steps are committed before the others. If one of these fails, the first steps stay applied.");
         }
 
         if (plan.Operations.Any(operation => operation.NonTransactional))

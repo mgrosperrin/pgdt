@@ -18,14 +18,15 @@ flowchart LR
 1. **Choose.** What only the Target has is kept (`DeploymentPlan.Kept`), unless `dropObjectsNotInSource`. This is about top-level elements only: a kind of children decides for its own parts, as the columns of a table will.
 2. **Ask the kinds** for the operations of each Difference (`PlanningContext.Plan`).
 3. **Create dependents again.** When an operation breaks what depends on its element, each dependent is dropped before and created after, and so on until nothing changes. A dependent that has its own change, and does not need the element any more, only has to change first. One that is not in the Source, or that the user left out, is an error (PGDT4003). What belongs to a dropped element (a `DependencyKind.Automatic` dependency, such as the sequence of a `serial` column) goes with it: the plan has no step for it, does not say that it is kept, and changes what uses it first. One that the Source keeps is separated before and attached again after: the planner plans the properties that reference the dropped element as if they had changed (`DeploymentPlanner.Separate`).
-4. **Check names** (PGDT4005) and Unverifiable properties.
-5. **Order** (`OperationOrdering`).
+4. **Replace side by side** what cannot change and holds data, such as a type ([ADR 0015](../adr/0015-types-are-replaced-side-by-side.md)): when `MustReplace` says so and the kind has a `SetAside`, the old version gets another name, the new one is created, the dependents move to it (`GetReattached`, for the properties that can) or are created again, and the old version is dropped. When the values can only follow by their place, as in a composite type, the new version is first created as `ReplacedElement.Transitional`, with the shape of the old one, and `Completion` brings it to the Source once nothing uses the old one. All of this is one unit: `Operation.JoinsNext` keeps the operations from the first to the last in the same transaction, also with `perBatch`, because half a replacement cannot be published again. A kind that returns `null` is dropped and created as usual.
+5. **Check names** (PGDT4005) and Unverifiable properties.
+6. **Order** (`OperationOrdering`).
 
 A dependent is created again with a `Difference` whose `Recreation` says why. `PlanningContext.Plan` turns it into a drop from the Target and a creation from the Source, children and facets included, so a kind has nothing to do.
 
 ### Order
 
-The phase comes first, and no rule crosses it: `Early`, `Main`, `Late`, `Last`. This is what makes foreign keys work: a cycle between two tables has no rule inside `Main`.
+The phase comes first, and no rule crosses it: `First`, `Early`, `Main`, `Late`, `Last`. What is in `First` is committed before the rest, pre-deployment scripts included. This is what makes foreign keys work: a cycle between two tables has no rule inside `Main`.
 
 | Rule | From |
 |---|---|
@@ -42,11 +43,12 @@ A cycle that remains is an error with its members (PGDT4004).
 
 | Property | Set it when |
 |---|---|
-| `Phase` | `Early` for a foreign key that goes, `Late` for one that comes. `Last` for what takes long and can fail alone, such as a concurrent build ([ADR 0014](../adr/0014-concurrent-builds-come-last.md)): nothing else may need it. Otherwise leave `Main` |
+| `Phase` | `First` for what others can only use once it is committed, such as a new value of an enumeration: it stays if the rest fails. `Early` for a foreign key that goes, `Late` for one that comes. `Last` for what takes long and can fail alone, such as a concurrent build ([ADR 0014](../adr/0014-concurrent-builds-come-last.md)): nothing else may need it. Otherwise leave `Main` |
 | `BreaksDependents` | PostgreSQL refuses the change while something uses the element, such as the type of a column that a view shows. Always true for a `Drop` |
 | `DataLoss` | It can destroy stored data. The Message says what |
 | `DataLossCondition` | An SQL condition can tell whether there is data. It uses the names of the **Target**, because it runs before the first operation, and must work with an empty `search_path`. Without it, PGDT supposes that there is |
-| `DataLossTable` | The condition reads a table. In one transaction, the deployment locks it before it looks |
+| `DataLossTables` | The tables that the condition reads: the one of a column, and those that hold its rows in a column of their own. In one transaction, the deployment locks them before it looks |
+| `Refusal` | The operation is possible, but the user must ask for it with an option. The Diagnostic says which. The plan then has errors |
 | `Roles` | The statement names roles. They are checked before anything runs (ADR 0004) |
 | `NonTransactional` | PostgreSQL refuses it in a transaction |
 | `RequiresExclusiveLock` | It stops all use of the table for a time that grows with the data |
@@ -60,7 +62,7 @@ Its description has no final period, because it is also a title. Rules for `Sql`
 
 - It is an artifact and not a screen: always in English, the same bytes on every machine. Its comments are the English texts of the Messages.
 - The preparation, step 0, has the settings and the check of the roles.
-- One guard for each operation with `DataLoss` comes after the pre-deployment scripts and before the first operation: these scripts can save the data, and can also add some. In one transaction, it locks the `DataLossTable` first. With `perBatch` or `none`, someone else can still write between the guard and the operation.
+- One guard for each operation with `DataLoss` comes after the pre-deployment scripts and before the first operation: these scripts can save the data, and can also add some. In one transaction, it locks the `DataLossTables` first. With `perBatch` or `none`, someone else can still write between the guard and the operation.
 - `-- pgdt: step N/M` marks each step. The number is the one of the report, of the progress and of errors.
 - A name in a comment goes through `OneLine`: a line break in it would end the comment.
 - User scripts are kept as written, except variables. They cannot control the transaction (PGDT4012).
@@ -79,7 +81,7 @@ They run after planning, and not before as the plan of step 09 said: both checks
 - It runs the statements of the script one by one, and tells which step starts.
 - After a failure, or when the user stops it, it cancels the open transaction, and says what stays applied (PGDT4010). A guard that finds data gives PGDT4002.
 - Npgsql cuts a command at each semicolon. A `CREATE` with one inside, such as a function with `BEGIN ATOMIC`, runs from a `DO` block.
-- A trial (`--dry-run`) is one transaction around everything, cancelled at the end. It skips what cannot run in one (PGDT4011).
+- A trial (`--dry-run`) is one transaction around everything, cancelled at the end. It skips what cannot run in one (PGDT4011), and stops with a warning when a step needs a new value of an enumeration (PGDT4015).
 
 ## Tests
 

@@ -64,18 +64,17 @@ public static class CatalogResolution
 
     private static CatalogAnswer<T> First<T>(QualifiedName name, IEnumerable<string> searchPath, Func<QualifiedName, CatalogAnswer<T>> find)
     {
-        var isComplete = true;
+        var all = new CatalogAnswer<T>([], IsComplete: true);
         foreach (var candidate in Candidates(name, searchPath))
         {
-            var answer = find(candidate);
-            isComplete &= answer.IsComplete;
-            if (answer.IsFound)
+            all = all.Add(find(candidate));
+            if (all.IsFound)
             {
-                return answer with { IsComplete = isComplete };
+                break;
             }
         }
 
-        return new([], isComplete);
+        return all;
     }
 
     private static CatalogAnswer<T> All<T>(QualifiedName name, IEnumerable<string> searchPath, Func<QualifiedName, CatalogAnswer<T>> find) =>

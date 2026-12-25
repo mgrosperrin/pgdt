@@ -1,0 +1,14 @@
+{
+  "$schema": "../../../../docs/schemas/template.schema.json",
+  "name": "PostgreSQL Enumeration",
+  "description": "A script that defines a type with a short list of values.",
+  "kind": "enum",
+  "defaultName": "order_status",
+  "parameters": [
+    {
+      "name": "schema",
+      "description": "The schema of the type.",
+      "default": "public"
+    }
+  ]
+}

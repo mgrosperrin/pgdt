@@ -6,6 +6,7 @@ using PGDT.Core.Modeling;
 using PGDT.Elements.Constraints;
 using PGDT.Elements.Expressions;
 using PGDT.Elements.Tables;
+using PGDT.Elements.Types;
 
 namespace PGDT.Elements.Indexes;
 
@@ -24,10 +25,8 @@ internal sealed class IndexResolver(ElementBuilder element, ResolutionContext co
     /// <summary>PGDT2026: an index method that does not exist.</summary>
     public static readonly DiagnosticDescriptor UnknownMethod = new("PGDT2026", DiagnosticSeverity.Error);
 
-    private const string DefaultCollation = $"{CatalogPack.SystemSchema}.default", BinaryCollation = $"{CatalogPack.SystemSchema}.\"C\"";
-
-    private readonly ICatalog _catalog = context.Services.Get<ICatalog>();
-    private readonly OperatorClasses _operatorClasses = new(context.Services.Get<ICatalog>(), context.Options.SearchPath);
+    private readonly ProjectCatalog _catalog = new(element, context);
+    private readonly OperatorClasses _operatorClasses = new(new ProjectCatalog(element, context), context.Options.SearchPath);
     private readonly ExpressionResolver _expressions = new(element, context.Parent!.Id, context, mustBeImmutable: true);
     private readonly ElementId _table = context.Parent!.Id;
 
@@ -115,9 +114,8 @@ internal sealed class IndexResolver(ElementBuilder element, ResolutionContext co
     }
 
     /// <summary>The collation that a column has when nothing else is said.</summary>
-    private string CollationOf(Element column) => column.Get(ColumnKind.Collation) is { } written
-        ? _expressions.FindCollation(written).ToString()
-        : column.Get(ColumnKind.Type) == "name" ? BinaryCollation : DefaultCollation;
+    private string CollationOf(Element column) =>
+        (column.Get(ColumnKind.Collation) is { } written ? _expressions.FindCollation(written) : _expressions.CollationOf(column.Get(ColumnKind.Type)!)).ToString();
 
     private IndexKey ResolveOperatorClass(IndexKey key, string method, string? type)
     {
@@ -134,6 +132,7 @@ internal sealed class IndexResolver(ElementBuilder element, ResolutionContext co
 
         var name = QualifiedName.Parse(key.OperatorClass);
         var answer = _operatorClasses.Find(method, name);
+        _catalog.Use(answer);
         if (!answer.IsFound)
         {
             if (answer.IsAbsent)

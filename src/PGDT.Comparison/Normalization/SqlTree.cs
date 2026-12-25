@@ -154,6 +154,12 @@ public sealed record SqlTree(string Label, string? Value, ImmutableArray<SqlTree
                 var digits = constant.Bsval.Bsval;
                 return ConvertCast(new(Literal, digits[0] == 'x' ? string.Concat(digits[1..].Select(digit => System.Convert.ToInt32(digit.ToString(), 16).ToString("b4", CultureInfo.InvariantCulture))) : digits[1..], []), "bit");
 
+            // (a[1]).b is one path, but (a[1])[2] is not a[1][2].
+            case A_Indirection { Arg.AIndirection: { } inner } outer when (inner.Indirection[^1].AIndices is null || outer.Indirection[0].AIndices is null) && inner.Indirection.Count > 0:
+                var path = new A_Indirection { Arg = inner.Arg };
+                path.Indirection.AddRange([.. inner.Indirection, .. outer.Indirection]);
+                return Convert(path);
+
             case CollateClause collate:
                 return new(nameof(CollateClause), null, [new("arg", null, [Convert(collate.Arg)]), new(Collation, NameOf(collate.Collname), [])]);
 
@@ -163,6 +169,10 @@ public sealed record SqlTree(string Label, string? Value, ImmutableArray<SqlTree
 
             case FuncCall function:
                 return new(nameof(FuncCall), null, [new(Name, NameOf(function.Funcname), []), .. Fields(function, FuncCall.FuncnameFieldNumber, FuncCall.FuncformatFieldNumber)]);
+
+            // ROW(1, 2) is (1, 2).
+            case RowExpr row:
+                return new(nameof(RowExpr), null, [.. Fields(row, RowExpr.RowFormatFieldNumber)]);
 
             case BoolExpr { Boolop: BoolExprType.AndExpr or BoolExprType.OrExpr } boolean:
                 return Combine(boolean.Boolop.ToString(), boolean.Args.Select(Convert));

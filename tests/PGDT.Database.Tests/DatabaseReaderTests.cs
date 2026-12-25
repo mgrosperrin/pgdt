@@ -133,7 +133,7 @@ public class DatabaseReaderTests(PostgresFixture postgres)
             CREATE EXTENSION postgres_fdw;
             CREATE PUBLICATION changes; CREATE FOREIGN DATA WRAPPER fdw; CREATE SERVER other FOREIGN DATA WRAPPER fdw; CREATE USER MAPPING FOR public SERVER other;
             CREATE FUNCTION public.f() RETURNS event_trigger LANGUAGE plpgsql AS 'BEGIN END'; CREATE EVENT TRIGGER watch ON ddl_command_end EXECUTE FUNCTION public.f();
-            CREATE TYPE public.pair AS (a int); CREATE CAST (public.pair AS text) WITH INOUT; ALTER DEFAULT PRIVILEGES GRANT SELECT ON TABLES TO public;
+            CREATE TYPE public.shell; CREATE TYPE public.pair AS (a int); CREATE CAST (public.pair AS text) WITH INOUT; ALTER DEFAULT PRIVILEGES GRANT SELECT ON TABLES TO public;
             CREATE SCHEMA other; CREATE TYPE other.span AS RANGE (subtype = int4); ALTER DEFAULT PRIVILEGES IN SCHEMA other GRANT SELECT ON TABLES TO public;
             """, Token);
 

@@ -56,6 +56,11 @@
       "default": false,
       "description": "Create the indexes of existing tables without stopping those who write in them."
     },
+    "replaceEnums": {
+      "type": "boolean",
+      "default": false,
+      "description": "Create an enumeration again, and convert the columns that use it, when values go or move."
+    },
     "onUnverifiable": {
       "enum": ["warn", "ignore", "fail"],
       "default": "warn",

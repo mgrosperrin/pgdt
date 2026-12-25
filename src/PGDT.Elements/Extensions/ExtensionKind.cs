@@ -197,7 +197,7 @@ public sealed class ExtensionKind : ICatalogSource, IStatementBinder, IImplicitE
 
         // The catalog of a new database already has the default one.
         return schemas.Where(extension => extension.Key != CatalogPacks.DefaultExtension).Select(extension =>
-            extensions.Find(extension.Key)?.Load(extension.Value, schemas) ?? (ICatalog)UnknownCatalog.Instance);
+            extensions.Find(extension.Key)?.Load(extension.Value, schemas) ?? (ICatalog)UnknownCatalog.ForExtension(extension.Key));
     }
 
     /// <inheritdoc />

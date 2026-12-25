@@ -59,6 +59,7 @@ public sealed class DeploymentReport(IMessageCatalog catalog, CultureInfo cultur
                 writer.WriteString("element", operation.Element.ToString());
                 writer.WriteString("sql", operation.Sql);
                 writer.WriteBoolean("nonTransactional", operation.NonTransactional);
+                writer.WriteBoolean("committedFirst", operation.Phase == OperationPhase.First);
                 writer.WriteBoolean("exclusiveLock", operation.RequiresExclusiveLock);
                 WriteOptional("reason", operation.Reason);
                 WriteOptional("dataLoss", operation.DataLoss);
@@ -136,8 +137,9 @@ public sealed class DeploymentReport(IMessageCatalog catalog, CultureInfo cultur
     }
 
     private IEnumerable<(int Number, ScriptStepKind Kind, Message Description, Operation? Operation)> Steps() =>
-        content.PreDeploymentScripts.Select(file => (ScriptStepKind.PreDeployment, DeploymentMessages.StepPreDeployment(file.Path), (Operation?)null))
-            .Concat(Plan.Operations.Select(operation => (ScriptStepKind.Operation, operation.Description, (Operation?)operation)))
+        Plan.Operations.Take(Plan.FirstCount).Select(operation => (ScriptStepKind.Operation, operation.Description, (Operation?)operation))
+            .Concat(content.PreDeploymentScripts.Select(file => (ScriptStepKind.PreDeployment, DeploymentMessages.StepPreDeployment(file.Path), (Operation?)null)))
+            .Concat(Plan.Operations.Skip(Plan.FirstCount).Select(operation => (ScriptStepKind.Operation, operation.Description, (Operation?)operation)))
             .Concat(content.PostDeploymentScripts.Select(file => (ScriptStepKind.PostDeployment, DeploymentMessages.StepPostDeployment(file.Path), (Operation?)null)))
             .Select((step, index) => (index + 1, step.Item1, step.Item2, step.Item3));
 
@@ -169,6 +171,7 @@ public sealed class DeploymentReport(IMessageCatalog catalog, CultureInfo cultur
             [
                 operation.Reason,
                 operation.DataLoss,
+                operation.Phase == OperationPhase.First ? DeploymentMessages.PlanReportFirst() : null,
                 operation.NonTransactional ? DeploymentMessages.PlanReportNonTransactional() : null,
                 operation.RequiresExclusiveLock ? DeploymentMessages.PlanReportExclusiveLock() : null,
             ];

@@ -32,6 +32,12 @@ public sealed record TakenName(string Scope, QualifiedName Name, bool IsExclusiv
     /// table, but its name is one of the schema.
     /// </summary>
     public bool IsOwnName { get; init; }
+
+    /// <summary>
+    /// Whether what uses the name uses the element, as a column whose type is the one of the rows of a table. Then
+    /// <see cref="SymbolTable"/> finds the element by it.
+    /// </summary>
+    public bool IsReference { get; init; }
 }
 
 /// <summary>A family of database objects: what its elements look like.</summary>
@@ -71,6 +77,11 @@ public interface IElementKind : IElementPart
         ArgumentNullException.ThrowIfNull(id);
         return id.Name.Parts.Length > 1 ? id.Name.Parts[0] : null;
     }
+
+    /// <summary>
+    /// The place among the parts of the same kind, when PostgreSQL keeps the order in which they are added, as for columns.
+    /// </summary>
+    long GetPlace(Element element) => 0;
 
     /// <summary>
     /// Whether a new database already has an element, such as the schema <c>public</c>. A project does not have to say

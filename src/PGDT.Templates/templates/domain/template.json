@@ -1,0 +1,14 @@
+{
+  "$schema": "../../../../docs/schemas/template.schema.json",
+  "name": "PostgreSQL Domain",
+  "description": "A script that defines a type with conditions on its values.",
+  "kind": "domain",
+  "defaultName": "email",
+  "parameters": [
+    {
+      "name": "schema",
+      "description": "The schema of the domain.",
+      "default": "public"
+    }
+  ]
+}

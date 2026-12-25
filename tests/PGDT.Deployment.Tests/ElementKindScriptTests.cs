@@ -9,6 +9,7 @@ using PGDT.Elements.Indexes;
 using PGDT.Elements.Schemas;
 using PGDT.Elements.Sequences;
 using PGDT.Elements.Tables;
+using PGDT.Elements.Types;
 using PGDT.Text;
 
 namespace PGDT.Deployment.Tests;
@@ -144,6 +145,44 @@ public sealed class ElementKindScriptTests
 
         Snapshot.Sql(Script(Source, Target, rename));
         Snapshot.Sql(Script(Source, Target, options => options.With(IndexKind.CreateConcurrently, true), rename), "concurrent");
+    }
+
+    [Fact]
+    public void Types()
+    {
+        const string Source = """
+            CREATE SCHEMA app;
+            CREATE TYPE app.added AS ENUM ('first', 'a', 'b', 'it''s'); COMMENT ON TYPE app.added IS 'x';
+            CREATE TYPE app.replaced AS ENUM ('b', 'c');
+            CREATE TYPE app.address AS (street text, city varchar(20) COLLATE "C"); COMMENT ON COLUMN app.address.city IS 'x';
+            CREATE TYPE app.sized AS (a bigint, b text);
+            CREATE TYPE app.span AS RANGE (SUBTYPE = float8, SUBTYPE_DIFF = float8mi, MULTIRANGE_TYPE_NAME = app.spans);
+            CREATE DOMAIN app.positive AS int DEFAULT 2 NOT NULL CONSTRAINT above CHECK (VALUE > 1); COMMENT ON CONSTRAINT above ON DOMAIN app.positive IS 'y';
+            CREATE DOMAIN app.amount AS numeric(9, 2) CONSTRAINT sign CHECK (VALUE >= 0);
+            CREATE DOMAIN app.new_name AS text;
+            CREATE TABLE app.t (
+                id int, a app.added DEFAULT 'first', r app.replaced DEFAULT 'b', rs app.replaced[], s app.sized, sp app.span, p app.positive, m app.amount DEFAULT 1,
+                CONSTRAINT not_c CHECK (r <> 'c'));
+            CREATE INDEX by_r ON app.t (r);
+            """;
+        const string Target = """
+            CREATE SCHEMA app;
+            CREATE TYPE app.added AS ENUM ('a', 'b');
+            CREATE TYPE app.replaced AS ENUM ('a', 'b', 'c');
+            CREATE TYPE app.address AS (street text, number int);
+            CREATE TYPE app.sized AS (b text, a int);
+            CREATE TYPE app.span AS RANGE (SUBTYPE = float8);
+            CREATE DOMAIN app.positive AS int CONSTRAINT above CHECK (VALUE > 0);
+            CREATE DOMAIN app.amount AS int CONSTRAINT sign CHECK (VALUE >= 0);
+            CREATE DOMAIN app.old_name AS text; CREATE TYPE app.dropped AS ENUM ();
+            CREATE TABLE app.t (
+                id int, a app.added, r app.replaced DEFAULT 'b', rs app.replaced[], s app.sized, sp app.span, p app.positive, m app.amount DEFAULT 1,
+                CONSTRAINT not_c CHECK (r <> 'c'));
+            CREATE INDEX by_r ON app.t (r);
+            """;
+
+        Snapshot.Sql(Script(Source, Target, options => options.With(EnumKind.ReplaceEnums, true),
+            (DomainKind.IdOf(new("app", "old_name")), DomainKind.IdOf(new("app", "new_name")))));
     }
 
     private static string Script(string source, string target, params (ElementId From, ElementId To)[] renames) => Script(source, target, options => options, renames);

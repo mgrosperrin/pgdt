@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using PGDT.Core.Diagnostics;
 using PGDT.Core.Messages;
 using PGDT.Core.Modeling;
 using PGDT.Core.Options;
@@ -108,6 +109,21 @@ public interface IRiskAssessor : IElementPart
 {
     /// <summary>The risks of a Difference, without those of its children, which are asked for separately.</summary>
     IEnumerable<DifferenceRisk> AssessRisks(Difference difference, ComparisonContext context);
+}
+
+/// <summary>Something wrong between the two sides that no Difference shows.</summary>
+/// <param name="Element">The element of the Source that it is about. When the options leave it out, nobody hears of it.</param>
+/// <param name="Diagnostic">What is wrong.</param>
+public sealed record ComparisonProblem(ElementId Element, Diagnostic Diagnostic);
+
+/// <summary>Knows when an element cannot be the same on both sides, or cannot become so, although nothing in it shows it.</summary>
+public interface IComparisonGuard : IElementPart
+{
+    /// <summary>
+    /// What is wrong. Asked for each element that both sides have, even without a Difference or when the options leave it
+    /// out: others can use it.
+    /// </summary>
+    IEnumerable<ComparisonProblem> Check(Element source, Element target, ComparisonContext context);
 }
 
 /// <summary>Compares the values of all properties that have the same <see cref="PropertyComparison"/>.</summary>

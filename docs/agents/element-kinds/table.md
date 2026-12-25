@@ -27,7 +27,7 @@ Code: `src/PGDT.Elements/Sequences`, `Tables` and `Expressions`. For users: [seq
 - A text in a default value is read as a value of the type of the column: `DEFAULT '7'` on an `integer` is stored as `7`. `ColumnKind.Compare` adds the cast on both sides.
 - `'-12.50'::numeric` and `'3000000000'::bigint` are how PostgreSQL writes numbers that it does not read as `integer`: `SqlTree` makes both the same.
 - When the type of the column changes too, a default value that nobody can compare is different: the plan sets it again anyway.
-- **`DEFAULT NULL` is no default value**, on both sides. PostgreSQL stores it when the constant has another type than the column. To do with domains: it then hides the default value of the domain.
+- **`DEFAULT NULL` is no default value**, on both sides. PostgreSQL stores it when the constant has another type than the column. With a domain, it stays: it hides the default value of the domain.
 - `DEFAULT` accepts only simple expressions without parentheses: write it with `ColumnKind.DefaultOf`.
 
 ## Copies (`LIKE`)

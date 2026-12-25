@@ -12,9 +12,32 @@ namespace PGDT.Comparison.Normalization;
 /// <param name="Result">The type that the expression is converted to, such as the one of the column that a default value is for.</param>
 public sealed record ExpressionTypes(IReadOnlyDictionary<string, string> Columns, string? Result = null)
 {
+    /// <summary>
+    /// The type that operators and functions see: the one under a domain, or the type itself. PostgreSQL converts a value
+    /// of a domain before it does anything with it.
+    /// </summary>
+    public Func<string, string> BaseOf { get; init; } = type => type;
+
+    /// <summary>
+    /// The type of the bounds of a range that is not one of PostgreSQL, or the range of its multirange, and
+    /// <see langword="null"/> for any other type.
+    /// </summary>
+    public Func<string, RangeContent?> RangeOf { get; init; } = _ => null;
+
+    /// <summary>The attributes of a composite type, in order, with their types; nothing for any other type.</summary>
+    public Func<string, ImmutableArray<(string Name, string Type)>> AttributesOf { get; init; } = _ => [];
+
+    /// <summary>Whether a type is an enumeration: two of its values are the same when their texts are.</summary>
+    public Func<string, bool> IsEnum { get; init; } = _ => false;
+
     /// <summary>No column.</summary>
     public static ExpressionTypes None { get; } = new(ImmutableDictionary<string, string>.Empty);
 }
+
+/// <summary>What a range or a multirange has inside.</summary>
+/// <param name="Element">The type of the bounds of a range, or the range of a multirange, as PostgreSQL writes it.</param>
+/// <param name="IsMultirange">Whether it is a multirange.</param>
+public sealed record RangeContent(string Element, bool IsMultirange);
 
 /// <summary>
 /// Removes the casts that PostgreSQL adds, or could have added. For each operator and function, it finds the types that
@@ -36,13 +59,25 @@ internal sealed class AddedCasts(ExpressionTypes types)
     {
         ArgumentNullException.ThrowIfNull(tree);
 
+        return types.Result is null ? Convert(tree, null) : Store(tree, types.Result);
+    }
+
+    /// <summary>An expression whose value goes in a column or in an attribute.</summary>
+    private SqlTree Store(SqlTree tree, string type)
+    {
+        // The values get the type of the cast, which says more than the one of the column.
+        if (tree.Label == SqlTree.Cast && IsArray(tree.Children[0]))
+        {
+            return Convert(tree, null);
+        }
+
         // First to the length of the column, then to its type.
-        foreach (var result in types.Result is { } type ? new[] { type, Base(type) }.Distinct() : [])
+        foreach (var result in new[] { type, Base(type) }.Distinct())
         {
             tree = tree.Label == SqlTree.Cast && tree.Children[1].Value == result ? tree.Children[0] : tree;
         }
 
-        return Convert(tree, types.Result is null ? null : Base(types.Result));
+        return Convert(tree, Base(type));
     }
 
     /// <param name="tree">The tree.</param>
@@ -63,20 +98,32 @@ internal sealed class AddedCasts(ExpressionTypes types)
             }
 
             // ARRAY['a']::text[] is ARRAY['a'::text].
-            return IsArray(value) && ElementOf(type) is { } element && element == Base(element) && value.Children is [{ Children: var values }] && values.All(IsUntyped)
-                ? Array(values, element)
-                : tree with { Children = [Convert(value, null), tree.Children[1]] };
+            if (IsArray(value) && ElementOf(type) is { } element && element == Base(element) && value.Children is [{ Children: var values } list])
+            {
+                var written = tree.Children[1];
+                return Convert(value with { Children = [list with { Children = [.. values.Select(item => tree with { Children = [item, IsArray(item) ? written : written with { Value = element }] })] }] }, null);
+            }
+
+            // To the type under a domain, then to the domain.
+            var under = types.BaseOf(type);
+            return tree with { Children = [Convert(value, under == type ? null : Base(under)), tree.Children[1]] };
         }
 
         // What is between quotes only means something with its type.
         if (tree.Label == SqlTree.Literal)
         {
-            return target is null ? tree : SqlTree.ConvertCast(tree, target);
+            return target is null || types.IsEnum(target) ? tree : SqlTree.ConvertCast(tree, target);
         }
 
         if (IsArray(tree) && tree.Children is [{ Children: var items }])
         {
             return Array(items, CommonType(items) ?? (items.All(IsUntyped) ? Text : null));
+        }
+
+        // Each value of a row has the type of its attribute.
+        if (tree.Label == nameof(RowExpr) && target is not null && types.AttributesOf(types.BaseOf(target)) is { IsEmpty: false } attributes && Under(tree, "args").Length <= attributes.Length)
+        {
+            return tree with { Children = [.. tree.Children.Select(child => child.Label != "args" ? child : child with { Children = [.. child.Children.Zip(attributes, (value, attribute) => Store(value, attribute.Type))] })] };
         }
 
         if (tree.Label == nameof(CollateClause))
@@ -90,7 +137,14 @@ internal sealed class AddedCasts(ExpressionTypes types)
                 return Operator(tree, name, symbol, operands);
 
             case [{ Label: SqlTree.Name, Value: { } function } name, { Label: "args" } arguments, .. var others] when tree.Label == nameof(FuncCall):
-                var signature = FindFunction(function, [.. arguments.Children.Select(TypeOf)])?.CallArguments.Select(argument => Display(argument.Type)).ToImmutableArray();
+                if (RangeOf(function) is { IsMultirange: true } && arguments.Children is [var list] && IsArray(list) && others.Any(IsVariadic))
+                {
+                    // The ranges, as nearly everybody writes them.
+                    return Convert(tree with { Children = [name, arguments with { Children = list.Children[0].Children }, .. others.Where(child => !IsVariadic(child))] }, target);
+                }
+
+                ImmutableArray<string?> given = [.. arguments.Children.Select(TypeOf)];
+                var signature = SignatureOfRange(function, given) ?? FindFunction(function, given)?.CallArguments.Select(argument => Display(argument.Type)).ToImmutableArray();
                 var targets = TargetsOf(signature, arguments.Children);
                 return tree with
                 {
@@ -135,7 +189,20 @@ internal sealed class AddedCasts(ExpressionTypes types)
             var (values, converted) = list.Label == SqlTree.Cast && IsArray(list.Children[0]) ? (list.Children[0], ElementOf(list.Children[1].Value!)) : (list, null);
             if (!IsArray(values) || values.Children is not [{ Children: var items }])
             {
-                return With(tree, child => Convert(child, null));
+                // Each item is compared as a value of the type under its domain.
+                var content = TypeOf(list) switch { Untyped => TypeOf(left), { } array => ElementOf(array), _ => null };
+                var chosen = content is null or Untyped ? [] : TargetsOf(FindOperator(symbol, [TypeOf(left), content]), [left, list]);
+                return chosen is [{ } first, { } second]
+                    ? tree with { Children = [Typed(name, chosen), Convert(left, first), Convert(list, second + "[]")] }
+                    : With(tree, child => Convert(child, null));
+            }
+
+            // A conversion that PostgreSQL would not make by itself can change the values: ARRAY[1.5]::integer[].
+            if (converted is not null && CommonType(items) is { } given && given != converted && !IsImplicit(given, converted))
+            {
+                var written = list.Children[1] with { Value = converted };
+                items = [.. items.Select(item => list with { Children = [item, written] })];
+                values = values with { Children = [values.Children[0] with { Children = items }] };
             }
 
             var isIn = converted is null && (values.Label == SqlTree.InList || items.All(item => item.Label == SqlTree.Integer));
@@ -160,12 +227,38 @@ internal sealed class AddedCasts(ExpressionTypes types)
     /// <summary>The types to which PostgreSQL converts operands or arguments.</summary>
     private ImmutableArray<string?> TargetsOf(ImmutableArray<string>? signature, ImmutableArray<SqlTree> operands)
     {
-        return signature is { } found ? [.. found.Select(type => Certain(type) ?? Actual(found, type))] : [];
-
-        // The same name, such as anyarray, is the same type everywhere.
-        string? Actual(ImmutableArray<string> signature, string any) =>
-            operands.Where((_, index) => signature[index] == any).Select(TypeOf).Where(type => type != Untyped).Distinct().ToList() is [{ } only] ? only : null;
+        return signature is { } found ? [.. found.Select(type => Actual(type, found, [.. operands.Select(TypeOf)]))] : [];
     }
+
+    /// <summary>The type that a parameter or a result has for these operands, or <see langword="null"/> when it is not certain.</summary>
+    private string? Actual(string type, ImmutableArray<string> signature, ImmutableArray<string?> operands)
+    {
+        // The same name, such as anyarray, is the same type everywhere.
+        return Certain(type) ?? Given(type) ?? type switch
+        {
+            "anyelement" => ContentOf(Given("anyrange") ?? ContentOf(Given("anymultirange"))) ?? ElementOf(Given("anyarray")),
+            "anycompatible" => ElementOf(Given("anycompatiblearray")),
+            "anyrange" => ContentOf(Given("anymultirange")),
+            _ => null,
+        };
+
+        string? Given(string any) => operands.Where((_, index) => signature[index] == any).Where(operand => operand != Untyped).Distinct().ToList() is [{ } only] ? only : null;
+
+        string? ContentOf(string? range) => range is null ? null : RangeOf(range)?.Element;
+    }
+
+    private RangeContent? RangeOf(string type) => types.RangeOf(type)
+        ?? (NameOf(type) is { } name && Catalog.FindTypes(name).Items is [{ Kind: CatalogTypeKind.Range or CatalogTypeKind.Multirange, Element: { } element } found]
+            ? new(Display(element), found.Kind == CatalogTypeKind.Multirange) : null);
+
+    /// <summary>A range type comes with functions that have its name, and take its bounds.</summary>
+    private ImmutableArray<string>? SignatureOfRange(string function, ImmutableArray<string?> arguments) => types.RangeOf(function) switch
+    {
+        { IsMultirange: false } range when arguments.Length is 2 => [range.Element, range.Element],
+        { IsMultirange: false } range when arguments.Length is 3 => [range.Element, range.Element, Text],
+        { IsMultirange: true } multirange => [.. arguments.Select(argument => ElementOf(argument) is null ? multirange.Element : multirange.Element + "[]")],
+        _ => null,
+    };
 
     /// <summary>A list of values: the type of the numbers in it changes nothing.</summary>
     private SqlTree Array(ImmutableArray<SqlTree> items, string? element)
@@ -180,6 +273,8 @@ internal sealed class AddedCasts(ExpressionTypes types)
     };
 
     private static SqlTree Typed(SqlTree name, ImmutableArray<string?> signature) => signature.IsEmpty ? name : name with { Value = $"{name.Value}({string.Join(',', signature)})" };
+
+    private static bool IsVariadic(SqlTree tree) => tree.Label == "func_variadic";
 
     private static bool IsArray(SqlTree tree) => tree.Label is SqlTree.InList or nameof(A_ArrayExpr);
 
@@ -204,7 +299,10 @@ internal sealed class AddedCasts(ExpressionTypes types)
     private static ImmutableArray<SqlTree> Under(SqlTree tree, string field) => [.. tree.Children.Where(child => child.Label == field).SelectMany(child => child.Children)];
 
     /// <summary>The type of an expression, without its length, or <see langword="null"/> when it is not certain.</summary>
-    private string? TypeOf(SqlTree tree) => WrittenType(tree) is { } type ? Base(type) : null;
+    private string? TypeOf(SqlTree tree) => WrittenType(tree) is { } type ? BaseType(type) : null;
+
+    /// <summary>The type under a domain, also for the items of an array.</summary>
+    private string BaseType(string type) => Base(types.BaseOf(type)) is var found && ElementOf(found) is { } item ? Base(types.BaseOf(item)) + "[]" : found;
 
     private string? WrittenType(SqlTree tree)
     {
@@ -237,14 +335,27 @@ internal sealed class AddedCasts(ExpressionTypes types)
                 return long.TryParse(tree.Value, CultureInfo.InvariantCulture, out _) ? "bigint" : Numeric;
             case SqlTree.Boolean or nameof(BoolExprType.AndExpr) or nameof(BoolExprType.OrExpr) or nameof(BoolExpr) or nameof(NullTest) or nameof(BooleanTest):
                 return Boolean;
+            case nameof(SQLValueFunction):
+                return tree.Children.FirstOrDefault(child => child.Label == "op")?.Value switch
+                {
+                    nameof(SQLValueFunctionOp.SvfopCurrentDate) => "date",
+                    nameof(SQLValueFunctionOp.SvfopCurrentTimestamp) => "timestamp with time zone",
+                    nameof(SQLValueFunctionOp.SvfopLocaltimestamp) => "timestamp without time zone",
+                    _ => null,
+                };
             case SqlTree.Column:
                 return QualifiedName.TryParse(tree.Value!, out var column) ? types.Columns.GetValueOrDefault(column.Name) : null;
             case nameof(CollateClause):
                 return Under(tree, "arg") is [var collated] ? TypeOf(collated) : null;
+            case nameof(A_Indirection):
+                return Under(tree, "arg") is [var whole] && TypeOf(whole) is { } outer ? Inside(outer, Under(tree, "indirection")) : null;
             case SqlTree.InList or nameof(A_ArrayExpr):
                 return tree.Children is [{ Children: var items }] && (CommonType(items) ?? (items.All(IsUntyped) ? Text : null)) is { } element ? element + "[]" : null;
             case nameof(FuncCall) when tree.Children is [{ Value: { } name }, ..]:
-                return FindFunction(name, [.. Under(tree, "args").Select(TypeOf)]) is { Returns: { } returned } ? Certain(Display(returned)) : null;
+                ImmutableArray<string?> given = [.. Under(tree, "args").Select(TypeOf)];
+                return SignatureOfRange(name, given) is not null ? name
+                    : FindFunction(name, given) is { Returns: { } returned } found ? Actual(Display(returned), [.. found.CallArguments.Select(argument => Display(argument.Type))], given)
+                    : null;
         }
 
         if (Results(tree) is { } results)
@@ -255,8 +366,28 @@ internal sealed class AddedCasts(ExpressionTypes types)
         return tree.Children is not [{ Label: SqlTree.Operator, Value: { } symbol }, .. var operands] ? null
             : tree.Label == nameof(A_Expr_Kind.AexprNullif) ? TypeOf(operands[0])
             : tree.Label != nameof(A_Expr_Kind.AexprOp) ? Boolean
-            : FindOperator(symbol, [.. operands.Select(TypeOf)]) is { } signature ? OperatorsOf(symbol, signature.Length).Where(item => SignatureOf(item).SequenceEqual(signature)).Select(item => Certain(Display(item.Result))).FirstOrDefault()
+            : FindOperator(symbol, [.. operands.Select(TypeOf)]) is { } signature ? OperatorsOf(symbol, signature.Length).Where(item => SignatureOf(item).SequenceEqual(signature))
+                .Select(item => Actual(Display(item.Result), signature, [.. operands.Select(TypeOf)])).FirstOrDefault()
             : null;
+    }
+
+    /// <summary>The type of <c>[1]</c> or <c>.name</c> after a value. An array with several dimensions has the same type as with one.</summary>
+    private string? Inside(string type, ImmutableArray<SqlTree> path)
+    {
+        string? inside = type;
+        for (var place = 0; place < path.Length && inside is not null; place++)
+        {
+            if (path[place].Label != nameof(A_Indices))
+            {
+                inside = path[place] is { Label: "String", Children: [{ Value: { } name }] } ? types.AttributesOf(Base(types.BaseOf(inside))).FirstOrDefault(attribute => attribute.Name == name).Type : null;
+            }
+            else if (place == path.Length - 1 || path[place + 1].Label != nameof(A_Indices))
+            {
+                inside = path[place].Children.Any(child => child.Label == "is_slice") ? null : ElementOf(Base(types.BaseOf(inside)));
+            }
+        }
+
+        return inside;
     }
 
     private const string Untyped = "unknown";
@@ -288,7 +419,7 @@ internal sealed class AddedCasts(ExpressionTypes types)
     }
 
     /// <summary>The types of the operands of the operator that PostgreSQL chooses.</summary>
-    private static ImmutableArray<string>? FindOperator(string symbol, ImmutableArray<string?> operands)
+    private ImmutableArray<string>? FindOperator(string symbol, ImmutableArray<string?> operands)
     {
         // A text between quotes gets the type of the other operand.
         ImmutableArray<string?> written = operands switch
@@ -308,7 +439,7 @@ internal sealed class AddedCasts(ExpressionTypes types)
         return candidates.Find(candidate => candidate.AsEnumerable<string?>().SequenceEqual(written)) is { IsDefault: false } exact ? exact : Choose(candidates, operands);
     }
 
-    private static CatalogRoutine? FindFunction(string name, ImmutableArray<string?> arguments)
+    private CatalogRoutine? FindFunction(string name, ImmutableArray<string?> arguments)
     {
         // Someone can have made a function with the same name, but the search path always starts with pg_catalog.
         if (!QualifiedName.TryParse(name, out var parsed) || parsed.Parts.Length != 1)
@@ -326,7 +457,7 @@ internal sealed class AddedCasts(ExpressionTypes types)
     /// The rules of PostgreSQL to choose between operators or functions with the same name, up to the point where they
     /// need more than the types: see "Operator Type Resolution" in its documentation.
     /// </summary>
-    private static ImmutableArray<string>? Choose(List<ImmutableArray<string>> candidates, ImmutableArray<string?> written)
+    private ImmutableArray<string>? Choose(List<ImmutableArray<string>> candidates, ImmutableArray<string?> written)
     {
         if (written.Contains(null))
         {
@@ -362,10 +493,12 @@ internal sealed class AddedCasts(ExpressionTypes types)
     /// <summary>The type, unless it stands for others.</summary>
     private static string? Certain(string type) => type.StartsWith("any", StringComparison.Ordinal) || type.StartsWith("\"any", StringComparison.Ordinal) ? null : type;
 
-    private static bool CanStandFor(string any, string type) =>
+    private bool CanStandFor(string any, string type) =>
         any == "anynonarray" ? ElementOf(type) is null
         : any.EndsWith("array", StringComparison.Ordinal) ? type.EndsWith("[]", StringComparison.Ordinal)
-        : any.EndsWith("range", StringComparison.Ordinal) || any.EndsWith("enum", StringComparison.Ordinal) ? type.Contains("range", StringComparison.Ordinal) || !IsBuiltIn(type)
+        : any.EndsWith("multirange", StringComparison.Ordinal) ? RangeOf(type) is { IsMultirange: true }
+        : any.EndsWith("range", StringComparison.Ordinal) ? RangeOf(type) is { IsMultirange: false }
+        : any.EndsWith("enum", StringComparison.Ordinal) ? !IsBuiltIn(type) && RangeOf(type) is null && ElementOf(type) is null
         : true;
 
     private static bool IsBuiltIn(string type) => ElementOf(type) is { } element ? IsBuiltIn(element) : NameOf(type) is { } name && Catalog.FindTypes(name).IsFound;

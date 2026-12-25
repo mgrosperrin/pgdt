@@ -106,7 +106,13 @@ internal sealed class OperatorClasses(ICatalog catalog, ImmutableArray<string> s
         var answer = catalog.ResolveType(new([.. name.Names.Select(part => part.String.Sval)]), searchPath);
         if (!answer.IsFound || name.ArrayBounds.Count == 0)
         {
-            return answer.IsFound ? answer.Items[0] : null;
+            var result = answer.Items.FirstOrDefault();
+            for (var steps = 0; steps < 100 && result is { Kind: CatalogTypeKind.Domain, Base: { } under }; steps++)
+            {
+                result = catalog.FindTypes(under).Items.FirstOrDefault();
+            }
+
+            return result;
         }
 
         return answer.Items[0].Array is { } array && catalog.FindTypes(array) is { IsFound: true } found

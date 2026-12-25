@@ -5,13 +5,14 @@ using PGDT.Core.Messages;
 using PGDT.Core.Modeling;
 using PGDT.Elements.Constraints;
 using PGDT.Elements.Sequences;
+using PGDT.Elements.Types;
 using PGDT.Parsing;
 using PgSqlParser;
 
 namespace PGDT.Elements.Tables;
 
 /// <summary>A table. Its columns are children, with everything that is about one column.</summary>
-public sealed class TableKind : IStatementBinder, ITemplateExpander, IImplicitElementSource, ICatalogReader, IElementPlanner
+public sealed class TableKind : IStatementBinder, ITemplateExpander, IImplicitElementSource, ICatalogReader, IElementPlanner, IComparisonGuard
 {
     /// <summary>The id of the kind.</summary>
     public const string KindId = "table";
@@ -61,6 +62,13 @@ public sealed class TableKind : IStatementBinder, ITemplateExpander, IImplicitEl
         }),
     ];
 
+    /// <summary>A table is also the type of its rows.</summary>
+    public IEnumerable<TakenName> GetOtherNames(Element element)
+    {
+        ArgumentNullException.ThrowIfNull(element);
+        return [new(TypeNames.Scope, element.Id.Name) { IsReference = true }];
+    }
+
     /// <summary>The id of a table.</summary>
     public static ElementId IdOf(QualifiedName name) => new(KindId, name);
 
@@ -71,7 +79,7 @@ public sealed class TableKind : IStatementBinder, ITemplateExpander, IImplicitEl
         ArgumentNullException.ThrowIfNull(context);
         if (statement.Statement is CommentStmt comment)
         {
-            context.Supplement(new(NameScope, new([.. comment.Object.List.Items.Select(item => item.String.Sval)])), statement.GetNameSpanAfter("TABLE"))
+            context.Supplement(new(NameScope, new([.. comment.Object.List.Items.Select(item => item.String.Sval)])) { Kind = KindId }, statement.GetNameSpanAfter("TABLE"))
                 .Comment = comment.Comment;
             return;
         }
@@ -175,6 +183,15 @@ public sealed class TableKind : IStatementBinder, ITemplateExpander, IImplicitEl
         }
     }
 
+    /// <summary>The order of the columns counts where an expression writes a row.</summary>
+    public IEnumerable<ComparisonProblem> Check(Element source, Element target, ComparisonContext context)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        ArgumentNullException.ThrowIfNull(target);
+        ArgumentNullException.ThrowIfNull(context);
+        return RowOrder.Check(source, target, ColumnKind.KindId, ColumnKind.Position, context);
+    }
+
     /// <inheritdoc />
     public IEnumerable<Operation> Plan(Difference difference, PlanningContext context)
     {
@@ -188,7 +205,7 @@ public sealed class TableKind : IStatementBinder, ITemplateExpander, IImplicitEl
                 {
                     DataLoss = TableMessages.RiskRows(id),
                     DataLossCondition = $"EXISTS (SELECT FROM {difference.Target!.Id.Name.ToSql()})",
-                    DataLossTable = difference.Target.Id.Name,
+                    DataLossTables = [difference.Target.Id.Name],
                 };
                 yield break;
             case DifferenceKind.Create:

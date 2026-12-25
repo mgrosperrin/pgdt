@@ -185,6 +185,17 @@ public class CatalogPackTests
     }
 
     [Fact]
+    public void An_answer_says_which_extensions_bring_the_items()
+    {
+        var catalog = new CompositeCatalog([CatalogPacks.PostgreSql(18), CatalogPacks.Extension(18, "citext", "ext")!, UnknownCatalog.ForExtension("mine")]);
+
+        catalog.FindTypes(Name("text")).Extensions.Should().BeEmpty();
+        catalog.FindTypes(new("ext", "citext")).Extensions.Should().Equal("citext");
+        // Only the extension that PGDT does not know can have it.
+        catalog.FindTypes(new("ext", "other")).Extensions.Should().Equal("mine");
+    }
+
+    [Fact]
     public void An_extension_can_need_another_one_from_another_schema()
     {
         var pack = CatalogPacks.Extension(18, "earthdistance", "geo", new Dictionary<string, string> { ["cube"] = "math" })!;

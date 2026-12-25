@@ -49,7 +49,7 @@ To add a rule for every expression, change `SqlTree` and add a case to `Normaliz
 
 ## Risks
 
-A kind says what can go wrong with a Difference through `IRiskAssessor`, for reports. The operations of the plan have their own, more precise.
+A kind says what can go wrong with a Difference through `IRiskAssessor`, for reports. When two texts are the same and mean something else in the two databases, no Difference can say it: `IComparisonGuard` gives a Diagnostic, which goes to `ModelComparison.Problems` and stops a deployment when it is an error. The operations of the plan have their own, more precise.
 
 ## Convergence
 

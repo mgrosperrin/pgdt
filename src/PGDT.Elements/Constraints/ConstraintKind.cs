@@ -187,7 +187,7 @@ public sealed class ConstraintKind : IStatementBinder, INameGenerator, IReferenc
         ArgumentNullException.ThrowIfNull(context);
         var comment = (CommentStmt)statement.Statement;
         ImmutableArray<string> parts = [.. comment.Object.List.Items.Select(item => item.String.Sval)];
-        context.Supplement(new(KindId, new(parts[^1]), Parent: new(TableKind.RelationScope, new(parts[..^1]))), statement.GetNameSpanAfter("CONSTRAINT"))
+        context.Supplement(new(KindId, new(parts[^1]), Parent: new(TableKind.RelationScope, new(parts[..^1])) { Kind = TableKind.KindId }), statement.GetNameSpanAfter("CONSTRAINT"))
             .Comment = comment.Comment;
     }
 

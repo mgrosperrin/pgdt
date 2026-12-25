@@ -166,6 +166,15 @@ public sealed class NormalizerTests(PostgresFixture postgres)
     [InlineData("j ->> 'type'", "j ->> 'type'::text")]
     [InlineData("j -> 'type'", "j -> 'type'::text")]
     [InlineData("ci = 'a'", "ci OPERATOR(ext.=) 'a'::ext.citext")]
+    [InlineData("pos > 1.5", "(pos)::numeric > 1.5")]
+    [InlineData("pos / 2 > 1", "((pos)::integer / 2) > 1")]
+    [InlineData("span @> n::float8", "span @> (n)::double precision")]
+    [InlineData("spans @> n::float8", "spans @> (n)::double precision")]
+    [InlineData("app.span(1, 2) && span", "app.span((1)::double precision, (2)::double precision) && span")]
+    [InlineData("lower(span) > 0", "lower(span) > (0)::double precision")]
+    [InlineData("(place).city = 'x'", "(place).city = 'x'::text")]
+    [InlineData("(place).number > 1.5", "((place).number)::numeric > 1.5")]
+    [InlineData("(a)[1] > 1.5", "(a[1])::numeric > 1.5")]
     public void Casts_that_postgresql_adds_do_not_count(string written, string stored)
     {
         ExpressionNormalizer.Compare(written, stored, Types).Should().Be(ComparisonResult.Equal);
@@ -186,6 +195,12 @@ public sealed class NormalizerTests(PostgresFixture postgres)
     [InlineData("a::interval year", "a::interval month")]
     [InlineData("v = 'x'", "v = 'y'::text")]
     [InlineData("a = '{1,2}'", "a = '{1,3}'::integer[]")]
+    [InlineData("e = 'new'", "e = 'old'::app.status")]
+    [InlineData("(place).number / 2", "((place).number)::numeric / 2")]
+    [InlineData("pos / 2", "(pos)::numeric / 2")]
+    [InlineData("span @> 1", "span @> (2)::double precision")]
+    [InlineData("m = ANY (ARRAY[1.5]::int[])", "m = ANY (ARRAY[1.5])")]
+    [InlineData("m <> ALL (ARRAY[1.5, 2]::int[])", "m <> ALL (ARRAY[1.5, 2])")]
     public void Other_casts_count(string left, string right)
     {
         ExpressionNormalizer.Compare(left, right, Types).Should().NotBe(ComparisonResult.Equal);
@@ -206,7 +221,22 @@ public sealed class NormalizerTests(PostgresFixture postgres)
         ["e"] = "app.status",
         ["j"] = "jsonb",
         ["ci"] = "ext.citext",
-    });
+        ["pos"] = "app.positive",
+        ["span"] = "app.span",
+        ["spans"] = "app.spans",
+        ["place"] = "app.address",
+    })
+    {
+        BaseOf = type => type == "app.positive" ? "integer" : type,
+        RangeOf = type => type switch
+        {
+            "app.span" => new("double precision", IsMultirange: false),
+            "app.spans" => new("app.span", IsMultirange: true),
+            _ => null,
+        },
+        AttributesOf = type => type == "app.address" ? [("city", "text"), ("number", "integer")] : [],
+        IsEnum = type => type == "app.status",
+    };
 
     [Theory, UnitTest]
     [InlineData("1, 2")]

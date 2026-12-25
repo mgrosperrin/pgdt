@@ -37,6 +37,9 @@ public sealed record DeploymentPlan(
     /// <summary>PGDT4007: the Target is older than what the project is for.</summary>
     public static readonly DiagnosticDescriptor OlderServer = new("PGDT4007", DiagnosticSeverity.Warning);
 
+    /// <summary>The number of operations that come before everything, the scripts of the project included, and are committed.</summary>
+    public int FirstCount => Operations.TakeWhile(operation => operation.Phase == OperationPhase.First).Count();
+
     /// <summary>Whether something makes the plan impossible.</summary>
     public bool HasErrors => Diagnostics.Any(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error);
 }

@@ -136,7 +136,7 @@ public sealed class DeploymentPlannerTests
 
         var plan = Plan("CREATE VIEW x AS SELECT 1", "CREATE TABLE x (id int)");
         plan.HasErrors.Should().BeTrue();
-        ProductAssemblies.Render(plan.Diagnostics).Should().StartWith("pgdt: error PGDT4005: The view public.x cannot be created: a table that stays in the target has this name.");
+        ProductAssemblies.Render(plan.Diagnostics).Should().StartWith("pgdt: error PGDT4005: The name public.x is not free in the target. In the source: view. In the target: table.");
     }
 
     [Fact]

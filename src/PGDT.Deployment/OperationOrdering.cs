@@ -18,6 +18,7 @@ internal sealed class OperationOrdering
     // The places of the operations that make an element of the Source, and that drop one of the Target.
     private readonly ILookup<ElementId, int> _makers;
     private readonly ILookup<ElementId, int> _droppers;
+    private readonly Dictionary<ElementId, int> _replacements;
     private readonly HashSet<(int Before, int After)> _hard = [];
     private readonly HashSet<(int Before, int After)> _soft = [];
 
@@ -29,7 +30,14 @@ internal sealed class OperationOrdering
         _makers = places.Where(item => item.operation.Kind != OperationKind.Drop).ToLookup(item => item.operation.Element, item => item.place);
         _droppers = places.Where(item => item.operation.Kind == OperationKind.Drop && toTarget(item.operation.Element) is not null)
             .ToLookup(item => toTarget(item.operation.Element)!, item => item.place);
+        _replacements = places.GroupBy(item => item.operation.Element)
+            .Select(group => (Id: group.Key, Created: group.FirstOrDefault(item => item.operation.Kind == OperationKind.Create), Dropped: group.LastOrDefault(item => item.operation.Kind == OperationKind.Drop)))
+            .Where(item => item.Created.operation is not null && item.Dropped.operation is not null && item.Dropped.place > item.Created.place)
+            .ToDictionary(item => item.Id, item => item.Dropped.place);
     }
+
+    /// <summary>The elements that are made before their old version goes, and the operation that drops it.</summary>
+    public IEnumerable<ElementId> Replaced => _replacements.Keys;
 
     /// <summary>The operations in order.</summary>
     /// <param name="cycle">The elements that need each other, when no order works.</param>
@@ -40,6 +48,8 @@ internal sealed class OperationOrdering
         AddSourceRules(creation.Broken.Select(dependency => (dependency.Dependent, dependency.DependsOn)).ToHashSet());
         AddTargetRules();
         AddNameRules();
+        AddCompletionRules();
+        AddPlaceRules();
         var removal = _context.Target.CreationOrder().Order.Reverse();
         var made = creation.Order.Select((id, rank) => (id, rank)).ToDictionary(item => item.id, item => item.rank);
         var gone = removal.Select((id, rank) => (id, rank)).ToDictionary(item => item.id, item => item.rank);
@@ -90,6 +100,66 @@ internal sealed class OperationOrdering
             ?? (_toTarget(id) is { } target && _context.Target.ParentOf(target) is { } parent ? _context.ToSource(parent.Id) : null);
     }
 
+    /// <summary>
+    /// PostgreSQL puts a new part after the others, so the order in which they are added stays for ever. Comes after the
+    /// other rules: a generated column waits for the columns that it reads, even when the project has them after it.
+    /// </summary>
+    private void AddPlaceRules()
+    {
+        var added = _operations.Select((operation, place) => (operation, place))
+            .Where(item => item.operation.Kind == OperationKind.Create && _context.Source.ParentOf(item.operation.Element) is not null)
+            .Select(item => (item.place, item.operation.Element.Kind, Parent: _context.Source.ParentOf(item.operation.Element)!.Id, Rank: _kinds.Get(item.operation.Element.Kind).GetPlace(_context.Source.Find(item.operation.Element)!)))
+            .Where(item => item.Rank > 0);
+        foreach (var parts in added.GroupBy(item => (item.Kind, item.Parent)).Where(parts => parts.Skip(1).Any()))
+        {
+            List<int> waiting = [.. parts.OrderBy(item => item.Rank).Select(item => item.place)];
+            var after = _hard.ToLookup(rule => rule.Before, rule => rule.After);
+            var needed = waiting.ToDictionary(place => place, _ => new HashSet<int>());
+            foreach (var place in waiting)
+            {
+                foreach (var other in FindAfter(place, after))
+                {
+                    if (needed.TryGetValue(other, out var before))
+                    {
+                        before.Add(place);
+                    }
+                }
+            }
+
+            int? last = null;
+            while (waiting.Count > 0)
+            {
+                // Without one, the other rules have no order: the user hears of it.
+                var next = waiting.FindIndex(place => !needed[place].Overlaps(waiting)) is >= 0 and var index ? index : 0;
+                if (last is { } previous)
+                {
+                    Add(previous, waiting[next]);
+                }
+
+                last = waiting[next];
+                waiting.RemoveAt(next);
+            }
+        }
+
+        static HashSet<int> FindAfter(int place, ILookup<int, int> after)
+        {
+            var found = new HashSet<int>();
+            var next = new Stack<int>(after[place]);
+            while (next.TryPop(out var other))
+            {
+                if (found.Add(other))
+                {
+                    foreach (var item in after[other])
+                    {
+                        next.Push(item);
+                    }
+                }
+            }
+
+            return found;
+        }
+    }
+
     private void AddSourceRules(HashSet<(ElementId Dependent, ElementId DependsOn)> broken)
     {
         var source = _context.Source;
@@ -114,7 +184,7 @@ internal sealed class OperationOrdering
             for (var current = id; current is not null; current = _context.Source.ParentOf(current)?.Id)
             {
                 // What follows the creation of its parent, such as a comment, is not what others need.
-                var places = current.Equals(id) && !IsCreatedWithParent(id) ? _makers[current] : _makers[current].Where(place => _operations[place].Kind == OperationKind.Create);
+                var places = _makers[current].Where(place => (current.Equals(id) && !IsCreatedWithParent(id) && !IsCompletion(place)) || _operations[place].Kind == OperationKind.Create);
                 if (places.Any())
                 {
                     return places;
@@ -146,6 +216,54 @@ internal sealed class OperationOrdering
         return false;
     }
 
+    /// <summary>Whether an operation is on an element after its old version is dropped: what went from one to the other did not wait for it.</summary>
+    private bool IsCompletion(int place) => _replacements.TryGetValue(_operations[place].Element, out var dropped) && place > dropped;
+
+    /// <summary>What uses an element that is replaced waits until it is complete, unless the replacement waits for it.</summary>
+    private void AddCompletionRules()
+    {
+        foreach (var (id, dropped) in _replacements)
+        {
+            var completions = _makers[id].Where(place => place > dropped).ToList();
+            if (completions.Count == 0)
+            {
+                continue;
+            }
+
+            var next = _hard.ToLookup(rule => rule.Before, rule => rule.After);
+            var parts = _context.Source.Find(id)!.SelfAndDescendants().Select(element => element.Id).ToHashSet();
+            var waiting = parts.SelectMany(part => _makers[part]).Concat(parts.SelectMany(_context.Source.Dependencies.DependentsOf)
+                .Where(dependency => dependency.Kind != DependencyKind.Soft).SelectMany(dependency => MakersOf(dependency.Dependent)));
+            foreach (var place in waiting.Distinct().Where(place => !completions.Contains(place)).ToList())
+            {
+                if (!Reaches(place, completions[^1], next))
+                {
+                    Add(completions[^1], place);
+                }
+            }
+        }
+
+        static bool Reaches(int from, int to, ILookup<int, int> next)
+        {
+            var seen = new HashSet<int> { from };
+            var waiting = new Queue<int>(seen);
+            while (waiting.TryDequeue(out var place))
+            {
+                if (place == to)
+                {
+                    return true;
+                }
+
+                foreach (var after in next[place].Where(seen.Add))
+                {
+                    waiting.Enqueue(after);
+                }
+            }
+
+            return false;
+        }
+    }
+
     private void AddTargetRules()
     {
         var target = _context.Target;
@@ -165,13 +283,21 @@ internal sealed class OperationOrdering
 
             // What stays was changed so that it does not need the other one any more.
             var before = DroppersOf(dependency.Dependent).ToList();
-            foreach (var place in before.Count > 0 ? before : _makers[_context.ToSource(dependency.Dependent)])
+            foreach (var place in before.Count > 0 ? before : DetachersOf(_context.ToSource(dependency.Dependent), dependency.DependsOn))
             {
                 foreach (var other in after)
                 {
                     Add(place, other);
                 }
             }
+        }
+
+        // Once an element uses the new version, what is left to do has nothing to do with the old one.
+        IEnumerable<int> DetachersOf(ElementId id, ElementId needed)
+        {
+            var places = _makers[id].ToList();
+            var last = _replacements.ContainsKey(_context.ToSource(target.TopLevelOf(needed))) ? places.FindLastIndex(place => _operations[place].Reattaches) : -1;
+            return last < 0 ? places : places.Take(last + 1);
         }
 
         IEnumerable<int> DroppersOf(ElementId id)
@@ -193,7 +319,7 @@ internal sealed class OperationOrdering
     /// <summary>A name must be free before something else takes it.</summary>
     private void AddNameRules()
     {
-        var freed = _operations.Select((operation, place) => (operation, place))
+        var freed = _operations.Select((operation, place) => (operation, place: FreeingPlace(operation, place)))
             .SelectMany(item => (item.operation.Kind is OperationKind.Drop or OperationKind.Rename && _toTarget(item.operation.Element) is { } id
                 ? Names(_context.Target.Find(id), item.operation.Kind) : []).Select(name => (name, item.place)))
             .ToLookup(item => item.name, item => item.place);
@@ -210,6 +336,13 @@ internal sealed class OperationOrdering
             {
                 Add(drop, place);
             }
+        }
+
+        // An element that is made before the old one goes has first given another name to it.
+        int FreeingPlace(Operation operation, int place)
+        {
+            var makers = _makers[operation.Element].ToList();
+            return operation.Kind == OperationKind.Drop && makers.Exists(maker => maker < place && _operations[maker].Kind == OperationKind.Create) ? makers[0] : place;
         }
 
         // The parts of an element that gets another name keep theirs.

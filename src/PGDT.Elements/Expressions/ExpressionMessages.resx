@@ -60,4 +60,16 @@
     <value>{name} works on several rows, and there is only one here.</value>
     <comment>name: the name of a function, such as sum.</comment>
   </data>
+  <data name="PGDT2032" xml:space="preserve">
+    <value>No value can have the type {type}. PostgreSQL only uses it for functions.</value>
+    <comment>type: the name of a type, such as anyelement.</comment>
+  </data>
+  <data name="PGDT2033" xml:space="preserve">
+    <value>The check of a domain cannot use the column {column}. It only knows VALUE.</value>
+    <comment>column: a name. VALUE is an SQL key word, never translated.</comment>
+  </data>
+  <data name="PGDT2034" xml:space="preserve">
+    <value>The enumeration {type} does not have the value {value}.</value>
+    <comment>type: a name. value: a text between quotes.</comment>
+  </data>
 </root>
