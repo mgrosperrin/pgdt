@@ -65,6 +65,20 @@ public class RenameEngineTests
         Reviews(result).Should().Equal("b.sql(1,68)", "b.sql(1,80)");
     }
 
+    [Fact, UnitTest]
+    public void The_conditions_of_a_policy_follow()
+    {
+        const string Types = "CREATE TYPE «mood»state» AS ENUM ('fine', 'bad');";
+        Check("enum-value:public.mood.fine", "enum-value:public.mood.good", "CREATE TYPE mood AS ENUM («'fine'»'good'», 'bad'); CREATE TABLE t (id int, mood mood, x text); ALTER TABLE t ENABLE ROW LEVEL SECURITY;",
+            "CREATE POLICY p ON t USING (t.mood = «'fine'»'good'» AND x <> 'fine' AND id IN (SELECT id FROM t u WHERE u.mood = «'fine'»'good'»));");
+        Check("enum:public.mood", "enum:public.state", Types, "CREATE TABLE t (id int, mood «mood»state»); ALTER TABLE t ENABLE ROW LEVEL SECURITY; CREATE POLICY p ON t USING (mood = 'fine'::«mood»state»);");
+        Check("column:public.t.id", "column:public.t.key", "CREATE TABLE t («id»key» int); CREATE TABLE u (id int); ALTER TABLE t ENABLE ROW LEVEL SECURITY; GRANT SELECT («id»key») ON t TO PUBLIC;",
+            "CREATE POLICY p ON t USING («id»key» > 0 AND t.«id»key» IN (SELECT id FROM u WHERE u.id = t.«id»key»));");
+        Check("table:public.t", "table:public.v", "CREATE TABLE «t»v» (id int); CREATE TABLE u (id int); ALTER TABLE «t»v» ENABLE ROW LEVEL SECURITY; GRANT SELECT ON «t»v» TO PUBLIC;",
+            "CREATE POLICY p ON «t»v» USING (EXISTS (SELECT FROM u WHERE u.id = «t»v».id)); COMMENT ON POLICY p ON «t»v» IS 'x';");
+        Check("policy:public.t.p", "policy:public.t.q", "CREATE TABLE t (id int); ALTER TABLE t ENABLE ROW LEVEL SECURITY; CREATE POLICY «p»q» ON t USING (id > 0); COMMENT ON POLICY «p»q» ON t IS 'x';");
+    }
+
     private static IEnumerable<string> Reviews(RenameResult result) => result.Diagnostics.Select(diagnostic => diagnostic.Location!.ToString());
 
     [Fact, UnitTest]

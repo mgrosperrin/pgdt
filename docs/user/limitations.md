@@ -20,7 +20,7 @@ PGDT finds most errors of a project, but only PostgreSQL finds them all. A build
 
 `pgdt extract` and `pgdt compare` warn about the objects that they do not read ([PGDT0014](diagnostics/PGDT0014.md)). They say nothing about:
 
-- the rights (`GRANT`) and the settings of each object;
+- the owner and the privileges of what a project cannot secure yet, such as an extension or a language: see [security](objects/security.md#not-supported-yet);
 - roles, tablespaces and the settings of the database, which are not part of its structure;
 - large objects, which are data;
 - objects without a schema, such as publications, when you choose schemas with `--include-schemas`.
@@ -28,7 +28,6 @@ PGDT finds most errors of a project, but only PostgreSQL finds them all. A build
 ## Comparing
 
 - The comment of a multirange and the name of the `NOT NULL` of a domain are not read.
-- The owner of a schema is read, but not compared yet.
 - The query of a view that uses JSON functions of the SQL standard, `xmltable`, or an interval such as `'1.5 days'`, is often [unverifiable](objects/views.md#what-is-compared).
 - The collation of a column of a view is not compared.
 - Two bounds of partitions with dates written in an unusual way are [unverifiable](objects/partitioning.md#not-supported-yet).
@@ -43,14 +42,11 @@ PGDT finds most errors of a project, but only PostgreSQL finds them all. A build
 - The rows of a table never move by themselves into its new partitions: see [changes of partitions](objects/partitioning.md#changes).
 - PostgreSQL refuses to change the type of a column when another table has a column with the rows of this table as its type.
 - New values of an enumeration stay when the rest of the deployment fails: see [new values of an enumeration](objects/types.md#new-values-of-an-enumeration).
-- A type that is [replaced](objects/types.md#types-that-are-replaced) loses its rights (`GRANT`) and belongs to the role that deploys.
 - Nothing stops two publishes to the same database at the same moment.
-- A deployment creates a schema with the owner of the source, but does not change the owner of a schema that exists.
-- When the source is a database, the roles that own its new schemas must exist in the target.
+- When the source is a database, the roles that own its objects, or that can use them, must exist in the target.
+- A role that is not the owner of an object can only give or take the privileges that it has with `WITH GRANT OPTION`. Deploy with a member of the owners.
 - Renames are not detected: record them with [`pgdt refactor rename`](guides/renaming.md). Otherwise an object, an attribute or a value of an enumeration with a new name is a new one, and the old one is only in the target.
 - `pgdt publish --dry-run` cannot try a step that PostgreSQL refuses in a transaction, or a script with `COMMIT`.
-- A function that is [dropped and created again](objects/routines.md#changes) loses its rights (`GRANT`) and belongs to the role that deploys.
-- A view that is [created again](objects/views.md#changes) loses its rights (`GRANT`) and belongs to the role that deploys.
 - A function that an index, a generated column or a materialized view calls needs the schema in its names, or its own search path: the one of the session is empty during a deployment, and since PostgreSQL 17 each time that an index is built or a materialized view is refreshed. PGDT does not check it.
 - Creating an index again loses what [PGDT does not read](objects/indexes.md#not-supported-yet), such as `CLUSTER`.
 - With a type of an extension that has its own operators, such as `citext`, `IS DISTINCT FROM`, `NULLIF` and `CASE a WHEN b` have no place for the schema of an operator. PGDT refuses them with [PGDT2030](diagnostics/PGDT2030.md), which says how to write them.

@@ -53,9 +53,9 @@ public class ViewTests(PostgresFixture postgres)
         StepsOf(script).Should().Equal(
             "DROP VIEW public.last", "DROP MATERIALIZED VIEW public.stored", "DROP VIEW public.direct",
             "ALTER TABLE public.t ALTER COLUMN",
-            "CREATE VIEW public.direct", "COMMENT ON VIEW public.direct",
-            "CREATE MATERIALIZED VIEW public.stored", "COMMENT ON COLUMN public.stored.total",
-            "CREATE UNIQUE INDEX stored_id", "CREATE INDEX stored_total", "CREATE VIEW public.last");
+            "CREATE VIEW public.direct", "COMMENT ON VIEW public.direct", "ALTER VIEW public.direct",
+            "CREATE MATERIALIZED VIEW public.stored", "ALTER MATERIALIZED VIEW public.stored", "COMMENT ON COLUMN public.stored.total",
+            "CREATE UNIQUE INDEX stored_id", "CREATE INDEX stored_total", "CREATE VIEW public.last", "ALTER VIEW public.last");
         (await database.ScalarAsync<long>("SELECT count(*) FROM stored", Token)).Should().Be(2, "the rows are computed again");
         await ShouldBeAsync(database, version, Script("bigint"));
     }

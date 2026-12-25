@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Collections.Immutable;
 using System.Globalization;
 using DotNet.Testcontainers.Builders;
 using Testcontainers.PostgreSql;
@@ -19,6 +20,12 @@ public sealed class PostgresFixture : IAsyncDisposable
     /// <c>postgres:{version}</c>.
     /// </summary>
     public const string ImageEnvironmentVariable = "PGDT_PG_IMAGE";
+
+    /// <summary>
+    /// Roles that every server has, for the scripts that name some. They cannot log in. A server has them for all its
+    /// databases, so a test does not change them.
+    /// </summary>
+    public static ImmutableArray<string> Roles { get; } = ["app_owner", "app_reader", "app_writer", "Sales Team"];
 
     private readonly ConcurrentDictionary<int, Lazy<Task<PostgresServer>>> _servers = new();
 
@@ -86,6 +93,7 @@ public sealed class PostgresFixture : IAsyncDisposable
             throw;
         }
 
+        await container.ExecScriptAsync(string.Concat(Roles.Select(role => $"CREATE ROLE \"{role}\"; ")));
         return new PostgresServer(majorVersion, container);
     }
 }

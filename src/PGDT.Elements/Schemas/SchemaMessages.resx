@@ -15,10 +15,6 @@
   <data name="PGDT1017" xml:space="preserve">
     <value>PGDT does not read objects inside CREATE SCHEMA. Write each one as its own statement, with the schema in its name.</value>
   </data>
-  <data name="PGDT1018" xml:space="preserve">
-    <value>{role} is not the name of one role: it depends on who deploys, or means every role. Write the name of a role.</value>
-    <comment>role: SQL key words, such as CURRENT_USER.</comment>
-  </data>
   <data name="PGDT2005" xml:space="preserve">
     <value>The schema {schema} does not exist. Add CREATE SCHEMA to a script of the project, or correct the name.</value>
     <comment>schema: a name.</comment>
@@ -30,10 +26,6 @@
   <data name="PGDT3019" xml:space="preserve">
     <value>{element} cannot be in the schema {schema}, which belongs to the package {package}. Create it in a schema of this project, or set Mode="Merge" on the reference to deploy the package with this project.</value>
     <comment>element, schema, package: names. Mode="Merge" is what to type.</comment>
-  </data>
-  <data name="property.owner" xml:space="preserve">
-    <value>owner</value>
-    <comment>The role that owns an object. Shown in sentences and lists.</comment>
   </data>
   <data name="schema.displayName" xml:space="preserve">
     <value>schema</value>

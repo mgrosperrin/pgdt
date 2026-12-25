@@ -9,6 +9,7 @@ using PGDT.Core.Refactoring;
 using PGDT.Database;
 using PGDT.Deployment;
 using PGDT.Elements;
+using PGDT.Elements.Security;
 using PGDT.Elements.Triggers;
 using PGDT.Elements.Types;
 using PGDT.Parsing;
@@ -45,7 +46,7 @@ public static class ConvergenceHarness
     {
         ArgumentNullException.ThrowIfNull(convergenceCase);
         var extensions = CatalogPacks.Extensions(version).Where(name => name != CatalogPacks.DefaultExtension).Select(name => ReferencedExtension.BuiltIn(version, name)!);
-        return ProjectCompilation.Create(ElementKinds.All, new ProjectOptions { PostgresVersion = version }, extensions)
+        return ProjectCompilation.Create(ElementKinds.All, new ProjectOptions { PostgresVersion = version, Roles = [.. PostgresFixture.Roles, "postgres"] }, extensions)
             .WithAddedFiles(convergenceCase.Files);
     }
 
@@ -59,9 +60,9 @@ public static class ConvergenceHarness
         ArgumentNullException.ThrowIfNull(project);
         var ranks = project.CreationOrder.Order.Select((id, rank) => (id, rank)).ToDictionary(item => item.id, item => item.rank);
 
-        // An index has its own statement, and goes with its table. A trigger also needs its function.
+        // An index has its own statement, and goes with its table. A trigger also needs its function, and a policy can need anything.
         var elements = project.Model.Elements.Where(element => element.IsDeployed)
-            .SelectMany(element => element.SelfAndDescendants().Select(part => (part.Origin, Element: element, IsTrigger: part.Id.Kind == TriggerKind.KindId))).Where(item => item.Origin is not null).ToLookup(item => item.Origin!.Path);
+            .SelectMany(element => element.SelfAndDescendants().Select(part => (part.Origin, Element: element, IsLast: part.Id.Kind is TriggerKind.KindId or PolicyKind.KindId))).Where(item => item.Origin is not null).ToLookup(item => item.Origin!.Path);
         return convergenceCase.Files
             .SelectMany(file => PostgresSqlParser.Instance.ParseScript(file.Value).Statements.Select(statement =>
                 (
@@ -72,7 +73,7 @@ public static class ConvergenceHarness
 
             // The database already has public.
             .Where(statement => statement.Found.Element is not { Id: var id } || !ElementKinds.All.Get(id.Kind).IsInNewDatabase(id))
-            .OrderBy(statement => statement.Found.Element is null ? 2 : statement.Found.IsTrigger ? 1 : 0)
+            .OrderBy(statement => statement.Found.Element is null ? 2 : statement.Found.IsLast ? 1 : 0)
             .ThenBy(statement => statement.Found.Element is null ? 0 : ranks[statement.Found.Element.Id])
             .Select(statement => statement.Text);
     }
@@ -127,6 +128,9 @@ public static class ConvergenceHarness
             [.. project.Elements.SelectMany(element => element.SelfAndDescendants()).SelectMany(element => Unmanaged(element, snapshot.Model.Find(element.Id))).Order(StringComparer.Ordinal)]);
 
         static IEnumerable<string> Unmanaged(Element project, Element? found) => ElementKinds.All.PartsOf(project.Id.Kind).SelectMany(part => part.Properties)
+
+            // Every object has an owner, which is who deploys when nobody says otherwise.
+            .Where(property => property != OwnerFacet.Owner || found?.Get(OwnerFacet.Owner) != "postgres")
             .Where(property => property.Absence == PropertyAbsence.Unmanaged && !project.Values.ContainsKey(property.Name) && found?.Values.ContainsKey(property.Name) == true)
             .Select(property => $"{project.Id} {property.Name}");
 

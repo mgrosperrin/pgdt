@@ -556,6 +556,98 @@ CREATE TABLE {{schema:identifier}}.{{name:identifier}} (
 ) PARTITION BY RANGE (created_at);
 
 CREATE TABLE {{schema:identifier}}."{{name}}_default" PARTITION OF {{schema:identifier}}.{{name:identifier}} DEFAULT;
+=== policy/.template.config/template.json
+{
+  "$schema": "https://json.schemastore.org/template",
+  "author": "PGDT contributors",
+  "classifications": [
+    "Database",
+    "PostgreSQL"
+  ],
+  "identity": "PGDT.Templates.policy",
+  "name": "PostgreSQL Policy",
+  "description": "A script that turns on row level security for a table, with a policy that shows each role its own rows.",
+  "shortName": "pgdt-policy",
+  "tags": {
+    "type": "item"
+  },
+  "sourceName": "{{name}}",
+  "defaultName": "own_rows",
+  "preferDefaultName": true,
+  "preferNameDirectory": false,
+  "symbols": {
+    "nameIdentifier": {
+      "type": "derived",
+      "valueSource": "name",
+      "valueTransform": "identifier",
+      "replaces": "{{name:identifier}}"
+    },
+    "schema": {
+      "type": "parameter",
+      "datatype": "string",
+      "description": "The schema of the table.",
+      "defaultValue": "public",
+      "replaces": "{{schema}}"
+    },
+    "schemaIdentifier": {
+      "type": "derived",
+      "valueSource": "schema",
+      "valueTransform": "identifier",
+      "replaces": "{{schema:identifier}}"
+    },
+    "table": {
+      "type": "parameter",
+      "datatype": "string",
+      "description": "The table whose rows are protected.",
+      "defaultValue": "customer",
+      "replaces": "{{table}}"
+    },
+    "tableIdentifier": {
+      "type": "derived",
+      "valueSource": "table",
+      "valueTransform": "identifier",
+      "replaces": "{{table:identifier}}"
+    },
+    "column": {
+      "type": "parameter",
+      "datatype": "string",
+      "description": "The column with the name of the role that a row belongs to.",
+      "defaultValue": "owner_name",
+      "replaces": "{{column}}"
+    },
+    "columnIdentifier": {
+      "type": "derived",
+      "valueSource": "column",
+      "valueTransform": "identifier",
+      "replaces": "{{column:identifier}}"
+    }
+  },
+  "forms": {
+    "identifier": {
+      "identifier": "chain",
+      "steps": [
+        "doubleQuotes",
+        "quote"
+      ]
+    },
+    "doubleQuotes": {
+      "identifier": "replace",
+      "pattern": "\"",
+      "replacement": "\"\""
+    },
+    "quote": {
+      "identifier": "replace",
+      "pattern": "^(?!(?!(?:all|analyse|analyze|and|any|array|as|asc|asymmetric|authorization|binary|both|case|cast|check|collate|collation|column|concurrently|constraint|create|cross|current_catalog|current_date|current_role|current_schema|current_time|current_timestamp|current_user|default|deferrable|desc|distinct|do|else|end|except|false|fetch|for|foreign|freeze|from|full|grant|group|having|ilike|in|initially|inner|intersect|into|is|isnull|join|lateral|leading|left|like|limit|localtime|localtimestamp|natural|not|notnull|null|offset|on|only|or|order|outer|overlaps|placing|primary|references|returning|right|select|session_user|similar|some|symmetric|system_user|table|tablesample|then|to|trailing|true|union|unique|user|using|variadic|verbose|when|where|window|with)$)[a-z_][a-z0-9_]*$)(.*)$",
+      "replacement": "\"$1\""
+    }
+  }
+}
+=== policy/{{name}}.sql
+-- A role only sees and changes the rows that a policy accepts. The owner of the table still has all of them.
+ALTER TABLE {{schema:identifier}}.{{table:identifier}} ENABLE ROW LEVEL SECURITY;
+
+CREATE POLICY {{name:identifier}} ON {{schema:identifier}}.{{table:identifier}}
+USING ({{column:identifier}} = current_user);
 === procedure/.template.config/template.json
 {
   "$schema": "https://json.schemastore.org/template",

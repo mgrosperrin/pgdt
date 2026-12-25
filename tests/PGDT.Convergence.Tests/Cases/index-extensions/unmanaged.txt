@@ -6,4 +6,3 @@ extension:hstore version
 extension:intarray version
 extension:ltree version
 extension:pg_trgm version
-schema:tools owner

@@ -133,9 +133,9 @@ public sealed class BuildManifest
                 CheckPath(reference.Path, $"references[{Text(index)}].path");
             }
 
-            var isExtension = reference.Kind is ManifestReferenceKind.Extension;
-            Check(reference.Path is { Length: > 0 } || (isExtension && reference.Name is { Length: > 0 }),
-                () => CompilationMessages.ManifestMissing($"references[{Text(index)}].{(isExtension ? "name" : "path")}"));
+            var hasName = reference.Kind is ManifestReferenceKind.Extension or ManifestReferenceKind.Role;
+            Check((reference.Path is { Length: > 0 } && reference.Kind != ManifestReferenceKind.Role) || (hasName && reference.Name is { Length: > 0 }),
+                () => CompilationMessages.ManifestMissing($"references[{Text(index)}].{(hasName ? "name" : "path")}"));
         }
 
         if (!isValid)
@@ -148,6 +148,7 @@ public sealed class BuildManifest
             PostgresVersion = properties.PostgresVersion,
             SearchPath = properties.SearchPath,
             CheckPlpgsqlBodies = properties.CheckPlpgsqlBodies,
+            Roles = [.. content.References.Where(reference => reference.Kind == ManifestReferenceKind.Role).Select(reference => reference.Name!)],
             Diagnostics = new()
             {
                 TreatWarningsAsErrors = properties.TreatWarningsAsErrors,
@@ -264,6 +265,7 @@ internal enum ManifestReferenceKind
 {
     Extension,
     Package,
+    Role,
 }
 
 internal sealed record ManifestContent

@@ -1,0 +1,167 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <data name="PGDT1018" xml:space="preserve">
+    <value>{role} is not the name of one role: it depends on who deploys, or means every role. Write the name of a role.</value>
+    <comment>role: SQL key words, such as CURRENT_USER.</comment>
+  </data>
+  <data name="PGDT1056" xml:space="preserve">
+    <value>There is no privilege {privilege} for {objects}. The privileges are {known}.</value>
+    <comment>privilege, objects, known: SQL key words, never translated, such as EXECUTE, TABLE and SELECT, INSERT.</comment>
+  </data>
+  <data name="PGDT1057" xml:space="preserve">
+    <value>PostgreSQL does not let every role give a privilege to others. Give WITH GRANT OPTION to roles by name, or remove it.</value>
+    <comment>WITH GRANT OPTION is SQL, never translated.</comment>
+  </data>
+  <data name="PGDT1058" xml:space="preserve">
+    <value>These default privileges are those of the role that deploys, and the project cannot know it. Add FOR ROLE with the role that creates the objects.</value>
+    <comment>FOR ROLE is SQL, never translated.</comment>
+  </data>
+  <data name="PGDT1059" xml:space="preserve">
+    <value>{objects} are not in a schema, so their default privileges cannot be for one. Remove IN SCHEMA.</value>
+    <comment>objects: SQL key words, SCHEMAS or LARGE OBJECTS. IN SCHEMA is SQL.</comment>
+  </data>
+  <data name="PGDT1060" xml:space="preserve">
+    <value>This statement does nothing: default privileges in a schema can only give more than those of the whole database. Remove IN SCHEMA, or remove the statement.</value>
+    <comment>IN SCHEMA is SQL, never translated.</comment>
+  </data>
+  <data name="PGDT1061" xml:space="preserve">
+    <value>The policy {policy} cannot have {clause}: it is FOR {command}.</value>
+    <comment>policy: a name. clause, command: SQL key words, never translated. FOR is SQL.</comment>
+  </data>
+  <data name="PGDT2072" xml:space="preserve">
+    <value>The project does not declare the role {role}. Add &lt;RoleReference Include="{role}" /&gt; to the project file, or correct the name.</value>
+    <comment>role: a name. RoleReference and Include are never translated.</comment>
+  </data>
+  <data name="PGDT2073" xml:space="preserve">
+    <value>The sequence {sequence} belongs to the column {column}, so it always has the owner of the table. Remove this owner, and give one to {table} instead.</value>
+    <comment>sequence, column, table: names.</comment>
+  </data>
+  <data name="PGDT2074" xml:space="preserve">
+    <value>{table} does not use the policy {policy}, because its row level security is off: every role with a privilege sees all the rows. Add ALTER TABLE {name} ENABLE ROW LEVEL SECURITY.</value>
+    <comment>table: a kind and a name, such as the table app.t. policy: a name. name: the name of the table, in SQL.</comment>
+  </data>
+  <data name="PGDT2075" xml:space="preserve">
+    <value>The policy {policy} reads {table}, which is its own table: PostgreSQL then stops every query of the roles that it is for with an endless recursion. Read the table in a function with SECURITY DEFINER instead.</value>
+    <comment>policy: a name. table: a kind and a name. SECURITY DEFINER is SQL.</comment>
+  </data>
+  <data name="defaultPrivileges.displayName" xml:space="preserve">
+    <value>default privileges</value>
+    <comment>The rights that new objects give. Shown in sentences and lists.</comment>
+  </data>
+  <data name="option.dropPrivilegesNotInSource" xml:space="preserve">
+    <value>Take back the privileges (GRANT) that the project does not say.</value>
+    <comment>GRANT is SQL.</comment>
+  </data>
+  <data name="option.ignoreOwner" xml:space="preserve">
+    <value>Do not compare the owners of objects.</value>
+    <comment>-</comment>
+  </data>
+  <data name="option.ignorePrivileges" xml:space="preserve">
+    <value>Do not compare privileges (GRANT and REVOKE).</value>
+    <comment>GRANT and REVOKE are SQL.</comment>
+  </data>
+  <data name="plan.alterPolicy" xml:space="preserve">
+    <value>Change {element}</value>
+    <comment>element: a kind and a name.</comment>
+  </data>
+  <data name="plan.commentPolicy" xml:space="preserve">
+    <value>Set the comment of {element}</value>
+    <comment>element: a kind and a name.</comment>
+  </data>
+  <data name="plan.createPolicy" xml:space="preserve">
+    <value>Create {element}</value>
+    <comment>element: a kind and a name.</comment>
+  </data>
+  <data name="plan.dropPolicy" xml:space="preserve">
+    <value>Drop {element}</value>
+    <comment>element: a kind and a name.</comment>
+  </data>
+  <data name="plan.grant" xml:space="preserve">
+    <value>Give {privileges} on {element} to {role}</value>
+    <comment>privileges: SQL key words, such as SELECT, INSERT. element: a name. role: a name, or public for every role.</comment>
+  </data>
+  <data name="plan.grantWithOption" xml:space="preserve">
+    <value>Give {privileges} on {element} to {role}, with the right to give it to others</value>
+    <comment>privileges: SQL key words, such as SELECT, INSERT. element: a name. role: a name.</comment>
+  </data>
+  <data name="plan.renamePolicy" xml:space="preserve">
+    <value>Rename {element} to {newElement}</value>
+    <comment>element, newElement: a kind and a name.</comment>
+  </data>
+  <data name="plan.revokeFromOther" xml:space="preserve">
+    <value>Take {privilege} on {element} from {role}, which has it from {grantor}</value>
+    <comment>privilege: an SQL key word, such as SELECT. element: a name. role: a name, or public for every role. grantor: the name of the role that gave it.</comment>
+  </data>
+  <data name="property.grantors" xml:space="preserve">
+    <value>who gave the privileges</value>
+    <comment>Shown in sentences and lists.</comment>
+  </data>
+  <data name="plan.revoke" xml:space="preserve">
+    <value>Take {privileges} on {element} from {role}</value>
+    <comment>privileges: SQL key words, such as SELECT, INSERT. element: a name. role: a name, or public for every role.</comment>
+  </data>
+  <data name="plan.revokeGrantOption" xml:space="preserve">
+    <value>Take from the privileges {privileges} on {element} the right of {role} to give them to others</value>
+    <comment>privileges: SQL key words, such as SELECT, INSERT. element: a name. role: a name.</comment>
+  </data>
+  <data name="plan.setOwner" xml:space="preserve">
+    <value>Make {role} the owner of {element}</value>
+    <comment>role, element: names.</comment>
+  </data>
+  <data name="plan.setRowSecurity" xml:space="preserve">
+    <value>{action} row level security for {element}</value>
+    <comment>action: SQL key words, never translated: ENABLE, DISABLE, FORCE or NO FORCE.</comment>
+  </data>
+  <data name="policy.displayName" xml:space="preserve">
+    <value>policy</value>
+    <comment>A kind of database object, for row level security. Shown in sentences and lists.</comment>
+  </data>
+  <data name="policy.property.check" xml:space="preserve">
+    <value>WITH CHECK</value>
+    <comment>Shown in sentences and lists. SQL, never translated.</comment>
+  </data>
+  <data name="policy.property.command" xml:space="preserve">
+    <value>command</value>
+    <comment>Shown in sentences and lists.</comment>
+  </data>
+  <data name="policy.property.restrictive" xml:space="preserve">
+    <value>RESTRICTIVE</value>
+    <comment>Shown in sentences and lists. SQL, never translated.</comment>
+  </data>
+  <data name="policy.property.roles" xml:space="preserve">
+    <value>roles</value>
+    <comment>Shown in sentences and lists.</comment>
+  </data>
+  <data name="policy.property.using" xml:space="preserve">
+    <value>USING</value>
+    <comment>Shown in sentences and lists. SQL, never translated.</comment>
+  </data>
+  <data name="property.forceRowSecurity" xml:space="preserve">
+    <value>row level security for the owner</value>
+    <comment>Shown in sentences and lists.</comment>
+  </data>
+  <data name="property.owner" xml:space="preserve">
+    <value>owner</value>
+    <comment>The role that owns an object. Shown in sentences and lists.</comment>
+  </data>
+  <data name="property.privileges" xml:space="preserve">
+    <value>privileges</value>
+    <comment>What roles can do with an object (GRANT). Shown in sentences and lists.</comment>
+  </data>
+  <data name="property.rowSecurity" xml:space="preserve">
+    <value>row level security</value>
+    <comment>Shown in sentences and lists.</comment>
+  </data>
+</root>

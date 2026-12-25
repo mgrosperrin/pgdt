@@ -14,7 +14,7 @@ All notable changes to this project are documented here. The format follows [Kee
 - Schemas and extensions.
 - Packages (`.pgpac`), and references to other projects, to packages and to extensions.
 - `PGDT.Sdk`: builds a database project with `dotnet build` or MSBuild.
-- `PGDT.Templates`: `dotnet new` templates of a project, a schema, an extension, a sequence, a type, a domain, a table, a partitioned table, an index, a view, a materialized view, a function, a procedure and a trigger.
+- `PGDT.Templates`: `dotnet new` templates of a project, a schema, an extension, a sequence, a type, a domain, a table, a partitioned table, an index, a view, a materialized view, a function, a procedure, a trigger and a policy.
 - `pgdt extract`: reads the structure of a database, from PostgreSQL 15 to 19, and writes it as a package.
 - `pgdt compare`: says what is different between two packages, projects or databases, as text, Markdown or JSON.
 - `pgdt script`, `pgdt report` and `pgdt publish`: change a database so that it has the structure of a project, in the right order, in a transaction, and without destroying data unless you accept it. Publish profiles hold the options of an environment.
@@ -28,4 +28,5 @@ All notable changes to this project are documented here. The format follows [Kee
 - Functions and procedures, in any language that the server or a referenced extension has. The body of a function in SQL is checked with its tables, columns and result. A deployment keeps what uses a function, and creates functions that call each other.
 - Triggers of tables, views and partitioned tables, with their condition, their state and `CONSTRAINT TRIGGER`.
 - Warnings about the tables, columns and functions that do not exist in the bodies in PL/pgSQL, and about the names that are both a column and a variable. The property `CheckPlpgsqlBodies` turns them off.
+- Owners, privileges, default privileges and policies of row level security. A project declares the roles that it names (`RoleReference`), and what it does not say stays as it is in each database. The options `dropPrivilegesNotInSource`, `ignoreOwner` and `ignorePrivileges` change this.
 - Renames that keep the data. `pgdt refactor rename` changes the scripts of a project and records the new name in a refactorlog; a deployment then renames schemas, tables, columns, constraints, indexes, sequences, types, their attributes and their values.

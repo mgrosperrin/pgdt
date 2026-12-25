@@ -96,6 +96,33 @@ public interface IElementKind : IElementPart
     bool IsAsCreated(Element element) => element?.Comment is null;
 
     /// <summary>
+    /// Whether several statements can say parts of an element, without one that creates it, as for default privileges. For
+    /// the other kinds, the second statement is a duplicate.
+    /// </summary>
+    bool HasSeveralDefinitions => false;
+
+    /// <summary>
+    /// Whether it changes what PostgreSQL gives to the elements that are created after it, as default privileges do. Such
+    /// changes come as soon as they can.
+    /// </summary>
+    bool AffectsNewElements => false;
+
+    /// <summary>
+    /// Whether it is an object that someone creates and drops. If not, it is a setting of the database: dropping what is
+    /// not in the Source is not about it.
+    /// </summary>
+    bool IsObject => true;
+
+    /// <summary>
+    /// Whether an element that only one side has is a Difference. If not, nobody hears of it: it says what every database
+    /// has, or the Target has it and the project does not have to say it.
+    /// </summary>
+    /// <param name="element">The element.</param>
+    /// <param name="isInSource">Which side has it.</param>
+    /// <param name="context">The two sides.</param>
+    bool CountsAlone(Element element, bool isInSource, ComparisonContext context) => true;
+
+    /// <summary>
     /// For a kind of children: whether another element decides that one side has this child and the other does not, as
     /// for the columns that a partition gets from its table. The Difference about that element says enough.
     /// </summary>

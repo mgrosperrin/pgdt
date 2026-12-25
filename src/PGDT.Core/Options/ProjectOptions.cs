@@ -70,6 +70,9 @@ public sealed record ProjectOptions
     /// </summary>
     public bool CheckPlpgsqlBodies { get; init; } = true;
 
+    /// <summary>The roles that the project expects in the databases, besides those of PostgreSQL itself (ADR 0004).</summary>
+    public ImmutableHashSet<string> Roles { get; init; } = ImmutableHashSet.Create<string>(StringComparer.Ordinal);
+
     /// <summary>Changes to the severity of Diagnostics.</summary>
     public DiagnosticOptions Diagnostics { get; init; } = DiagnosticOptions.Default;
 }

@@ -26,4 +26,4 @@ COMMENT ON SEQUENCE name IS 'text';
 
 ## Not supported yet
 
-`UNLOGGED` ([PGDT1021](../diagnostics/PGDT1021.md)), and the owner and rights of a sequence.
+`UNLOGGED` ([PGDT1021](../diagnostics/PGDT1021.md)).

@@ -47,8 +47,9 @@ public static class DeploymentPlanner
             _context = new(kinds, comparison.Context, postgresVersion);
             _filter = new(kinds, comparison.Context.Options);
             var drops = comparison.Context.Options.Get(DeploymentOptions.DropObjectsNotInSource);
-            _kept = drops ? [] : [.. comparison.Differences.Where(item => item.Difference.Kind == DifferenceKind.Drop)];
-            foreach (var item in comparison.Differences.Where(item => drops || item.Difference.Kind != DifferenceKind.Drop))
+            var isKept = comparison.Differences.ToLookup(item => !drops && item.Difference.Kind == DifferenceKind.Drop && kinds.Get(item.Difference.Id.Kind).IsObject);
+            _kept = [.. isKept[true]];
+            foreach (var item in isKept[false])
             {
                 Set(item.Difference);
             }
@@ -99,14 +100,16 @@ public static class DeploymentPlanner
 
         /// <summary>
         /// When a replacement stops in the middle, nothing tells the next deployment that the two versions are the same
-        /// element. So it happens in one transaction, with all that is between its first and its last operation.
+        /// element. So it happens in one transaction, with all that is between its first and its last operation. So do the
+        /// operations that protect the rows of a table (<see cref="Operation.Protects"/>).
         /// </summary>
         private static ImmutableArray<Operation> Join(ImmutableArray<Operation> operations, IEnumerable<ElementId> replaced)
         {
             var result = operations.ToBuilder();
-            foreach (var id in replaced)
+            var all = Enumerable.Range(0, operations.Length);
+            foreach (var places in replaced.Select(id => all.Where(place => operations[place].Element.Equals(id)).ToList())
+                .Concat(all.Where(place => operations[place].Protects is not null).GroupBy(place => operations[place].Protects).Select(group => group.ToList())))
             {
-                var places = Enumerable.Range(0, operations.Length).Where(place => operations[place].Element.Equals(id)).ToList();
                 for (var place = places[0]; place < places[^1]; place++)
                 {
                     result[place] = result[place] with { JoinsNext = true };

@@ -49,11 +49,40 @@ internal static class QueryNames
         return statement;
     }
 
-    private static bool RewriteTables(IMessage query, RenamedNames names, QueryParameters? parameters)
+    /// <summary>A query whose condition is all that counts. It changes the query.</summary>
+    /// <param name="query">A resolved query.</param>
+    /// <param name="table">What it reads. The condition cannot keep an old name of the table, nor of its columns.</param>
+    /// <param name="names">What has another name.</param>
+    public static SelectStmt RewriteCondition(SelectStmt query, RangeVar table, RenamedNames names)
+    {
+        var analysis = QueryAnalysis.Of(query, QuerySources.Of(names.Before));
+        List<ColumnRef> own = [.. analysis.Uses.Where(item => ReferenceEquals(item.Value.Item.Node, table)).Select(item => item.Key).OfType<ColumnRef>()];
+        List<bool> isRow = [.. own.Select(column => column.Fields[^1].AStar is not null || analysis.Uses[column].Index == ColumnUse.WholeRow)];
+        var name = new QualifiedName(table.Schemaname, table.Relname);
+        RewriteTables(query, names, parameters: null, table);
+        new SqlNames(names, areCallsDone: true).InStatement(query);
+
+        // With the schema, a name cannot mean the alias of a query inside.
+        var renamed = names.Find(TableKind.RelationScope, name);
+        foreach (var (column, isWhole) in own.Zip(isRow))
+        {
+            if (!renamed.Equals(name) && (isWhole || column.Fields.Count > 1))
+            {
+                var last = isWhole ? new Node { AStar = new() } : column.Fields[^1];
+                column.Fields.Clear();
+                column.Fields.AddRange(renamed.Parts.Select(part => new Node { String = new() { Sval = part } }).Append(last));
+            }
+        }
+
+        return query;
+    }
+
+    private static bool RewriteTables(IMessage query, RenamedNames names, QueryParameters? parameters, RangeVar? own = null)
     {
         var analysis = QueryAnalysis.Of(query, QuerySources.Of(names.Before), parameters);
         var isChanged = Overloads.Rename(query, names, analysis.Calls);
-        var changed = ChangedTables(query).ToHashSet<object>(ReferenceEqualityComparer.Instance);
+        var changed = ChangedTables(query).Append(own).OfType<object>().ToHashSet(ReferenceEqualityComparer.Instance);
+        var renamedTables = new HashSet<object>(ReferenceEqualityComparer.Instance);
         foreach (var (node, item) in analysis.Items)
         {
             if (node is not RangeVar table || item.Relation is not { Element: { } id } relation)
@@ -69,6 +98,11 @@ internal static class QueryNames
             }
 
             isChanged = true;
+            if (!ReferenceEquals(table, own))
+            {
+                renamedTables.Add(table);
+            }
+
             table.Alias ??= new() { Aliasname = table.Relname };
             (table.Schemaname, table.Relname) = (renamed.Qualifier!.Name, renamed.Name);
             if (hasNewColumn && !changed.Contains(table))
@@ -78,9 +112,10 @@ internal static class QueryNames
             }
         }
 
-        if (isChanged)
+        // A table with an alias cannot have its schema before a column any more.
+        foreach (var column in analysis.Uses.Where(use => renamedTables.Contains(use.Value.Item.Node)).Select(use => use.Key).OfType<ColumnRef>().Where(column => column.Fields.Count == 3))
         {
-            WithoutSchemas(query);
+            column.Fields.RemoveAt(0);
         }
 
         // The table that a statement changes cannot have other names for its columns, and an argument has none.
@@ -133,15 +168,6 @@ internal static class QueryNames
     }).OfType<RangeVar>();
 
     private static IEnumerable<InsertStmt> ConflictsOf(IMessage query) => All(query).OfType<InsertStmt>().Where(insert => insert.OnConflictClause is not null);
-
-    /// <summary>A table with an alias cannot have its schema before a column any more.</summary>
-    private static void WithoutSchemas(IMessage root)
-    {
-        foreach (var column in All(root).OfType<ColumnRef>().Where(column => column.Fields.Count == 3))
-        {
-            column.Fields.RemoveAt(0);
-        }
-    }
 
     private static IEnumerable<IMessage> All(IMessage root)
     {

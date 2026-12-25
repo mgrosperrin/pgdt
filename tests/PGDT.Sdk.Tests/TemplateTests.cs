@@ -92,6 +92,8 @@ public partial class TemplateTests(SdkFixture sdk, PostgresFixture postgres)
         await NewAsync("pgdt-composite-type", "-o", "Shop/types", "--schema", "sales");
         await NewAsync("pgdt-range-type", "-o", "Shop/types", "--schema", "sales");
         await NewAsync("pgdt-domain", "-o", "Shop/types", "--schema", "sales");
+        await NewAsync("pgdt-policy", "-n", "Own Rows", "-o", "Shop/policies", "--schema", "sales", "--table", "order");
+        workspace.File("Shop/tables/order.sql", "CREATE TABLE sales.\"order\" (id int, owner_name text);");
         await NewAsync("pgdt-refactorlog", "-n", "2026", "-o", "Shop");
         workspace.File("Shop/Shop.pgproj", File.ReadAllText(workspace["Shop/Shop.pgproj"]).Replace("</Project>", """<ItemGroup><ExtensionReference Include="uuid-ossp" /></ItemGroup></Project>""", StringComparison.Ordinal));
 
@@ -106,7 +108,7 @@ public partial class TemplateTests(SdkFixture sdk, PostgresFixture postgres)
         package.Manifest.PostgresVersion.Should().Be(17);
         package.ReadModel().Elements.Select(element => element.Id.ToString()).Should().Equal(
             "composite-type:sales.address", "domain:sales.email", "enum:sales.\"Order State\"",
-            "extension:\"uuid-ossp\"", "range-type:sales.price_range", "schema:\"Old Sales\"", "schema:app", "schema:order", "schema:sales");
+            "extension:\"uuid-ossp\"", "range-type:sales.price_range", "schema:\"Old Sales\"", "schema:app", "schema:order", "schema:sales", "table:sales.order");
 
         Task NewAsync(params string[] arguments) => DotNetAsync(["new", .. arguments]);
 

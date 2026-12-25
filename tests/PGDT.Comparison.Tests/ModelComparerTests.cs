@@ -9,6 +9,7 @@ using PGDT.Core.Options;
 using PGDT.Elements;
 using PGDT.Elements.Extensions;
 using PGDT.Elements.Schemas;
+using PGDT.Elements.Views;
 using PGDT.Package;
 using PGDT.TestKit.ToyKinds;
 using PGDT.Text;
@@ -173,12 +174,12 @@ public sealed class ModelComparerTests
     [Fact]
     public void The_id_of_a_difference_ignores_what_is_not_compared()
     {
-        Ids("bob").Should().Equal(Ids("alice"));
+        Ids(hasNoData: true).Should().Equal(Ids(hasNoData: false));
 
-        static IEnumerable<string> Ids(string owner)
+        static IEnumerable<string> Ids(bool hasNoData)
         {
             var model = new ModelBuilder();
-            model.Element(SchemaKind.IdOf("app")).Set(OwnerFacet.Owner, owner);
+            model.Element(new(MaterializedViewKind.KindId, new("app", "totals"))).Set(MaterializedViewKind.HasNoData, hasNoData);
             return ModelComparer.Compare(ElementKinds.All, model.Build(), Model.Empty).Differences.Select(item => item.Id);
         }
     }

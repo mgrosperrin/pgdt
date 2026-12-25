@@ -70,6 +70,9 @@ public sealed class WriteBuildManifest : Microsoft.Build.Utilities.Task
     /// <summary>The extensions, by name, or with the metadata <c>Pack</c> when PGDT does not have their pack.</summary>
     public ITaskItem[] Extensions { get; set; } = [];
 
+    /// <summary>The roles that the databases must have, by name.</summary>
+    public ITaskItem[] Roles { get; set; } = [];
+
     /// <summary>The Packages, by path, with the metadata <c>Mode</c>.</summary>
     public ITaskItem[] Packages { get; set; } = [];
 
@@ -147,6 +150,15 @@ public sealed class WriteBuildManifest : Microsoft.Build.Utilities.Task
                 json.Member("name").Text(extension.ItemSpec);
                 WriteOptional(json, "path", extension.GetMetadata("Pack"));
                 WriteOptional(json, "version", extension.GetMetadata("Version"));
+            });
+        }
+
+        foreach (var role in Roles)
+        {
+            json.Object(() =>
+            {
+                json.Member("kind").Text("role");
+                json.Member("name").Text(role.ItemSpec);
             });
         }
 

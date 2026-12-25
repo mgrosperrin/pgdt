@@ -1,0 +1,12 @@
+CREATE SCHEMA app;
+CREATE TYPE app.level AS ENUM ('low', 'high');
+CREATE DOMAIN app.code AS text;
+CREATE FUNCTION app.tenant() RETURNS uuid LANGUAGE sql STABLE AS $$ SELECT nullif(current_setting('app.tenant', true), '')::uuid $$;
+CREATE TABLE app.t (tenant uuid NOT NULL, level app.level, code app.code, "Mixed Case" int);
+ALTER TABLE app.t ENABLE ROW LEVEL SECURITY;
+ALTER TABLE app.t FORCE ROW LEVEL SECURITY;
+CREATE POLICY tenant ON app.t AS RESTRICTIVE USING (tenant = app.tenant());
+CREATE POLICY setting ON app.t USING (tenant = current_setting('app.tenant')::uuid);
+CREATE POLICY cached ON app.t USING (tenant = (SELECT app.tenant()));
+CREATE POLICY level ON app.t USING (level >= 'high' OR code = 'x');
+CREATE POLICY members ON app.t USING (pg_has_role(current_user, 'pg_monitor', 'member') AND "Mixed Case" BETWEEN 1 AND 10);

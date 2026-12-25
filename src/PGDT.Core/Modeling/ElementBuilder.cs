@@ -158,7 +158,8 @@ public sealed class ElementBuilder
     /// <returns>
     /// The names of the properties that both set to different values, which keep their first value; <c>comment</c> for
     /// the comment. Those of a child start with its id. A default value counts when a merged element set it, but not in
-    /// the element that is completed: its statement can leave it out.
+    /// the element that is completed: its statement can leave it out. Maps are put together: only an entry can be in
+    /// conflict.
     /// </returns>
     public IReadOnlyList<string> Merge(Element other)
     {
@@ -188,7 +189,17 @@ public sealed class ElementBuilder
 
             var value = other.Values.GetValueOrDefault(name);
             var current = Values.GetValueOrDefault(name);
-            if ((isKnown || current is not null) && !Equals(current, value))
+            if (current is PropertyValue.Map known && value is PropertyValue.Map added)
+            {
+                // Several GRANT are about one object: each one says a part.
+                if (added.Entries.Any(entry => known.Entries.TryGetValue(entry.Key, out var other) && !other.Equals(entry.Value)))
+                {
+                    conflicts.Add(name);
+                }
+
+                SetValue(name, new PropertyValue.Map(added.Entries.SetItems(known.Entries)));
+            }
+            else if ((isKnown || current is not null) && !Equals(current, value))
             {
                 conflicts.Add(name);
             }

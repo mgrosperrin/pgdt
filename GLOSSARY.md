@@ -108,8 +108,16 @@ _Avoid_: error text, sentence
 A PostgreSQL namespace inside a database. Never used for the structure of a whole database; that is the Model.
 
 **Role reference**:
-A role named by a definition script (owner, grantee, policy target). Roles belong to the cluster and are never created or altered by PGDT.
+A role named by a definition script (owner, grantee, policy target). Roles belong to the cluster and are never created or altered by PGDT. The project declares it with a `RoleReference` item.
 _Avoid_: user, login
+
+**Privilege**:
+What a role can do with an object (`SELECT`, `EXECUTE`), given by `GRANT`. In a Model, the property only has what a new object does not have by itself.
+_Avoid_: right, permission, grant (that is the statement)
+
+**Policy**:
+A `CREATE POLICY` of a table: which rows a role sees and writes when row level security is enabled.
+_Avoid_: rule, filter
 
 **Partitioned table** / **Partition**:
 A table with `PARTITION BY`, which has no rows itself, and a table that has some of them (`PARTITION OF`). A partition can be a partitioned table too.

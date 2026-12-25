@@ -64,7 +64,7 @@ If you accept the loss, use `--block-on-possible-data-loss=false`. Do not put it
 | `transactionMode` | Effect | If a step fails |
 |---|---|---|
 | `single` (default) | One transaction for everything | Nothing has changed, except new values of enumerations |
-| `perBatch` | One transaction for each step. All the [renames](renaming.md) share one, and so do the steps of a type that is [replaced](../objects/types.md#types-that-are-replaced). Locks are held for less time | The steps before stay applied |
+| `perBatch` | One transaction for each step. All the [renames](renaming.md) share one, and so do the steps of a type that is [replaced](../objects/types.md#types-that-are-replaced), and those that protect the [rows of a table](../objects/security.md#row-level-security). Locks are held for less time | The steps before stay applied |
 | `none` | No transaction | Everything that ran stays applied, even a part of a step |
 
 PostgreSQL cannot run some statements in a transaction. With `single`, PGDT commits what comes before such a step, runs it alone, and starts another transaction. The report and the script say so.
@@ -102,7 +102,16 @@ The values are in the output of `pgdt script`, secrets included. They are not in
 
 ## Roles
 
-PGDT never creates a role. If a step names one that the target does not have, nothing runs ([PGDT4009](../diagnostics/PGDT4009.md)).
+PGDT never creates a role. If a step names one that the target does not have, nothing runs ([PGDT4009](../diagnostics/PGDT4009.md)). Create the roles of the project on each server first.
+
+## Owners and privileges
+
+A deployment gives the owners and the privileges that the project says, and leaves the others alone. [Owners, privileges and policies](../objects/security.md) has the details and the options:
+
+- `dropPrivilegesNotInSource` takes back the privileges that the project does not give;
+- `ignoreOwner` and `ignorePrivileges` leave them all out, for example in a development database without the roles of production.
+
+A new object belongs to the role that deploys, unless the project says who owns it.
 
 ## Run the script yourself
 

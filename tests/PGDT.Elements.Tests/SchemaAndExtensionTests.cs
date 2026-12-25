@@ -5,6 +5,7 @@ using PGDT.Core.Modeling;
 using PGDT.Core.Options;
 using PGDT.Elements.Extensions;
 using PGDT.Elements.Schemas;
+using PGDT.Elements.Security;
 using PGDT.Package;
 using PGDT.Text;
 
@@ -28,7 +29,8 @@ public class SchemaAndExtensionTests
             "CREATE EXTENSION pg_trgm;",
             "COMMENT ON EXTENSION pg_trgm IS 'Similar texts'; COMMENT ON EXTENSION cube IS 'With earthdistance';",
         ];
-        var expected = Compile(scripts);
+        var options = new ProjectOptions { Roles = ["alice", "Bob"] };
+        var expected = Compile(options, scripts);
 
         expected.Diagnostics.Should().BeEmpty();
         Snapshot.Json(System.Text.Encoding.UTF8.GetString(ModelJson.Serialize(expected.Model)));
@@ -36,8 +38,8 @@ public class SchemaAndExtensionTests
         for (var round = 0; round < 10; round++)
         {
             random.Shuffle(scripts);
-            Compile(scripts).Model.Should().Be(expected.Model);
-            Compile(string.Join('\n', scripts)).Model.Should().Be(expected.Model);
+            Compile(options, scripts).Model.Should().Be(expected.Model);
+            Compile(options, string.Join('\n', scripts)).Model.Should().Be(expected.Model);
         }
     }
 
@@ -113,7 +115,7 @@ public class SchemaAndExtensionTests
     public void What_a_cascade_needs_comes_first()
     {
         var compilation = ProjectCompilation.Create(
-            ElementKinds.All, new(), [Pack("a", "\"requires\":[\"b\"]"), Pack("b", "\"fixedSchema\":\"zz\",\"requires\":[\"c\"]"), Pack("c", "\"requires\":[]")]);
+            ElementKinds.All, new() { Roles = ["bob"] }, [Pack("a", "\"requires\":[\"b\"]"), Pack("b", "\"fixedSchema\":\"zz\",\"requires\":[\"c\"]"), Pack("c", "\"requires\":[]")]);
 
         // PostgreSQL would create c and zz with a, so what the project says about them must run before.
         var result = compilation.WithAddedFile("1.sql", SourceText.From("CREATE EXTENSION a CASCADE; CREATE EXTENSION c; CREATE SCHEMA zz AUTHORIZATION bob"))

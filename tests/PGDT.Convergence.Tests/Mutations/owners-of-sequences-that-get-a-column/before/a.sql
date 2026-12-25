@@ -1,0 +1,3 @@
+CREATE TABLE t (id int);
+CREATE SEQUENCE s;
+ALTER SEQUENCE s OWNER TO app_reader;

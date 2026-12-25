@@ -1,0 +1,24 @@
+{
+  "$schema": "../../../../docs/schemas/template.schema.json",
+  "name": "PostgreSQL Policy",
+  "description": "A script that turns on row level security for a table, with a policy that shows each role its own rows.",
+  "kind": "policy",
+  "defaultName": "own_rows",
+  "parameters": [
+    {
+      "name": "schema",
+      "description": "The schema of the table.",
+      "default": "public"
+    },
+    {
+      "name": "table",
+      "description": "The table whose rows are protected.",
+      "default": "customer"
+    },
+    {
+      "name": "column",
+      "description": "The column with the name of the role that a row belongs to.",
+      "default": "owner_name"
+    }
+  ]
+}

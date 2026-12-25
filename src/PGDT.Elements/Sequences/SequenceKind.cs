@@ -3,6 +3,7 @@ using PGDT.Core.Diagnostics;
 using PGDT.Core.Kinds;
 using PGDT.Core.Messages;
 using PGDT.Core.Modeling;
+using PGDT.Elements.Security;
 using PGDT.Elements.Tables;
 using PGDT.Elements.Types;
 using PGDT.Parsing;
@@ -220,6 +221,13 @@ public sealed class SequenceKind : IStatementBinder, IReferenceResolver, ICatalo
 
         if (sequence.Get(OwnedBy) is { } column && (difference.Kind == DifferenceKind.Create || difference.Find(OwnedBy) is not null))
         {
+            // PostgreSQL refuses it when they do not have the same owner, and then changes both together.
+            var table = column.Name.Qualifier!;
+            if ((context.Source.Find(TableKind.IdOf(table))?.Get(OwnerFacet.Owner) ?? context.Target.Find(TableKind.IdOf(table))?.Get(OwnerFacet.Owner)) is { } owner)
+            {
+                yield return OwnerFacet.Give(id, owner) with { Phase = OperationPhase.Late };
+            }
+
             yield return new(id, OperationKind.Alter, $"ALTER SEQUENCE {name} OWNED BY {column.Name.ToSql()}", SequenceMessages.PlanOwnSequence(id, column)) { Phase = OperationPhase.Late };
         }
 

@@ -49,3 +49,6 @@ They are the same as for [`pgdt compare`](../guides/comparing.md#choose-what-to-
 | `excludeObjectTypes` | `[]` | Not these types of objects | `["extension"]` |
 | `excludeObjects` | `[]` | Not the objects with these names, where `*` replaces any text | `["app.tmp_*"]` |
 | `ignoreComments` | `false` | Not the comments | `true` |
+| `dropPrivilegesNotInSource` | `false` | Take back the [privileges](../objects/security.md#what-a-project-does-not-say-stays) that the project does not give | `true` |
+| `ignoreOwner` | `false` | Not the owners | `true` |
+| `ignorePrivileges` | `false` | Not the privileges, nor the default privileges | `true` |
