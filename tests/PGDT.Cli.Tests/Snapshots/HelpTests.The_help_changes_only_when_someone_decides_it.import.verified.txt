@@ -1,0 +1,20 @@
+Usage: pgdt import --output-directory <path>
+
+Creates a project from a database.
+
+Options:
+  --output-directory <path>                   The folder of the project. It must not exist, or be empty.
+  --connection <string>                       The database, such as Host=server;Database=name;Username=user. Also: the environment variables of PostgreSQL, such as PGHOST and PGPASSWORD.
+  --auth password|entra                       How to connect: with a password, or entra for a token of Microsoft Entra ID. Without it: password.
+  --password-stdin                            Reads the password from the first line of the standard input.
+  --name <name>                               The name of the project. Without it: the name of the folder.
+  --layout by-schema-kind|by-kind|by-schema   Where the scripts go: app/Tables/orders.sql, Tables/app.orders.sql or app/orders.sql.
+  --include-schemas <a,b>                     Only reads the objects of these schemas.
+  --exclude-schemas <a,b>                     Leaves out the objects of these schemas.
+  --ignore-owner[=true|false]                 Do not compare the owners of objects.
+  --ignore-privileges[=true|false]            Do not compare privileges (GRANT and REVOKE).
+  --output text|json|sarif                    How to write the result. Without it: text. json is for programs, and sarif for code scanning.
+  --verbosity quiet|normal|detailed           How much to say besides the result: quiet (only errors), normal, or detailed (also the SQL that publish runs).
+  --no-color                                  Never uses colors. Also: the environment variable NO_COLOR.
+  --locale <tag>                              The language of the messages, such as en or fr. Also: the environment variable PGDT_UI_LANGUAGE.
+  --help                                      Shows this help.

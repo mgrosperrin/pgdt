@@ -15,6 +15,8 @@ The names, the [formats](output-formats.md) and the exit codes stay the same in 
 |---|---|
 | [`compile`](#compile) | Checks the scripts of a project and writes its model. |
 | [`extract`](#extract) | Reads the structure of a database and writes it as a package. |
+| [`import`](#import) | Creates a project from a database. |
+| [`update-project`](#update-project) | Changes the scripts of a project to say what a database says. |
 | [`compare`](#compare) | Compares two structures: packages, projects or databases. |
 | [`script`](#script) | Writes the SQL that gives the target the structure of the source. |
 | [`report`](#report) | Says what a deployment would do. |
@@ -81,6 +83,59 @@ Reads the structure of a database and writes it as a package. What the package h
 | `--exclude-schemas <a,b>` | Leaves out the objects of these schemas. |
 
 Formats: `text`, `json`, `sarif`. JSON: [extract-result.schema.json](../../schemas/extract-result.schema.json).
+
+## import
+
+```
+pgdt import --output-directory <path> [options]
+```
+
+Creates a project from a database. What it writes: [Import a database](../guides/importing.md).
+
+| Option | Meaning |
+|---|---|
+| `--output-directory <path>` | **Required.** The folder of the project. It must not exist, or be empty. |
+| `--connection <string>` | The database, such as Host=server;Database=name;Username=user. Also: the environment variables of PostgreSQL, such as PGHOST and PGPASSWORD. |
+| `--auth password\|entra` | How to connect: with a password, or entra for a token of Microsoft Entra ID. Without it: password. |
+| `--password-stdin` | Reads the password from the first line of the standard input. |
+| `--name <name>` | The name of the project. Without it: the name of the folder. |
+| `--layout by-schema-kind\|by-kind\|by-schema` | Where the scripts go: app/Tables/orders.sql, Tables/app.orders.sql or app/orders.sql. |
+| `--include-schemas <a,b>` | Only reads the objects of these schemas. |
+| `--exclude-schemas <a,b>` | Leaves out the objects of these schemas. |
+| `--ignore-owner[=true\|false]` | Do not compare the owners of objects. |
+| `--ignore-privileges[=true\|false]` | Do not compare privileges (GRANT and REVOKE). |
+
+Formats: `text`, `json`, `sarif`. JSON: [import-result.schema.json](../../schemas/import-result.schema.json).
+
+## update-project
+
+```
+pgdt update-project --project <path> --source <side> [options]
+```
+
+Changes the scripts of a project to say what a database says. Its ids come from `pgdt compare` with the same `--source`, the project as `--target` and the same options. See [Import a database](../guides/importing.md#bring-a-project-in-line-with-a-database).
+
+| Option | Meaning |
+|---|---|
+| `--project <path>` | **Required.** The project: a .pgproj file or a build manifest. |
+| `--source <side>` | **Required.** The wanted structure: a .pgpac file, a .pgproj file or a connection string. |
+| `--include <id>` | Only deploys this difference, and what it needs. Its id comes from compare --output json. Can be there several times. |
+| `--exclude <id>` | Does not deploy this difference, nor what needs it. Can be there several times. |
+| `--selection-file <path>` | A JSON file with the ids of the differences to include and to exclude. |
+| `--dry-run` | Only says what would change. |
+| `--yes` | Does not ask. |
+| `--auth password\|entra` | How to connect: with a password, or entra for a token of Microsoft Entra ID. Without it: password. |
+| `--password-stdin` | Reads the password from the first line of the standard input. |
+| `--drop-privileges-not-in-source[=true\|false]` | Take back the privileges (GRANT) that the project does not say. |
+| `--exclude-objects <a,b>` | Does not compare these objects. A star replaces any text, as in app.tmp_*. |
+| `--exclude-object-types <a,b>` | Does not compare these types of objects, such as extension. |
+| `--exclude-schemas <a,b>` | Does not compare the objects of these schemas. |
+| `--ignore-comments[=true\|false]` | Does not compare comments. |
+| `--ignore-owner[=true\|false]` | Do not compare the owners of objects. |
+| `--ignore-privileges[=true\|false]` | Do not compare privileges (GRANT and REVOKE). |
+| `--include-schemas <a,b>` | Only compares the objects of these schemas. |
+
+Formats: `text`, `json`, `sarif`. JSON: [update-project-result.schema.json](../../schemas/update-project-result.schema.json).
 
 ## compare
 

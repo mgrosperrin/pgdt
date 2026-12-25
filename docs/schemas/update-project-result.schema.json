@@ -1,0 +1,64 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://raw.githubusercontent.com/mgrosperrin/pgdt/main/docs/schemas/update-project-result.schema.json",
+  "title": "The result of pgdt update-project --output json",
+  "description": "The files of the project that say something else. The document only has schemaVersion and diagnostics when the command cannot do its work.",
+  "type": "object",
+  "anyOf": [
+    {
+      "required": [
+        "files",
+        "applied"
+      ]
+    },
+    {
+      "maxProperties": 2
+    }
+  ],
+  "required": [
+    "schemaVersion",
+    "diagnostics"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "enum": [
+        1
+      ],
+      "description": "Changes when a reader of the previous version would be wrong. New members can appear without it."
+    },
+    "files": {
+      "type": "array",
+      "description": "Sorted by path.",
+      "items": {
+        "type": "object",
+        "required": [
+          "path",
+          "change"
+        ],
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "From the current folder."
+          },
+          "change": {
+            "enum": [
+              "create",
+              "alter",
+              "delete"
+            ]
+          }
+        }
+      }
+    },
+    "selection": {
+      "$ref": "result.schema.json#/definitions/selection"
+    },
+    "applied": {
+      "type": "boolean",
+      "description": "Whether the files are written: false with --dry-run, when nobody confirmed, or when there is nothing to change."
+    },
+    "diagnostics": {
+      "$ref": "result.schema.json#/definitions/diagnostics"
+    }
+  }
+}

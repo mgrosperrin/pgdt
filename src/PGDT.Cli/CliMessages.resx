@@ -352,4 +352,90 @@
     <value>How to write the result. Without it: text. json is for programs, markdown for pull requests, and sarif for code scanning.</value>
     <comment>text, json, markdown and sarif are values: do not translate them.</comment>
   </data>
+  <data name="help.command.import" xml:space="preserve">
+    <value>Creates a project from a database.</value>
+    <comment>Description of the command import.</comment>
+  </data>
+  <data name="help.option.outputDirectory" xml:space="preserve">
+    <value>The folder of the project. It must not exist, or be empty.</value>
+  </data>
+  <data name="help.option.name" xml:space="preserve">
+    <value>The name of the project. Without it: the name of the folder.</value>
+  </data>
+  <data name="help.option.layout" xml:space="preserve">
+    <value>Where the scripts go: app/Tables/orders.sql, Tables/app.orders.sql or app/orders.sql.</value>
+  </data>
+  <data name="import.done" xml:space="preserve">
+    <value>Written: {project}, scripts: {count}.</value>
+    <comment>project: a path. count: a number.</comment>
+  </data>
+  <data name="import.reportTitle" xml:space="preserve">
+    <value>Import of {database}</value>
+    <comment>Title of a file. database: its name and its server.</comment>
+  </data>
+  <data name="import.reportWritten" xml:space="preserve">
+    <value>What the project has</value>
+    <comment>Title of a part of a file.</comment>
+  </data>
+  <data name="import.reportMissing" xml:space="preserve">
+    <value>What the project does not have</value>
+    <comment>Title of a part of a file.</comment>
+  </data>
+  <data name="import.reportNothing" xml:space="preserve">
+    <value>Nothing is missing: the project and the database are the same for PGDT.</value>
+  </data>
+  <data name="import.reportCheck" xml:space="preserve">
+    <value>Look at each line. PGDT does not manage these objects, or reads them in another way in the scripts and in the database.</value>
+  </data>
+  <data name="import.reportKind" xml:space="preserve">
+    <value>{kind}: {count}</value>
+    <comment>A line of a list. kind: such as table. count: a number.</comment>
+  </data>
+  <data name="PGDT0031" xml:space="preserve">
+    <value>The folder {path} is not empty. Choose another one: PGDT does not write over files.</value>
+    <comment>path: a folder.</comment>
+  </data>
+  <data name="PGDT0032" xml:space="preserve">
+    <value>The imported project does not say the same as the database about {element}. Compare them to see what is different.</value>
+    <comment>element: the name of an object.</comment>
+  </data>
+  <data name="help.command.updateProject" xml:space="preserve">
+    <value>Changes the scripts of a project to say what a database says.</value>
+    <comment>Description of the command update-project.</comment>
+  </data>
+  <data name="help.option.previewOnly" xml:space="preserve">
+    <value>Only says what would change.</value>
+    <comment>Description of the option dry-run of update-project.</comment>
+  </data>
+  <data name="update.create" xml:space="preserve">
+    <value>{path}: new.</value>
+    <comment>path: a file.</comment>
+  </data>
+  <data name="update.alter" xml:space="preserve">
+    <value>{path}: changed.</value>
+    <comment>path: a file.</comment>
+  </data>
+  <data name="update.delete" xml:space="preserve">
+    <value>{path}: deleted, because nothing is left in it.</value>
+    <comment>path: a file.</comment>
+  </data>
+  <data name="update.nothing" xml:space="preserve">
+    <value>The scripts already say the same: nothing to change.</value>
+  </data>
+  <data name="update.confirm" xml:space="preserve">
+    <value>Files to change: {count}. Type y for yes.</value>
+    <comment>count: a number of files. y: do not translate.</comment>
+  </data>
+  <data name="PGDT0033" xml:space="preserve">
+    <value>The project would have errors with these changes, so nothing was changed. The first error: {error}</value>
+    <comment>error: a sentence of another message.</comment>
+  </data>
+  <data name="PGDT0034" xml:space="preserve">
+    <value>{element} still differs after the change. Compare again to see what is different.</value>
+    <comment>element: the name of an object.</comment>
+  </data>
+  <data name="PGDT0035" xml:space="preserve">
+    <value>The project does not have the new file {path}. Add it to the project file.</value>
+    <comment>path: a file.</comment>
+  </data>
 </root>

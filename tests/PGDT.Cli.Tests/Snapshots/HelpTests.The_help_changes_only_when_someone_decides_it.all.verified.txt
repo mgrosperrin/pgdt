@@ -3,6 +3,8 @@ Usage: pgdt <command>
 Commands:
   compile                                     Checks the scripts of a project and writes its model.
   extract                                     Reads the structure of a database and writes it as a package.
+  import                                      Creates a project from a database.
+  update-project                              Changes the scripts of a project to say what a database says.
   compare                                     Compares two structures: packages, projects or databases.
   script                                      Writes the SQL that gives the target the structure of the source.
   report                                      Says what a deployment would do.

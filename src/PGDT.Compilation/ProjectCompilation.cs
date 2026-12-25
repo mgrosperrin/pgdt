@@ -34,8 +34,17 @@ public sealed class CompilationResult
     /// <summary>What PostgreSQL and the extensions of the project have.</summary>
     public ICatalog Catalog => Resolved.Provided.Services.Get<ICatalog>();
 
+    /// <summary>The statements that say more about an element that another one defines, in the order of the files.</summary>
+    public ImmutableArray<OtherStatement> OtherStatements { get; internal init; } = [];
+
     internal ResolvedElements Resolved { get; }
 }
+
+/// <summary>A statement that is not the one of <see cref="Element.Origin"/>, such as <c>COMMENT ON</c>.</summary>
+/// <param name="Element">What it is about. The same statement can be there for several elements.</param>
+/// <param name="Origin">The name of the element in the statement.</param>
+/// <param name="IsDefinition">Whether it is one of several definitions, such as <c>ALTER DEFAULT PRIVILEGES</c>.</param>
+public sealed record OtherStatement(ElementId Element, SourceLocation Origin, bool IsDefinition);
 
 /// <summary>
 /// The definition scripts of a project and what they mean. Immutable and safe to use from several threads: a change
@@ -164,7 +173,7 @@ public sealed class ProjectCompilation
             diagnostics.Add(new(CompilationDiagnostics.DependencyCycle, model.Find(cycle[0])?.Origin, CompilationMessages.PGDT2006(names)));
         }
 
-        return new(model, diagnostics.ToImmutable(_settings.Options.Diagnostics), order, resolved);
+        return new(model, diagnostics.ToImmutable(_settings.Options.Diagnostics), order, resolved) { OtherStatements = assembler.OtherStatements };
     }
 
     private void Validate(Model model, ResolvedElements resolved, KindServices services, DiagnosticBag diagnostics, ParallelOptions parallel)

@@ -15,6 +15,8 @@ public class HelpTests
     {
         ["compile"] = "The [SDK](project-file.md) runs it when you build a project: you do not need it yourself.",
         ["extract"] = "What the package has, and what it does not have: [Read a database](../guides/extracting.md).",
+        ["import"] = "What it writes: [Import a database](../guides/importing.md).",
+        ["update-project"] = "Its ids come from `pgdt compare` with the same `--source`, the project as `--target` and the same options. See [Import a database](../guides/importing.md#bring-a-project-in-line-with-a-database).",
         ["compare"] = "See [Compare two structures](../guides/comparing.md).",
         ["script"] = "See [Deploy to a database](../guides/deploying.md). Every option of a [publish profile](publish-profile.md) is also an option here: `lockTimeout` is `--lock-timeout`.",
         ["report"] = "See [Deploy to a database](../guides/deploying.md). The options that `script` also has mean the same.",

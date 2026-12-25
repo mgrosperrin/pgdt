@@ -53,7 +53,7 @@ public abstract class OptionDefinition
     public ImmutableArray<string> Choices { get; private set; } = [];
 
     /// <summary>The properties that are not compared when the option is true.</summary>
-    internal ImmutableArray<ElementProperty> IgnoredProperties { get; private set; } = [];
+    public ImmutableArray<ElementProperty> IgnoredProperties { get; private set; } = [];
 
     /// <summary>Reads a value, as written in a profile or on the command line.</summary>
     internal abstract bool TryParse(string text, [NotNullWhen(true)] out object? value);

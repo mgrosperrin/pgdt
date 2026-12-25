@@ -223,6 +223,40 @@ public sealed class ElementBuilder
     /// <summary>Creates the element.</summary>
     public Element Build() => new(this);
 
+    /// <summary>Forgets the value of a property, for the element and all that is in it.</summary>
+    public ElementBuilder RemoveEverywhere(ElementProperty property)
+    {
+        ArgumentNullException.ThrowIfNull(property);
+        Values.Remove(property.Name);
+        foreach (var child in Children)
+        {
+            child.RemoveEverywhere(property);
+        }
+
+        return this;
+    }
+
+    /// <summary>Takes the value that a property has in another element, or has no value either.</summary>
+    public ElementBuilder CopyFrom(Element other, ElementProperty property)
+    {
+        ArgumentNullException.ThrowIfNull(other);
+        ArgumentNullException.ThrowIfNull(property);
+        if (ReferenceEquals(property, ElementProperty.Comment))
+        {
+            Comment = other.Comment;
+        }
+        else if (other.Values.TryGetValue(property.Name, out var value))
+        {
+            SetValue(property.Name, value);
+        }
+        else
+        {
+            Values.Remove(property.Name);
+        }
+
+        return this;
+    }
+
     internal void SetValue(string name, PropertyValue? value)
     {
         SetNames.Add(name);

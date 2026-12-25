@@ -20,12 +20,16 @@ internal sealed class Assembler(CompilationSettings settings, DiagnosticBag diag
     private readonly List<(ElementId Template, ElementId From, ElementId Copy, ElementId To)> _comments = [];
 
     private readonly Dictionary<ElementId, ExpansionMemo> _expansions = [];
+    private readonly List<(ElementBuilder Element, SourceLocation Origin, bool IsDefinition)> _others = [];
 
     // From the provisional ids of the copies.
     private readonly Dictionary<ElementId, ElementId> _generated = [];
     private Dictionary<(string Scope, QualifiedName Name), (Slot Slot, ElementId Element)>? _ownNames;
     private SymbolTable? _symbols;
     private bool _areNamesKnown;
+
+    /// <summary>The statements that say more about an element that has a definition.</summary>
+    public ImmutableArray<OtherStatement> OtherStatements => [.. _others.Select(other => new OtherStatement(other.Element.Id, other.Origin, other.IsDefinition))];
 
     /// <summary>What elements took from others, for the next version of the project.</summary>
     public IReadOnlyDictionary<ElementId, ExpansionMemo> Expansions => _expansions;
@@ -106,6 +110,7 @@ internal sealed class Assembler(CompilationSettings settings, DiagnosticBag diag
                 {
                     first.IsChanged = true;
                     Merge(first.Builder, definition.ToBuilder().WithId(first.Id).Build());
+                    Remember(first.Builder, definition, isDefinition: true);
                     continue;
                 }
 
@@ -465,6 +470,15 @@ internal sealed class Assembler(CompilationSettings settings, DiagnosticBag diag
 
         slot.IsChanged = true;
         Merge(element, supplement.ToBuilder().WithId(element.Id).Build());
+        Remember(element, supplement, isDefinition: false);
+    }
+
+    private void Remember(ElementBuilder element, Element statement, bool isDefinition)
+    {
+        if (statement.Origin is { } origin)
+        {
+            _others.Add((element, origin, isDefinition));
+        }
     }
 
     private bool TryFind(ElementTarget target, [NotNullWhen(true)] out Slot? slot, [NotNullWhen(true)] out ElementBuilder? element)

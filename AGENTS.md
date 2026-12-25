@@ -37,4 +37,5 @@ Read `docs/plan/00-overview.md` before starting any numbered step `docs/plan/NN-
 - `docs/agents/deployment.md`: the planner, what an operation says, scripts, preflight checks and the executor. Read it before changing `PGDT.Deployment` or writing an `IElementPlanner`.
 - `docs/agents/language-server.md`: the language server, how to add a feature, and the protocol that the extensions use. Read it before changing `PGDT.LanguageServer` or an extension that talks to it.
 - `docs/agents/extension-points.md`: how to add an element kind, a Diagnostic, an option or a Message.
+- `docs/agents/import.md`: how scripts are written from a Model, and how an update changes a project. Read it before changing `PGDT.Import`, and when an import test fails for a new element kind.
 - `docs/agents/localization.md`: how to write text that users see, and the pseudo-locale. Read it before adding a Message.

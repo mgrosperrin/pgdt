@@ -3,6 +3,8 @@
 [Çôômmààñdš:]
   compile                                     [Çhééçkš théé šçrîîptš ôôf àà prôôjééçt ààñd wrîîtééš îîtš môôdéél.]
   extract                                     [Rééààdš théé štrûûçtûûréé ôôf àà dààtààbààšéé ààñd wrîîtééš îît ààš àà pààçkààgéé.]
+  import                                      [Çrééààtééš àà prôôjééçt frôôm àà dààtààbààšéé.]
+  update-project                              [Çhààñgééš théé šçrîîptš ôôf àà prôôjééçt tôô šààý whààt àà dààtààbààšéé šààýš.]
   compare                                     [Çôômpààrééš twôô štrûûçtûûrééš: pààçkààgééš, prôôjééçtš ôôr dààtààbààšééš.]
   script                                      [Wrîîtééš théé ŠQL thààt gîîvééš théé tààrgéét théé štrûûçtûûréé ôôf théé šôôûûrçéé.]
   report                                      [Šààýš whààt àà dééplôôýmééñt wôôûûld dôô.]

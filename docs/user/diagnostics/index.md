@@ -45,6 +45,11 @@ Every problem that PGDT reports has a code. The first digit tells what it is abo
 | [PGDT0028](PGDT0028.md) | error | A selection file cannot be used |
 | [PGDT0029](PGDT0029.md) | error | The database does not have the extension |
 | [PGDT0030](PGDT0030.md) | error | The editor cannot read the project |
+| [PGDT0031](PGDT0031.md) | error | The folder of the new project is not empty |
+| [PGDT0032](PGDT0032.md) | warning | The imported project does not say the same as the database |
+| [PGDT0033](PGDT0033.md) | error | The project would have errors with these changes |
+| [PGDT0034](PGDT0034.md) | warning | An element still differs after the change |
+| [PGDT0035](PGDT0035.md) | warning | The project does not have a new file |
 | [PGDT1001](PGDT1001.md) | error | A syntax error |
 | [PGDT1002](PGDT1002.md) | error | A NUL character in a script |
 | [PGDT1003](PGDT1003.md) | error | A statement is nested too deeply |

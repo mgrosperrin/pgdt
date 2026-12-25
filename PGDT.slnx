@@ -9,6 +9,7 @@
     <Project Path="src/PGDT.Database/PGDT.Database.csproj" />
     <Project Path="src/PGDT.Deployment/PGDT.Deployment.csproj" />
     <Project Path="src/PGDT.Elements/PGDT.Elements.csproj" />
+    <Project Path="src/PGDT.Import/PGDT.Import.csproj" />
     <Project Path="src/PGDT.LanguageServer/PGDT.LanguageServer.csproj" />
     <Project Path="src/PGDT.Messages.Generator/PGDT.Messages.Generator.csproj" />
     <Project Path="src/PGDT.Package/PGDT.Package.csproj" />

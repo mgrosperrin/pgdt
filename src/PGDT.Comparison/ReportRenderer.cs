@@ -196,7 +196,9 @@ public sealed class ReportRenderer(IMessageCatalog catalog, CultureInfo culture)
         writer.WriteEndObject();
     }
 
-    private string Escape(Message message)
+    /// <summary>A message for Markdown. A name can have signs that it reads.</summary>
+    /// <param name="message">What to say.</param>
+    public string Escape(Message message)
     {
         var result = new StringBuilder();
         foreach (var character in OneLine(Render(message)))

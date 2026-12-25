@@ -22,7 +22,7 @@ public sealed class OptionSet
     }
 
     /// <summary>The properties that the options say not to compare.</summary>
-    internal IEnumerable<ElementProperty> IgnoredProperties =>
+    public IEnumerable<ElementProperty> IgnoredProperties =>
         _values.Where(item => item.Value is true).SelectMany(item => item.Key.IgnoredProperties);
 
     /// <summary>The same options, with one changed.</summary>
