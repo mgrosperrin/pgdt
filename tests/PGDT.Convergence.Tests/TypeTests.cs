@@ -121,6 +121,9 @@ public class TypeTests(PostgresFixture postgres)
             "CREATE TYPE c AS (hi int, lo int); CREATE TABLE t (id int, v c, CHECK (v <> '(0,9)'::c));",
             "CREATE TYPE c AS (hi int, lo int); CREATE DOMAIN d AS c DEFAULT ROW(100, 1)::c; CREATE TABLE t (id int, v c);",
             "CREATE TYPE c AS (lo int, mid int, hi int); CREATE TYPE o AS (i c); CREATE TABLE t (id int, v c, w o[] DEFAULT ARRAY[ROW(ROW(1, 50, 100))::o]);",
+            """CREATE TYPE c AS (lo int, mid int, hi int); CREATE TYPE r AS RANGE (SUBTYPE = c); CREATE TABLE t (id int, v c, w r DEFAULT '["(1,50,100)","(2,50,100)"]');""",
+            """CREATE TYPE c AS (lo int, mid int, hi int); CREATE TYPE r AS RANGE (SUBTYPE = c); CREATE TABLE t (id int, v c, w r_multirange DEFAULT '{["(1,50,100)","(2,50,100)"]}');""",
+            """CREATE TYPE c AS (lo int, mid int, hi int); CREATE TABLE t (id int, v c, w c[] DEFAULT '[2:2]={"(1,50,100)"}');""",
         })
         {
             (await DeployAsync(database, version, after)).Codes.Should().Contain("PGDT5002", after);
@@ -133,6 +136,11 @@ public class TypeTests(PostgresFixture postgres)
 
         // Nothing here gives a place to a value.
         (await DeployAsync(database, version, "CREATE TYPE c AS (hi int, lo int); CREATE TABLE t (id int, v c, CHECK (((v).lo, (v).hi) <> (0, 9)));")).Codes.Should().BeEmpty();
+        (await DeployAsync(database, version, """
+            CREATE TYPE c AS (hi int, lo int);
+            CREATE TABLE t (id int, v c, n text, CHECK (((v).lo, (v).hi) IN ((1, 2), (3, 4)) OR ((v).lo, (v).hi) IS NOT NULL OR ((v).lo > 0 AND n NOT IN ('(none)', '(a|b){1,2}', '{1,2}', '[1,2)'))));
+            """)).Codes.Should().BeEmpty();
+        (await DeployAsync(database, version, Before)).Codes.Should().Equal(DeploymentPlan.PossibleDataLoss.Code);
 
         // In the order of the database, with a new version of the type. New attributes come in the order of the project.
         const string After = "CREATE TYPE c AS (lo bigint, hi int, z int, a int); CREATE TABLE t (id int, v c DEFAULT ROW(1, 100, 7, 8));";

@@ -45,11 +45,11 @@ internal sealed class OperationOrdering
     {
         var creation = _context.Source.CreationOrder();
         AddElementRules();
-        AddPlaceRules();
         AddSourceRules(creation.Broken.Select(dependency => (dependency.Dependent, dependency.DependsOn)).ToHashSet());
         AddTargetRules();
         AddNameRules();
         AddCompletionRules();
+        AddPlaceRules();
         var removal = _context.Target.CreationOrder().Order.Reverse();
         var made = creation.Order.Select((id, rank) => (id, rank)).ToDictionary(item => item.id, item => item.rank);
         var gone = removal.Select((id, rank) => (id, rank)).ToDictionary(item => item.id, item => item.rank);
@@ -100,20 +100,63 @@ internal sealed class OperationOrdering
             ?? (_toTarget(id) is { } target && _context.Target.ParentOf(target) is { } parent ? _context.ToSource(parent.Id) : null);
     }
 
-    /// <summary>PostgreSQL puts a new part after the others, so the order in which they are added stays for ever.</summary>
+    /// <summary>
+    /// PostgreSQL puts a new part after the others, so the order in which they are added stays for ever. Comes after the
+    /// other rules: a generated column waits for the columns that it reads, even when the project has them after it.
+    /// </summary>
     private void AddPlaceRules()
     {
         var added = _operations.Select((operation, place) => (operation, place))
             .Where(item => item.operation.Kind == OperationKind.Create && _context.Source.ParentOf(item.operation.Element) is not null)
             .Select(item => (item.place, item.operation.Element.Kind, Parent: _context.Source.ParentOf(item.operation.Element)!.Id, Rank: _kinds.Get(item.operation.Element.Kind).GetPlace(_context.Source.Find(item.operation.Element)!)))
             .Where(item => item.Rank > 0);
-        foreach (var parts in added.GroupBy(item => (item.Kind, item.Parent)))
+        foreach (var parts in added.GroupBy(item => (item.Kind, item.Parent)).Where(parts => parts.Skip(1).Any()))
         {
-            int[] places = [.. parts.OrderBy(item => item.Rank).Select(item => item.place)];
-            foreach (var (first, second) in places.Zip(places.Skip(1)))
+            List<int> waiting = [.. parts.OrderBy(item => item.Rank).Select(item => item.place)];
+            var after = _hard.ToLookup(rule => rule.Before, rule => rule.After);
+            var needed = waiting.ToDictionary(place => place, _ => new HashSet<int>());
+            foreach (var place in waiting)
             {
-                Add(first, second);
+                foreach (var other in FindAfter(place, after))
+                {
+                    if (needed.TryGetValue(other, out var before))
+                    {
+                        before.Add(place);
+                    }
+                }
             }
+
+            int? last = null;
+            while (waiting.Count > 0)
+            {
+                // Without one, the other rules have no order: the user hears of it.
+                var next = waiting.FindIndex(place => !needed[place].Overlaps(waiting)) is >= 0 and var index ? index : 0;
+                if (last is { } previous)
+                {
+                    Add(previous, waiting[next]);
+                }
+
+                last = waiting[next];
+                waiting.RemoveAt(next);
+            }
+        }
+
+        static HashSet<int> FindAfter(int place, ILookup<int, int> after)
+        {
+            var found = new HashSet<int>();
+            var next = new Stack<int>(after[place]);
+            while (next.TryPop(out var other))
+            {
+                if (found.Add(other))
+                {
+                    foreach (var item in after[other])
+                    {
+                        next.Push(item);
+                    }
+                }
+            }
+
+            return found;
         }
     }
 

@@ -37,15 +37,27 @@ internal static class RowOrder
 
         ImmutableArray<string> wanted = [.. NamesOf(source, id => id)];
         ImmutableArray<string> current = [.. NamesOf(target, context.ToSource)];
-        ImmutableArray<string> order = [.. current.Where(wanted.Contains), .. wanted.Where(name => !current.Contains(name))];
+        ImmutableArray<string> order = [.. current.Where(wanted.Contains), .. OrderOfAdded()];
         if (order.SequenceEqual(wanted))
         {
             yield break;
         }
 
-        foreach (var element in FindUsers(source, context.Source).Where(element => element.Values.Values.Any(WritesRow)))
+        foreach (var element in FindUsers(source, context.Source).Where(element => element.Values.Values.Any(value => WritesRow(value, wanted.Length))))
         {
             yield return new(element.Id, new(WrongPlaces, element.Origin, TypeMessages.PGDT5002(element.Id, source.Id, string.Join(", ", order))));
+        }
+
+        // In the order of the project, but a generated column comes after the columns that it reads.
+        IEnumerable<string> OrderOfAdded()
+        {
+            List<Element> waiting = [.. source.Children.Where(child => child.Id.Kind == partKind && !current.Contains(child.Id.Name.Name)).OrderBy(child => child.Get(position))];
+            while (waiting.Count > 0)
+            {
+                var next = waiting.Find(child => !context.Source.Dependencies.DependenciesOf(child.Id).Any(dependency => waiting.Exists(other => other != child && other.Id.Equals(dependency.DependsOn)))) ?? waiting[0];
+                waiting.Remove(next);
+                yield return next.Id.Name.Name;
+            }
         }
 
         IEnumerable<string> NamesOf(Element row, Func<ElementId, ElementId> rename) =>
@@ -87,40 +99,48 @@ internal static class RowOrder
         }
     }
 
-    private static bool WritesRow(PropertyValue value) => value switch
+    private static bool WritesRow(PropertyValue value, int count) => value switch
     {
-        PropertyValue.Sql { Value: var sql } => SqlTree.ParseNode($"ROW({sql})") is RowExpr { Args: var values } && values.Any(WritesRow),
-        PropertyValue.List list => list.Items.Any(WritesRow),
-        PropertyValue.Map map => map.Entries.Values.Any(WritesRow),
+        PropertyValue.Sql { Value: var sql } => SqlTree.ParseNode($"ROW({sql})") is RowExpr { Args: var values } && values.Any(node => WritesRow(node, count)),
+        PropertyValue.List list => list.Items.Any(item => WritesRow(item, count)),
+        PropertyValue.Map map => map.Entries.Values.Any(item => WritesRow(item, count)),
         _ => false,
     };
 
-    private static bool WritesRow(IMessage node)
+    /// <summary>Whether an expression can have a row with a number of parts.</summary>
+    private static bool WritesRow(IMessage node, int count)
     {
         if (!DeepRecursion.HasRoom)
         {
-            return DeepRecursion.Run(() => WritesRow(node));
+            return DeepRecursion.Run(() => WritesRow(node, count));
         }
 
         switch (node)
         {
-            // Two rows between parentheses have no type: (a, b) = (1, 2).
-            case A_Expr { Lexpr.RowExpr: { } left, Rexpr.RowExpr: { } right }:
-                return left.Args.Concat(right.Args).Any(WritesRow);
+            // Rows between parentheses that are only compared with each other have no type: (a, b) = (1, 2).
+            case A_Expr { Lexpr.RowExpr: { } left, Rexpr: { } right } when right.RowExpr is not null || right.List is not null:
+                return left.Args.Concat(right.List?.Items ?? [right]).SelectMany(item => item.RowExpr?.Args ?? [item]).Any(item => WritesRow(item, count));
+            case NullTest { Arg.RowExpr: { } tested }:
+                return tested.Args.Any(item => WritesRow(item, count));
             case RowExpr:
                 return true;
-
-            // The text of a row, or of an array of rows.
             case A_Const { ValCase: A_Const.ValOneofCase.Sval } constant:
-                var text = constant.Sval.Sval.AsSpan().Trim();
-                return text is ['(', .., ')'] || (text is ['{', .., '}'] && text.Contains('('));
+                return IsRowText(constant.Sval.Sval.AsSpan().Trim(), count);
         }
 
         return node.Descriptor.Fields.InFieldNumberOrder().Any(field => field.Accessor.GetValue(node) switch
         {
-            IMessage message => WritesRow(message),
-            IList list => list.OfType<IMessage>().Any(WritesRow),
+            IMessage message => WritesRow(message, count),
+            IList list => list.OfType<IMessage>().Any(item => WritesRow(item, count)),
             _ => false,
         });
     }
+
+    /// <summary>
+    /// Whether a text can be a row, or an array or a range of rows: <c>(1,2)</c>, <c>{"(1,2)"}</c>, <c>["(1,2)","(3,4)"]</c>.
+    /// The quotes inside are not read: a text with enough commas is one.
+    /// </summary>
+    private static bool IsRowText(ReadOnlySpan<char> text, int count) =>
+        text is ['(' or '[' or '{', .., ')' or ']' or '}'] && text.IndexOf('(') is >= 0 and var start && text.LastIndexOf(')') is var end && end > start
+        && text[start..end].Count(',') >= count - 1;
 }

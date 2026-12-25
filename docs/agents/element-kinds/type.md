@@ -39,7 +39,7 @@ The text of a composite value has no names, only places. `CompositeTypeKind.SetA
 
 The operation that converts a column has `Reattaches`: what follows it, such as the new default value, waits for the `Completion`, because it can use the new attributes. A domain on a replaced composite type cannot wait: it is created with its default value and its conditions while the type is transitional.
 
-**The order counts where an expression writes a row.** `ROW(1, 2)::app.c` gives values to places, and the same text means something else when the places are others: no Difference shows it. `RowOrder` reports it (PGDT5002) for composite types and for tables, whose rows are a type too, through `IComparisonGuard`. `IElementKind.GetPlace` makes new attributes and columns come in the order of the project.
+**The order counts where an expression writes a row.** `ROW(1, 2)::app.c` gives values to places, and the same text means something else when the places are others: no Difference shows it. `RowOrder` reports it (PGDT5002) for composite types and for tables, whose rows are a type too, through `IComparisonGuard`. `IElementKind.GetPlace` makes new attributes and columns come in the order of the project. A text counts as a row when it has enough commas between parentheses, whatever is around them: a range and an array of rows are texts too. `OperationOrdering.AddPlaceRules` adds new columns in the order of the project, but a generated column after those that it reads.
 
 `TypeConversion.LossOf` is the condition for the data: precise for a column of an enumeration or of an array of it. Inside another type, a value that may not fit blocks as soon as the column has values. An enumeration that becomes a `text` loses nothing.
 
