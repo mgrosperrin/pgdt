@@ -20,4 +20,32 @@
     <value>comment</value>
     <comment>The text set by COMMENT ON. Shown in a list of properties that differ.</comment>
   </data>
+  <data name="PGDT0020" xml:space="preserve">
+    <value>This file is not a refactorlog. {reason}</value>
+    <comment>reason: a sentence.</comment>
+  </data>
+  <data name="PGDT0021" xml:space="preserve">
+    <value>PGDT does not know the operation {name}, number {index} of the refactorlog, and ignores it.</value>
+    <comment>name: a word such as rename. index: a number.</comment>
+  </data>
+  <data name="PGDT0022" xml:space="preserve">
+    <value>PGDT cannot rename what has the kind {kind}, and ignores the operations of the refactorlog about it.</value>
+    <comment>kind: a word such as table.</comment>
+  </data>
+  <data name="refactorlogVersion" xml:space="preserve">
+    <value>It has the version {version} of the format, and this version of PGDT reads the version {supported}.</value>
+    <comment>version, supported: numbers.</comment>
+  </data>
+  <data name="refactorlogOperation" xml:space="preserve">
+    <value>The operation number {index} is not complete, or does not give another name to one thing.</value>
+    <comment>index: a number.</comment>
+  </data>
+  <data name="refactorlogJson" xml:space="preserve">
+    <value>The JSON is not valid at line {line}.</value>
+    <comment>line: a number.</comment>
+  </data>
+  <data name="refactorlogShape" xml:space="preserve">
+    <value>A property is missing or has the wrong type.</value>
+    <comment>A property of a JSON file.</comment>
+  </data>
 </root>

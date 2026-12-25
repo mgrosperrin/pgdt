@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <Description>Changes the definition scripts of a Database project when something gets another name.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../PGDT.Comparison/PGDT.Comparison.csproj" />
+    <ProjectReference Include="../PGDT.Compilation/PGDT.Compilation.csproj" />
+    <ProjectReference Include="../PGDT.Core/PGDT.Core.csproj" />
+    <ProjectReference Include="../PGDT.Parsing/PGDT.Parsing.csproj" />
+    <ProjectReference Include="../PGDT.Text/PGDT.Text.csproj" />
+  </ItemGroup>
+
+</Project>

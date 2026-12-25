@@ -38,7 +38,7 @@ PGDT finds most errors of a project, but only PostgreSQL finds them all. A build
 - Nothing stops two publishes to the same database at the same moment.
 - A deployment creates a schema with the owner of the source, but does not change the owner of a schema that exists.
 - When the source is a database, the roles that own its new schemas must exist in the target.
-- Renames are not detected: an object, an attribute or a value of an enumeration with a new name is a new one, and the old one is only in the target.
+- Renames are not detected: record them with [`pgdt refactor rename`](guides/renaming.md). Otherwise an object, an attribute or a value of an enumeration with a new name is a new one, and the old one is only in the target.
 - `pgdt publish --dry-run` cannot try a step that PostgreSQL refuses in a transaction, or a script with `COMMIT`.
 - Creating an index again loses what [PGDT does not read](objects/indexes.md#not-supported-yet), such as `CLUSTER`.
 - With a type of an extension that has its own operators, such as `citext`, `IS DISTINCT FROM`, `NULLIF` and `CASE a WHEN b` have no place for the schema of an operator. PGDT refuses them with [PGDT2030](diagnostics/PGDT2030.md), which says how to write them.

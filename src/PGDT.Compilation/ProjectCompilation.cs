@@ -69,6 +69,9 @@ public sealed class ProjectCompilation
         return new(new(kinds, options, services, new(kinds, packages ?? [])), ImmutableSortedDictionary.Create<string, BoundFile>(StringComparer.Ordinal), previous: null);
     }
 
+    /// <summary>The schemas where names are looked for.</summary>
+    public ImmutableArray<string> SearchPath => _settings.Options.SearchPath;
+
     /// <summary>The files, sorted. The path is what Diagnostics show; its case matters.</summary>
     public IEnumerable<string> Paths => _files.Keys;
 

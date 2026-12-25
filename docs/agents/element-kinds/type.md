@@ -55,7 +55,7 @@ They are in the phase `First` ([deployment.md](../deployment.md#order)). In a tr
 
 - Step 13: views have a row type too. Give `ViewKind` a `TakenName` with `IsReference`, and describe it in `ProjectCatalog`.
 - Step 14: `CANONICAL` of a range, and the functions of the project in `ProjectCatalog.FindRoutines`. A routine that uses a replaced type has to be made again.
-- Steps 18 and 19: a value or an attribute with a new name must be a rename. `SetAside` must see the renamed names.
+- Step 14: `RenameConstructors` is there because the constructors of a range keep its old name. Signatures of routines must follow a renamed type.
 
 ## Tests
 

@@ -7,6 +7,7 @@ using PGDT.Core.Diagnostics;
 using PGDT.Core.Kinds;
 using PGDT.Core.Messages;
 using PGDT.Core.Options;
+using PGDT.Core.Refactoring;
 using PGDT.Package;
 using PGDT.Text;
 
@@ -32,13 +33,12 @@ public sealed class BuildManifest
     /// <summary>PGDT3007: a reference to an extension that PGDT does not know.</summary>
     public static readonly DiagnosticDescriptor NoBuiltInPack = new("PGDT3007", DiagnosticSeverity.Error);
 
-    private readonly string _directory;
     private readonly ImmutableArray<ManifestItem> _items;
     private readonly ImmutableArray<ManifestReference> _references;
 
     private BuildManifest(string directory, ManifestContent content, ProjectOptions options)
     {
-        _directory = directory;
+        Directory = directory;
         _items = OnePerFile(content.Items, directory);
         _references = [.. content.References.Select(reference => reference with { Path = reference.Path is null ? null : ToSlash(reference.Path) })];
         OutputPath = Path.GetFullPath(ToSlash(content.Output), directory);
@@ -55,6 +55,12 @@ public sealed class BuildManifest
 
     /// <summary>Where to write the result.</summary>
     public string OutputPath { get; }
+
+    /// <summary>Where the project is: relative paths start there.</summary>
+    public string Directory { get; }
+
+    /// <summary>The files that remember the names that things had.</summary>
+    public ImmutableArray<string> RefactorlogPaths => [.. _items.Where(item => item.Kind == ManifestItemKind.Refactorlog).Select(item => item.Path)];
 
     /// <summary>The settings of the project.</summary>
     public ProjectOptions Options { get; }
@@ -112,7 +118,6 @@ public sealed class BuildManifest
             }
 
             CheckPath(item.Path, $"items[{Text(index)}].path");
-            Check(item.Kind is not ManifestItemKind.Refactorlog, () => CompilationMessages.ManifestLater(JsonNamingPolicy.CamelCase.ConvertName(item.Kind.ToString()), $"items[{Text(index)}].kind"));
         }
 
         foreach (var (reference, index) in content.References.Select((reference, index) => (reference, index)))
@@ -179,13 +184,13 @@ public sealed class BuildManifest
         Parallel.For(0, _items.Length, new ParallelOptions { CancellationToken = cancellationToken }, index =>
         {
             var path = _items[index].Path;
-            if (SourceFile.TryRead(Path.GetFullPath(path, _directory), path, out var text, out var bytes, diagnostics))
+            if (SourceFile.TryRead(Path.GetFullPath(path, Directory), path, out var text, out var bytes, diagnostics))
             {
                 files[index] = (text, new(path, bytes));
             }
         });
 
-        var references = new ReferenceLoader(this, _directory, kinds, diagnostics);
+        var references = new ReferenceLoader(this, Directory, kinds, diagnostics);
         references.Load(_references);
         var scripts = _items.Zip(files).Where(item => item.First.Kind == ManifestItemKind.Build && item.Second.Text is not null)
             .Select(item => KeyValuePair.Create(item.First.Path, item.Second.Text!));
@@ -195,10 +200,18 @@ public sealed class BuildManifest
             PreDeploymentScripts = FilesOf(ManifestItemKind.PreDeploy),
             PostDeploymentScripts = FilesOf(ManifestItemKind.PostDeploy),
             References = references.References,
+            Refactorlog = ReadLogs(),
         };
 
         ImmutableArray<PackageFile> FilesOf(ManifestItemKind kind) =>
             [.. _items.Zip(files).Where(item => item.First.Kind == kind).Select(item => item.Second.File).OfType<PackageFile>()];
+
+        Refactorlog ReadLogs()
+        {
+            var log = Refactorlog.Merge(FilesOf(ManifestItemKind.Refactorlog).Select(file => Refactorlog.Read(file.Content, file.Path, diagnostics)).OfType<Refactorlog>());
+            diagnostics.AddRange(log.FindUnknownKinds(kinds));
+            return log;
+        }
     }
 
     /// <summary>

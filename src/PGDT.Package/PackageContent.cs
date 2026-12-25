@@ -1,5 +1,6 @@
 using System.Collections.Immutable;
 using PGDT.Core.Modeling;
+using PGDT.Core.Refactoring;
 
 namespace PGDT.Package;
 
@@ -65,6 +66,9 @@ public sealed record PackageContent
 
     /// <summary>What to run after the deployment, in order.</summary>
     public ImmutableArray<PackageFile> PostDeploymentScripts { get; init; } = [];
+
+    /// <summary>The names that the elements had.</summary>
+    public Refactorlog Refactorlog { get; init; } = Refactorlog.Empty;
 
     /// <summary>The dependencies.</summary>
     public ImmutableArray<PackageReference> References { get; init; } = [];

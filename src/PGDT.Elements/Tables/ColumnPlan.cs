@@ -25,8 +25,9 @@ internal sealed class ColumnPlan(Difference difference, PlanningContext context)
     {
         { Kind: DifferenceKind.Create, Source: { } wanted } => Create(wanted, null),
         { Kind: DifferenceKind.Drop, Target: { } current } => [Drop(current, null)],
-        { Source: { } wanted, Target: { } current } => Rename(current).Concat(
-            MustRecreate(wanted, current) ? Create(wanted, TableMessages.ReasonGeneratedColumn()).Prepend(Drop(current, TableMessages.ReasonGeneratedColumn())) : Alter(wanted, current)),
+        { Source: { } wanted, Target: { } current } => MustRecreate(wanted, current)
+            ? Create(wanted, TableMessages.ReasonGeneratedColumn()).Prepend(Drop(current, TableMessages.ReasonGeneratedColumn()))
+            : Alter(wanted, current),
         _ => [],
     };
 
@@ -41,14 +42,6 @@ internal sealed class ColumnPlan(Difference difference, PlanningContext context)
             // PostgreSQL would convert the values of the old expression.
             || (expression is not null && difference.Find(ColumnKind.Generated) is not null && difference.Find(ColumnKind.Type) is not null)
             || (expression is not null && difference.Find(ColumnKind.Generated) is not null && context.PostgresVersion < 17);
-    }
-
-    private IEnumerable<Operation> Rename(Element current)
-    {
-        if (difference.RenamedFrom is { } previous && !previous.Name.Name.Equals(_id.Name.Name, StringComparison.Ordinal))
-        {
-            yield return new(_id, OperationKind.Rename, $"{_table} RENAME COLUMN {SqlIdentifier.Quote(current.Id.Name.Name)} TO {_column}", TableMessages.PlanRenameColumn(previous, _id));
-        }
     }
 
     private IEnumerable<Operation> Create(Element wanted, Message? reason)
@@ -333,5 +326,5 @@ internal sealed class ColumnPlan(Difference difference, PlanningContext context)
 
     /// <summary>The name that the table has now.</summary>
     private QualifiedName TargetTable() =>
-        context.Target.Elements.First(element => element.Id.Kind == TableKind.KindId && context.ToSource(element.Id).Name.Equals(_id.Name.Qualifier)).Id.Name;
+        context.Target.Elements.First(element => element.Id.Kind == TableKind.KindId && element.Id.Name.Equals(_id.Name.Qualifier)).Id.Name;
 }

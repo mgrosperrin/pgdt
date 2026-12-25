@@ -13,6 +13,7 @@ using PGDT.Deployment;
 using PGDT.Elements;
 using PGDT.Elements.Extensions;
 using PGDT.Package;
+using PGDT.Refactoring;
 
 namespace PGDT.Cli;
 
@@ -88,6 +89,7 @@ internal sealed partial class CommandLineTool
             new("script", CliMessages.HelpCommandScript(), [ScriptOutput, .. DeploymentCommandOptions], [Source], Script),
             new("report", CliMessages.HelpCommandReport(), [Format, Report, .. DeploymentCommandOptions], [Source], ReportDeployment),
             new("publish", CliMessages.HelpCommandPublish(), [DryRun, .. DeploymentCommandOptions], [Source], Publish),
+            .. CreateRefactorCommands(this),
         ];
     }
 
@@ -106,8 +108,9 @@ internal sealed partial class CommandLineTool
             }
 
             // The common options count even when the command is wrong: they tell how to say it.
-            var command = _commands.FirstOrDefault(command => command.Name == arguments[0]);
-            var values = CommandArguments.Read(arguments, [.. command?.Options ?? [], .. CommonOptions], out var problem);
+            var command = _commands.FirstOrDefault(command => arguments.Take(command.Words).SequenceEqual(command.Name.Split(' ')));
+            var typed = _commands.Any(other => other.Words > 1 && other.Name.Split(' ')[0] == arguments[0]) ? string.Join(' ', arguments.Take(2)) : arguments[0];
+            var values = CommandArguments.Read([.. arguments.Skip(command?.Words ?? 1)], [.. command?.Options ?? [], .. CommonOptions], out var problem);
             if (values.TryGetValue(Locale, out var tag))
             {
                 culture = FindCulture(tag) ?? culture;
@@ -116,7 +119,7 @@ internal sealed partial class CommandLineTool
 
             var format = values.GetValueOrDefault(DiagnosticsFormat, "text");
             asJson = format == "json";
-            problem = command is null ? arguments[0].Any(character => character is '=' or ':') ? CliMessages.UsageArgument() : CliMessages.UsageCommand(arguments[0])
+            problem = command is null ? typed.Any(character => character is '=' or ':') ? CliMessages.UsageArgument() : CliMessages.UsageCommand(typed)
                 : problem ?? (format is not ("text" or "json") ? CliMessages.UsageValue(DiagnosticsFormat.Name, format) : null);
             if (problem is null && values.ContainsKey(Help))
             {
@@ -316,5 +319,5 @@ internal sealed partial class CommandLineTool
     }
 
     private static IEnumerable<Assembly> LoadAssemblies() =>
-        [typeof(CommandLineTool).Assembly, typeof(ElementKinds).Assembly, typeof(ProjectCompilation).Assembly, typeof(PackageWriter).Assembly, typeof(DatabaseReader).Assembly, typeof(ModelComparer).Assembly, typeof(DeploymentPlanner).Assembly, typeof(Model).Assembly];
+        [typeof(CommandLineTool).Assembly, typeof(ElementKinds).Assembly, typeof(ProjectCompilation).Assembly, typeof(PackageWriter).Assembly, typeof(DatabaseReader).Assembly, typeof(ModelComparer).Assembly, typeof(DeploymentPlanner).Assembly, typeof(RenameEngine).Assembly, typeof(Model).Assembly];
 }

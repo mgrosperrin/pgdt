@@ -14,7 +14,7 @@ using PgSqlParser;
 namespace PGDT.Elements.Types;
 
 /// <summary>Another type with conditions on its values. The conditions are its children.</summary>
-public sealed class DomainKind : IElementKind, IStatementBinder, IReferenceResolver, ICatalogReader, IPropertyComparer, IElementPlanner
+public sealed class DomainKind : IElementKind, IStatementBinder, IReferenceResolver, ICatalogReader, IPropertyComparer, IElementPlanner, IElementRenamer, INameRewriter
 {
     /// <summary>The id of the kind.</summary>
     public const string KindId = "domain";
@@ -225,6 +225,36 @@ public sealed class DomainKind : IElementKind, IStatementBinder, IReferenceResol
     public ReplacedElement? SetAside(Difference difference, PlanningContext context) => TypeNames.SetAside(difference, "DOMAIN", context);
 
     /// <inheritdoc />
+    public bool CanMove(Element element) => true;
+
+    /// <inheritdoc />
+    public void RewriteNames(ElementBuilder element, Element before, RenamedNames names)
+    {
+        ArgumentNullException.ThrowIfNull(element);
+        ArgumentNullException.ThrowIfNull(before);
+        var sql = new SqlNames(names);
+        element.Set(Default, sql.InExpression(element.Get(Default), before.Get(Type)))
+            .Set(Type, sql.InType(element.Get(Type)))
+            .Set(Collation, sql.InName("collation", element.Get(Collation)));
+    }
+
+    /// <inheritdoc />
+    public IEnumerable<Operation> Rename(Element element, ElementId newId)
+    {
+        ArgumentNullException.ThrowIfNull(element);
+        ArgumentNullException.ThrowIfNull(newId);
+        return [TypeOperations.Rename(element, newId, "DOMAIN")];
+    }
+
+    /// <inheritdoc />
+    public IEnumerable<Operation> Move(Element element, ElementId newId)
+    {
+        ArgumentNullException.ThrowIfNull(element);
+        ArgumentNullException.ThrowIfNull(newId);
+        return [TypeOperations.Move(element, newId, "DOMAIN")];
+    }
+
+    /// <inheritdoc />
     public IEnumerable<Operation> Plan(Difference difference, PlanningContext context)
     {
         ArgumentNullException.ThrowIfNull(difference);
@@ -242,7 +272,7 @@ public sealed class DomainKind : IElementKind, IStatementBinder, IReferenceResol
             yield return new(id, OperationKind.Create, Definition(difference.Source!), TypeMessages.PlanCreateType(id));
         }
 
-        foreach (var operation in TypeOperations.RenameAndComment(difference, "DOMAIN"))
+        foreach (var operation in TypeOperations.Comment(difference, "DOMAIN"))
         {
             yield return operation;
         }

@@ -72,5 +72,5 @@ internal static class TypeConversion
         static IEnumerable<string> Names(Element type) => AttributeKind.Of(type).Select(attribute => attribute.Id.Name.Name);
     }
 
-    private static Element? FindWanted(Element current, PlanningContext context) => context.Source.Find(context.ToSource(current.Id));
+    private static Element? FindWanted(Element current, PlanningContext context) => context.Source.Find(current.Id);
 }

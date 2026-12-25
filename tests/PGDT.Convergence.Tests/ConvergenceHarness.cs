@@ -5,6 +5,7 @@ using PGDT.Compilation;
 using PGDT.Core.Diagnostics;
 using PGDT.Core.Modeling;
 using PGDT.Core.Options;
+using PGDT.Core.Refactoring;
 using PGDT.Database;
 using PGDT.Deployment;
 using PGDT.Elements;
@@ -33,12 +34,18 @@ public static class ConvergenceHarness
     /// <summary>Compiles the scripts of a case. An error in them is a mistake of the case.</summary>
     public static CompilationResult Compile(ConvergenceCase convergenceCase, int version)
     {
-        ArgumentNullException.ThrowIfNull(convergenceCase);
-        var extensions = CatalogPacks.Extensions(version).Where(name => name != CatalogPacks.DefaultExtension).Select(name => ReferencedExtension.BuiltIn(version, name)!);
-        var result = ProjectCompilation.Create(ElementKinds.All, new ProjectOptions { PostgresVersion = version }, extensions)
-            .WithAddedFiles(convergenceCase.Files).GetResult(TestContext.Current.CancellationToken);
+        var result = Create(convergenceCase, version).GetResult(TestContext.Current.CancellationToken);
         ProductAssemblies.Render(result.Diagnostics.Where(diagnostic => diagnostic.Severity != DiagnosticSeverity.Info)).Should().BeEmpty();
         return result;
+    }
+
+    /// <summary>The project of a case.</summary>
+    public static ProjectCompilation Create(ConvergenceCase convergenceCase, int version)
+    {
+        ArgumentNullException.ThrowIfNull(convergenceCase);
+        var extensions = CatalogPacks.Extensions(version).Where(name => name != CatalogPacks.DefaultExtension).Select(name => ReferencedExtension.BuiltIn(version, name)!);
+        return ProjectCompilation.Create(ElementKinds.All, new ProjectOptions { PostgresVersion = version }, extensions)
+            .WithAddedFiles(convergenceCase.Files);
     }
 
     /// <summary>
@@ -70,7 +77,7 @@ public static class ConvergenceHarness
 
     /// <summary>Publishes a project, as <c>pgdt publish</c> does, and gives the script that ran.</summary>
     /// <remarks>Everything that only the database has is dropped, and enumerations are replaced. The version of each extension is the default one.</remarks>
-    public static async Task<string> PublishAsync(Model project, PostgresDatabase database, Func<OptionSet, OptionSet>? configure = null)
+    public static async Task<string> PublishAsync(Model project, PostgresDatabase database, Func<OptionSet, OptionSet>? configure = null, Refactorlog? refactorlog = null)
     {
         ArgumentNullException.ThrowIfNull(database);
         var token = TestContext.Current.CancellationToken;
@@ -82,7 +89,7 @@ public static class ConvergenceHarness
         await using var connection = await target!.OpenAsync(problems, token);
         var content = new ScriptContent("1.0.0", new("project", database.MajorVersion), new(target.Description, database.MajorVersion));
         var deployment = await PreparedDeployment.CreateAsync(
-            ElementKinds.All, ModelComparer.Compare(ElementKinds.All, project, snapshot!.Model, options), content, ProductAssemblies.Messages, connection, isPublish: true, token);
+            ElementKinds.All, ModelComparer.Compare(ElementKinds.All, project, snapshot!.Model, options, refactorlog), content, ProductAssemblies.Messages, connection, isPublish: true, token);
         problems.AddRange(deployment.Diagnostics.Where(diagnostic => diagnostic.Descriptor != DeploymentPlan.PossibleDataLoss));
         deployment.Script.Should().NotBeNull(ProductAssemblies.Render(problems.ToImmutable()));
 

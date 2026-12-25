@@ -1,0 +1,28 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://raw.githubusercontent.com/mgrosperrin/pgdt/main/docs/schemas/refactorlog.schema.json",
+  "title": "A refactorlog of a PGDT project",
+  "description": "The objects that have another name, so that a deployment renames them and keeps their data.",
+  "type": "object",
+  "required": [ "formatVersion", "operations" ],
+  "properties": {
+    "$schema": { "type": "string" },
+    "formatVersion": { "const": 1 },
+    "operations": {
+      "type": "array",
+      "description": "They apply by time, and in this order for the same time.",
+      "items": {
+        "type": "object",
+        "required": [ "id", "time", "operation", "kind", "from", "to" ],
+        "properties": {
+          "id": { "type": "string", "format": "uuid", "description": "The same id in two files counts once." },
+          "time": { "type": "string", "format": "date-time", "description": "When it was recorded, in UTC." },
+          "operation": { "type": "string", "examples": [ "rename", "move-schema" ], "description": "rename: another name. move-schema: the same name in another schema. Any other operation is ignored, with a warning." },
+          "kind": { "type": "string", "pattern": "^[a-z][a-z-]*$", "description": "The kind of object, such as table, column or enum-value." },
+          "from": { "type": "string", "minLength": 1, "description": "The complete old name, such as app.orders or app.orders.total." },
+          "to": { "type": "string", "minLength": 1, "description": "The complete new name." }
+        }
+      }
+    }
+  }
+}

@@ -8,7 +8,7 @@ using PgSqlParser;
 namespace PGDT.TestKit.ToyKinds;
 
 /// <summary>A second kind of relation, so that a name does not tell the kind.</summary>
-public sealed class ToyViewKind : IElementKind, IStatementBinder, IReferenceResolver, IElementPlanner
+public sealed class ToyViewKind : IElementKind, IStatementBinder, IReferenceResolver, IElementPlanner, IElementRenamer
 {
     /// <summary>The id of the kind.</summary>
     public const string KindId = "toy-view";
@@ -60,6 +60,10 @@ public sealed class ToyViewKind : IElementKind, IStatementBinder, IReferenceReso
             }
         }
     }
+
+    /// <inheritdoc />
+    public IEnumerable<Operation> Rename(Element element, ElementId newId) =>
+        [new(newId, OperationKind.Rename, $"ALTER VIEW {element.Id.Name.ToSql()} RENAME TO {SqlIdentifier.Quote(newId.Name.Name)}", ToyMessages.ToyPlanRename(DisplayName, element.Id, newId))];
 
     /// <inheritdoc />
     public IEnumerable<Operation> Plan(Difference difference, PlanningContext context) => difference.Kind == DifferenceKind.Drop

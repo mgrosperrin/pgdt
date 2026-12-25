@@ -6,6 +6,7 @@
     <ProjectReference Include="../../src/PGDT.Database/PGDT.Database.csproj" />
     <ProjectReference Include="../../src/PGDT.Deployment/PGDT.Deployment.csproj" />
     <ProjectReference Include="../../src/PGDT.Elements/PGDT.Elements.csproj" />
+    <ProjectReference Include="../../src/PGDT.Refactoring/PGDT.Refactoring.csproj" />
   </ItemGroup>
 
 </Project>

@@ -80,14 +80,14 @@ public sealed class ComparisonReport(IMessageCatalog catalog, CultureInfo cultur
         writer.WriteEndArray();
     });
 
-    private int Renamed => comparison.Differences.Count(item => item.Difference.IsRenamed);
+    private int Renamed => comparison.Differences.Count(item => item.Difference.RenamedFrom is not null);
 
     private Message Summary => comparison.Differences.IsEmpty
         ? ComparisonMessages.ReportNone()
         : ComparisonMessages.ReportSummary(
             comparison.Differences.Length, Count(DifferenceKind.Create), Count(DifferenceKind.Alter), Renamed, Count(DifferenceKind.Drop));
 
-    private int Count(DifferenceKind kind) => comparison.Differences.Count(item => item.Difference.Kind == kind && !item.Difference.IsRenamed);
+    private int Count(DifferenceKind kind) => comparison.Differences.Count(item => item.Difference.Kind == kind && item.Difference.RenamedFrom is null);
 
     private IEnumerable<ReportSection> Sections()
     {
@@ -147,7 +147,7 @@ public sealed class ComparisonReport(IMessageCatalog catalog, CultureInfo cultur
         writer.WriteString("id", item.Id);
         writer.WriteString("kind", difference switch
         {
-            { IsRenamed: true } => "rename",
+            { RenamedFrom: not null } => "rename",
             { Kind: DifferenceKind.Create } => "create",
             { Kind: DifferenceKind.Drop } => "drop",
             _ => "alter",

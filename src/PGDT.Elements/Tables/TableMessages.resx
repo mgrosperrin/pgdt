@@ -196,4 +196,8 @@
     <value>table</value>
     <comment>A kind of database object. Shown in sentences and lists.</comment>
   </data>
+  <data name="plan.moveTable" xml:space="preserve">
+    <value>Move the table {previous} to {table}</value>
+    <comment>previous, table: names, with different schemas.</comment>
+  </data>
 </root>

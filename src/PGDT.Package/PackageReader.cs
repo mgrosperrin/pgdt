@@ -4,8 +4,10 @@ using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using PGDT.Core.Diagnostics;
 using PGDT.Core.Messages;
 using PGDT.Core.Modeling;
+using PGDT.Core.Refactoring;
 
 namespace PGDT.Package;
 
@@ -74,6 +76,21 @@ public sealed class PackageReader : IDisposable
     /// <summary>The structure.</summary>
     /// <exception cref="InvalidPackageException">The Package is damaged.</exception>
     public Model ReadModel() => Guard(() => ModelJson.Deserialize(ReadEntry(PackageEntries.Model)));
+
+    /// <summary>The names that the elements had.</summary>
+    /// <param name="diagnostics">Where to report the operations that this version of PGDT does not know.</param>
+    /// <exception cref="InvalidPackageException">The Package is damaged.</exception>
+    public Refactorlog ReadRefactorlog(DiagnosticBag diagnostics)
+    {
+        ArgumentNullException.ThrowIfNull(diagnostics);
+        return Guard(() =>
+        {
+            var problems = new DiagnosticBag();
+            var log = Refactorlog.Read(ReadEntry(PackageEntries.Refactorlog), PackageEntries.Refactorlog, problems) ?? throw new InvalidDataException(PackageEntries.Refactorlog);
+            diagnostics.AddRange(problems.ToImmutable());
+            return log;
+        });
+    }
 
     /// <summary>The dependencies.</summary>
     /// <exception cref="InvalidPackageException">The Package is damaged.</exception>

@@ -9,26 +9,26 @@
 SET client_encoding = 'UTF8';
 SET standard_conforming_strings = on;
 
--- pgdt: step 1/13: Drop the index app.t.dropped
+-- pgdt: step 1/13: Rename the index app.t.old_name to app.t.new_name
 BEGIN;
+ALTER INDEX "app"."old_name" RENAME TO "new_name";
+
+-- pgdt: step 2/13: Drop the index app.t.dropped
 DROP INDEX "app"."dropped";
 
--- pgdt: step 2/13: Create the table app.new_table
+-- pgdt: step 3/13: Create the table app.new_table
 CREATE TABLE "app"."new_table" (
     "a" integer
 );
 
--- pgdt: step 3/13: Create the index app.new_table.of_new_table
+-- pgdt: step 4/13: Create the index app.new_table.of_new_table
 CREATE INDEX "of_new_table" ON "app"."new_table" ("a");
 
--- pgdt: step 4/13: Create the constraint app.t.booked
+-- pgdt: step 5/13: Create the constraint app.t.booked
 ALTER TABLE "app"."t" ADD CONSTRAINT "booked" EXCLUDE USING "gist" ("r" WITH &&) WHERE (a > 0);
 
--- pgdt: step 5/13: Change the storage parameters of app.t.key
+-- pgdt: step 6/13: Change the storage parameters of app.t.key
 ALTER INDEX "app"."key" SET ("fillfactor" = 70);
-
--- pgdt: step 6/13: Rename the index app.t.old_name to app.t.new_name
-ALTER INDEX "app"."old_name" RENAME TO "new_name";
 
 -- pgdt: step 7/13: Change the storage parameters of app.t.stored
 ALTER INDEX "app"."stored" SET ("fastupdate" = 'false');

@@ -14,7 +14,7 @@ using PgSqlParser;
 namespace PGDT.Elements.Types;
 
 /// <summary>A range between two values of another type. Its multirange comes with it, and is only a name here.</summary>
-public sealed class RangeTypeKind : IElementKind, IStatementBinder, IReferenceResolver, ICatalogReader, IPropertyComparer, IElementPlanner
+public sealed class RangeTypeKind : IElementKind, IStatementBinder, IReferenceResolver, ICatalogReader, IPropertyComparer, IElementPlanner, IElementRenamer, INameRewriter
 {
     /// <summary>The id of the kind.</summary>
     public const string KindId = "range-type";
@@ -248,7 +248,14 @@ public sealed class RangeTypeKind : IElementKind, IStatementBinder, IReferenceRe
     /// The functions that make a range keep their name when the type gets another one. Their
     /// arguments can have new names too by then: only the server can tell them.
     /// </summary>
-    private static Operation RenameConstructors(ElementId id, QualifiedName type, QualifiedName name) => new(
+    private static Operation RenameConstructors(ElementId id, QualifiedName type, QualifiedName name) =>
+        ChangeConstructors(id, type, "RENAME TO", name.Name, TypeMessages.PlanRenameConstructors(type, name));
+
+    /// <summary>PostgreSQL also leaves them in the old schema.</summary>
+    private static Operation MoveConstructors(ElementId id, QualifiedName type, QualifiedName name) =>
+        ChangeConstructors(id, type, "SET SCHEMA", name.Parts[0], TypeMessages.PlanMoveConstructors(type, name));
+
+    private static Operation ChangeConstructors(ElementId id, QualifiedName type, string action, string name, Message description) => new(
         id,
         OperationKind.Alter,
         $"""
@@ -262,13 +269,78 @@ public sealed class RangeTypeKind : IElementKind, IStatementBinder, IReferenceRe
                     WHERE classid = 'pg_catalog.pg_proc'::pg_catalog.regclass AND deptype = 'i'
                         AND refclassid = 'pg_catalog.pg_type'::pg_catalog.regclass AND refobjid = {SqlLiteral.Quote(type.ToSql())}::pg_catalog.regtype
                 LOOP
-                    EXECUTE pg_catalog.format('ALTER FUNCTION %s RENAME TO %I', constructor, {SqlLiteral.Quote(name.Name)});
+                    EXECUTE pg_catalog.format('ALTER FUNCTION %s {action} %I', constructor, {SqlLiteral.Quote(name)});
                 END LOOP;
             END
 
             """)}
         """,
-        TypeMessages.PlanRenameConstructors(type, name));
+        description);
+
+    /// <inheritdoc />
+    public bool CanMove(Element element) => true;
+
+    /// <summary>The multirange follows, as <see cref="FollowRange"/> says.</summary>
+    public void KeepNames(ElementBuilder renamed, Element before)
+    {
+        ArgumentNullException.ThrowIfNull(renamed);
+        ArgumentNullException.ThrowIfNull(before);
+        renamed.Set(Multirange, FollowRange(MultirangeNameOf(before), before.Id.Name, renamed.Id.Name).ToString());
+    }
+
+    /// <inheritdoc />
+    public void RewriteNames(ElementBuilder element, Element before, RenamedNames names)
+    {
+        ArgumentNullException.ThrowIfNull(element);
+        ArgumentNullException.ThrowIfNull(before);
+        var sql = new SqlNames(names);
+        element.Set(Subtype, sql.InType(element.Get(Subtype)))
+            .Set(OperatorClass, sql.InName("operator-class", element.Get(OperatorClass)))
+            .Set(Collation, sql.InName("collation", element.Get(Collation)))
+            .Set(SubtypeDifference, sql.InName("routine", element.Get(SubtypeDifference)));
+
+        // When the range went with it, it has its new name already.
+        if (element.Get(Multirange) == before.Get(Multirange))
+        {
+            element.Set(Multirange, sql.InName(NameScope, element.Get(Multirange)));
+        }
+    }
+
+    /// <inheritdoc />
+    public IEnumerable<Operation> Rename(Element element, ElementId newId)
+    {
+        ArgumentNullException.ThrowIfNull(element);
+        ArgumentNullException.ThrowIfNull(newId);
+        var multirange = MultirangeNameOf(element);
+        var renamed = FollowRange(multirange, element.Id.Name, newId.Name);
+        return
+        [
+            RenameConstructors(newId, element.Id.Name, newId.Name),
+            TypeOperations.Rename(element, newId, "TYPE"),
+            .. renamed.Equals(multirange) ? ImmutableArray<Operation>.Empty
+                : [RenameConstructors(newId, multirange, renamed), RenameMultirange(newId, multirange, renamed) with { Kind = OperationKind.Rename }],
+        ];
+    }
+
+    /// <inheritdoc />
+    public IEnumerable<Operation> Move(Element element, ElementId newId)
+    {
+        ArgumentNullException.ThrowIfNull(element);
+        ArgumentNullException.ThrowIfNull(newId);
+        var multirange = MultirangeNameOf(element);
+        var moved = FollowRange(multirange, element.Id.Name, newId.Name);
+        return
+        [
+            MoveConstructors(newId, element.Id.Name, newId.Name),
+            MoveConstructors(newId, multirange, moved),
+            TypeOperations.Move(element, newId, "TYPE"),
+
+            // PostgreSQL leaves it behind.
+            .. !moved.Equals(multirange)
+                ? [new Operation(newId, OperationKind.Rename, $"ALTER TYPE {multirange.ToSql()} SET SCHEMA {SqlIdentifier.Quote(moved.Parts[0])}", TypeMessages.PlanMoveMultirange(multirange, moved))]
+                : ImmutableArray<Operation>.Empty,
+        ];
+    }
 
     /// <inheritdoc />
     public IEnumerable<Operation> Plan(Difference difference, PlanningContext context)
@@ -293,7 +365,7 @@ public sealed class RangeTypeKind : IElementKind, IStatementBinder, IReferenceRe
             yield return RenameMultirange(id, from, to);
         }
 
-        foreach (var operation in TypeOperations.RenameAndComment(difference, "TYPE"))
+        foreach (var operation in TypeOperations.Comment(difference, "TYPE"))
         {
             yield return operation;
         }
@@ -310,6 +382,15 @@ public sealed class RangeTypeKind : IElementKind, IStatementBinder, IReferenceRe
 
         static string Clip(string text, int bytes) => Encoding.UTF8.GetByteCount(text) <= bytes ? text : GeneratedName.Clip(text, bytes);
     }
+
+    /// <summary>
+    /// The name of a multirange when its range gets another one. PostgreSQL changes nothing, but it would then not be the
+    /// one that a script without a name for it gives. One with a name of its own keeps it, in the schema of the range.
+    /// </summary>
+    private static QualifiedName FollowRange(QualifiedName multirange, QualifiedName before, QualifiedName after) =>
+        multirange.Equals(UsualMultirange(before)) ? UsualMultirange(after)
+        : multirange.Qualifier!.Equals(before.Qualifier) ? after.Qualifier!.Append(multirange.Name)
+        : multirange;
 
     private static Operation RenameMultirange(ElementId id, QualifiedName from, QualifiedName to) =>
         new(id, OperationKind.Alter, $"ALTER TYPE {from.ToSql()} RENAME TO {SqlIdentifier.Quote(to.Name)}", TypeMessages.PlanRenameMultirange(from, to));

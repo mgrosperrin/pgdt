@@ -2,12 +2,13 @@ using System.Collections.Immutable;
 using PGDT.Core.Kinds;
 using PGDT.Core.Messages;
 using PGDT.Core.Modeling;
+using PGDT.Elements.Expressions;
 using PGDT.Elements.Tables;
 
 namespace PGDT.Elements.Types;
 
 /// <summary>An attribute of a composite type.</summary>
-public sealed class AttributeKind : IElementKind, IReferenceResolver, ICatalogReader, IElementPlanner
+public sealed class AttributeKind : IElementKind, IReferenceResolver, ICatalogReader, IElementPlanner, IElementRenamer, INameRewriter
 {
     /// <summary>The id of the kind.</summary>
     public const string KindId = "attribute";
@@ -93,6 +94,23 @@ public sealed class AttributeKind : IElementKind, IReferenceResolver, ICatalogRe
     }
 
     /// <inheritdoc />
+    public void RewriteNames(ElementBuilder element, Element before, RenamedNames names)
+    {
+        ArgumentNullException.ThrowIfNull(element);
+        ArgumentNullException.ThrowIfNull(before);
+        var sql = new SqlNames(names);
+        element.Set(Type, sql.InType(element.Get(Type))).Set(Collation, sql.InName("collation", element.Get(Collation)));
+    }
+
+    /// <inheritdoc />
+    public IEnumerable<Operation> Rename(Element element, ElementId newId)
+    {
+        ArgumentNullException.ThrowIfNull(element);
+        ArgumentNullException.ThrowIfNull(newId);
+        return [new(newId, OperationKind.Rename, $"ALTER TYPE {element.Id.Name.Qualifier!.ToSql()} RENAME ATTRIBUTE {SqlIdentifier.Quote(element.Id.Name.Name)} TO {SqlIdentifier.Quote(newId.Name.Name)}", TypeMessages.PlanRenameAttribute(element.Id, newId))];
+    }
+
+    /// <inheritdoc />
     public IEnumerable<Operation> Plan(Difference difference, PlanningContext context)
     {
         ArgumentNullException.ThrowIfNull(difference);
@@ -114,11 +132,6 @@ public sealed class AttributeKind : IElementKind, IReferenceResolver, ICatalogRe
                 };
                 yield break;
             default:
-                if (difference.RenamedFrom is { } previous && previous.Name.Name != id.Name.Name)
-                {
-                    yield return new(id, OperationKind.Rename, $"{type} RENAME ATTRIBUTE {SqlIdentifier.Quote(previous.Name.Name)} TO {name}", TypeMessages.PlanRenameAttribute(previous, id));
-                }
-
                 if (difference.Find(Type) is not null || difference.Find(Collation) is not null)
                 {
                     yield return new(id, OperationKind.Alter, $"{type} ALTER ATTRIBUTE {name} TYPE {TypeOf(difference.Source!)}", TypeMessages.PlanAlterAttribute(id)) { BreaksDependents = true };

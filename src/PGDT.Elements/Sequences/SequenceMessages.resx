@@ -112,4 +112,8 @@
     <value>type</value>
     <comment>Shown in sentences and lists.</comment>
   </data>
+  <data name="plan.moveSequence" xml:space="preserve">
+    <value>Move the sequence {previous} to {sequence}</value>
+    <comment>previous, sequence: names, with different schemas.</comment>
+  </data>
 </root>

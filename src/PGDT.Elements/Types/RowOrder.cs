@@ -35,8 +35,8 @@ internal static class RowOrder
             yield break;
         }
 
-        ImmutableArray<string> wanted = [.. NamesOf(source, id => id)];
-        ImmutableArray<string> current = [.. NamesOf(target, context.ToSource)];
+        ImmutableArray<string> wanted = [.. NamesOf(source)];
+        ImmutableArray<string> current = [.. NamesOf(target)];
         ImmutableArray<string> order = [.. current.Where(wanted.Contains), .. OrderOfAdded()];
         if (order.SequenceEqual(wanted))
         {
@@ -60,8 +60,8 @@ internal static class RowOrder
             }
         }
 
-        IEnumerable<string> NamesOf(Element row, Func<ElementId, ElementId> rename) =>
-            row.Children.Where(child => child.Id.Kind == partKind).OrderBy(child => child.Get(position)).Select(child => rename(child.Id).Name.Name);
+        IEnumerable<string> NamesOf(Element row) =>
+            row.Children.Where(child => child.Id.Kind == partKind).OrderBy(child => child.Get(position)).Select(child => child.Id.Name.Name);
     }
 
     /// <summary>What can have a value of a type in an expression, alone or inside others.</summary>

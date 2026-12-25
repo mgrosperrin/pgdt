@@ -266,7 +266,7 @@ One line per step; the agent of a step edits only its own row.
 | 15 | not started | |
 | 16 | not started | |
 | 17 | not started | |
-| 18 | not started | |
+| 18 | done | |
 | 19 | not started | |
 | 20 | not started | |
 | 21 | not started | |

@@ -7,6 +7,7 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using Newtonsoft.Json.Linq;
 using NJsonSchema;
+using PGDT.Core.Diagnostics;
 using PGDT.Core.Modeling;
 using PGDT.TestKit.ToyKinds;
 
@@ -31,6 +32,7 @@ public class PackageTests
             new(PackageReferenceKind.Extension, "pg_trgm", "1.6"),
             new(PackageReferenceKind.Extension, "citext"),
         ],
+        Refactorlog = Renames.Log(("table:app.a", "table:app.b"), ("table:app.b", "table:sales.b")),
     };
 
     [Fact]
@@ -46,6 +48,10 @@ public class PackageTests
         Texts(reader.ReadPreDeploymentScripts()).Should().Equal("z.sql: -- first", "a.sql: -- second");
         Texts(reader.ReadPostDeploymentScripts()).Should().Equal("post/seed.sql: -- seed");
         reader.ReadReferences().Should().Equal(Content.References[2], Content.References[1], Content.References[0]);
+
+        var problems = new DiagnosticBag();
+        reader.ReadRefactorlog(problems).Operations.Should().Equal(Content.Refactorlog.Operations);
+        problems.ToImmutable().Should().BeEmpty();
 
         static IEnumerable<string> Texts(IEnumerable<PackageFile> files) => files.Select(file => $"{file.Path}: {Encoding.UTF8.GetString(file.Content.Span)}");
     }

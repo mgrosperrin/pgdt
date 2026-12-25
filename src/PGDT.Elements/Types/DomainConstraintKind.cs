@@ -12,7 +12,7 @@ namespace PGDT.Elements.Types;
 
 /// <summary>A condition on the values of a domain.</summary>
 /// <remarks><c>NOT NULL</c> is a property of the domain, although PostgreSQL 17 makes it a constraint.</remarks>
-public sealed class DomainConstraintKind : IElementKind, IStatementBinder, INameGenerator, IReferenceResolver, ICatalogReader, IPropertyComparer, IElementPlanner
+public sealed class DomainConstraintKind : IElementKind, IStatementBinder, INameGenerator, IReferenceResolver, ICatalogReader, IPropertyComparer, IElementPlanner, IElementRenamer, INameRewriter
 {
     /// <summary>The id of the kind.</summary>
     public const string KindId = "domain-constraint";
@@ -122,6 +122,22 @@ public sealed class DomainConstraintKind : IElementKind, IStatementBinder, IName
     }
 
     /// <inheritdoc />
+    public void RewriteNames(ElementBuilder element, Element before, RenamedNames names)
+    {
+        ArgumentNullException.ThrowIfNull(element);
+        ArgumentNullException.ThrowIfNull(before);
+        element.Set(Expression, new SqlNames(names).InExpression(element.Get(Expression)));
+    }
+
+    /// <inheritdoc />
+    public IEnumerable<Operation> Rename(Element element, ElementId newId)
+    {
+        ArgumentNullException.ThrowIfNull(element);
+        ArgumentNullException.ThrowIfNull(newId);
+        return [new(newId, OperationKind.Rename, $"ALTER DOMAIN {element.Id.Name.Qualifier!.ToSql()} RENAME CONSTRAINT {SqlIdentifier.Quote(element.Id.Name.Name)} TO {SqlIdentifier.Quote(newId.Name.Name)}", TypeMessages.PlanRenameDomainConstraint(element.Id, newId))];
+    }
+
+    /// <inheritdoc />
     public IEnumerable<Operation> Plan(Difference difference, PlanningContext context)
     {
         ArgumentNullException.ThrowIfNull(difference);
@@ -147,11 +163,6 @@ public sealed class DomainConstraintKind : IElementKind, IStatementBinder, IName
         if (difference.Kind != DifferenceKind.Alter || isReplaced)
         {
             yield break;
-        }
-
-        if (difference.RenamedFrom is { } previous && previous.Name.Name != id.Name.Name)
-        {
-            yield return new(id, OperationKind.Rename, $"{domain} RENAME CONSTRAINT {SqlIdentifier.Quote(previous.Name.Name)} TO {name}", TypeMessages.PlanRenameDomainConstraint(previous, id));
         }
 
         if (difference.Find(IsNotValidated) is not null)

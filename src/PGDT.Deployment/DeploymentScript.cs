@@ -147,6 +147,7 @@ public sealed class DeploymentScript
             var guards = options.Get(DeploymentOptions.BlockOnPossibleDataLoss)
                 ? plan.Operations.Select((operation, index) => (operation, Number: content.PreDeploymentScripts.Length + index + 1)).Where(item => item.operation.DataLoss is not null).ToList()
                 : [];
+            var firstGuard = plan.FirstCount + content.PreDeploymentScripts.Length + plan.Renames.Length;
             for (var index = 0; index <= parts.Count; index++)
             {
                 if (index == plan.FirstCount && index > 0 && isOpen)
@@ -154,9 +155,10 @@ public sealed class DeploymentScript
                     Close();
                 }
 
-                if (index == plan.FirstCount + content.PreDeploymentScripts.Length)
+                if (index == firstGuard)
                 {
-                    // Not before: these scripts can save the data, and can also add some.
+                    // Not before the scripts, which can save the data and can also add some, and not before the renames: the
+                    // conditions use the new names.
                     foreach (var (operation, number) in guards)
                     {
                         Add(new(0, ScriptStepKind.Preparation, DeploymentMessages.StepDataLoss(number), []) { Guarded = operation }, [.. Guard(operation, number)], needsTransaction: true);

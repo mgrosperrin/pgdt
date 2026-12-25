@@ -57,7 +57,7 @@ public sealed class ModelComparerTests
     {
         var comparison = ModelComparer.Compare(
             ToyProject.Kinds, ToyProject.Compile("CREATE TABLE b (id bigint)"), ToyProject.Compile("CREATE TABLE a (id int)"),
-            renames: [KeyValuePair.Create(Toy.Table("public", "a"), Toy.Table("public", "b"))]);
+            refactorlog: Renames.Log((Toy.Table("public", "a"), Toy.Table("public", "b"))));
 
         var difference = comparison.Differences.Should().ContainSingle().Which;
         difference.Difference.RenamedFrom.Should().Be(Toy.Table("public", "a"));

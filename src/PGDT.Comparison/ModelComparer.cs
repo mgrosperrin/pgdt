@@ -5,6 +5,7 @@ using PGDT.Core.Kinds;
 using PGDT.Core.Messages;
 using PGDT.Core.Modeling;
 using PGDT.Core.Options;
+using PGDT.Core.Refactoring;
 
 namespace PGDT.Comparison;
 
@@ -19,24 +20,25 @@ public static class ModelComparer
     /// <param name="source">The wanted structure.</param>
     /// <param name="target">The current structure.</param>
     /// <param name="options">See <see cref="ComparisonOptions"/>.</param>
-    /// <param name="renames">What has another name, from the id in the Target to the id in the Source.</param>
+    /// <param name="refactorlog">What has another name in the Source than before. Only what the Target still needs counts.</param>
     /// <param name="isSourceDatabase">Whether the Source has everything that a database has, and not only what a project says.</param>
     /// <param name="isTargetDatabase">The same for the Target.</param>
     public static ModelComparison Compare(
-        ElementKindRegistry kinds, Model source, Model target, OptionSet? options = null, IEnumerable<KeyValuePair<ElementId, ElementId>>? renames = null,
+        ElementKindRegistry kinds, Model source, Model target, OptionSet? options = null, Refactorlog? refactorlog = null,
         bool isSourceDatabase = false, bool isTargetDatabase = false)
     {
         ArgumentNullException.ThrowIfNull(kinds);
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(target);
-        var context = new ComparisonContext(source, target, options, renames, KindServices.None.With(Normalizers)) { IsTargetProject = isSourceDatabase && !isTargetDatabase };
-        var filter = new ComparisonFilter(kinds, context.Options);
+        var filter = new ComparisonFilter(kinds, options ?? OptionSet.Default);
+        var problems = new DiagnosticBag();
+        var renames = new RenameMatcher(kinds, source, filter, problems).Match(refactorlog ?? Refactorlog.Empty, target);
+        var context = new ComparisonContext(source, renames, options, KindServices.None.With(Normalizers)) { IsTargetProject = isSourceDatabase && !isTargetDatabase };
         var comparer = new ElementComparer(kinds, context);
         var report = new Report(kinds, context);
-        var targets = target.Elements.ToDictionary(element => context.ToSource(element.Id));
+        var targets = context.Target.Elements.ToDictionary(element => element.Id);
         var existing = targets.Keys.ToHashSet();
         var provided = ImmutableArray.CreateBuilder<ProvidedElement>();
-        var problems = new DiagnosticBag();
         foreach (var element in source.Elements)
         {
             var hasMatch = targets.Remove(element.Id, out var match);
@@ -144,7 +146,7 @@ public static class ModelComparer
                 Properties = difference.Properties.RemoveAll(property => property.IsUnverifiable),
                 Children = [.. difference.Children.Select(child => Verified(child, unverifiable)).OfType<Difference>()],
             };
-            return result.Properties.IsEmpty && result.Children.IsEmpty && !result.IsRenamed ? null : result;
+            return result.Properties.IsEmpty && result.Children.IsEmpty && !result.HasRenames ? null : result;
         }
 
         private ReportedDifference Describe(Difference difference)

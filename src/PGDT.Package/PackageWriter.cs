@@ -32,9 +32,7 @@ public static class PackageWriter
             {
                 References = [.. content.References.OrderBy(reference => reference.Kind).ThenBy(reference => reference.Name, StringComparer.Ordinal)],
             }),
-
-            // Renames arrive with step 18. The entry is already there, so that every reader finds it.
-            [PackageEntries.Refactorlog] = "{\n  \"formatVersion\": 1,\n  \"operations\": []\n}\n"u8.ToArray(),
+            [PackageEntries.Refactorlog] = content.Refactorlog.Write(),
         };
         AddFiles(PackageEntries.Scripts, content.Scripts);
         var manifest = new PackageManifest

@@ -4,7 +4,7 @@
 
 ## Matching
 
-Elements match by id. A rename map gives the id that an element of the Target has in the Source; references and children follow by themselves. What has no match is a `Create` or a `Drop`, always computed: options filter it, nothing skips it.
+Elements match by id. What has no match is a `Create` or a `Drop`, always computed: options filter it, nothing skips it.
 
 Some elements without a match are not Differences:
 
@@ -16,6 +16,16 @@ Some elements without a match are not Differences:
 | The same, only in the Source, when the Target is a project and `IElementKind.IsAsCreated` | See below |
 
 **`isSourceDatabase` and `isTargetDatabase`** tell what each side is. A database compared with a Package (`ComparisonContext.IsTargetProject`) shows what someone changed by hand. A database has a value for everything, and a project does not: an unmanaged property that the Target does not have is then equal. Between two Packages this rule is off, because a value that a new version adds is worth showing.
+
+## Renames
+
+[ADR 0016](../adr/0016-renames-come-first-and-one-at-a-time.md) has the reasons.
+
+1. `RenameMatcher` reads the Refactorlog and finds the operations that the Target still needs. It works by level: schemas, then what is in them, then columns. An operation has the names of its time, so it follows the later renames of what contains it. `RenameTests` has the table of all cases.
+2. `TargetRenames` applies them one by one with `ModelRenamer`, and keeps the Model before each one for the planner.
+3. The Target that everything else sees, `ComparisonContext.Target`, has the new names. Never translate an id or a name after this point. `Difference.RenamedFrom` is only for people.
+
+A rename alone is a Difference without a property. The parts that only follow, such as the columns of a renamed table, are not Differences.
 
 ## Compare a property
 

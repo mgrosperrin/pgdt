@@ -26,7 +26,7 @@ A dependent is created again with a `Difference` whose `Recreation` says why. `P
 
 ### Order
 
-The phase comes first, and no rule crosses it: `First`, `Early`, `Main`, `Late`, `Last`. What is in `First` is committed before the rest, pre-deployment scripts included. This is what makes foreign keys work: a cycle between two tables has no rule inside `Main`.
+The phase comes first, and no rule crosses it: `First`, `Rename`, `Early`, `Main`, `Late`, `Last`. What is in `First` is committed before the rest, pre-deployment scripts included. This is what makes foreign keys work: a cycle between two tables has no rule inside `Main`.
 
 | Rule | From |
 |---|---|
@@ -46,7 +46,7 @@ A cycle that remains is an error with its members (PGDT4004).
 | `Phase` | `First` for what others can only use once it is committed, such as a new value of an enumeration: it stays if the rest fails. `Early` for a foreign key that goes, `Late` for one that comes. `Last` for what takes long and can fail alone, such as a concurrent build ([ADR 0014](../adr/0014-concurrent-builds-come-last.md)): nothing else may need it. Otherwise leave `Main` |
 | `BreaksDependents` | PostgreSQL refuses the change while something uses the element, such as the type of a column that a view shows. Always true for a `Drop` |
 | `DataLoss` | It can destroy stored data. The Message says what |
-| `DataLossCondition` | An SQL condition can tell whether there is data. It uses the names of the **Target**, because it runs before the first operation, and must work with an empty `search_path`. Without it, PGDT supposes that there is |
+| `DataLossCondition` | An SQL condition can tell whether there is data. It runs after the renames and before any other operation, so it uses the names of `ComparisonContext.Target`, and must work with an empty `search_path`. Without it, PGDT supposes that there is |
 | `DataLossTables` | The tables that the condition reads: the one of a column, and those that hold its rows in a column of their own. In one transaction, the deployment locks them before it looks |
 | `Refusal` | The operation is possible, but the user must ask for it with an option. The Diagnostic says which. The plan then has errors |
 | `Roles` | The statement names roles. They are checked before anything runs (ADR 0004) |
@@ -62,7 +62,7 @@ Its description has no final period, because it is also a title. Rules for `Sql`
 
 - It is an artifact and not a screen: always in English, the same bytes on every machine. Its comments are the English texts of the Messages.
 - The preparation, step 0, has the settings and the check of the roles.
-- One guard for each operation with `DataLoss` comes after the pre-deployment scripts and before the first operation: these scripts can save the data, and can also add some. In one transaction, it locks the `DataLossTables` first. With `perBatch` or `none`, someone else can still write between the guard and the operation.
+- One guard for each operation with `DataLoss` comes after the pre-deployment scripts and the renames, and before any other operation: these scripts can save the data, and can also add some. In one transaction, it locks the `DataLossTables` first. With `perBatch` or `none`, someone else can still write between the guard and the operation.
 - `-- pgdt: step N/M` marks each step. The number is the one of the report, of the progress and of errors.
 - A name in a comment goes through `OneLine`: a line break in it would end the comment.
 - User scripts are kept as written, except variables. They cannot control the transaction (PGDT4012).
@@ -72,7 +72,7 @@ Its description has no final period, because it is also a title. Rules for `Sql`
 
 An `IPreflightCheck` looks at the plan and at the Target before anything runs, and reports Diagnostics: an error stops the deployment. Add it to `Preflight.Checks`. The report lists every check. One that reads the data of users sets `ReadsData`, and only runs for a publish.
 
-The check of the data leaves out what a guard will see when the project has pre-deployment scripts.
+The check of the data uses the new names, so it first does the renames in a transaction that it cancels. It leaves out what a guard will see when the project has pre-deployment scripts.
 
 They run after planning, and not before as the plan of step 09 said: both checks need to know the operations.
 

@@ -18,6 +18,7 @@
     <ProjectReference Include="../PGDT.Database/PGDT.Database.csproj" />
     <ProjectReference Include="../PGDT.Deployment/PGDT.Deployment.csproj" />
     <ProjectReference Include="../PGDT.Elements/PGDT.Elements.csproj" />
+    <ProjectReference Include="../PGDT.Refactoring/PGDT.Refactoring.csproj" />
   </ItemGroup>
 
   <ItemGroup>

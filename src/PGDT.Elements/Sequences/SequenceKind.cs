@@ -14,7 +14,7 @@ namespace PGDT.Elements.Sequences;
 /// A sequence, without its current value, which is data. The one of an identity column is not an element: the column has
 /// its options.
 /// </summary>
-public sealed class SequenceKind : IStatementBinder, IReferenceResolver, ICatalogReader, IElementPlanner, IElementKind
+public sealed class SequenceKind : IStatementBinder, IReferenceResolver, ICatalogReader, IElementPlanner, IElementKind, IElementRenamer
 {
     /// <summary>The id of the kind.</summary>
     public const string KindId = "sequence";
@@ -149,6 +149,29 @@ public sealed class SequenceKind : IStatementBinder, IReferenceResolver, ICatalo
         context.AddDependency(element.Id, column.Id, DependencyKind.Automatic, isBreakable: true, location: element.Origin);
     }
 
+    /// <summary>A sequence goes with the table that owns it, and only with it.</summary>
+    public bool CanMove(Element element)
+    {
+        ArgumentNullException.ThrowIfNull(element);
+        return element.Get(OwnedBy) is null;
+    }
+
+    /// <inheritdoc />
+    public IEnumerable<Operation> Rename(Element element, ElementId newId)
+    {
+        ArgumentNullException.ThrowIfNull(element);
+        ArgumentNullException.ThrowIfNull(newId);
+        return [new(newId, OperationKind.Rename, $"ALTER SEQUENCE {element.Id.Name.ToSql()} RENAME TO {SqlIdentifier.Quote(newId.Name.Name)}", SequenceMessages.PlanRenameSequence(element.Id, newId))];
+    }
+
+    /// <inheritdoc />
+    public IEnumerable<Operation> Move(Element element, ElementId newId)
+    {
+        ArgumentNullException.ThrowIfNull(element);
+        ArgumentNullException.ThrowIfNull(newId);
+        return [new(newId, OperationKind.Rename, $"ALTER SEQUENCE {element.Id.Name.ToSql()} SET SCHEMA {SqlIdentifier.Quote(newId.Name.Parts[0])}", SequenceMessages.PlanMoveSequence(element.Id, newId))];
+    }
+
     /// <inheritdoc />
     public IEnumerable<Operation> Plan(Difference difference, PlanningContext context)
     {
@@ -167,11 +190,6 @@ public sealed class SequenceKind : IStatementBinder, IReferenceResolver, ICatalo
         if (difference.Kind == DifferenceKind.Create)
         {
             yield return new(id, OperationKind.Create, string.Join(' ', options.ToSql(hasType: true).Prepend($"CREATE SEQUENCE {name}")), SequenceMessages.PlanCreateSequence(id));
-        }
-
-        if (difference.RenamedFrom is { } old)
-        {
-            yield return new(id, OperationKind.Rename, $"ALTER SEQUENCE {old.Name.ToSql()} RENAME TO {SqlIdentifier.Quote(id.Name.Name)}", SequenceMessages.PlanRenameSequence(old, id));
         }
 
         if (difference.Kind == DifferenceKind.Alter && Properties.Any(property => property != OwnedBy && difference.Find(property) is not null))

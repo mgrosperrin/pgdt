@@ -71,6 +71,7 @@
       Scripts="@(Build)"
       PreDeploymentScripts="@(PreDeploy)"
       PostDeploymentScripts="@(PostDeploy)"
+      Refactorlogs="@(Refactorlog)"
       Extensions="@(ExtensionReference)"
       Packages="@(PgdtPackage)" />
     <!-- The files of another version of the SDK can be older than the last build: its path says that it changed. -->
@@ -84,7 +85,7 @@
   <!-- Takes the place of the C# compiler, between the targets that prepare a build and those that copy its result. -->
   <Target Name="CoreCompile"
           DependsOnTargets="PgdtWriteBuildManifest"
-          Inputs="$(PgdtBuildManifest);@(Build);@(PreDeploy);@(PostDeploy);@(PgdtPackage);@(ExtensionReference->'%(Pack)');$(PgdtCompiler);$(PgdtCompilerCache)"
+          Inputs="$(PgdtBuildManifest);@(Build);@(PreDeploy);@(PostDeploy);@(Refactorlog);@(PgdtPackage);@(ExtensionReference->'%(Pack)');$(PgdtCompiler);$(PgdtCompilerCache)"
           Outputs="@(IntermediateAssembly)"
           Condition="'$(DesignTimeBuild)' != 'true'">
     <PGDT.Build.CompileDatabaseProject

@@ -13,7 +13,7 @@ namespace PGDT.TestKit.ToyKinds;
 /// possible in place or not.
 /// </summary>
 public sealed class ToyTableKind
-    : IStatementBinder, IImplicitElementSource, IElementValidator, ICatalogReader, IElementPlanner
+    : IStatementBinder, IImplicitElementSource, IElementValidator, ICatalogReader, IElementPlanner, IElementRenamer
 {
     /// <summary>The id of the kind.</summary>
     public const string KindId = "toy-table";
@@ -98,6 +98,10 @@ public sealed class ToyTableKind
     }
 
     /// <inheritdoc />
+    public IEnumerable<Operation> Rename(Element element, ElementId newId) =>
+        [new(newId, OperationKind.Rename, $"ALTER TABLE {element.Id.Name.ToSql()} RENAME TO {SqlIdentifier.Quote(newId.Name.Name)}", ToyMessages.ToyPlanRename(DisplayName, element.Id, newId))];
+
+    /// <inheritdoc />
     public IEnumerable<Operation> Plan(Difference difference, PlanningContext context)
     {
         var id = difference.Id;
@@ -128,12 +132,6 @@ public sealed class ToyTableKind
         }
         else if (difference.Kind == DifferenceKind.Alter)
         {
-            if (difference.RenamedFrom is { } oldId)
-            {
-                yield return new(id, OperationKind.Rename, $"ALTER TABLE {oldId.Name.ToSql()} RENAME TO {SqlIdentifier.Quote(id.Name.Name)}",
-                    ToyMessages.ToyPlanRename(DisplayName, oldId, id));
-            }
-
             if (difference.Find(IsUnlogged) is not null)
             {
                 yield return new(id, OperationKind.Alter,

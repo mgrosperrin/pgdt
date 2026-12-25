@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <data name="PGDT3017" xml:space="preserve">
+    <value>PGDT cannot rename {element}. {reason}</value>
+    <comment>element: a name. reason: a sentence.</comment>
+  </data>
+  <data name="PGDT3018" xml:space="preserve">
+    <value>This text has the old name of {element}. PGDT cannot check it: change it if it is about this object.</value>
+    <comment>element: a name.</comment>
+  </data>
+  <data name="rename.projectErrors" xml:space="preserve">
+    <value>The project has errors.</value>
+    <comment>Follows: PGDT cannot rename x.</comment>
+  </data>
+  <data name="rename.notFound" xml:space="preserve">
+    <value>The project does not have it.</value>
+    <comment>Follows: PGDT cannot rename x.</comment>
+  </data>
+  <data name="rename.unknownKind" xml:space="preserve">
+    <value>PGDT does not rename what has the kind {kind}.</value>
+    <comment>Follows: PGDT cannot rename x. kind: a word such as table.</comment>
+  </data>
+  <data name="rename.provided" xml:space="preserve">
+    <value>It comes from {package}, and has its name there.</value>
+    <comment>Follows: PGDT cannot rename x. package: the name of a package or of an extension.</comment>
+  </data>
+  <data name="rename.noName" xml:space="preserve">
+    <value>No script gives it a name: PostgreSQL makes one. Write the name in the script first.</value>
+    <comment>Follows: PGDT cannot rename x.</comment>
+  </data>
+  <data name="rename.cannotMove" xml:space="preserve">
+    <value>PostgreSQL cannot move it alone to another schema.</value>
+    <comment>Follows: PGDT cannot rename x.</comment>
+  </data>
+  <data name="rename.searchPath" xml:space="preserve">
+    <value>The project looks for names in the schema {schema}. Change DefaultSchema or SearchPath in the project file, change the scripts, and use --no-propagate.</value>
+    <comment>Follows: PGDT cannot rename x. schema: a name. The other names are properties and an option.</comment>
+  </data>
+  <data name="rename.taken" xml:space="preserve">
+    <value>The project already has {element}.</value>
+    <comment>Follows: PGDT cannot rename x. element: a name.</comment>
+  </data>
+  <data name="rename.noEdit" xml:space="preserve">
+    <value>No change of the scripts gives the same structure with the new name. Change them yourself, and use --no-propagate.</value>
+    <comment>Follows: PGDT cannot rename x. The last word is an option.</comment>
+  </data>
+</root>

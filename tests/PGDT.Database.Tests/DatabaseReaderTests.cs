@@ -8,6 +8,7 @@ using PGDT.Core.Kinds;
 using PGDT.Core.Messages;
 using PGDT.Core.Modeling;
 using PGDT.Core.Options;
+using PGDT.Core.Refactoring;
 using PGDT.Elements;
 using PGDT.Elements.Extensions;
 using PGDT.Elements.Schemas;
@@ -186,7 +187,7 @@ public class DatabaseReaderTests(PostgresFixture postgres)
         IEnumerable<string> Compare(string script)
         {
             var source = Compile(script, version);
-            var comparer = new ElementComparer(ElementKinds.All, new(source, target));
+            var comparer = new ElementComparer(ElementKinds.All, new(source, TargetRenames.None(target)));
             return source.Elements.Select(element => comparer.Compare(element, target.Find(element.Id))).OfType<Difference>().Select(difference => difference.Id.ToString());
         }
     }

@@ -22,7 +22,7 @@ public partial class TemplateTests(SdkFixture sdk, PostgresFixture postgres)
         schema.Validate(File.ReadAllText(Path.Combine(Folder, id, "template.json"))).Should().BeEmpty();
 
         var template = TemplateCatalog.Read(Folder).Single(template => template.Id == id);
-        if (template.Kind != Template.ProjectKind)
+        if (template.Kind is not (Template.ProjectKind or Template.RefactorlogKind))
         {
             ElementKinds.All.Contains(new(template.Kind)).Should().BeTrue($"{template.Kind} is not a kind of element");
         }
@@ -92,6 +92,7 @@ public partial class TemplateTests(SdkFixture sdk, PostgresFixture postgres)
         await NewAsync("pgdt-composite-type", "-o", "Shop/types", "--schema", "sales");
         await NewAsync("pgdt-range-type", "-o", "Shop/types", "--schema", "sales");
         await NewAsync("pgdt-domain", "-o", "Shop/types", "--schema", "sales");
+        await NewAsync("pgdt-refactorlog", "-n", "2026", "-o", "Shop");
         workspace.File("Shop/Shop.pgproj", File.ReadAllText(workspace["Shop/Shop.pgproj"]).Replace("</Project>", """<ItemGroup><ExtensionReference Include="uuid-ossp" /></ItemGroup></Project>""", StringComparison.Ordinal));
 
         // In a solution, like any project.
@@ -100,6 +101,7 @@ public partial class TemplateTests(SdkFixture sdk, PostgresFixture postgres)
         await workspace.BuildAsync("All.slnx");
 
         File.Exists(workspace["Shop/.gitignore"]).Should().BeTrue();
+        File.Exists(workspace["Shop/2026.refactorlog.json"]).Should().BeTrue();
         using var package = workspace.Package("Shop/bin/Debug/Shop.pgpac");
         package.Manifest.PostgresVersion.Should().Be(17);
         package.ReadModel().Elements.Select(element => element.Id.ToString()).Should().Equal(

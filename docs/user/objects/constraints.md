@@ -34,7 +34,7 @@ PGDT checks that the columns and the table exist, that the referenced columns ar
 
 A constraint without a name gets the one that PostgreSQL gives: `orders_pkey`, `orders_code_key`, `orders_price_check`, `orders_period_excl`, `orders_customer_id_fkey`. Long names are cut to 63 bytes, and a number is added when something else has the name.
 
-**Prefer to write the names.** The generated ones change when you rename the table or a column, and the constraint is then dropped and created again. PGDT says it once for each table ([PGDT1033](../diagnostics/PGDT1033.md)).
+**Prefer to write the names.** The generated ones change when you rename the table or a column. [`pgdt refactor rename`](../guides/renaming.md) records them too; otherwise the constraint is dropped and created again. PGDT says it once for each table ([PGDT1033](../diagnostics/PGDT1033.md)).
 
 The name of a primary key, of a unique constraint or of an `EXCLUDE` is also the name of its index: no table, view, sequence or index of the schema can have it.
 

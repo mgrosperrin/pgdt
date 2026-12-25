@@ -1,0 +1,383 @@
+using System.Collections.Immutable;
+using System.Diagnostics.CodeAnalysis;
+using System.Globalization;
+using PGDT.Compilation;
+using PGDT.Core.Diagnostics;
+using PGDT.Core.Messages;
+using PGDT.Core.Modeling;
+using PGDT.Core.Refactoring;
+using PGDT.Elements;
+using PGDT.Refactoring;
+using PGDT.Text;
+
+namespace PGDT.Cli;
+
+/// <summary>The commands that change names and the files that remember them.</summary>
+internal sealed partial class CommandLineTool
+{
+    /// <summary>PGDT0023: a project that cannot be used.</summary>
+    public static readonly DiagnosticDescriptor UnusableProject = new("PGDT0023", DiagnosticSeverity.Error);
+
+    private const string LogExtension = ".refactorlog.json";
+
+    private static readonly CommandOption Project = new("--project", "<path>", CliMessages.HelpOptionProject());
+    private static readonly CommandOption RenamedElement = new("--element", "<name>", CliMessages.HelpOptionElement());
+    private static readonly CommandOption NewName = new("--to", "<name>", CliMessages.HelpOptionTo());
+    private static readonly CommandOption NoPropagate = new("--no-propagate", null, CliMessages.HelpOptionNoPropagate());
+    private static readonly CommandOption Log = new("--log", "<path>", CliMessages.HelpOptionLog());
+    private static readonly CommandOption Before = new("--before", "<yyyy-MM-dd>", CliMessages.HelpOptionBefore());
+    private static readonly CommandOption All = new("--all", null, CliMessages.HelpOptionAll());
+    private static readonly CommandOption Yes = new("--yes", null, CliMessages.HelpOptionYes());
+
+    private static ImmutableArray<Command> CreateRefactorCommands(CommandLineTool tool) =>
+    [
+        new("refactor rename", CliMessages.HelpCommandRefactorRename(), [Project, RenamedElement, NewName, NoPropagate, Log], [Project, RenamedElement, NewName], tool.Rename),
+        new("refactor list", CliMessages.HelpCommandRefactorList(), [Project], [Project], tool.ListRenames),
+        new("refactor prune", CliMessages.HelpCommandRefactorPrune(), [Project, Before, All, Yes], [Project], tool.PruneRenames),
+    ];
+
+    private ExitCode Rename(Invocation invocation, out ImmutableArray<Diagnostic> diagnostics)
+    {
+        var values = invocation.Values;
+        var problems = new DiagnosticBag();
+        if (!TryReadProject(invocation, problems, out var manifest, out var failure))
+        {
+            diagnostics = problems.ToImmutable();
+            return failure;
+        }
+
+        var project = manifest.Load(ElementKinds.All, problems, invocation.CancellationToken);
+        var log = FindLog(manifest, values.GetValueOrDefault(Log));
+        if (problems.ToImmutable().Any(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error))
+        {
+            diagnostics = problems.ToImmutable(manifest.Options.Diagnostics);
+            return ExitCode.ProjectErrors;
+        }
+
+        var isPropagated = !values.ContainsKey(NoPropagate);
+        var result = project.Compilation.GetResult(invocation.CancellationToken);
+        var wrong = log is null ? CliMessages.UsageLog() : null;
+        var (from, to) = wrong is null ? ReadRename(result.Model, manifest, values[RenamedElement], values[NewName], canBeDone: !isPropagated, out wrong) : default;
+        if (wrong is not null)
+        {
+            diagnostics = [new(WrongArguments, null, CliMessages.PGDT0004(wrong))];
+            return ExitCode.ToolFailure;
+        }
+
+        if (isPropagated)
+        {
+            problems.AddRange(result.Diagnostics.Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error));
+        }
+
+        var rename = isPropagated
+            ? RenameEngine.Rename(ElementKinds.All, project.Compilation, from!, to!, OtherScripts(), invocation.CancellationToken)
+            : new([], [(from!, to!)], []);
+        problems.AddRange(rename.Diagnostics);
+        diagnostics = problems.ToImmutable();
+        if (rename.HasErrors)
+        {
+            return ExitCode.ProjectErrors;
+        }
+
+        var existing = Refactorlog.Empty;
+        if (File.Exists(log) && (!SourceFile.TryReadBytes(log, Show(log), out var bytes, problems) || (existing = Refactorlog.Read(bytes, Show(log), problems)!) is null))
+        {
+            diagnostics = problems.ToImmutable();
+            return ExitCode.ToolFailure;
+        }
+
+        // The operations of one command have the same time: their order in the file is the one to follow.
+        var operations = rename.Renames.Select(item => RefactorOperation.Create(item.From, item.To, TimeProvider.System)).ToList();
+        operations = [.. operations.Select(operation => operation with { Time = operations[0].Time })];
+        List<(string Path, byte[] Content)> files = [(log!, Refactorlog.Merge([existing, Refactorlog.Create(operations)]).Write())];
+        var changes = rename.Edits.GroupBy(edit => edit.Path).ToList();
+        foreach (var file in changes)
+        {
+            var text = rename.Apply(file.Key, project.Compilation.GetText(file.Key)!.Text);
+            var path = Path.GetFullPath(file.Key, manifest.Directory);
+            files.Add((path, [.. HasByteOrderMark(path) ? [0xEF, 0xBB, 0xBF] : Array.Empty<byte>(), .. System.Text.Encoding.UTF8.GetBytes(text)]));
+        }
+
+        if (WriteFiles(files, ref diagnostics) is var written && written != ExitCode.Success)
+        {
+            return written;
+        }
+
+        foreach (var file in changes)
+        {
+            Say(CliMessages.RefactorChanged(Show(Path.GetFullPath(file.Key, manifest.Directory)), file.Count()), invocation.Culture);
+        }
+
+        Say(CliMessages.RefactorRecorded(Show(log!)), invocation.Culture);
+        WriteOperations(operations);
+        return ExitCode.Success;
+
+        IEnumerable<KeyValuePair<string, SourceText>> OtherScripts() =>
+            project.PreDeploymentScripts.Concat(project.PostDeploymentScripts).Select(file => KeyValuePair.Create(file.Path, SourceText.FromBytes(file.Content.Span)));
+
+        static bool HasByteOrderMark(string path)
+        {
+            using var stream = File.OpenRead(path);
+            return stream.ReadByte() == 0xEF && stream.ReadByte() == 0xBB && stream.ReadByte() == 0xBF;
+        }
+    }
+
+    private ExitCode ListRenames(Invocation invocation, out ImmutableArray<Diagnostic> diagnostics)
+    {
+        var problems = new DiagnosticBag();
+        var logs = ReadLogs(invocation, problems, out var failure);
+        diagnostics = problems.ToImmutable();
+        if (logs is null)
+        {
+            return failure;
+        }
+
+        WriteOperations(Refactorlog.Merge(logs.Values).Operations);
+        return ExitCode.Success;
+    }
+
+    private ExitCode PruneRenames(Invocation invocation, out ImmutableArray<Diagnostic> diagnostics)
+    {
+        var values = invocation.Values;
+        var limit = DateTimeOffset.MaxValue;
+        var wrong = values.ContainsKey(Before) == values.ContainsKey(All) ? CliMessages.UsagePrune()
+            : values.TryGetValue(Before, out var date) && !DateTimeOffset.TryParseExact(date, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out limit)
+                ? CliMessages.UsageValue(Before.Name, date)
+                : null;
+        if (wrong is not null)
+        {
+            diagnostics = [new(WrongArguments, null, CliMessages.PGDT0004(wrong))];
+            return ExitCode.ToolFailure;
+        }
+
+        var problems = new DiagnosticBag();
+        var logs = ReadLogs(invocation, problems, out var failure);
+        diagnostics = problems.ToImmutable();
+        if (logs is null)
+        {
+            return failure;
+        }
+
+        // An operation that this version does not know would go away with the file that it is in.
+        if (diagnostics.Any(diagnostic => diagnostic.Descriptor == Refactorlog.UnknownOperation))
+        {
+            return ExitCode.ToolFailure;
+        }
+
+        var removed = Refactorlog.Merge(logs.Values).Operations.Where(operation => operation.Time < limit).ToList();
+        if (removed.Count == 0)
+        {
+            Say(CliMessages.RefactorNothing(), invocation.Culture);
+            return ExitCode.Success;
+        }
+
+        WriteOperations(removed);
+        if (!values.ContainsKey(Yes))
+        {
+            Say(CliMessages.RefactorConfirm(removed.Count), invocation.Culture);
+            var answer = _input.ReadLine();
+            if (answer?.Trim() is not ("y" or "Y"))
+            {
+                Say(CliMessages.RefactorUnchanged(), invocation.Culture);
+
+                // Nobody is there to answer: a script must not believe that it is done.
+                return answer is null ? ExitCode.ToolFailure : ExitCode.Success;
+            }
+        }
+
+        var ids = removed.Select(operation => operation.Id).ToHashSet();
+        var files = logs.Where(log => log.Value.Operations.Any(operation => ids.Contains(operation.Id)))
+            .Select(log => (log.Key, Refactorlog.Create(log.Value.Operations.Where(operation => !ids.Contains(operation.Id))).Write())).ToList();
+        if (WriteFiles(files, ref diagnostics) is var written && written != ExitCode.Success)
+        {
+            return written;
+        }
+
+        Say(CliMessages.RefactorRemoved(removed.Count), invocation.Culture);
+        return ExitCode.Success;
+    }
+
+    private void Say(Message message, CultureInfo culture) => _output.WriteLine(_catalog.Render(message, culture));
+
+    /// <summary>Data, the same in all languages.</summary>
+    private void WriteOperations(IEnumerable<RefactorOperation> operations)
+    {
+        foreach (var operation in operations)
+        {
+            _output.WriteLine($"  {operation.Time.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture)} {operation.From} -> {operation.To.ToDisplay()}");
+        }
+    }
+
+    /// <summary>A path as the user would write it.</summary>
+    private string Show(string path) => Path.GetRelativePath(_currentDirectory, path).Replace('\\', '/');
+
+    private Dictionary<string, Refactorlog>? ReadLogs(Invocation invocation, DiagnosticBag problems, out ExitCode failure)
+    {
+        if (!TryReadProject(invocation, problems, out var manifest, out failure))
+        {
+            return null;
+        }
+
+        var logs = new Dictionary<string, Refactorlog>();
+        foreach (var path in manifest.RefactorlogPaths.Select(path => Path.GetFullPath(path, manifest.Directory)))
+        {
+            if (!SourceFile.TryReadBytes(path, Show(path), out var bytes, problems) || Refactorlog.Read(bytes, Show(path), problems) is not { } log)
+            {
+                failure = ExitCode.ProjectErrors;
+                return null;
+            }
+
+            logs[path] = log;
+        }
+
+        return logs;
+    }
+
+    /// <summary>Reads the build manifest of a project, which MSBuild writes, or the one that the user gives.</summary>
+    private bool TryReadProject(Invocation invocation, DiagnosticBag problems, [NotNullWhen(true)] out BuildManifest? manifest, out ExitCode failure)
+    {
+        var project = invocation.Values[Project];
+        var path = Path.GetFullPath(project, _currentDirectory);
+        (manifest, failure) = (null, ExitCode.ToolFailure);
+        Message? reason = null;
+        if (!File.Exists(path))
+        {
+            reason = CliMessages.ProjectMissing();
+        }
+        else if (!path.EndsWith(".json", StringComparison.OrdinalIgnoreCase))
+        {
+            var builder = new ProjectBuilder(_environment, invocation.Culture, _error, invocation.CancellationToken);
+            (var outcome, path) = builder.RunAsync(path, "PgdtWriteBuildManifest", "PgdtBuildManifest").GetAwaiter().GetResult();
+            reason = outcome switch
+            {
+                BuildOutcome.NoDotNet => CliMessages.ProjectNoDotnet(),
+                BuildOutcome.ProjectErrors => CliMessages.SideProject(),
+                _ => null,
+            };
+            failure = outcome == BuildOutcome.ProjectErrors ? ExitCode.ProjectErrors : failure;
+        }
+
+        if (reason is not null)
+        {
+            problems.Add(new(UnusableProject, null, CliMessages.PGDT0023(project, reason)));
+            return false;
+        }
+
+        manifest = BuildManifest.Read(path, Show(path), problems);
+        return manifest is not null;
+    }
+
+    /// <summary>The file to add to, or <see langword="null"/> when there are several and the user does not say which.</summary>
+    private string? FindLog(BuildManifest manifest, string? asked) =>
+        asked is not null ? Path.GetFullPath(asked.EndsWith(LogExtension, StringComparison.OrdinalIgnoreCase) ? asked : asked + LogExtension, _currentDirectory)
+        : manifest.RefactorlogPaths switch
+        {
+            [] => Path.Combine(manifest.Directory, manifest.Name + LogExtension),
+            [var path] => Path.GetFullPath(path, manifest.Directory),
+            _ => null,
+        };
+
+    /// <summary>Finds what the user names, and the id that it gets.</summary>
+    /// <param name="model">The project.</param>
+    /// <param name="manifest">For the search path.</param>
+    /// <param name="element">A name, with or without its kind and its schema.</param>
+    /// <param name="newName">The last part of the new name, or all of it.</param>
+    /// <param name="canBeDone">Whether the scripts can already have the new name.</param>
+    /// <param name="problem">What is wrong.</param>
+    private static (ElementId? From, ElementId? To) ReadRename(Model model, BuildManifest manifest, string element, string newName, bool canBeDone, out Message? problem)
+    {
+        problem = null;
+        if (!QualifiedName.TryParse(newName, out var name))
+        {
+            problem = CliMessages.UsageValue(NewName.Name, newName);
+            return default;
+        }
+
+        var ids = Find(element, out var isId);
+        if (ids.Count == 0 && canBeDone && !isId && QualifiedName.TryParse(element, out var old))
+        {
+            // The kind comes from what has the new name now.
+            ids = [.. Find(Complete(old, name).ToString(), out _).Select(id => new ElementId(id.Kind, Complete(id.Name, old)))];
+        }
+
+        if (ids.Count != 1)
+        {
+            problem = ids.Count == 0 ? CliMessages.UsageElement(element) : CliMessages.UsageElementKinds(element, string.Join(", ", ids));
+            return default;
+        }
+
+        var (from, to) = (ids[0], new ElementId(ids[0].Kind, Complete(ids[0].Name, name)));
+        if (RefactorOperation.KindOf(from, to) is null)
+        {
+            problem = CliMessages.UsageTo();
+        }
+
+        return (from, to);
+
+        // A name with fewer parts keeps the first ones of the other.
+        static QualifiedName Complete(QualifiedName from, QualifiedName to) =>
+            to.Parts.Length >= from.Parts.Length ? to : new([.. from.Parts[..^to.Parts.Length], .. to.Parts]);
+
+        List<ElementId> Find(string text, out bool isId)
+        {
+            var named = isId = ElementId.TryParse(text, out var id) && (ElementKinds.All.FindRenamer(id.Kind) is not null || ElementKinds.All.FindPart(id.Kind) is not null);
+            if (!QualifiedName.TryParse(isId ? id!.Name.ToString() : text, out var wanted))
+            {
+                return [];
+            }
+
+            var all = model.Elements.SelectMany(item => item.SelfAndDescendants()).SelectMany(item => (IEnumerable<ElementId>)
+            [
+                item.Id,
+                .. ElementKinds.All.OfType<Core.Kinds.IPartRenamer>().Where(part => part is Core.Kinds.IElementKind kind && kind.Id == item.Id.Kind)
+                    .SelectMany(part => part.GetPartNames(item).Select(label => new ElementId(part.PartKind, item.Id.Name.Append(label)))),
+            ]).Where(item => id is null || !named || item.Kind == id.Kind).ToList();
+            foreach (var candidate in manifest.Options.SearchPath.Select(schema => new QualifiedName([schema, .. wanted.Parts])).Prepend(wanted))
+            {
+                if (all.Where(item => item.Name.Equals(candidate)).Distinct().ToList() is { Count: > 0 } found)
+                {
+                    return found;
+                }
+            }
+
+            return isId && canBeDone ? [id!] : [];
+        }
+    }
+
+    /// <summary>Writes several files, so that a problem with one of them changes nothing.</summary>
+    private static ExitCode WriteFiles(IReadOnlyList<(string Path, byte[] Content)> files, ref ImmutableArray<Diagnostic> diagnostics)
+    {
+        var current = "";
+        try
+        {
+            foreach (var (path, content) in files)
+            {
+                current = path;
+                Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+                File.WriteAllBytes(path + ".tmp", content);
+                if (File.Exists(path) && File.GetAttributes(path).HasFlag(FileAttributes.ReadOnly))
+                {
+                    throw new UnauthorizedAccessException();
+                }
+            }
+
+            foreach (var (path, _) in files)
+            {
+                current = path;
+                File.Move(path + ".tmp", path, overwrite: true);
+            }
+
+            return ExitCode.Success;
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            foreach (var (path, _) in files)
+            {
+                DeleteIfPossible(path + ".tmp");
+            }
+
+            diagnostics = [.. diagnostics, new(UnwritableOutput, null, CliMessages.PGDT0006(current))];
+            return ExitCode.ToolFailure;
+        }
+    }
+}

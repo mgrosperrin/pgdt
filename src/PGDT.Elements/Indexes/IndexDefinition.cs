@@ -3,6 +3,7 @@ using PGDT.Core.Diagnostics;
 using PGDT.Core.Kinds;
 using PGDT.Core.Messages;
 using PGDT.Core.Modeling;
+using PGDT.Elements.Expressions;
 using PGDT.Elements.Tables;
 using PGDT.Parsing;
 using PgSqlParser;
@@ -127,5 +128,22 @@ internal static class IndexDefinition
         }
 
         void Report(DiagnosticDescriptor descriptor, Message message) => context.Diagnostics.Add(new(descriptor, element.Origin, message));
+    }
+
+    /// <summary>Writes new names in the keys and in the condition. References already have them.</summary>
+    /// <param name="element">An index, or a constraint that has one.</param>
+    /// <param name="table">The old name of its table.</param>
+    /// <param name="names">What has another name.</param>
+    public static void RewriteNames(ElementBuilder element, QualifiedName table, RenamedNames names)
+    {
+        var sql = new SqlNames(names, table);
+        element.Set(Predicate, sql.InExpression(element.Get(Predicate)));
+        element.Set(Keys, [.. IndexKey.Read(element.Get(Keys)).Select(key => (key with
+        {
+            Expression = sql.InExpression(key.Expression),
+            Collation = sql.InName("collation", key.Collation),
+            OperatorClass = sql.InName("operator-class", key.OperatorClass),
+            Operator = sql.InName("operator", key.Operator),
+        }).ToValue())]);
     }
 }

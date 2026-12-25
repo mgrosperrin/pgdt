@@ -23,16 +23,16 @@ BEGIN
 END
 $pgdt$;
 
--- pgdt: step 1/4: Drop the schema old
+-- pgdt: step 1/4: Rename the schema previous to renamed
+ALTER SCHEMA "previous" RENAME TO "renamed";
+
+-- pgdt: step 2/4: Drop the schema old
 DROP SCHEMA "old";
 
--- pgdt: step 2/4: Create the schema "Odd ""one"" name"
+-- pgdt: step 3/4: Create the schema "Odd ""one"" name"
 CREATE SCHEMA "Odd ""one"" name" AUTHORIZATION "app owner";
 
--- pgdt: step 3/4: Set the comment of the schema app
+-- pgdt: step 4/4: Set the comment of the schema app
 COMMENT ON SCHEMA "app" IS 'It''s
 new';
-
--- pgdt: step 4/4: Rename the schema previous to renamed
-ALTER SCHEMA "previous" RENAME TO "renamed";
 COMMIT;

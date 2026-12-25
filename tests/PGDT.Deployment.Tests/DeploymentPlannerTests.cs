@@ -148,17 +148,18 @@ public sealed class DeploymentPlannerTests
         var plan = DeploymentPlanner.Plan(ToyProject.Kinds, context, 18);
 
         Sql(plan).Should().Equal(
-            "DROP VIEW public.old", "DROP TABLE public.t", "CREATE TABLE public.t (id integer) PARTITION BY RANGE (id)", "CREATE VIEW public.new AS SELECT id FROM t");
+            "ALTER VIEW public.old RENAME TO new", "DROP VIEW public.new", "DROP TABLE public.t", "CREATE TABLE public.t (id integer) PARTITION BY RANGE (id)", "CREATE VIEW public.new AS SELECT id FROM t");
         plan.HasErrors.Should().BeFalse();
     }
 
     [Fact]
-    public void A_renamed_object_leaves_its_name_to_a_new_one()
+    public void A_renamed_object_leaves_its_name_to_another_one()
     {
-        var comparison = Compare("CREATE TABLE z (id int); CREATE TABLE a (x int)", "CREATE TABLE a (id int)", OptionSet.Default,
-            (new ElementId(ToyTableKind.KindId, new("public", "a")), new ElementId(ToyTableKind.KindId, new("public", "z"))));
+        var comparison = Compare("CREATE TABLE z (id int); CREATE TABLE a (x int)", "CREATE TABLE a (id int); CREATE TABLE b (x int)", OptionSet.Default,
+            (new ElementId(ToyTableKind.KindId, new("public", "a")), new ElementId(ToyTableKind.KindId, new("public", "z"))),
+            (new ElementId(ToyTableKind.KindId, new("public", "b")), new ElementId(ToyTableKind.KindId, new("public", "a"))));
 
-        Sql(DeploymentPlanner.Plan(ToyProject.Kinds, comparison, 18)).Should().Equal("ALTER TABLE public.a RENAME TO z", "CREATE TABLE public.a (x integer)");
+        Sql(DeploymentPlanner.Plan(ToyProject.Kinds, comparison, 18)).Should().Equal("ALTER TABLE public.a RENAME TO z", "ALTER TABLE public.b RENAME TO a");
     }
 
     [Fact]
@@ -184,7 +185,7 @@ public sealed class DeploymentPlannerTests
         DeploymentPlanner.Plan(ToyProject.Kinds, Compare(source, target, options ?? OptionSet.Default), 18);
 
     private static ModelComparison Compare(string source, string target, OptionSet options, params (ElementId From, ElementId To)[] renames) =>
-        ModelComparer.Compare(ToyProject.Kinds, ToyProject.Compile(source), ToyProject.Compile(target), options, renames.Select(rename => KeyValuePair.Create(rename.From, rename.To)));
+        ModelComparer.Compare(ToyProject.Kinds, ToyProject.Compile(source), ToyProject.Compile(target), options, Renames.Log(renames));
 
     private static IEnumerable<string> Sql(DeploymentPlan plan) => plan.Operations.Select(operation => operation.Sql.Replace("\"", "", StringComparison.Ordinal));
 

@@ -12,7 +12,7 @@ using PgSqlParser;
 namespace PGDT.Elements.Tables;
 
 /// <summary>A table. Its columns are children, with everything that is about one column.</summary>
-public sealed class TableKind : IStatementBinder, ITemplateExpander, IImplicitElementSource, ICatalogReader, IElementPlanner, IComparisonGuard
+public sealed class TableKind : IStatementBinder, ITemplateExpander, IImplicitElementSource, ICatalogReader, IElementPlanner, IElementRenamer, IComparisonGuard
 {
     /// <summary>The id of the kind.</summary>
     public const string KindId = "table";
@@ -193,6 +193,25 @@ public sealed class TableKind : IStatementBinder, ITemplateExpander, IImplicitEl
     }
 
     /// <inheritdoc />
+    public bool CanMove(Element element) => true;
+
+    /// <inheritdoc />
+    public IEnumerable<Operation> Rename(Element element, ElementId newId)
+    {
+        ArgumentNullException.ThrowIfNull(element);
+        ArgumentNullException.ThrowIfNull(newId);
+        return [new(newId, OperationKind.Rename, $"ALTER TABLE {element.Id.Name.ToSql()} RENAME TO {SqlIdentifier.Quote(newId.Name.Name)}", TableMessages.PlanRenameTable(element.Id, newId))];
+    }
+
+    /// <inheritdoc />
+    public IEnumerable<Operation> Move(Element element, ElementId newId)
+    {
+        ArgumentNullException.ThrowIfNull(element);
+        ArgumentNullException.ThrowIfNull(newId);
+        return [new(newId, OperationKind.Rename, $"ALTER TABLE {element.Id.Name.ToSql()} SET SCHEMA {SqlIdentifier.Quote(newId.Name.Parts[0])}", TableMessages.PlanMoveTable(element.Id, newId))];
+    }
+
+    /// <inheritdoc />
     public IEnumerable<Operation> Plan(Difference difference, PlanningContext context)
     {
         ArgumentNullException.ThrowIfNull(difference);
@@ -215,11 +234,6 @@ public sealed class TableKind : IStatementBinder, ITemplateExpander, IImplicitEl
                     .OrderBy(constraint => constraint.Get(ConstraintKind.Type) switch { ConstraintKind.PrimaryKey => 0, ConstraintKind.Unique => 1, ConstraintKind.Exclusion => 2, _ => 3 }).Select(ConstraintKind.Definition);
                 yield return new(id, OperationKind.Create, $"CREATE TABLE {id.Name.ToSql()} ({string.Join(',', columns.Concat(constraints).Select(line => $"\n    {line}"))}\n)", TableMessages.PlanCreateTable(id));
                 break;
-        }
-
-        if (difference.RenamedFrom is { } previous)
-        {
-            yield return new(id, OperationKind.Rename, $"ALTER TABLE {previous.Name.ToSql()} RENAME TO {SqlIdentifier.Quote(id.Name.Name)}", TableMessages.PlanRenameTable(previous, id));
         }
 
         if (difference.Kind == DifferenceKind.Create ? difference.Source!.Comment is not null : difference.Find(ElementProperty.Comment) is not null)

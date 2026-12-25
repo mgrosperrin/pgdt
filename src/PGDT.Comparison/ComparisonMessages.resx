@@ -118,4 +118,20 @@
     <value>Risk: {risk}</value>
     <comment>risk: a whole sentence.</comment>
   </data>
+  <data name="PGDT5003" xml:space="preserve">
+    <value>PGDT does not rename {from} to {to}. {reason}</value>
+    <comment>from, to: names. reason: a sentence.</comment>
+  </data>
+  <data name="renameBothInTarget" xml:space="preserve">
+    <value>The target has both names, so they are two objects: the old one is only in the target.</value>
+    <comment>A reason not to rename an object.</comment>
+  </data>
+  <data name="renameBothInSource" xml:space="preserve">
+    <value>The source has both names, so nobody can tell which one is the object of the target. It keeps its name, and the other one is new.</value>
+    <comment>A reason not to rename an object.</comment>
+  </data>
+  <data name="renameCannotMove" xml:space="preserve">
+    <value>PostgreSQL cannot take it to another schema.</value>
+    <comment>A reason not to rename an object.</comment>
+  </data>
 </root>

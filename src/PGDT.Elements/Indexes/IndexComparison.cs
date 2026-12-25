@@ -53,7 +53,7 @@ internal static class IndexComparison
         if (source.IsDescending != target.IsDescending || source.IsNullsFirst != target.IsNullsFirst || source.Operator != target.Operator
             || !source.Parameters.SequenceEqual(target.Parameters)
             || (source.Column is null) != (target.Column is null)
-            || (source.Column is not null && !source.Column.Equals(context.ToSource(target.Column!))))
+            || (source.Column is not null && !source.Column.Equals(target.Column!)))
         {
             return ComparisonResult.Different;
         }

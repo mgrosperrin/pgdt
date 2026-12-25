@@ -5,6 +5,7 @@ using PGDT.Core.Kinds;
 using PGDT.Core.Messages;
 using PGDT.Core.Modeling;
 using PGDT.Core.Options;
+using PGDT.Core.Refactoring;
 using PGDT.TestKit.ToyKinds;
 
 namespace PGDT.Core.Tests;
@@ -159,14 +160,14 @@ public class ElementKindTests
         var source = ToyProject.Compile(Script.Replace("app.old", "app.new", StringComparison.Ordinal).Replace("id int", "key int", StringComparison.Ordinal));
         var (oldTable, newTable) = (Toy.Table("app", "old"), Toy.Table("app", "new"));
 
-        var difference = ToyProject.Compare(source, target, (oldTable, newTable), (Toy.Column(oldTable, "id"), Toy.Column(newTable, "key")))
+        var difference = ToyProject.Compare(source, target, (oldTable, newTable), (Toy.Column(newTable, "id"), Toy.Column(newTable, "key")))
             .Should().ContainSingle().Subject;
 
         difference.RenamedFrom.Should().Be(oldTable);
         difference.Properties.Should().BeEmpty();
         difference.Children.Should().ContainSingle().Which.RenamedFrom.Should().Be(Toy.Column(oldTable, "id"));
-        ToyProject.Plan(source, target, null, (oldTable, newTable), (Toy.Column(oldTable, "id"), Toy.Column(newTable, "key")))
-            .Should().ContainSingle().Which.Kind.Should().Be(OperationKind.Rename);
+        ToyProject.Plan(source, target, null, (oldTable, newTable), (Toy.Column(newTable, "id"), Toy.Column(newTable, "key")))
+            .Select(operation => operation.Kind).Should().Equal(OperationKind.Rename, OperationKind.Rename);
     }
 
     [Fact, UnitTest]
@@ -207,8 +208,10 @@ public class ElementKindTests
         var source = ToyProject.Compile("CREATE TABLE b (z text, y int) PARTITION BY RANGE (y)");
         var (from, to) = (Toy.Table("public", "a"), Toy.Table("public", "b"));
 
-        Sql(ToyProject.Plan(source, target, null, (from, to), (Toy.Column(from, "x"), Toy.Column(to, "z")))).Should().Be("""
-            DROP TABLE "public"."a"
+        Sql(ToyProject.Plan(source, target, null, (from, to), (Toy.Column(to, "x"), Toy.Column(to, "z")))).Should().Be("""
+            ALTER TABLE "public"."a" RENAME TO "b"
+            ALTER TABLE "public"."b" RENAME COLUMN "x" TO "z"
+            DROP TABLE "public"."b"
             CREATE TABLE "public"."b" ("z" text, "y" integer) PARTITION BY RANGE ("y")
             ALTER TABLE "public"."b" OWNER TO "alice"
             ALTER TABLE "public"."b" ALTER COLUMN "z" SET STORAGE external
@@ -223,8 +226,8 @@ public class ElementKindTests
         var rename = (Toy.Table("public", "old"), Toy.Table("public", "new"));
 
         Sql(ToyProject.Plan(source, target, OptionSet.Default.With(Toy.DropColumns, true), rename)).Should().Be("""
-            ALTER TABLE "public"."old" DROP CONSTRAINT "old_y_fkey"
             ALTER TABLE "public"."old" RENAME TO "new"
+            ALTER TABLE "public"."new" DROP CONSTRAINT "old_y_fkey"
             ALTER TABLE "public"."new" DROP COLUMN "y"
             """);
     }
@@ -237,15 +240,14 @@ public class ElementKindTests
         var (x, y) = (Toy.Column(table, "x"), Toy.Column(table, "y"));
 
         var rename = () => ToyProject.Compare(model, model, (x, y));
-        rename.Should().Throw<ArgumentException>();
-        ToyProject.Compare(model, model, (x, y), (y, x)).Should().ContainSingle();
+        rename.Should().Throw<InvalidOperationException>();
     }
 
     [Fact, UnitTest]
     public void Properties_are_compared_as_they_say()
     {
         var kind = new ComparedKind();
-        var comparer = new ElementComparer(new([kind]), new(Model.Empty, Model.Empty));
+        var comparer = new ElementComparer(new([kind]), new(Model.Empty, TargetRenames.None(Model.Empty)));
         string[] Compare(Action<ElementBuilder> source, Action<ElementBuilder> target)
         {
             var (left, right) = (new ElementBuilder(ElementId.Parse("compared:a")), new ElementBuilder(ElementId.Parse("compared:a")));

@@ -37,12 +37,16 @@ internal sealed record Invocation(IReadOnlyDictionary<CommandOption, string> Val
 internal delegate ExitCode CommandAction(Invocation invocation, out ImmutableArray<Diagnostic> diagnostics);
 
 /// <summary>A command.</summary>
-/// <param name="Name">What to type.</param>
+/// <param name="Name">What to type: one word, or two.</param>
 /// <param name="Description">What it does.</param>
 /// <param name="Options">Its own options, without those of all commands. A required one comes first in the help.</param>
 /// <param name="Required">Those that it cannot work without.</param>
 /// <param name="Run">What it does.</param>
-internal sealed record Command(string Name, Message Description, ImmutableArray<CommandOption> Options, ImmutableArray<CommandOption> Required, CommandAction Run);
+internal sealed record Command(string Name, Message Description, ImmutableArray<CommandOption> Options, ImmutableArray<CommandOption> Required, CommandAction Run)
+{
+    /// <summary>How many words the name has.</summary>
+    public int Words => Name.Split(' ').Length;
+}
 
 /// <summary>
 /// Reads arguments, as <c>--name value</c> or <c>--name=value</c>. No library does it, because their messages follow
@@ -53,8 +57,8 @@ internal static class CommandArguments
     /// <summary>What separates the values of a repeated option. No argument can have it.</summary>
     public const char Separator = '\0';
 
-    /// <summary>Reads the options after the name of the command.</summary>
-    /// <param name="arguments">All arguments.</param>
+    /// <summary>Reads options.</summary>
+    /// <param name="arguments">What comes after the name of the command.</param>
     /// <param name="options">The options that the command has.</param>
     /// <param name="problem">The first thing that is wrong.</param>
     public static IReadOnlyDictionary<CommandOption, string> Read(
@@ -62,7 +66,7 @@ internal static class CommandArguments
     {
         var values = new Dictionary<CommandOption, string>();
         problem = null;
-        for (var index = 1; index < arguments.Count; index++)
+        for (var index = 0; index < arguments.Count; index++)
         {
             var parts = arguments[index].Split('=', 2);
             var option = options.FirstOrDefault(option => option.Name == parts[0]);

@@ -9,7 +9,7 @@
     "$schema": { "type": "string" },
     "name": { "type": "string", "minLength": 1, "description": "What users see in a list." },
     "description": { "type": "string", "minLength": 1, "description": "What the template creates, in a sentence." },
-    "kind": { "type": "string", "pattern": "^[a-z][a-z-]*$", "description": "The kind of element that it defines, or project." },
+    "kind": { "type": "string", "pattern": "^[a-z][a-z-]*$", "description": "The kind of element that it defines, project or refactorlog." },
     "defaultName": { "type": "string", "minLength": 1, "description": "The name when the user gives none." },
     "parameters": {
       "type": "array",

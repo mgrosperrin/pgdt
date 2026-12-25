@@ -90,7 +90,7 @@ The references of the project are in the service `ReferencedExtensions`.
 - The output is a Package. `name` is by default the name of the output file, and `version` is `1.0.0`.
 - An extension has a `name` for a built-in pack, or a `path` for another one. Its `version` is optional: PGDT3016 warns when the pack describes another one.
 - A package has a `path`, and a `mode`: `external` (by default) or `merge`. See [sdk-and-package.md](sdk-and-package.md).
-- Kinds of items: `build`, `preDeploy` and `postDeploy`, in the order in which they run; `refactorlog` is reserved, and an error for now.
+- Kinds of items: `build`, `preDeploy` and `postDeploy`, in the order in which they run; `refactorlog`, whose files are put together ([refactorlog.md](../user/reference/refactorlog.md)).
 
 Change `BuildManifest.SchemaVersion` when an older reader would be wrong.
 
@@ -104,7 +104,20 @@ Change `BuildManifest.SchemaVersion` when an older reader would be wrong.
 | 1 | The project has errors; no output is written |
 | 4 | The command could not work: arguments, manifest, disk, bug |
 
-2 and 3 are reserved for differences and data loss. The numbers never change.
+2 and 3 are for differences and data loss. The numbers never change.
 
 - Diagnostics go to stderr, as MSBuild reads them or in JSON (`--diagnostics-format json`). stdout is for results.
 - Messages become text here and nowhere below, in the language of `--locale`, then of `PGDT_UI_LANGUAGE`, then in English (decision P11). The language of the machine is never used. This is why arguments are read by `CommandArguments` and not by a library, and why the text of a .NET exception is not shown, except for a bug (PGDT0005).
+
+## The edit engine
+
+`PGDT.Refactoring` changes a name in the scripts of a `ProjectCompilation`. `RenameEngine.Rename` returns a `RenameResult`: the text edits, the operations to record, and Diagnostics. It writes nothing: `pgdt refactor rename` and the language server do.
+
+- The Model that the scripts must give is known first: `ModelRenamer` makes it. The engine looks for edits that lead to it, and proves the result by compiling. It returns an error rather than something close.
+- `NameChange.Find` gives the places where a token can be the name, and whether this is likely. It knows SQL tokens and nothing about kinds.
+- `Relevant` limits the places to the statements of the elements that change. Statements that define nothing, such as `COMMENT ON`, always count.
+- `Score` says how far each statement is from what is expected. `TryAll` changes one place in every wrong statement at once, and keeps what helps, so the number of compilations depends on the largest statement and not on the project. `TryEach` is for a statement that is wrong because of another. `Simplify` takes back what was not needed.
+- Names that PostgreSQL generates change with the scripts, and not in a database. `FollowGeneratedNames` pairs the old and the new ones by statement, and adds a rename for each.
+- What it cannot check goes to the user as PGDT3018.
+
+When the engine finds no edit for something that should work, print the score of each try before you add a rule: most often a place was not a candidate.

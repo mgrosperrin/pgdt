@@ -61,6 +61,9 @@ public sealed class WriteBuildManifest : Microsoft.Build.Utilities.Task
     /// <summary>What to run after the deployment, in order.</summary>
     public ITaskItem[] PostDeploymentScripts { get; set; } = [];
 
+    /// <summary>The files that say which names the elements had.</summary>
+    public ITaskItem[] Refactorlogs { get; set; } = [];
+
     /// <summary>The extensions, by name, or with the metadata <c>Pack</c> when PGDT does not have their pack.</summary>
     public ITaskItem[] Extensions { get; set; } = [];
 
@@ -96,6 +99,7 @@ public sealed class WriteBuildManifest : Microsoft.Build.Utilities.Task
                 WriteItems(json, "build", Scripts);
                 WriteItems(json, "preDeploy", PreDeploymentScripts);
                 WriteItems(json, "postDeploy", PostDeploymentScripts);
+                WriteItems(json, "refactorlog", Refactorlogs);
             });
             json.Member("references").Array(() => WriteReferences(json));
         });

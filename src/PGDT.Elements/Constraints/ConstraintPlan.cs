@@ -59,10 +59,8 @@ internal sealed class ConstraintPlan(Difference difference, PlanningContext cont
 
     private Operation Drop(Element current)
     {
-        // Nothing has its new name yet in the phase Early.
         var isEarly = current.Get(ConstraintKind.Type) == ConstraintKind.ForeignKey;
-        var table = isEarly ? $"ALTER TABLE {current.Id.Name.Qualifier!.ToSql()}" : _table;
-        return new(_id, OperationKind.Drop, $"{table} DROP CONSTRAINT {SqlIdentifier.Quote(current.Id.Name.Name)}", ConstraintMessages.PlanDropConstraint(_id))
+        return new(_id, OperationKind.Drop, $"{_table} DROP CONSTRAINT {SqlIdentifier.Quote(current.Id.Name.Name)}", ConstraintMessages.PlanDropConstraint(_id))
         {
             Phase = isEarly ? OperationPhase.Early : OperationPhase.Main,
         };
@@ -70,11 +68,6 @@ internal sealed class ConstraintPlan(Difference difference, PlanningContext cont
 
     private IEnumerable<Operation> Alter(Element wanted, Element current)
     {
-        if (difference.RenamedFrom is { } previous && !previous.Name.Name.Equals(_id.Name.Name, StringComparison.Ordinal))
-        {
-            yield return new(_id, OperationKind.Rename, $"{_table} RENAME CONSTRAINT {SqlIdentifier.Quote(current.Id.Name.Name)} TO {_name}", ConstraintMessages.PlanRenameConstraint(previous, _id));
-        }
-
         foreach (var operation in IndexPlan.AlterOptions(difference, IndexKind.NameInSchema(_id)))
         {
             yield return operation;

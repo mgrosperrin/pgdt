@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Globalization;
 using Npgsql;
 using NpgsqlTypes;
 using PGDT.Core.Diagnostics;
@@ -113,18 +114,49 @@ public sealed class DataLossCheck : IPreflightCheck
             return;
         }
 
-        foreach (var operation in context.Plan.Operations.Where(operation => operation.DataLoss is not null))
+        // A pre-deployment script can save the data: the deployment looks once it has run.
+        var operations = context.Plan.Operations.Where(operation => operation.DataLoss is not null && (operation.DataLossCondition is null || !context.HasPreDeploymentScripts)).ToList();
+        await using var renames = context.Connection is null || operations.TrueForAll(operation => operation.DataLossCondition is null) ? null
+            : await TryRenamesAsync(context.Plan, context.Connection, cancellationToken);
+        foreach (var operation in operations)
         {
-            // A pre-deployment script can save the data: the deployment looks once it has run.
-            if (operation.DataLossCondition is not null && context.HasPreDeploymentScripts)
-            {
-                continue;
-            }
-
             if (operation.DataLossCondition is null || context.Connection is null || await IsTrueAsync(operation, context.Connection, cancellationToken))
             {
                 diagnostics.Add(new(DeploymentPlan.DataLoss, null, DeploymentMessages.PGDT4002(operation.Description, operation.DataLoss!, DeploymentMessages.ResultNothing())));
             }
+        }
+    }
+
+    /// <summary>The conditions use the new names, so everything must have them for a moment.</summary>
+    /// <returns>The transaction that has the new names. Nothing commits it.</returns>
+    private static async Task<NpgsqlTransaction?> TryRenamesAsync(DeploymentPlan plan, NpgsqlConnection connection, CancellationToken cancellationToken)
+    {
+        if (plan.Renames.IsEmpty)
+        {
+            return null;
+        }
+
+        var transaction = await connection.BeginTransactionAsync(cancellationToken);
+        try
+        {
+            var statements = plan.Renames.Select(operation => operation.Sql);
+            if (plan.Comparison.Context.Options.Get(DeploymentOptions.LockTimeout) is > 0 and var wait)
+            {
+                statements = statements.Prepend(string.Create(CultureInfo.InvariantCulture, $"SET LOCAL lock_timeout = '{wait}s'"));
+            }
+
+            foreach (var statement in statements)
+            {
+                await using var command = new NpgsqlCommand(statement, connection, transaction);
+                await command.ExecuteNonQueryAsync(cancellationToken);
+            }
+
+            return transaction;
+        }
+        catch
+        {
+            await transaction.DisposeAsync();
+            throw;
         }
     }
 

@@ -69,7 +69,7 @@ A folder of `src/PGDT.Templates/templates` is a template, and its name is the id
 
 | File | Holds |
 |---|---|
-| `template.json` | Name, description, kind, default name and parameters ([schema](../schemas/template.schema.json)). `kind` is a kind of element, or `project` |
+| `template.json` | Name, description, kind, default name and parameters ([schema](../schemas/template.schema.json)). `kind` is a kind of element, `project` or `refactorlog` |
 | `content.sql` | The script, which gets the name that the user chooses. A template with several files has a folder `content` instead |
 | `template.<culture>.json` | Translations: `name`, `description`, and `parameters` by name. None is shipped yet |
 

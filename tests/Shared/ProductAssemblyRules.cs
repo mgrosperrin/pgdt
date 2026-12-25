@@ -2,6 +2,7 @@
 using System.Runtime.CompilerServices;
 using PGDT.Core.Kinds;
 using PGDT.Core.Messages;
+using PGDT.Core.Modeling;
 using PGDT.Core.Options;
 
 namespace PGDT.TestKit.EveryAssembly;
@@ -56,6 +57,16 @@ public class ProductAssemblyRules
             File.Exists(Path.Combine(RepositoryRoot(), "docs", "user", kind.DocumentationPage)).Should().BeTrue(
                 $"{kind.Id} needs the page {kind.DocumentationPage}");
         }
+    }
+
+    [Fact]
+    public void Names_in_the_texts_of_a_kind_follow_a_rename()
+    {
+        // The toy kinds are not used for this.
+        var registry = new ElementKindRegistry(ProductAssemblies.All.Remove(typeof(ProductAssemblies).Assembly));
+        registry.Kinds.Where(kind => registry.PartsOf(kind.Id).Any(part => part is not INameRewriter
+                && part.Properties.Any(property => property.Comparison is PropertyComparison.Expression or PropertyComparison.TypeName)))
+            .Select(kind => kind.Id).Should().BeEmpty("a type or an expression has names, which INameRewriter changes");
     }
 
     private static string RepositoryRoot([CallerFilePath] string path = "") =>

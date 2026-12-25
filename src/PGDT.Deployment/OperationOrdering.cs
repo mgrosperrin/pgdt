@@ -13,7 +13,6 @@ internal sealed class OperationOrdering
     private readonly ElementKindRegistry _kinds;
     private readonly PlanningContext _context;
     private readonly ImmutableArray<Operation> _operations;
-    private readonly Func<ElementId, ElementId?> _toTarget;
 
     // The places of the operations that make an element of the Source, and that drop one of the Target.
     private readonly ILookup<ElementId, int> _makers;
@@ -23,13 +22,13 @@ internal sealed class OperationOrdering
     private readonly HashSet<(int Before, int After)> _soft = [];
 
     public OperationOrdering(
-        ElementKindRegistry kinds, PlanningContext context, ImmutableArray<Operation> operations, Func<ElementId, ElementId?> toTarget)
+        ElementKindRegistry kinds, PlanningContext context, ImmutableArray<Operation> operations)
     {
-        (_kinds, _context, _operations, _toTarget) = (kinds, context, operations, toTarget);
+        (_kinds, _context, _operations) = (kinds, context, operations);
         var places = operations.Select((operation, place) => (operation, place)).ToList();
         _makers = places.Where(item => item.operation.Kind != OperationKind.Drop).ToLookup(item => item.operation.Element, item => item.place);
-        _droppers = places.Where(item => item.operation.Kind == OperationKind.Drop && toTarget(item.operation.Element) is not null)
-            .ToLookup(item => toTarget(item.operation.Element)!, item => item.place);
+        _droppers = places.Where(item => item.operation.Kind == OperationKind.Drop && context.Target.Find(item.operation.Element) is not null)
+            .ToLookup(item => item.operation.Element, item => item.place);
         _replacements = places.GroupBy(item => item.operation.Element)
             .Select(group => (Id: group.Key, Created: group.FirstOrDefault(item => item.operation.Kind == OperationKind.Create), Dropped: group.LastOrDefault(item => item.operation.Kind == OperationKind.Drop)))
             .Where(item => item.Created.operation is not null && item.Dropped.operation is not null && item.Dropped.place > item.Created.place)
@@ -54,7 +53,7 @@ internal sealed class OperationOrdering
         var made = creation.Order.Select((id, rank) => (id, rank)).ToDictionary(item => item.id, item => item.rank);
         var gone = removal.Select((id, rank) => (id, rank)).ToDictionary(item => item.id, item => item.rank);
         var ranks = _operations.Select((operation, place) => operation.Kind == OperationKind.Drop
-            ? (operation.NonTransactional, 0, _toTarget(operation.Element) is { } id ? gone.GetValueOrDefault(_context.Target.TopLevelOf(id)) : 0, place)
+            ? (operation.NonTransactional, 0, gone.GetValueOrDefault(_context.Target.TopLevelOf(operation.Element)), place)
             : (operation.NonTransactional, 1, made.GetValueOrDefault(_context.Source.TopLevelOf(operation.Element)), place)).ToArray();
 
         // A soft dependency, such as a table in the body of a function, is only a preference.
@@ -76,14 +75,12 @@ internal sealed class OperationOrdering
 
             for (var parent = ParentOf(group.Key); parent is not null; parent = ParentOf(parent))
             {
-                foreach (var around in _makers[parent].Concat(_toTarget(parent) is { } id ? _droppers[id] : []))
+                foreach (var around in _makers[parent].Concat(_droppers[parent]))
                 {
                     foreach (var place in places)
                     {
                         switch (_operations[around].Kind)
                         {
-                            // It has another name from then on.
-                            case OperationKind.Rename:
                             case OperationKind.Create when _operations[place].Kind != OperationKind.Drop:
                                 Add(around, place);
                                 break;
@@ -96,8 +93,7 @@ internal sealed class OperationOrdering
             }
         }
 
-        ElementId? ParentOf(ElementId id) => _context.Source.ParentOf(id)?.Id
-            ?? (_toTarget(id) is { } target && _context.Target.ParentOf(target) is { } parent ? _context.ToSource(parent.Id) : null);
+        ElementId? ParentOf(ElementId id) => (_context.Source.ParentOf(id) ?? _context.Target.ParentOf(id))?.Id;
     }
 
     /// <summary>
@@ -268,8 +264,8 @@ internal sealed class OperationOrdering
     {
         var target = _context.Target;
         var breakers = _operations.Select((operation, place) => (operation, place))
-            .Where(item => item.operation is { BreaksDependents: true, Kind: not OperationKind.Drop } && _toTarget(item.operation.Element) is not null)
-            .ToLookup(item => _toTarget(item.operation.Element)!, item => item.place);
+            .Where(item => item.operation is { BreaksDependents: true, Kind: not OperationKind.Drop } && target.Find(item.operation.Element) is not null)
+            .ToLookup(item => item.operation.Element, item => item.place);
         foreach (var dependency in target.Dependencies.Dependencies.Where(dependency => dependency.Kind != DependencyKind.Soft))
         {
             // The sequence of a serial column belongs to it, and the column uses the sequence: the change of the column comes first.
@@ -283,7 +279,7 @@ internal sealed class OperationOrdering
 
             // What stays was changed so that it does not need the other one any more.
             var before = DroppersOf(dependency.Dependent).ToList();
-            foreach (var place in before.Count > 0 ? before : DetachersOf(_context.ToSource(dependency.Dependent), dependency.DependsOn))
+            foreach (var place in before.Count > 0 ? before : DetachersOf(dependency.Dependent, dependency.DependsOn))
             {
                 foreach (var other in after)
                 {
@@ -296,7 +292,7 @@ internal sealed class OperationOrdering
         IEnumerable<int> DetachersOf(ElementId id, ElementId needed)
         {
             var places = _makers[id].ToList();
-            var last = _replacements.ContainsKey(_context.ToSource(target.TopLevelOf(needed))) ? places.FindLastIndex(place => _operations[place].Reattaches) : -1;
+            var last = _replacements.ContainsKey(target.TopLevelOf(needed)) ? places.FindLastIndex(place => _operations[place].Reattaches) : -1;
             return last < 0 ? places : places.Take(last + 1);
         }
 
@@ -311,7 +307,7 @@ internal sealed class OperationOrdering
             }
 
             // It goes with what it belongs to.
-            return _context.Source.Find(_context.ToSource(id)) is not null ? []
+            return _context.Source.Find(id) is not null ? []
                 : target.Dependencies.DependenciesOf(id).Where(dependency => dependency.Kind == DependencyKind.Automatic).SelectMany(dependency => DroppersOf(dependency.DependsOn));
         }
     }
@@ -320,16 +316,15 @@ internal sealed class OperationOrdering
     private void AddNameRules()
     {
         var freed = _operations.Select((operation, place) => (operation, place: FreeingPlace(operation, place)))
-            .SelectMany(item => (item.operation.Kind is OperationKind.Drop or OperationKind.Rename && _toTarget(item.operation.Element) is { } id
-                ? Names(_context.Target.Find(id), item.operation.Kind) : []).Select(name => (name, item.place)))
+            .SelectMany(item => (item.operation.Kind == OperationKind.Drop ? Names(_context.Target.Find(item.operation.Element), OperationKind.Drop) : []).Select(name => (name, item.place)))
             .ToLookup(item => item.name, item => item.place);
         for (var place = 0; place < _operations.Length; place++)
         {
             // A column that changes can take a name for its constraint.
             var names = Names(_context.Source.Find(_operations[place].Element), _operations[place].Kind);
-            if (_operations[place].Kind == OperationKind.Alter && _toTarget(_operations[place].Element) is { } current)
+            if (_operations[place].Kind == OperationKind.Alter && _context.Target.Find(_operations[place].Element) is { } current)
             {
-                names = names.Except(Names(_context.Target.Find(current), OperationKind.Alter));
+                names = names.Except(Names(current, OperationKind.Alter));
             }
 
             foreach (var drop in _operations[place].Kind == OperationKind.Drop ? [] : names.SelectMany(name => freed[name]).Distinct())
@@ -345,9 +340,8 @@ internal sealed class OperationOrdering
             return operation.Kind == OperationKind.Drop && makers.Exists(maker => maker < place && _operations[maker].Kind == OperationKind.Create) ? makers[0] : place;
         }
 
-        // The parts of an element that gets another name keep theirs.
         IEnumerable<(string Scope, string Name)> Names(Element? element, OperationKind operation) => (element is null ? []
-            : operation is OperationKind.Rename or OperationKind.Alter ? DeploymentPlanner.OwnNamesOf(_kinds, element, operation == OperationKind.Rename) : DeploymentPlanner.NamesOf(_kinds, element)).Select(item => item.Name);
+            : operation == OperationKind.Alter ? DeploymentPlanner.OwnNamesOf(_kinds, element, isExclusive: false) : DeploymentPlanner.NamesOf(_kinds, element)).Select(item => item.Name);
     }
 
     private void Add(int before, int after, bool isPreference = false)
