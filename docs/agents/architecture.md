@@ -26,6 +26,7 @@ What exists today. The target layout and the reasons behind it are in `docs/plan
 | `tests/Shared` | Source files compiled into every test project |
 | `tests/PGDT.Benchmarks` | Benchmarks, run by hand |
 | `tools/PGDT.CatalogGen` | Writes the Catalog packs, run by hand |
+| `actions`, `integrations` | What runs `pgdt` in a CI system, in TypeScript ([ci-integrations.md](ci-integrations.md)) |
 | `eng/` | Build scripts and the banned-API lists |
 
 ## PGDT.Core

@@ -11,6 +11,7 @@ PGDT is in early development: no version is released yet. The pages below are ad
   - [Connect to a database](guides/connecting.md)
   - [Read a database](guides/extracting.md)
   - [Import a database](guides/importing.md)
+  - [Build and deploy with GitHub Actions](guides/ci-github-actions.md)
   - [Compare two structures](guides/comparing.md)
   - [Deploy to a database](guides/deploying.md)
   - [What PGDT checks in functions](guides/function-bodies.md)

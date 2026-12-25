@@ -1,0 +1,115 @@
+# Tests the actions of this repository, then uses them as a workflow does, with pgdt as it is here.
+name: Actions
+
+on:
+  pull_request:
+    paths: ['actions/**', 'integrations/shared/**', 'src/**', 'Directory.*', 'global.json', '.github/workflows/actions.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: actions-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+
+jobs:
+  unit:
+    name: Unit tests of the actions
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: actions
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: actions/package-lock.json
+      - run: npm ci
+      - run: npm test
+      - name: Check that dist is the bundle of these sources
+        run: |
+          if [ -n "$(git status --porcelain dist)" ]; then
+            echo "::error::actions/dist is old. Run: cd actions && npm ci && npm run bundle"
+            exit 1
+          fi
+
+  end-to-end:
+    name: Use the actions
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_PASSWORD: not-a-secret-of-anyone
+        ports: ['5432:5432']
+        options: --health-cmd pg_isready --health-interval 2s --health-retries 20
+    env:
+      CONNECTION: Host=localhost;Username=postgres;Database=postgres
+      PASSWORD: not-a-secret-of-anyone
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-dotnet@v5
+        with:
+          global-json-file: global.json
+      - name: Install pgdt and the SDK from these sources
+        run: |
+          eng/build.sh local-feed
+          dotnet pack src/PGDT.Cli --configuration Release
+          dotnet tool install PGDT.Tool --tool-path "$RUNNER_TEMP/tool" --prerelease --source artifacts/local-feed
+          echo "$RUNNER_TEMP/tool" >> "$GITHUB_PATH"
+          mkdir "$RUNNER_TEMP/Shop"
+          cd "$RUNNER_TEMP/Shop"
+          version=$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' "$GITHUB_WORKSPACE/Directory.Build.props")
+          echo "<Project Sdk=\"PGDT.Sdk/$version\" />" > Shop.pgproj
+          echo "<configuration><packageSources><add key=\"local\" value=\"$GITHUB_WORKSPACE/artifacts/local-feed\" /></packageSources></configuration>" > nuget.config
+          echo "CREATE SCHEMA app; CREATE TABLE app.orders (id bigint, CONSTRAINT orders_pkey PRIMARY KEY (id));" > app.sql
+      - id: build
+        uses: ./actions/build
+        with:
+          project: ${{ runner.temp }}/Shop/Shop.pgproj
+          pack: true
+          sarif: true
+      - id: before
+        uses: ./actions/report
+        with:
+          package: ${{ steps.build.outputs.package }}
+          connection: ${{ env.CONNECTION }}
+          password: ${{ env.PASSWORD }}
+      - id: script
+        uses: ./actions/script
+        with:
+          package: ${{ steps.build.outputs.package }}
+          connection: ${{ env.CONNECTION }}
+          password: ${{ env.PASSWORD }}
+      - id: publish
+        uses: ./actions/publish
+        with:
+          package: ${{ steps.build.outputs.package }}
+          connection: ${{ env.CONNECTION }}
+          password: ${{ env.PASSWORD }}
+      - name: Report again, which must find nothing
+        id: after
+        uses: ./actions/report
+        with:
+          package: ${{ steps.build.outputs.package }}
+          connection: ${{ env.CONNECTION }}
+          password: ${{ env.PASSWORD }}
+          fail-on-changes: true
+          artifact: ''
+      - name: Check the outputs
+        run: |
+          test '${{ steps.before.outputs.has-changes }}' = true
+          test '${{ steps.after.outputs.has-changes }}' = false
+          test '${{ steps.publish.outputs.outcome }}' = published
+          grep -q 'CREATE TABLE' '${{ steps.script.outputs.script }}'
+          test -s '${{ steps.build.outputs.sarif }}'
+          test -s '${{ steps.build.outputs.nuget-package }}'

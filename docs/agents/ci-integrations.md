@@ -1,10 +1,39 @@
 # CI integrations
 
-Steps 29 (Azure Pipelines) and 30 (GitHub Actions) complete this page.
+Step 29 adds Azure Pipelines to this page.
 
 - They run `pgdt` and read its [contract](cli.md): the exit code first, then the JSON. They add no logic about databases.
 - **Get `pgdt`**: the .NET tool `PGDT.Tool`, or an archive `pgdt-<runtime>.tar.gz` with `SHA256SUMS`, which `.github/workflows/dist.yml` makes.
-- **Show the problems of a project**: `dotnet build` writes `obj/<configuration>/<project>.build.json`. `pgdt compile --manifest <that file> --output sarif` gives SARIF for code scanning, with paths from the current folder: run it from the root of the repository. Not tried yet: a real upload. GitHub wants a place for each result, and those without one get the file of the command, or else the root folder.
+- **Show the problems of a project**: `dotnet build` writes `obj/<configuration>/<project>.build.json`. `pgdt compile --manifest <that file> --output sarif` gives SARIF for code scanning, with paths from the current folder: run it from the root of the repository. Not tried yet: a real upload to code scanning. GitHub wants a place for each result, and those without one get the file of the command, or else the root folder.
 - **Comment a pull request**: `pgdt report --output markdown --output-file report.md`.
 - **Passwords**: in `PGPASSWORD`, never in an argument. With Azure, `--auth entra` uses the workload identity of the job.
 - Their languages: they set none, and a user can set `PGDT_UI_LANGUAGE`.
+
+## GitHub Actions
+
+`actions/` has one folder per action, with an `action.yml` and a `main.js` of two lines that calls the bundle that they share. Users write `uses: mgrosperrin/pgdt/actions/<name>@v1`: GitHub runs what is in the repository, without a build. So **`actions/dist/` is committed**, and `npm run bundle` writes it again after each change. `.github/workflows/actions.yml` fails when it is old.
+
+The work itself is in `integrations/shared/`, for Azure Pipelines too. It has no dependency, and calls a `Host` for what a CI system does in its own way.
+
+| File | |
+|---|---|
+| `shared/tool.ts` | Finds `pgdt`, or installs it: release archive with its checksum, then .NET tool |
+| `shared/connection.ts` | Takes the password out of the connection string |
+| `shared/inputs.ts` | Reads inputs, and gives the options that three actions share |
+| `shared/program.ts` | Runs a program with the few variables that it needs, and explains the exit code of `pgdt` |
+| `shared/build.ts`, `shared/deploy.ts` | What the actions do |
+| `actions/src/host.ts` | The `Host` of GitHub, with its identity for Microsoft Entra ID |
+| `actions/src/comment.ts` | The comment of a pull request |
+| `messages.json`, in both | All the words that are written |
+
+**Test**: `cd actions && npm ci && npm test`, with Node 22 or later. The tests run the bundle as GitHub does, with variables for the inputs and small scripts in place of `pgdt` and `dotnet`. These scripts must answer as the real programs do: look at `docs/schemas/` first. The job `end-to-end` of the workflow uses the real ones and PostgreSQL, and is the only test of artifacts.
+
+**Rules**
+
+- A secret goes to `pgdt` in a variable, and `secret()` hides it in the log. GitHub hides nothing in a comment or in an artifact: remove `Connection.secrets` from what you write there.
+- What `pgdt` says can come from a database that others change: `Host.open` shows it, so that a line cannot give orders to the agent.
+- Never write the command that runs: its arguments have the values of variables.
+- An input that changes a result has a test for a wrong value.
+- `package.json` has the version of `Directory.Build.props`, because an action installs the `pgdt` of its own version.
+
+**Release**: move the tag `v1` to each version 1.x. The Marketplace only lists a repository with one `action.yml` at its root. The owner decides whether there is one (section 10 of the [plan](../plan/00-overview.md)). `eng/mirror-actions.sh <checkout>` then copies the actions there, and publishes nothing.

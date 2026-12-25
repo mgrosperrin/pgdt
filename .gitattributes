@@ -8,3 +8,6 @@
 
 # Snapshots are compared byte for byte, so Git must not touch them.
 *.verified.* -text diff
+
+# Bundles that a tool writes: see actions/bundle.mjs.
+actions/dist/** linguist-generated -diff

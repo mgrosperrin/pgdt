@@ -1,0 +1,8 @@
+{
+  "input.auth": { "text": "The input auth cannot be \"{value}\". Write password or entra.", "comment": "auth, password and entra: do not translate." },
+  "input.entra": { "text": "The inputs azure-client-id and azure-tenant-id go together, with auth: entra.", "comment": "Names of inputs: do not translate." },
+  "input.permission": { "text": "GitHub gives no identity token to this job. Add the permission id-token: write to the job.", "comment": "id-token: write: do not translate." },
+  "comment.cut": { "text": "The report is too long to be here as a whole. See the summary of the workflow run: {url}" },
+  "comment.noPullRequest": { "text": "There is no comment, because this workflow run is not about a pull request." },
+  "comment.failed": { "text": "The comment could not be written: GitHub answered {status}. The job needs the permission pull-requests: write, which a pull request from a fork does not get.", "comment": "pull-requests: write: do not translate." }
+}
