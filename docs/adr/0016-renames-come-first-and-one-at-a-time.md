@@ -26,7 +26,7 @@ PostgreSQL knows objects by number: a rename changes the text of everything that
 
 - A new kind gets the renames in its scripts for nothing. It writes the SQL of the rename, and `INameRewriter` when it has names in a text.
 - The engine compiles the project several times. The compiler is incremental, and only files that change are read again.
-- The sequence of a `serial` column needs no operation. When a column owns one sequence on each side, and nobody chose the name of the one in the Source, it is the same one and takes this name. Another sequence would start again from 1.
+- The sequence of a `serial` column needs no operation. When a column owns one sequence on each side, and nobody chose the name of the one in the Source, it is the same one and takes this name. Without a rename of the column or of its table, both must also have the same options. Another sequence would start again from 1.
 - Other generated names, such as `orders_pkey`, stay in a database when their table is renamed. `pgdt refactor rename` records a rename for each of them. After a rename that someone writes by hand, they are dropped and created again.
 - PostgreSQL leaves the name of a multirange when its range gets another one. PGDT renames both when the multirange has the usual name.
 - A pre-deployment script runs before the renames and sees the old names.

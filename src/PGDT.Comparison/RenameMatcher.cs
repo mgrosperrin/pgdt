@@ -141,9 +141,10 @@ internal sealed class RenameMatcher(ElementKindRegistry kinds, Model source, Com
                 continue;
             }
 
-            // When someone chose the name, this can be another sequence on purpose.
+            // When someone chose the name or the options, this can be another sequence on purpose.
             var isRenamed = !renames.ToDatabase(kinds, owner).Equals(owner);
-            if (kinds.FindRenamer(wanted.Id.Kind)!.HasGeneratedName(wanted) || (isRenamed && wanted.Values.OrderBy(value => value.Key, StringComparer.Ordinal).SequenceEqual(renames.After.Find(current)!.Values.OrderBy(value => value.Key, StringComparer.Ordinal))))
+            var isGenerated = kinds.FindRenamer(wanted.Id.Kind)!.HasGeneratedName(wanted);
+            if ((isRenamed && isGenerated) || ((isRenamed || isGenerated) && HasSameValues(wanted, renames.After.Find(current)!)))
             {
                 chosen.Add(wanted.Id, current);
                 if (isRenamed)
@@ -167,6 +168,9 @@ internal sealed class RenameMatcher(ElementKindRegistry kinds, Model source, Com
         }
 
         return Rename(renames, chosen.OrderBy(pair => pair.Key).Select(pair => (pair.Value, pair.Key)));
+
+        static bool HasSameValues(Element left, Element right) => left.Values.Count == right.Values.Count
+            && left.Values.All(value => right.Values.TryGetValue(value.Key, out var other) && value.Value.Equals(other));
 
         // Only what belongs to one part of something else: a column.
         ElementId? OwnerOf(Model model, ElementId id) => model.Dependencies.DependenciesOf(id)

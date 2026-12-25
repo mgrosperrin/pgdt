@@ -103,7 +103,10 @@ public class RenameTests
         RenamesOf(Compare("CREATE TABLE b (id serial);", Target, [])).Should().Equal("a_id_seq > b_id_seq");
 
         // The script has another one on purpose.
-        RenamesOf(Compare("CREATE SEQUENCE new_seq AS int START WITH 1000 OWNED BY b.id; CREATE TABLE b (id int NOT NULL DEFAULT nextval('new_seq'));", Target, [])).Should().BeEmpty();
+        foreach (var name in new[] { "new_seq", "b_id_seq", "b_id_seq2026" })
+        {
+            RenamesOf(Compare($"CREATE SEQUENCE {name} AS int START WITH 1000 OWNED BY b.id; CREATE TABLE b (id int NOT NULL DEFAULT nextval('{name}'));", Target, [])).Should().BeEmpty(name);
+        }
     }
 
     [Fact]
