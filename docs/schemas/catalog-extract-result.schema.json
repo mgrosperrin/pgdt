@@ -1,0 +1,62 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://raw.githubusercontent.com/mgrosperrin/pgdt/main/docs/schemas/catalog-extract-result.schema.json",
+  "title": "The result of pgdt catalog extract --output json",
+  "description": "The catalog pack of an extension. The document only has schemaVersion and diagnostics when the command cannot do its work.",
+  "type": "object",
+  "anyOf": [
+    {
+      "required": [
+        "pack"
+      ]
+    },
+    {
+      "maxProperties": 2
+    }
+  ],
+  "required": [
+    "schemaVersion",
+    "diagnostics"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "enum": [
+        1
+      ],
+      "description": "Changes when a reader of the previous version would be wrong. New members can appear without it."
+    },
+    "pack": {
+      "type": "object",
+      "required": [
+        "path",
+        "extension",
+        "version",
+        "postgresVersion",
+        "serverVersion"
+      ],
+      "properties": {
+        "path": {
+          "type": "string",
+          "description": "The file, from the current folder."
+        },
+        "extension": {
+          "type": "string"
+        },
+        "version": {
+          "type": "string",
+          "description": "The version of the extension."
+        },
+        "postgresVersion": {
+          "type": "integer"
+        },
+        "serverVersion": {
+          "type": "string",
+          "description": "The version of the server."
+        }
+      }
+    },
+    "diagnostics": {
+      "$ref": "result.schema.json#/definitions/diagnostics"
+    }
+  }
+}

@@ -1,0 +1,11 @@
+Usage: pgdt compile --manifest <path>
+
+Checks the scripts of a project and writes its model.
+
+Options:
+  --manifest <path>                           The build manifest: a JSON file that says what to compile.
+  --output text|json|sarif                    How to write the result. Without it: text. json is for programs, and sarif for code scanning.
+  --verbosity quiet|normal|detailed           How much to say besides the result: quiet (only errors), normal, or detailed (also the SQL that publish runs).
+  --no-color                                  Never uses colors. Also: the environment variable NO_COLOR.
+  --locale <tag>                              The language of the messages, such as en or fr. Also: the environment variable PGDT_UI_LANGUAGE.
+  --help                                      Shows this help.

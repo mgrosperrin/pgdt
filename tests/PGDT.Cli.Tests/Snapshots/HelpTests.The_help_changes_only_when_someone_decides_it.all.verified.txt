@@ -1,0 +1,21 @@
+Usage: pgdt <command>
+
+Commands:
+  compile                                     Checks the scripts of a project and writes its model.
+  extract                                     Reads the structure of a database and writes it as a package.
+  compare                                     Compares two structures: packages, projects or databases.
+  script                                      Writes the SQL that gives the target the structure of the source.
+  report                                      Says what a deployment would do.
+  publish                                     Gives a database the structure of the source.
+  refactor rename                             Gives something another name or another schema: changes the scripts, and records it so that a deployment keeps the data.
+  refactor list                               Shows the renames that the project has recorded.
+  refactor prune                              Removes recorded renames that all databases have.
+  catalog extract                             Describes an extension of a database in a catalog pack, for projects that use it.
+  version                                     Shows the version of PGDT.
+
+Options:
+  --output text|json|markdown|sarif           How to write the result. Without it: text. json is for programs, markdown for pull requests, and sarif for code scanning.
+  --verbosity quiet|normal|detailed           How much to say besides the result: quiet (only errors), normal, or detailed (also the SQL that publish runs).
+  --no-color                                  Never uses colors. Also: the environment variable NO_COLOR.
+  --locale <tag>                              The language of the messages, such as en or fr. Also: the environment variable PGDT_UI_LANGUAGE.
+  --help                                      Shows this help.

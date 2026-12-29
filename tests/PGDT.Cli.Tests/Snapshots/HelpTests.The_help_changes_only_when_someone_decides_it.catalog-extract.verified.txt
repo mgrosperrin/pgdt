@@ -1,0 +1,15 @@
+Usage: pgdt catalog extract --extension <name> --output-file <path>
+
+Describes an extension of a database in a catalog pack, for projects that use it.
+
+Options:
+  --extension <name>                          The extension to describe. The database must have it.
+  --output-file <path>                        The catalog pack to write.
+  --connection <string>                       The database, such as Host=server;Database=name;Username=user. Also: the environment variables of PostgreSQL, such as PGHOST and PGPASSWORD.
+  --auth password|entra                       How to connect: with a password, or entra for a token of Microsoft Entra ID. Without it: password.
+  --password-stdin                            Reads the password from the first line of the standard input.
+  --output text|json|sarif                    How to write the result. Without it: text. json is for programs, and sarif for code scanning.
+  --verbosity quiet|normal|detailed           How much to say besides the result: quiet (only errors), normal, or detailed (also the SQL that publish runs).
+  --no-color                                  Never uses colors. Also: the environment variable NO_COLOR.
+  --locale <tag>                              The language of the messages, such as en or fr. Also: the environment variable PGDT_UI_LANGUAGE.
+  --help                                      Shows this help.

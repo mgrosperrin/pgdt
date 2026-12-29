@@ -10,7 +10,7 @@ Three commands start from the same plan: what to change in the **target**, a dat
 
 ```
 pgdt report  --source Shop.pgproj --target "$DATABASE"
-pgdt script  --source Shop.pgproj --target "$DATABASE" --output deploy.sql
+pgdt script  --source Shop.pgproj --target "$DATABASE" --output-file deploy.sql
 pgdt publish --source Shop.pgproj --target "$DATABASE"
 ```
 
@@ -46,6 +46,25 @@ PGDT keeps them, and the report lists them. To drop them, add `--drop-objects-no
 This is about whole objects. The parts of an object that your project has, such as its comment, always become those of your project.
 
 PGDT never writes `CASCADE`: it either plans what depends on an object, or stops ([PGDT4003](../diagnostics/PGDT4003.md)).
+
+## Deploy a part of the differences
+
+`--include` deploys only the differences that you choose, and `--exclude` leaves some out. Both take the `id` that `pgdt compare --output json` gives to each difference, and can be there several times:
+
+```
+pgdt compare --source Shop.pgpac --target "$DATABASE" --output json
+pgdt report  --source Shop.pgpac --target "$DATABASE" --include 0f4b1c22a7d3e895
+```
+
+`--selection-file` reads them from a [JSON file](../../schemas/selection.schema.json): `{ "schemaVersion": 1, "include": ["0f4b1c22a7d3e895"], "exclude": [] }`.
+
+PGDT keeps the target in one piece:
+
+- What a chosen difference needs is deployed too, such as the schema of a new table. A message says it ([PGDT5007](../diagnostics/PGDT5007.md)).
+- What needs an excluded difference is left out too, with a warning ([PGDT5008](../diagnostics/PGDT5008.md)). `--exclude` wins over `--include`.
+- [Renames](renaming.md) go together: all of them, or none.
+
+A difference is about a whole object. To choose only some columns of a table, change the project. The target does not have the structure of the source at the end: compare again to see what is left.
 
 ## Data that would be destroyed
 

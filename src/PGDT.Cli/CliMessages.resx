@@ -40,10 +40,6 @@
     <value>The database, such as Host=server;Database=name;Username=user. Also: the environment variables of PostgreSQL, such as PGHOST and PGPASSWORD.</value>
     <comment>Host, Database, Username, PGHOST and PGPASSWORD: do not translate.</comment>
   </data>
-  <data name="help.option.diagnosticsFormat" xml:space="preserve">
-    <value>How to write errors and warnings: text (as MSBuild does) or json.</value>
-    <comment>text and json are values: do not translate them.</comment>
-  </data>
   <data name="help.option.excludeSchemas" xml:space="preserve">
     <value>Leaves out the objects of these schemas.</value>
   </data>
@@ -55,12 +51,6 @@
   </data>
   <data name="help.option.manifest" xml:space="preserve">
     <value>The build manifest: a JSON file that says what to compile.</value>
-  </data>
-  <data name="help.option.output" xml:space="preserve">
-    <value>The package to write.</value>
-  </data>
-  <data name="help.option.passwordStdin" xml:space="preserve">
-    <value>Reads the password from the first line of the standard input.</value>
   </data>
   <data name="help.option.includeSchemas" xml:space="preserve">
     <value>Only reads the objects of these schemas.</value>
@@ -134,17 +124,8 @@
   <data name="help.option.target" xml:space="preserve">
     <value>The current structure: a .pgpac file, a .pgproj file or a connection string.</value>
   </data>
-  <data name="help.option.format" xml:space="preserve">
-    <value>The format of the report. Without it: text.</value>
-  </data>
-  <data name="help.option.report" xml:space="preserve">
-    <value>Writes the report to this file and not to the screen.</value>
-  </data>
   <data name="help.option.failOnDiff" xml:space="preserve">
     <value>The exit code is 2 when there are differences.</value>
-  </data>
-  <data name="help.option.passwordsStdin" xml:space="preserve">
-    <value>Reads the password of each database from the standard input, one line for each, the source first.</value>
   </data>
   <data name="help.command.script" xml:space="preserve">
     <value>Writes the SQL that gives the target the structure of the source.</value>
@@ -289,5 +270,86 @@
   <data name="refactor.removed" xml:space="preserve">
     <value>Removed: {count}.</value>
     <comment>count: a number of renames.</comment>
+  </data>
+  <data name="help.option.output" xml:space="preserve">
+    <value>How to write the result. Without it: text. json is for programs, and sarif for code scanning.</value>
+    <comment>text, json and sarif are values: do not translate them.</comment>
+  </data>
+  <data name="help.option.verbosity" xml:space="preserve">
+    <value>How much to say besides the result: quiet (only errors), normal, or detailed (also the SQL that publish runs).</value>
+    <comment>quiet, normal, detailed and publish: do not translate them.</comment>
+  </data>
+  <data name="help.option.noColor" xml:space="preserve">
+    <value>Never uses colors. Also: the environment variable NO_COLOR.</value>
+    <comment>NO_COLOR: do not translate.</comment>
+  </data>
+  <data name="help.option.package" xml:space="preserve">
+    <value>The package to write.</value>
+  </data>
+  <data name="help.option.pack" xml:space="preserve">
+    <value>The catalog pack to write.</value>
+    <comment>A catalog pack: a file that describes an extension of PostgreSQL.</comment>
+  </data>
+  <data name="help.option.report" xml:space="preserve">
+    <value>Writes the result to this file and not to the screen.</value>
+  </data>
+  <data name="help.option.auth" xml:space="preserve">
+    <value>How to connect: with a password, or entra for a token of Microsoft Entra ID. Without it: password.</value>
+    <comment>password and entra are values: do not translate them.</comment>
+  </data>
+  <data name="help.option.passwordStdin" xml:space="preserve">
+    <value>Reads the password from the first line of the standard input.</value>
+  </data>
+  <data name="help.option.passwordsStdin" xml:space="preserve">
+    <value>Reads the password of each database from the standard input, one line for each, the source first.</value>
+  </data>
+  <data name="help.option.include" xml:space="preserve">
+    <value>Only deploys this difference, and what it needs. Its id comes from compare --output json. Can be there several times.</value>
+    <comment>compare --output json: do not translate.</comment>
+  </data>
+  <data name="help.option.exclude" xml:space="preserve">
+    <value>Does not deploy this difference, nor what needs it. Can be there several times.</value>
+  </data>
+  <data name="help.option.selectionFile" xml:space="preserve">
+    <value>A JSON file with the ids of the differences to include and to exclude.</value>
+  </data>
+  <data name="help.option.extension" xml:space="preserve">
+    <value>The extension to describe. The database must have it.</value>
+  </data>
+  <data name="help.command.catalogExtract" xml:space="preserve">
+    <value>Describes an extension of a database in a catalog pack, for projects that use it.</value>
+    <comment>Description of the command catalog extract.</comment>
+  </data>
+  <data name="help.command.version" xml:space="preserve">
+    <value>Shows the version of PGDT.</value>
+    <comment>Description of the command version.</comment>
+  </data>
+  <data name="usage.auth" xml:space="preserve">
+    <value>--auth entra takes no password: remove --password-stdin.</value>
+    <comment>--auth entra, --password-stdin: do not translate.</comment>
+  </data>
+  <data name="PGDT0026" xml:space="preserve">
+    <value>PGDT cannot get a token of Microsoft Entra ID. {error}.</value>
+    <comment>error: the words of a library, in English.</comment>
+  </data>
+  <data name="PGDT0028" xml:space="preserve">
+    <value>PGDT cannot use the selection file {path}. {reason}</value>
+    <comment>path: a file. reason: a whole sentence.</comment>
+  </data>
+  <data name="PGDT0029" xml:space="preserve">
+    <value>The database {database} does not have the extension {extension}.</value>
+    <comment>extension: a name. database: where it is.</comment>
+  </data>
+  <data name="selection.content" xml:space="preserve">
+    <value>It must be a JSON object with schemaVersion 1, and the lists of ids include and exclude.</value>
+    <comment>schemaVersion, include and exclude: do not translate.</comment>
+  </data>
+  <data name="selection.empty" xml:space="preserve">
+    <value>Its list include is empty, so there is nothing to deploy. Remove the list to deploy everything.</value>
+    <comment>include: do not translate.</comment>
+  </data>
+  <data name="help.option.outputMarkdown" xml:space="preserve">
+    <value>How to write the result. Without it: text. json is for programs, markdown for pull requests, and sarif for code scanning.</value>
+    <comment>text, json, markdown and sarif are values: do not translate them.</comment>
   </data>
 </root>

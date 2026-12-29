@@ -1,6 +1,4 @@
 using System.Globalization;
-using System.Text;
-using System.Text.Encodings.Web;
 using System.Text.Json;
 using PGDT.Core.Messages;
 using PGDT.Core.Modeling;
@@ -10,16 +8,6 @@ namespace PGDT.Core.Diagnostics;
 /// <summary>Writes Diagnostics as text or JSON, in the language the entry point was asked for.</summary>
 public sealed class DiagnosticFormatter(IMessageCatalog catalog, CultureInfo culture)
 {
-    /// <summary>The version of <see cref="ToJson"/>. It changes when a reader of the previous version would be wrong.</summary>
-    public const int JsonSchemaVersion = 1;
-
-    private static readonly JsonWriterOptions WriterOptions = new()
-    {
-        Indented = true,
-        NewLine = "\n",
-        Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
-    };
-
     /// <summary>
     /// The canonical form that MSBuild and IDEs read, on one line: <c>path(line,column): error PGDT2001: message</c>.
     /// </summary>
@@ -40,35 +28,27 @@ public sealed class DiagnosticFormatter(IMessageCatalog catalog, CultureInfo cul
     }
 
     /// <summary>
-    /// The form for programs. <c>code</c>, <c>messageId</c> and <c>arguments</c> are stable; <c>message</c> depends on
-    /// the culture.
+    /// The form for programs, as the property <c>diagnostics</c> of the current object. <c>code</c>, <c>messageId</c> and
+    /// <c>arguments</c> are stable; <c>message</c> depends on the culture.
     /// </summary>
-    public string ToJson(IEnumerable<Diagnostic> diagnostics)
+    public void WriteJson(Utf8JsonWriter writer, IEnumerable<Diagnostic> diagnostics)
     {
+        ArgumentNullException.ThrowIfNull(writer);
         ArgumentNullException.ThrowIfNull(diagnostics);
-        using var stream = new MemoryStream();
-        using (var writer = new Utf8JsonWriter(stream, WriterOptions))
+        writer.WriteStartArray("diagnostics");
+        foreach (var diagnostic in diagnostics)
         {
             writer.WriteStartObject();
-            writer.WriteNumber("schemaVersion", JsonSchemaVersion);
-            writer.WriteStartArray("diagnostics");
-            foreach (var diagnostic in diagnostics)
-            {
-                writer.WriteStartObject();
-                writer.WriteString("code", diagnostic.Code);
-                writer.WriteString("severity", Name(diagnostic.Severity));
-                ModelJson.WriteLocation(writer, "location", diagnostic.Location);
-                WriteMessage(writer, diagnostic.Message);
-                writer.WriteString("message", Render(diagnostic));
-                writer.WriteString("helpLink", diagnostic.Descriptor.HelpLink.ToString());
-                writer.WriteEndObject();
-            }
-
-            writer.WriteEndArray();
+            writer.WriteString("code", diagnostic.Code);
+            writer.WriteString("severity", Name(diagnostic.Severity));
+            ModelJson.WriteLocation(writer, "location", diagnostic.Location);
+            WriteMessage(writer, diagnostic.Message);
+            writer.WriteString("message", Render(diagnostic));
+            writer.WriteString("helpLink", diagnostic.Descriptor.HelpLink.ToString());
             writer.WriteEndObject();
         }
 
-        return Encoding.UTF8.GetString(stream.GetBuffer(), 0, (int)stream.Length) + "\n";
+        writer.WriteEndArray();
     }
 
     /// <summary>Writes the id and the arguments of a message into the current object.</summary>

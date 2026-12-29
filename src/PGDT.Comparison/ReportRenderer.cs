@@ -118,6 +118,36 @@ public sealed class ReportRenderer(IMessageCatalog catalog, CultureInfo culture)
         writer.WriteString("message", Render(message));
     }
 
+    /// <summary>What a selection changed by itself, as a property of the current object. Nothing without a selection.</summary>
+    public void WriteSelection(Utf8JsonWriter writer, SelectionResult? selection)
+    {
+        ArgumentNullException.ThrowIfNull(writer);
+        if (selection is null)
+        {
+            return;
+        }
+
+        writer.WriteStartObject("selection");
+        Write("added", selection.Added);
+        Write("leftOut", selection.LeftOut);
+        writer.WriteEndObject();
+
+        void Write(string name, IEnumerable<SelectedDifference> items)
+        {
+            writer.WriteStartArray(name);
+            foreach (var item in items)
+            {
+                writer.WriteStartObject();
+                writer.WriteString("difference", item.Difference.Id);
+                writer.WriteString("element", item.Difference.Difference.Id.ToString());
+                WriteMessage(writer, item.Reason);
+                writer.WriteEndObject();
+            }
+
+            writer.WriteEndArray();
+        }
+    }
+
     /// <summary>A side as a property of the current object.</summary>
     public static void WriteSide(Utf8JsonWriter writer, string name, ComparisonSide side)
     {

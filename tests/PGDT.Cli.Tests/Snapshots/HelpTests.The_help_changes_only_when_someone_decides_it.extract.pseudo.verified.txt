@@ -1,0 +1,16 @@
+[Ûšààgéé: pgdt extract --output-file <path>]
+
+[Rééààdš théé štrûûçtûûréé ôôf àà dààtààbààšéé ààñd wrîîtééš îît ààš àà pààçkààgéé.]
+
+[Ôptîîôôñš:]
+  --output-file <path>                        [Théé pààçkààgéé tôô wrîîtéé.]
+  --connection <string>                       [Théé dààtààbààšéé, šûûçh ààš Hôôšt=šéérvéér;Dààtààbààšéé=ñààméé;Ûšéérñààméé=ûûšéér. Àlšôô: théé ééñvîîrôôñmééñt vààrîîààblééš ôôf PôôštgrééŠQL, šûûçh ààš PGHÔŠT ààñd PGPÀŠŠWÔRD.]
+  --auth password|entra                       [Hôôw tôô çôôññééçt: wîîth àà pààššwôôrd, ôôr ééñtràà fôôr àà tôôkééñ ôôf Mîîçrôôšôôft Éñtràà ÎD. Wîîthôôûût îît: pààššwôôrd.]
+  --password-stdin                            [Rééààdš théé pààššwôôrd frôôm théé fîîršt lîîñéé ôôf théé štààñdààrd îîñpûût.]
+  --include-schemas <a,b>                     [Ôñlý rééààdš théé ôôbjééçtš ôôf thééšéé šçhéémààš.]
+  --exclude-schemas <a,b>                     [Lééààvééš ôôûût théé ôôbjééçtš ôôf thééšéé šçhéémààš.]
+  --output text|json|sarif                    [Hôôw tôô wrîîtéé théé rééšûûlt. Wîîthôôûût îît: tééxt. jšôôñ îîš fôôr prôôgrààmš, ààñd šààrîîf fôôr çôôdéé šçààññîîñg.]
+  --verbosity quiet|normal|detailed           [Hôôw mûûçh tôô šààý bééšîîdééš théé rééšûûlt: qûûîîéét (ôôñlý éérrôôrš), ñôôrmààl, ôôr déétààîîlééd (ààlšôô théé ŠQL thààt pûûblîîšh rûûñš).]
+  --no-color                                  [Ñéévéér ûûšééš çôôlôôrš. Àlšôô: théé ééñvîîrôôñmééñt vààrîîààbléé ÑÔ_ÇÔLÔR.]
+  --locale <tag>                              [Théé lààñgûûààgéé ôôf théé mééššààgééš, šûûçh ààš ééñ ôôr fr. Àlšôô: théé ééñvîîrôôñmééñt vààrîîààbléé PGDT_ÛÎ_LÀÑGÛÀGÉ.]
+  --help                                      [Šhôôwš thîîš héélp.]

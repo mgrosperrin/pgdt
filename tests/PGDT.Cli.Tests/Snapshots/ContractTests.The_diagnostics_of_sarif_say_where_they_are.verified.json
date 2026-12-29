@@ -1,0 +1,94 @@
+{
+  "$schema": "https://json.schemastore.org/sarif-2.1.0.json",
+  "version": "2.1.0",
+  "runs": [
+    {
+      "tool": {
+        "driver": {
+          "name": "PGDT",
+          "semanticVersion": "VERSION",
+          "informationUri": "https://github.com/mgrosperrin/pgdt",
+          "rules": [
+            {
+              "id": "PGDT1001",
+              "helpUri": "https://github.com/mgrosperrin/pgdt/blob/main/docs/user/diagnostics/PGDT1001.md",
+              "messageStrings": {
+                "PGDT1001": {
+                  "text": "PostgreSQL does not accept this text: {0}."
+                }
+              }
+            },
+            {
+              "id": "PGDT2036",
+              "helpUri": "https://github.com/mgrosperrin/pgdt/blob/main/docs/user/diagnostics/PGDT2036.md",
+              "messageStrings": {
+                "PGDT2036": {
+                  "text": "No table of the query has the column {0}."
+                }
+              }
+            }
+          ]
+        }
+      },
+      "columnKind": "utf16CodeUnits",
+      "results": [
+        {
+          "ruleId": "PGDT1001",
+          "ruleIndex": 0,
+          "level": "error",
+          "message": {
+            "id": "PGDT1001",
+            "arguments": [
+              "syntax error at or near \"{\""
+            ],
+            "text": "[PôôštgrééŠQL dôôééš ñôôt ààççéépt thîîš tééxt: syntax error at or near \"{\".]"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "sub%20dir/%C3%A9.sql",
+                  "uriBaseId": "%SRCROOT%"
+                },
+                "region": {
+                  "startLine": 2,
+                  "startColumn": 12,
+                  "endLine": 2,
+                  "endColumn": 13
+                }
+              }
+            }
+          ]
+        },
+        {
+          "ruleId": "PGDT2036",
+          "ruleIndex": 1,
+          "level": "error",
+          "message": {
+            "id": "PGDT2036",
+            "arguments": [
+              "nothing"
+            ],
+            "text": "[Ñôô tààbléé ôôf théé qûûéérý hààš théé çôôlûûmñ nothing.]"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "sub%20dir/%C3%A9.sql",
+                  "uriBaseId": "%SRCROOT%"
+                },
+                "region": {
+                  "startLine": 3,
+                  "startColumn": 13,
+                  "endLine": 3,
+                  "endColumn": 14
+                }
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

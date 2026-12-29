@@ -125,7 +125,10 @@ internal sealed class TablePlan(Difference difference, PlanningContext context)
         var keys = context.Target.OfKind(ConstraintKind.KindId).Where(constraint => constraint.Get(ConstraintKind.References) is not null);
         var others = isUnlogged ? keys.Where(key => _id.Equals(key.Get(ConstraintKind.References))).Select(key => TableKind.IdOf(key.Id.Name.Qualifier!))
             : keys.Where(key => _id.Name.Equals(key.Id.Name.Qualifier)).Select(key => key.Get(ConstraintKind.References)!);
-        return [.. others.Distinct().Where(other => !other.Equals(_id) && context.Source.Find(other)?.Get(TableKind.IsUnlogged) == isUnlogged && context.Target.Find(other)?.Get(TableKind.IsUnlogged) == !isUnlogged)];
+
+        // Nor can a table that keeps its rows have a foreign key to one that does not, until the key goes.
+        var dropped = isUnlogged ? keys.Where(key => _id.Equals(key.Get(ConstraintKind.References)) && context.Source.Find(key.Id) is null).Select(key => key.Id) : [];
+        return [.. dropped, .. others.Distinct().Where(other => !other.Equals(_id) && context.Source.Find(other)?.Get(TableKind.IsUnlogged) == isUnlogged && context.Target.Find(other)?.Get(TableKind.IsUnlogged) == !isUnlogged)];
     }
 
     /// <summary>The index that is the identity says so itself, once it is there.</summary>

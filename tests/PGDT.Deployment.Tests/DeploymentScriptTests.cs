@@ -139,9 +139,14 @@ public sealed class DeploymentScriptTests
         Snapshot.Text(Report(CultureInfo.InvariantCulture).ToText(), "text");
         Snapshot.Text(Report(CultureInfo.InvariantCulture).ToMarkdown(), "markdown");
         Snapshot.Text(Report(PseudoLocale.Culture).ToText(), "pseudo");
-        var json = Report(CultureInfo.InvariantCulture).ToJson();
+        var json = ReportRenderer.ToJson(writer =>
+        {
+            writer.WriteNumber("schemaVersion", 1);
+            Report(CultureInfo.InvariantCulture).WriteJson(writer);
+            new DiagnosticFormatter(ProductAssemblies.Messages, CultureInfo.InvariantCulture).WriteJson(writer, deployment.Diagnostics);
+        });
         Snapshot.Json(json);
-        var schema = await JsonSchema.FromFileAsync(SchemaPath("report"), TestContext.Current.CancellationToken);
+        var schema = await JsonSchema.FromFileAsync(SchemaPath("report-result"), TestContext.Current.CancellationToken);
         schema.Validate(json).Should().BeEmpty();
         schema.Validate(json.Replace("\"schemaVersion\": 1", "\"schemaVersion\": 2", StringComparison.Ordinal)).Should().NotBeEmpty();
 
@@ -149,7 +154,7 @@ public sealed class DeploymentScriptTests
     }
 
     [Theory]
-    [InlineData("report")]
+    [InlineData("report-result")]
     [InlineData("compare-result")]
     public void The_schemas_have_every_kind_of_risk(string schema) =>
         System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(SchemaPath(schema)))!.ToJsonString().Should().Contain(

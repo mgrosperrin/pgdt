@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <Description>The command line of PostgreSQL Data Tools.</Description>
+    <Description>The command line of PostgreSQL Data Tools: compares, deploys and reads PostgreSQL databases from projects of definition scripts.</Description>
     <OutputType>Exe</OutputType>
     <!-- PGDT has its own messages and languages: the ones of .NET must not mix with them. -->
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
@@ -10,6 +10,14 @@
     <InvariantTimezone>true</InvariantTimezone>
     <!-- A machine that only has a later .NET can run it. -->
     <RollForward>Major</RollForward>
+    <!-- The .NET tool. The builds without .NET come from eng/build.sh dist. -->
+    <IsPackable>true</IsPackable>
+    <PackAsTool>true</PackAsTool>
+    <PackageId>PGDT.Tool</PackageId>
+    <ToolCommandName>pgdt</ToolCommandName>
+    <PackageTags>postgresql;database;migrations;schema;diff</PackageTags>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageOutputPath>$(ArtifactsPath)/local-feed</PackageOutputPath>
   </PropertyGroup>
 
   <ItemGroup>
@@ -19,6 +27,15 @@
     <ProjectReference Include="../PGDT.Deployment/PGDT.Deployment.csproj" />
     <ProjectReference Include="../PGDT.Elements/PGDT.Elements.csproj" />
     <ProjectReference Include="../PGDT.Refactoring/PGDT.Refactoring.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Azure.Identity" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="README.md" Pack="true" PackagePath="/" />
+    <None Include="../../THIRD-PARTY-NOTICES.md" Pack="true" PackagePath="/" />
   </ItemGroup>
 
   <ItemGroup>

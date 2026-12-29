@@ -1,0 +1,199 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://raw.githubusercontent.com/mgrosperrin/pgdt/main/docs/schemas/report-result.schema.json",
+  "title": "The result of pgdt report --output json",
+  "description": "What a deployment would do. The document only has schemaVersion and diagnostics when the command cannot do its work.",
+  "type": "object",
+  "anyOf": [
+    {
+      "required": [
+        "source",
+        "target",
+        "summary",
+        "steps",
+        "kept",
+        "risks",
+        "checks"
+      ]
+    },
+    {
+      "maxProperties": 2
+    }
+  ],
+  "required": [
+    "schemaVersion",
+    "diagnostics"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "enum": [
+        1
+      ],
+      "description": "Changes when a reader of the previous version would be wrong. New members can appear without it."
+    },
+    "source": {
+      "$ref": "result.schema.json#/definitions/side",
+      "description": "The wanted structure."
+    },
+    "target": {
+      "$ref": "result.schema.json#/definitions/side",
+      "description": "The current structure."
+    },
+    "selection": {
+      "$ref": "result.schema.json#/definitions/selection"
+    },
+    "summary": {
+      "type": "object",
+      "description": "Numbers of steps.",
+      "required": [
+        "steps",
+        "create",
+        "alter",
+        "replace",
+        "rename",
+        "drop",
+        "dataLoss",
+        "nonTransactional",
+        "exclusiveLock",
+        "kept"
+      ],
+      "additionalProperties": {
+        "type": "integer",
+        "minimum": 0
+      }
+    },
+    "steps": {
+      "type": "array",
+      "description": "Everything that runs, in order.",
+      "items": {
+        "allOf": [
+          {
+            "$ref": "result.schema.json#/definitions/message"
+          }
+        ],
+        "required": [
+          "number",
+          "type"
+        ],
+        "properties": {
+          "number": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "The number in the script and in the progress of pgdt publish."
+          },
+          "type": {
+            "enum": [
+              "preDeployment",
+              "operation",
+              "postDeployment"
+            ]
+          },
+          "operation": {
+            "enum": [
+              "create",
+              "drop",
+              "alter",
+              "replace",
+              "rename"
+            ],
+            "description": "Only when type is operation, like all that follows."
+          },
+          "element": {
+            "type": "string",
+            "description": "The id of the object, such as schema:app."
+          },
+          "sql": {
+            "type": "string"
+          },
+          "nonTransactional": {
+            "type": "boolean",
+            "description": "It cannot run in a transaction."
+          },
+          "committedFirst": {
+            "type": "boolean",
+            "description": "It is committed before all the others, which can need it."
+          },
+          "exclusiveLock": {
+            "type": "boolean",
+            "description": "Nobody else can use the object meanwhile."
+          },
+          "reason": {
+            "$ref": "result.schema.json#/definitions/message",
+            "description": "Why it is needed, when it is not obvious."
+          },
+          "dataLoss": {
+            "$ref": "result.schema.json#/definitions/message",
+            "description": "What data it can destroy."
+          }
+        }
+      }
+    },
+    "kept": {
+      "type": "array",
+      "description": "The objects that only the target has, and that nothing drops.",
+      "items": {
+        "allOf": [
+          {
+            "$ref": "result.schema.json#/definitions/message"
+          }
+        ],
+        "required": [
+          "element"
+        ],
+        "properties": {
+          "element": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "risks": {
+      "type": "array",
+      "items": {
+        "allOf": [
+          {
+            "$ref": "result.schema.json#/definitions/message"
+          }
+        ],
+        "required": [
+          "kind",
+          "element"
+        ],
+        "properties": {
+          "kind": {
+            "enum": [
+              "dataLoss",
+              "privileges",
+              "refusal"
+            ]
+          },
+          "element": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "checks": {
+      "type": "array",
+      "description": "The preflight checks that ran.",
+      "items": {
+        "allOf": [
+          {
+            "$ref": "result.schema.json#/definitions/message"
+          }
+        ],
+        "required": [
+          "passed"
+        ],
+        "properties": {
+          "passed": {
+            "type": "boolean"
+          }
+        }
+      }
+    },
+    "diagnostics": {
+      "$ref": "result.schema.json#/definitions/diagnostics"
+    }
+  }
+}

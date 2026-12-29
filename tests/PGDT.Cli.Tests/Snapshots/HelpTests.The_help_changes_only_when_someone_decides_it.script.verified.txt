@@ -1,0 +1,38 @@
+Usage: pgdt script --source <side>
+
+Writes the SQL that gives the target the structure of the source.
+
+Options:
+  --output-file <path>                        Writes the script to this file and not to the screen.
+  --source <side>                             The wanted structure: a .pgpac file, a .pgproj file or a connection string.
+  --target <side>                             The current structure: a .pgpac file, a .pgproj file or a connection string.
+  --profile <path>                            A publish profile: a JSON file with options and variables. The command line wins over it.
+  --var <name>=<value>                        The value of a variable of the pre- and post-deployment scripts. Can be there several times.
+  --include <id>                              Only deploys this difference, and what it needs. Its id comes from compare --output json. Can be there several times.
+  --exclude <id>                              Does not deploy this difference, nor what needs it. Can be there several times.
+  --selection-file <path>                     A JSON file with the ids of the differences to include and to exclude.
+  --auth password|entra                       How to connect: with a password, or entra for a token of Microsoft Entra ID. Without it: password.
+  --password-stdin                            Reads the password of each database from the standard input, one line for each, the source first.
+  --block-on-possible-data-loss[=true|false]  Stops before data is destroyed.
+  --command-timeout <number>                  How many seconds PGDT waits for a statement. 0: as long as it takes.
+  --create-indexes-concurrently[=true|false]  Create the indexes of existing tables without stopping those who write in them. It takes longer, and these steps are not in a transaction.
+  --drop-objects-not-in-source[=true|false]   Drops the objects that only the target has.
+  --lock-timeout <number>                     How many seconds a statement can wait for a lock. 0: the setting of the server.
+  --on-unverifiable warn|ignore|fail          What to do when PGDT cannot tell whether two values are the same: warn, ignore or fail.
+  --populate-materialized-views[=true|false]  Fills the materialized views that the deployment creates. Otherwise, they are empty until REFRESH MATERIALIZED VIEW.
+  --replace-enums[=true|false]                Replace an enumeration when some of its values go or move. The deployment converts the columns that use it, which can take long, and stops when a row has a value that goes.
+  --statement-timeout <number>                How many seconds a statement can run. 0: the setting of the server.
+  --transaction-mode single|perBatch|none     single: one transaction for everything that can be in one. perBatch: one for each step. none: no transaction.
+  --drop-privileges-not-in-source[=true|false]Take back the privileges (GRANT) that the project does not say.
+  --exclude-objects <a,b>                     Does not compare these objects. A star replaces any text, as in app.tmp_*.
+  --exclude-object-types <a,b>                Does not compare these types of objects, such as extension.
+  --exclude-schemas <a,b>                     Does not compare the objects of these schemas.
+  --ignore-comments[=true|false]              Does not compare comments.
+  --ignore-owner[=true|false]                 Do not compare the owners of objects.
+  --ignore-privileges[=true|false]            Do not compare privileges (GRANT and REVOKE).
+  --include-schemas <a,b>                     Only compares the objects of these schemas.
+  --output text|json|sarif                    How to write the result. Without it: text. json is for programs, and sarif for code scanning.
+  --verbosity quiet|normal|detailed           How much to say besides the result: quiet (only errors), normal, or detailed (also the SQL that publish runs).
+  --no-color                                  Never uses colors. Also: the environment variable NO_COLOR.
+  --locale <tag>                              The language of the messages, such as en or fr. Also: the environment variable PGDT_UI_LANGUAGE.
+  --help                                      Shows this help.

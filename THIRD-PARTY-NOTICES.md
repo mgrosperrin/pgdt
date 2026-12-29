@@ -279,3 +279,27 @@ PURPOSE. THE SOFTWARE PROVIDED HEREUNDER IS ON AN "AS IS" BASIS, AND Npgsql
 HAS NO OBLIGATIONS TO PROVIDE MAINTENANCE, SUPPORT, UPDATES, ENHANCEMENTS,
 OR MODIFICATIONS.
 ```
+
+## Azure SDK for .NET and Microsoft Authentication Library
+
+- Source: <https://github.com/Azure/azure-sdk-for-net> (`Azure.Identity` 1.21.0, `Azure.Core` 1.53.0, `System.ClientModel` 1.10.0), <https://github.com/AzureAD/microsoft-authentication-library-for-dotnet> (`Microsoft.Identity.Client` and `Microsoft.Identity.Client.Extensions.Msal` 4.83.1), <https://github.com/AzureAD/azure-activedirectory-identitymodel-extensions-for-dotnet> (`Microsoft.IdentityModel.Abstractions` 8.14.0)
+- Licence: MIT
+- Used by: `PGDT.Cli`, shipped in the tool, in the programs without .NET and in the SDK package
+
+```text
+Copyright (c) Microsoft Corporation. All rights reserved.
+```
+
+The licence is the text of the MIT licence above.
+
+## .NET 11
+
+- Source: <https://github.com/dotnet/dotnet>
+- Licence: MIT
+- Used by: the programs that need no .NET, which contain its runtime, and everything that has `Microsoft.Bcl.AsyncInterfaces`, `System.Memory.Data` or `System.Security.Cryptography.ProtectedData`. The runtime contains other works, listed in its [own notices](https://github.com/dotnet/runtime/blob/main/THIRD-PARTY-NOTICES.TXT).
+
+```text
+Copyright (c) .NET Foundation and Contributors. All rights reserved.
+```
+
+The licence is the text of the MIT licence above.

@@ -1,16 +1,27 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
   "$id": "https://raw.githubusercontent.com/mgrosperrin/pgdt/main/docs/schemas/compare-result.schema.json",
-  "title": "The result of pgdt compare --format json",
+  "title": "The result of pgdt compare --output json",
+  "description": "What is different between two structures. The document only has schemaVersion and diagnostics when the command cannot do its work.",
   "type": "object",
+  "anyOf": [
+    {
+      "required": [
+        "source",
+        "target",
+        "summary",
+        "differences",
+        "providedByReference",
+        "unverifiable"
+      ]
+    },
+    {
+      "maxProperties": 2
+    }
+  ],
   "required": [
     "schemaVersion",
-    "source",
-    "target",
-    "summary",
-    "differences",
-    "providedByReference",
-    "unverifiable"
+    "diagnostics"
   ],
   "properties": {
     "schemaVersion": {
@@ -22,7 +33,7 @@
     "source": {
       "allOf": [
         {
-          "$ref": "#/definitions/side"
+          "$ref": "result.schema.json#/definitions/side"
         }
       ],
       "description": "The wanted structure."
@@ -30,7 +41,7 @@
     "target": {
       "allOf": [
         {
-          "$ref": "#/definitions/side"
+          "$ref": "result.schema.json#/definitions/side"
         }
       ],
       "description": "The current structure."
@@ -150,81 +161,12 @@
         }
       },
       "description": "The properties that may be the same on both sides, or not."
+    },
+    "diagnostics": {
+      "$ref": "result.schema.json#/definitions/diagnostics"
     }
   },
   "definitions": {
-    "side": {
-      "type": "object",
-      "required": [
-        "type",
-        "name",
-        "postgresVersion"
-      ],
-      "properties": {
-        "type": {
-          "enum": [
-            "package",
-            "database"
-          ]
-        },
-        "name": {
-          "type": "string",
-          "description": "The name of the package, or server:port/database."
-        },
-        "version": {
-          "type": "string",
-          "description": "The version of the package."
-        },
-        "postgresVersion": {
-          "type": "integer",
-          "description": "The major version of PostgreSQL."
-        },
-        "serverVersion": {
-          "type": "string",
-          "description": "The version of the server."
-        },
-        "references": {
-          "type": "array",
-          "description": "What the package needs, as in the file references.json of a package. Absent for a database.",
-          "items": {
-            "type": "object",
-            "required": [
-              "kind",
-              "name",
-              "mode"
-            ],
-            "properties": {
-              "kind": {
-                "enum": [
-                  "extension",
-                  "package"
-                ]
-              },
-              "name": {
-                "type": "string"
-              },
-              "version": {
-                "type": "string"
-              },
-              "mode": {
-                "enum": [
-                  "external",
-                  "merge"
-                ]
-              },
-              "nuGetId": {
-                "type": "string",
-                "description": "The id of the NuGet package that has it, when it comes from one."
-              },
-              "requiredBy": {
-                "type": "string",
-                "description": "The name of the package that references it, when the project itself does not."
-              }
-            }
-          }
-        }
-      }
-    },
     "difference": {
       "type": "object",
       "required": [

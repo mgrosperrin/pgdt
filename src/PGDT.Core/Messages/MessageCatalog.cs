@@ -66,6 +66,30 @@ public sealed class MessageCatalog : IMessageCatalog
         return rendered.Append(isPseudo ? "]" : "").ToString();
     }
 
+    /// <summary>
+    /// The English text of a message, with <c>{0}</c> for its first argument, <c>{1}</c> for the second one and so on,
+    /// for the formats that want it so.
+    /// </summary>
+    public string GetFormat(Message message)
+    {
+        ArgumentNullException.ThrowIfNull(message);
+        if (!_catalogs.TryGetValue(message.Id, out var catalog))
+        {
+            return message.Id;
+        }
+
+        var text = new StringBuilder();
+        foreach (var part in _templates.GetOrAdd(catalog.GetString(message.Id, CultureInfo.InvariantCulture)!, MessageTemplate.Parse).Parts)
+        {
+            var index = part.IsPlaceholder ? message.Arguments.Select(argument => argument.Name).ToList().IndexOf(part.Text) : -1;
+            text.Append(index >= 0
+                ? string.Create(CultureInfo.InvariantCulture, $"{{{index}}}")
+                : part.Text.Replace("{", "{{", StringComparison.Ordinal).Replace("}", "}}", StringComparison.Ordinal));
+        }
+
+        return text.ToString();
+    }
+
     private string RenderArgument(Message message, string name, CultureInfo culture)
     {
         foreach (var argument in message.Arguments)

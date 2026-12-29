@@ -1,0 +1,40 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://raw.githubusercontent.com/mgrosperrin/pgdt/main/docs/schemas/refactor-list-result.schema.json",
+  "title": "The result of pgdt refactor list --output json",
+  "description": "The renames that a project has recorded. The document only has schemaVersion and diagnostics when the command cannot do its work.",
+  "type": "object",
+  "anyOf": [
+    {
+      "required": [
+        "renames"
+      ]
+    },
+    {
+      "maxProperties": 2
+    }
+  ],
+  "required": [
+    "schemaVersion",
+    "diagnostics"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "enum": [
+        1
+      ],
+      "description": "Changes when a reader of the previous version would be wrong. New members can appear without it."
+    },
+    "renames": {
+      "allOf": [
+        {
+          "$ref": "result.schema.json#/definitions/renames"
+        }
+      ],
+      "description": "In the order in which they were done."
+    },
+    "diagnostics": {
+      "$ref": "result.schema.json#/definitions/diagnostics"
+    }
+  }
+}

@@ -3,6 +3,7 @@ using System.Runtime.CompilerServices;
 using System.Text.Json;
 using NJsonSchema;
 using PGDT.Compilation;
+using PGDT.Core.Diagnostics;
 using PGDT.Core.Messages;
 using PGDT.Core.Modeling;
 using PGDT.Package;
@@ -30,7 +31,7 @@ public sealed class ComparisonReportTests
     [Fact]
     public async Task Programs_read_json()
     {
-        var json = Everything().ToJson();
+        var json = ToJson(Everything());
 
         Snapshot.Json(json);
         var schema = await JsonSchema.FromFileAsync(
@@ -39,7 +40,7 @@ public sealed class ComparisonReportTests
         schema.Validate(json.Replace("\"schemaVersion\": 1", "\"schemaVersion\": 2", StringComparison.Ordinal)).Should().NotBeEmpty();
 
         // Only the texts change.
-        Strip(Everything(PseudoLocale.Culture).ToJson()).Should().Be(Strip(json));
+        Strip(ToJson(Everything(PseudoLocale.Culture))).Should().Be(Strip(json));
 
         static string Strip(string json) => string.Join('\n', json.Split('\n').Where(line => !line.Contains("\"message\":", StringComparison.Ordinal)));
     }
@@ -51,8 +52,16 @@ public sealed class ComparisonReportTests
 
         report.ToText().Should().EndWith("\n\nThere is no difference.\n");
         report.ToMarkdown().Should().EndWith("\n\nThere is no difference.\n");
-        JsonElement.Parse(report.ToJson()).GetProperty("differences").GetArrayLength().Should().Be(0);
+        JsonElement.Parse(ToJson(report)).GetProperty("differences").GetArrayLength().Should().Be(0);
     }
+
+    /// <summary>As the command line does.</summary>
+    private static string ToJson(ComparisonReport report) => ReportRenderer.ToJson(writer =>
+    {
+        writer.WriteNumber("schemaVersion", 1);
+        report.WriteJson(writer);
+        new DiagnosticFormatter(ProductAssemblies.Messages, CultureInfo.InvariantCulture).WriteJson(writer, []);
+    });
 
     private static ComparisonReport Everything(CultureInfo? culture = null)
     {

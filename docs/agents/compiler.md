@@ -109,7 +109,7 @@ Change `BuildManifest.SchemaVersion` when an older reader would be wrong.
 
 2 and 3 are for differences and data loss. The numbers never change.
 
-- Diagnostics go to stderr, as MSBuild reads them or in JSON (`--diagnostics-format json`). stdout is for results.
+- Diagnostics always go to stderr, as MSBuild reads them. stdout is for results, and `--output json` puts the Diagnostics there too: see [cli.md](cli.md).
 - Messages become text here and nowhere below, in the language of `--locale`, then of `PGDT_UI_LANGUAGE`, then in English (decision P11). The language of the machine is never used. This is why arguments are read by `CommandArguments` and not by a library, and why the text of a .NET exception is not shown, except for a bug (PGDT0005).
 
 ## The edit engine

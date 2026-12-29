@@ -1,0 +1,24 @@
+Usage: pgdt compare --source <side> --target <side>
+
+Compares two structures: packages, projects or databases.
+
+Options:
+  --source <side>                             The wanted structure: a .pgpac file, a .pgproj file or a connection string.
+  --target <side>                             The current structure: a .pgpac file, a .pgproj file or a connection string.
+  --output-file <path>                        Writes the result to this file and not to the screen.
+  --fail-on-diff                              The exit code is 2 when there are differences.
+  --auth password|entra                       How to connect: with a password, or entra for a token of Microsoft Entra ID. Without it: password.
+  --password-stdin                            Reads the password of each database from the standard input, one line for each, the source first.
+  --drop-privileges-not-in-source[=true|false]Take back the privileges (GRANT) that the project does not say.
+  --exclude-objects <a,b>                     Does not compare these objects. A star replaces any text, as in app.tmp_*.
+  --exclude-object-types <a,b>                Does not compare these types of objects, such as extension.
+  --exclude-schemas <a,b>                     Does not compare the objects of these schemas.
+  --ignore-comments[=true|false]              Does not compare comments.
+  --ignore-owner[=true|false]                 Do not compare the owners of objects.
+  --ignore-privileges[=true|false]            Do not compare privileges (GRANT and REVOKE).
+  --include-schemas <a,b>                     Only compares the objects of these schemas.
+  --output text|json|markdown|sarif           How to write the result. Without it: text. json is for programs, markdown for pull requests, and sarif for code scanning.
+  --verbosity quiet|normal|detailed           How much to say besides the result: quiet (only errors), normal, or detailed (also the SQL that publish runs).
+  --no-color                                  Never uses colors. Also: the environment variable NO_COLOR.
+  --locale <tag>                              The language of the messages, such as en or fr. Also: the environment variable PGDT_UI_LANGUAGE.
+  --help                                      Shows this help.

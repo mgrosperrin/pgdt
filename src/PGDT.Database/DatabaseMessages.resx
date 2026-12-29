@@ -37,7 +37,23 @@
     <comment>type: a word of PostgreSQL, such as table or function; it is not translated. example: the name of an object.</comment>
   </data>
   <data name="PGDT0015" xml:space="preserve">
-    <value>PGDT does not read service files, and the environment variable PGSERVICE is set. Give the server, the database and the user in another way, or remove PGSERVICE.</value>
-    <comment>PGSERVICE: do not translate.</comment>
+    <value>The service {name} of the environment variable PGSERVICE cannot be used. {reason}</value>
+    <comment>name: the name of a service. PGSERVICE: do not translate. reason: a whole sentence.</comment>
+  </data>
+  <data name="service.missing" xml:space="preserve">
+    <value>No service file has it.</value>
+    <comment>A service file is pg_service.conf of PostgreSQL.</comment>
+  </data>
+  <data name="service.unreadable" xml:space="preserve">
+    <value>The file {path} cannot be read.</value>
+    <comment>path: a file.</comment>
+  </data>
+  <data name="service.line" xml:space="preserve">
+    <value>PGDT does not understand the line {line} of {path}.</value>
+    <comment>line: a number. path: a file.</comment>
+  </data>
+  <data name="PGDT0027" xml:space="preserve">
+    <value>A token needs an encrypted connection. Give SSL Mode the value VerifyFull, VerifyCA or Require, or leave it out for VerifyFull.</value>
+    <comment>SSL Mode, VerifyFull, VerifyCA, Require: do not translate.</comment>
   </data>
 </root>

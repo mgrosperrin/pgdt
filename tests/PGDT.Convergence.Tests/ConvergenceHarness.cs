@@ -80,7 +80,7 @@ public static class ConvergenceHarness
 
     /// <summary>Publishes a project, as <c>pgdt publish</c> does, and gives the script that ran.</summary>
     /// <remarks>Everything that only the database has is dropped, and enumerations are replaced. The version of each extension is the default one.</remarks>
-    public static async Task<string> PublishAsync(Model project, PostgresDatabase database, Func<OptionSet, OptionSet>? configure = null, Refactorlog? refactorlog = null, string? accepted = null)
+    public static async Task<string> PublishAsync(Model project, PostgresDatabase database, Func<OptionSet, OptionSet>? configure = null, Refactorlog? refactorlog = null, string? accepted = null, Func<ModelComparison, DifferenceSelection>? select = null)
     {
         ArgumentNullException.ThrowIfNull(database);
         var token = TestContext.Current.CancellationToken;
@@ -90,9 +90,17 @@ public static class ConvergenceHarness
         await using var target = DatabaseConnection.Create(database.ConnectionString, null, _ => null, problems);
         var snapshot = await DatabaseReader.ReadAsync(target!, ElementKinds.All, DatabaseReadOptions.All, problems, token);
         await using var connection = await target!.OpenAsync(problems, token);
+        var comparison = ModelComparer.Compare(ElementKinds.All, project, snapshot!.Model, options, refactorlog);
+        if (select?.Invoke(comparison) is { } selection)
+        {
+            var selected = selection.Apply(ElementKinds.All, comparison, database.MajorVersion);
+            selected.Diagnostics.Should().NotContain(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error);
+            comparison = selected.Comparison;
+        }
+
         var content = new ScriptContent("1.0.0", new("project", database.MajorVersion), new(target.Description, database.MajorVersion));
         var deployment = await PreparedDeployment.CreateAsync(
-            ElementKinds.All, ModelComparer.Compare(ElementKinds.All, project, snapshot!.Model, options, refactorlog), content, ProductAssemblies.Messages, connection, isPublish: true, token);
+            ElementKinds.All, comparison, content, ProductAssemblies.Messages, connection, isPublish: true, token);
         problems.AddRange(deployment.Diagnostics.Where(diagnostic => diagnostic.Descriptor != DeploymentPlan.PossibleDataLoss && diagnostic.Code != accepted));
         deployment.Script.Should().NotBeNull(ProductAssemblies.Render(problems.ToImmutable()));
 

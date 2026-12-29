@@ -33,7 +33,7 @@ public sealed class CompareCommandTests(PostgresFixture postgres) : IDisposable
             """.ReplaceLineEndings("\n"));
 
         // Every option of the comparison, in two languages, in a file.
-        (code, output, _) = Run("", "compare", "--source=Shop.pgpac", "--target=Old.pgpac", "--fail-on-diff", "--exclude-schemas", "old", "--ignore-comments", "--format=markdown", "--output=out/report.md", "--locale=qps-ploc");
+        (code, output, _) = Run("", "compare", "--source=Shop.pgpac", "--target=Old.pgpac", "--fail-on-diff", "--exclude-schemas", "old", "--ignore-comments", "--output=markdown", "--output-file=out/report.md", "--locale=qps-ploc");
         (code, output).Should().Be((ExitCode.DifferencesFound, ""));
         File.ReadAllText(Path.Combine(_directory, "out", "report.md")).Should().StartWith("# \\[").And.Contain("new").And.NotContain(" old ");
         Run("", "compare", "--source=Shop.pgpac", "--target=Old.pgpac", "--fail-on-diff", "--exclude-object-types", "schema,extension").Code.Should().Be(ExitCode.Success);
@@ -49,7 +49,7 @@ public sealed class CompareCommandTests(PostgresFixture postgres) : IDisposable
         await other.ExecuteAsync("CREATE SCHEMA app; CREATE SCHEMA more", token);
         WritePackage("Shop.pgpac", "app");
 
-        var (code, output, _) = Run("", "compare", "--source=Shop.pgpac", "--target", database.ConnectionString, "--format=json", "--fail-on-diff");
+        var (code, output, _) = Run("", "compare", "--source=Shop.pgpac", "--target", database.ConnectionString, "--output=json", "--fail-on-diff");
         code.Should().Be(ExitCode.DifferencesFound);
         var json = JsonElement.Parse(output);
         json.GetProperty("target").GetProperty("type").GetString().Should().Be("database");
@@ -84,7 +84,7 @@ public sealed class CompareCommandTests(PostgresFixture postgres) : IDisposable
     }
 
     [Theory, UnitTest]
-    [InlineData("--format=xml", "--format cannot be xml")]
+    [InlineData("--output=xml", "--output cannot be xml")]
     [InlineData("--exclude-object-types=schema,tabel", "--exclude-object-types cannot be tabel")]
     [InlineData("--ignore-comments=maybe", "--ignore-comments cannot be maybe")]
     public void A_wrong_option_is_an_error(string option, string message)

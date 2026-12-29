@@ -146,4 +146,24 @@
     <value>PostgreSQL cannot take it to another schema.</value>
     <comment>A reason not to rename an object.</comment>
   </data>
+  <data name="PGDT5006" xml:space="preserve">
+    <value>PGDT cannot select the difference {id}. {reason}</value>
+    <comment>id: letters and digits. reason: a sentence.</comment>
+  </data>
+  <data name="selectionUnknown" xml:space="preserve">
+    <value>The two sides do not have it. If one of them changed, compare them again.</value>
+    <comment>It: a difference.</comment>
+  </data>
+  <data name="selectionPart" xml:space="preserve">
+    <value>It is a part of the {kind} {element}, which can only be deployed as a whole. Its id is {whole}.</value>
+    <comment>kind: such as table. element: a name. whole: letters and digits.</comment>
+  </data>
+  <data name="PGDT5007" xml:space="preserve">
+    <value>The {kind} {element} is also deployed, because the {dependentKind} {dependent} needs it.</value>
+    <comment>kind, dependentKind: such as table. element, dependent: names.</comment>
+  </data>
+  <data name="PGDT5008" xml:space="preserve">
+    <value>The {kind} {element} is not deployed, because it needs the {neededKind} {needed}, which is excluded or left out.</value>
+    <comment>kind, neededKind: such as table. element, needed: names.</comment>
+  </data>
 </root>

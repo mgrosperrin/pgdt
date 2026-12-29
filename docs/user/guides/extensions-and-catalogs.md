@@ -18,7 +18,13 @@ An extension is known by the name that you write in `CREATE EXTENSION`. A projec
 
 ## Other extensions
 
-PGDT does not have a pack for the others, such as PostGIS, whose licence is not compatible with the one of PGDT. You can make one from a database where the extension is installed, with the command `pgdt catalog extract` (*available with version 1 of the command line*). The project file then says where it is:
+PGDT does not have a pack for the others, such as PostGIS, whose licence is not compatible with the one of PGDT. You can make one from a database where the extension is installed. A new database is best, and its version of PostgreSQL must be the one of the project:
+
+```
+pgdt catalog extract --connection "Host=localhost;Database=gis;Username=me" --extension postgis --output-file packs/postgis.json
+```
+
+PGDT only reads the database. Keep the file with the project, which says where it is:
 
 ```xml
 <ExtensionReference Include="postgis" Pack="packs/postgis.json" />

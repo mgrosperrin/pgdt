@@ -1,6 +1,8 @@
 using System.Collections.Immutable;
 using System.Globalization;
 using System.Reflection;
+using System.Text;
+using Azure.Core;
 using PGDT.Catalogs;
 using PGDT.Comparison;
 using PGDT.Compilation;
@@ -44,6 +46,9 @@ internal sealed partial class CommandLineTool
 {
     public const string LanguageVariable = "PGDT_UI_LANGUAGE";
 
+    /// <summary>The version of the JSON of all commands. It changes when a reader of the previous version would be wrong.</summary>
+    public const int JsonSchemaVersion = 1;
+
     /// <summary>PGDT0004: the arguments are wrong.</summary>
     public static readonly DiagnosticDescriptor WrongArguments = new("PGDT0004", DiagnosticSeverity.Error);
 
@@ -53,17 +58,17 @@ internal sealed partial class CommandLineTool
     /// <summary>PGDT0006: the disk refuses the result.</summary>
     public static readonly DiagnosticDescriptor UnwritableOutput = new("PGDT0006", DiagnosticSeverity.Error);
 
-    private static readonly CommandOption Manifest = new("--manifest", "<path>", CliMessages.HelpOptionManifest());
-    private static readonly CommandOption DiagnosticsFormat = new("--diagnostics-format", "text|json", CliMessages.HelpOptionDiagnosticsFormat());
+    private static readonly CommandOption Manifest = new("--manifest", "<path>", CliMessages.HelpOptionManifest()) { IsSubject = true };
     private static readonly CommandOption Locale = new("--locale", "<tag>", CliMessages.HelpOptionLocale());
+    private static readonly CommandOption Verbose = new("--verbosity", "quiet|normal|detailed", CliMessages.HelpOptionVerbosity());
+    private static readonly CommandOption NoColor = new("--no-color", null, CliMessages.HelpOptionNoColor());
     private static readonly CommandOption Help = new("--help", null, CliMessages.HelpOptionHelp());
     private static readonly CommandOption Connection = new("--connection", "<string>", CliMessages.HelpOptionConnection());
     private static readonly CommandOption PasswordFromInput = new("--password-stdin", null, CliMessages.HelpOptionPasswordStdin());
-    private static readonly CommandOption Output = new("--output", "<path>", CliMessages.HelpOptionOutput());
+    private static readonly CommandOption Authentication = new("--auth", "password|entra", CliMessages.HelpOptionAuth());
+    private static readonly CommandOption Package = new("--output-file", "<path>", CliMessages.HelpOptionPackage());
     private static readonly CommandOption Schemas = new("--include-schemas", "<a,b>", CliMessages.HelpOptionIncludeSchemas());
     private static readonly CommandOption ExcludedSchemas = new("--exclude-schemas", "<a,b>", CliMessages.HelpOptionExcludeSchemas());
-    private static readonly ImmutableArray<CommandOption> CommonOptions = [DiagnosticsFormat, Locale, Help];
-
     private readonly MessageCatalog _catalog = new(LoadAssemblies());
     private readonly ImmutableArray<Command> _commands;
     private readonly TextWriter _output;
@@ -71,6 +76,8 @@ internal sealed partial class CommandLineTool
     private readonly TextReader _input;
     private readonly string _currentDirectory;
     private readonly Func<string, string?> _environment;
+    private readonly bool _isErrorTerminal;
+    private readonly Func<TokenCredential> _credential;
 
     /// <summary>Creates the tool for one process.</summary>
     /// <param name="output">For results.</param>
@@ -78,27 +85,47 @@ internal sealed partial class CommandLineTool
     /// <param name="input">For a password.</param>
     /// <param name="currentDirectory">Where relative paths start.</param>
     /// <param name="environment">Gives the value of an environment variable.</param>
-    public CommandLineTool(TextWriter output, TextWriter error, TextReader input, string currentDirectory, Func<string, string?> environment)
+    /// <param name="isErrorTerminal">Whether a person reads the Diagnostics on a screen, which can have colors.</param>
+    /// <param name="credential">What gives tokens of Microsoft Entra ID, or nothing for the usual ways.</param>
+    public CommandLineTool(
+        TextWriter output, TextWriter error, TextReader input, string currentDirectory, Func<string, string?> environment,
+        bool isErrorTerminal = false, Func<TokenCredential>? credential = null)
     {
-        (_output, _error, _input, _currentDirectory, _environment) = (output, error, input, currentDirectory, environment);
+        (_output, _error, _input, _currentDirectory, _environment, _isErrorTerminal) = (output, error, input, currentDirectory, environment, isErrorTerminal);
+        _credential = credential ?? EntraToken.CreateCredential;
         _commands =
         [
             new("compile", CliMessages.HelpCommandCompile(), [Manifest], [Manifest], Compile),
-            new("extract", CliMessages.HelpCommandExtract(), [Output, Connection, PasswordFromInput, Schemas, ExcludedSchemas], [Output], Extract),
-            new("compare", CliMessages.HelpCommandCompare(), [Source, Target, Format, Report, FailOnDifferences, PasswordsFromInput, .. FlagsOf(OptionScope.Comparison)], [Source, Target], Compare),
+            new("extract", CliMessages.HelpCommandExtract(), [Package, Connection, Authentication, PasswordFromInput, Schemas, ExcludedSchemas], [Package], Extract),
+            new("compare", CliMessages.HelpCommandCompare(), [Source, Target, Report, FailOnDifferences, Authentication, PasswordsFromInput, .. FlagsOf(OptionScope.Comparison)], [Source, Target], Compare) { HasMarkdown = true },
             new("script", CliMessages.HelpCommandScript(), [ScriptOutput, .. DeploymentCommandOptions], [Source], Script),
-            new("report", CliMessages.HelpCommandReport(), [Format, Report, .. DeploymentCommandOptions], [Source], ReportDeployment),
+            new("report", CliMessages.HelpCommandReport(), [Report, .. DeploymentCommandOptions], [Source], ReportDeployment) { HasMarkdown = true },
             new("publish", CliMessages.HelpCommandPublish(), [DryRun, .. DeploymentCommandOptions], [Source], Publish),
             .. CreateRefactorCommands(this),
+            new("catalog extract", CliMessages.HelpCommandCatalogExtract(), [ExtensionName, Pack, Connection, Authentication, PasswordFromInput], [ExtensionName, Pack], ExtractCatalog),
+            new("version", CliMessages.HelpCommandVersion(), [], [], ShowVersion),
         ];
     }
+
+    /// <summary>The commands, for the reference documentation.</summary>
+    internal ImmutableArray<Command> Commands => _commands;
+
+    /// <summary>The options that all commands have.</summary>
+    internal static ImmutableArray<CommandOption> CommonOptionsOf(Command? command) => [Output(command), Verbose, NoColor, Locale, Help];
+
+    private static CommandOption Output(Command? command) =>
+        new("--output", string.Join('|', (command?.Formats ?? Enum.GetValues<OutputFormat>().ToImmutableArray()).Select(NameOf)),
+            command?.HasMarkdown == false ? CliMessages.HelpOptionOutput() : CliMessages.HelpOptionOutputMarkdown());
+
+    private static string NameOf<T>(T value)
+        where T : struct, Enum => value.ToString().ToLowerInvariant();
 
     /// <summary>Runs a command.</summary>
     public ExitCode Run(IReadOnlyList<string> arguments, CancellationToken cancellationToken)
     {
         // Until the arguments are read, only the environment tells the language.
         var culture = FindCulture(_environment(LanguageVariable)) ?? CultureInfo.InvariantCulture;
-        var asJson = false;
+        var invocation = new Invocation(new Dictionary<CommandOption, string>(), culture, cancellationToken);
         try
         {
             if (arguments is [] or ["--help" or "-h" or "help", ..])
@@ -108,19 +135,21 @@ internal sealed partial class CommandLineTool
             }
 
             // The common options count even when the command is wrong: they tell how to say it.
+            arguments = arguments[0] == "--version" ? ["version", .. arguments.Skip(1)] : arguments;
             var command = _commands.FirstOrDefault(command => arguments.Take(command.Words).SequenceEqual(command.Name.Split(' ')));
             var typed = _commands.Any(other => other.Words > 1 && other.Name.Split(' ')[0] == arguments[0]) ? string.Join(' ', arguments.Take(2)) : arguments[0];
-            var values = CommandArguments.Read([.. arguments.Skip(command?.Words ?? 1)], [.. command?.Options ?? [], .. CommonOptions], out var problem);
+            var common = CommonOptionsOf(command);
+            var values = CommandArguments.Read([.. arguments.Skip(command?.Words ?? 1)], [.. command?.Options ?? [], .. common], out var problem);
             if (values.TryGetValue(Locale, out var tag))
             {
                 culture = FindCulture(tag) ?? culture;
                 problem ??= FindCulture(tag) is null ? CliMessages.UsageValue(Locale.Name, tag) : null;
             }
 
-            var format = values.GetValueOrDefault(DiagnosticsFormat, "text");
-            asJson = format == "json";
-            problem = command is null ? typed.Any(character => character is '=' or ':') ? CliMessages.UsageArgument() : CliMessages.UsageCommand(typed)
-                : problem ?? (format is not ("text" or "json") ? CliMessages.UsageValue(DiagnosticsFormat.Name, format) : null);
+            var format = ReadChoice(common[0], OutputFormat.Text);
+            var verbosity = ReadChoice(Verbose, Verbosity.Normal);
+            invocation = new(values, culture, cancellationToken) { Format = format, Verbosity = verbosity };
+            problem = command is null ? typed.Any(character => character is '=' or ':') ? CliMessages.UsageArgument() : CliMessages.UsageCommand(typed) : problem;
             if (problem is null && values.ContainsKey(Help))
             {
                 WriteHelp(culture, command);
@@ -130,13 +159,31 @@ internal sealed partial class CommandLineTool
             problem ??= command!.Required.FirstOrDefault(option => !values.ContainsKey(option)) is { } missing ? CliMessages.UsageMissing(missing.Name) : null;
             if (problem is not null)
             {
-                Write([new(WrongArguments, null, CliMessages.PGDT0004(problem))], asJson, culture);
-                return ExitCode.ToolFailure;
+                return Finish(invocation, ExitCode.ToolFailure, [new(WrongArguments, null, CliMessages.PGDT0004(problem))]);
             }
 
-            var result = command!.Run(new(values, culture, cancellationToken), out var diagnostics);
-            Write(diagnostics, asJson, culture);
-            return result;
+            var result = command!.Run(invocation, out var diagnostics);
+            return Finish(invocation, result, diagnostics);
+
+            T ReadChoice<T>(CommandOption option, T usual)
+                where T : struct, Enum
+            {
+                if (!values.TryGetValue(option, out var text))
+                {
+                    return usual;
+                }
+
+                foreach (var value in Enum.GetValues<T>())
+                {
+                    if (NameOf(value) == text && option.Value!.Split('|').Contains(text))
+                    {
+                        return value;
+                    }
+                }
+
+                problem ??= CliMessages.UsageValue(option.Name, text);
+                return usual;
+            }
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -144,11 +191,75 @@ internal sealed partial class CommandLineTool
         }
         catch (Exception exception)
         {
-            Write([new(InternalError, null, CliMessages.PGDT0005(exception.Message.TrimEnd('.')))], asJson, culture);
+            // Half a result is worse than none.
+            var values = invocation.Values.Where(item => !item.Key.HasResult).ToDictionary(item => item.Key, item => item.Value);
+            var failed = new Invocation(values, culture, cancellationToken) { Format = invocation.Format, Verbosity = invocation.Verbosity };
+            Finish(failed, ExitCode.ToolFailure, [new(InternalError, null, CliMessages.PGDT0005(exception.Message.TrimEnd('.')))]);
             _error.WriteLine(exception.StackTrace);
             return ExitCode.ToolFailure;
         }
     }
+
+    /// <summary>The file that a command is about, where a tool can show what has no place of its own.</summary>
+    private string? SubjectOf(IReadOnlyDictionary<CommandOption, string> values) => values.Where(item => item.Key.IsSubject)
+        .Select(item => Path.GetFullPath(item.Value, _currentDirectory)).FirstOrDefault(File.Exists);
+
+    /// <summary>Writes the result, to a file or to the screen, then the Diagnostics.</summary>
+    private ExitCode Finish(Invocation invocation, ExitCode code, ImmutableArray<Diagnostic> diagnostics)
+    {
+        var (values, culture, _) = invocation;
+        var formatter = new DiagnosticFormatter(_catalog, culture);
+        var result = invocation.Result;
+        var text = invocation.Format switch
+        {
+            OutputFormat.Json => ReportRenderer.ToJson(writer =>
+            {
+                writer.WriteNumber("schemaVersion", JsonSchemaVersion);
+                result.Json?.Invoke(writer);
+                formatter.WriteJson(writer, diagnostics);
+            }),
+            OutputFormat.Sarif => ReportRenderer.ToJson(writer =>
+                new SarifFormatter(_catalog, culture).Write(writer, diagnostics, ToolVersion, _currentDirectory, result.BaseDirectory ?? _currentDirectory, SubjectOf(values))),
+            OutputFormat.Markdown => result.Markdown?.Invoke(),
+            _ => result.Text?.Invoke(),
+        };
+        if (text is not null && values.Keys.FirstOrDefault(option => option.HasResult) is { } file)
+        {
+            var written = WriteFile(Encoding.UTF8.GetBytes(text), Path.GetFullPath(values[file], _currentDirectory), ref diagnostics);
+            code = written == ExitCode.Success ? code : written;
+        }
+        else if (text is not null)
+        {
+            _output.Write(text);
+        }
+
+        // Always there for people, even when a program reads the result.
+        var hasColors = _isErrorTerminal && !values.ContainsKey(NoColor) && string.IsNullOrEmpty(_environment("NO_COLOR")) && _environment("TERM") != "dumb";
+        foreach (var diagnostic in diagnostics.Where(diagnostic => invocation.Verbosity != Verbosity.Quiet || diagnostic.Severity == DiagnosticSeverity.Error))
+        {
+            var line = formatter.ToMSBuild(diagnostic);
+            var color = diagnostic.Severity switch
+            {
+                DiagnosticSeverity.Error => "31",
+                DiagnosticSeverity.Warning => "33",
+                _ => "36",
+            };
+            _error.WriteLine(hasColors ? $"\e[{color}m{line}\e[0m" : line);
+        }
+
+        return code;
+    }
+
+    /// <summary>Says what a command does, to a person. A program that reads the output gets its result only.</summary>
+    private void Say(Invocation invocation, Message message, Verbosity from = Verbosity.Normal)
+    {
+        if (invocation.Verbosity >= from)
+        {
+            WriterFor(invocation).WriteLine(_catalog.Render(message, invocation.Culture));
+        }
+    }
+
+    private TextWriter WriterFor(Invocation invocation) => invocation.Format == OutputFormat.Text ? _output : _error;
 
     private ExitCode Compile(Invocation invocation, out ImmutableArray<Diagnostic> diagnostics)
     {
@@ -162,13 +273,14 @@ internal sealed partial class CommandLineTool
             return ExitCode.ToolFailure;
         }
 
+        invocation.Result.BaseDirectory = manifest.Directory;
         var project = manifest.Load(ElementKinds.All, problems, cancellationToken);
         var result = project.Compilation.GetResult(cancellationToken);
         problems.AddRange(result.Diagnostics);
         diagnostics = problems.ToImmutable(manifest.Options.Diagnostics);
         return diagnostics.Any(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error)
             ? ExitCode.ProjectErrors
-            : WritePackage(project.ToPackage(result), manifest.OutputPath, ref diagnostics);
+            : WritePackage(invocation, project.ToPackage(result), manifest.OutputPath, ref diagnostics);
     }
 
     private ExitCode Extract(Invocation invocation, out ImmutableArray<Diagnostic> diagnostics)
@@ -183,7 +295,12 @@ internal sealed partial class CommandLineTool
             return ExitCode.ToolFailure;
         }
 
-        var password = values.ContainsKey(PasswordFromInput) ? _input.ReadLine() ?? "" : null;
+        if (!TryReadPasswords(invocation, problems, 1, out var passwords))
+        {
+            diagnostics = problems.ToImmutable();
+            return ExitCode.ToolFailure;
+        }
+
         var options = new DatabaseReadOptions(Names(values, Schemas), Names(values, ExcludedSchemas));
         var snapshot = ReadAsync().GetAwaiter().GetResult();
         diagnostics = problems.ToImmutable();
@@ -192,7 +309,7 @@ internal sealed partial class CommandLineTool
             return ExitCode.ToolFailure;
         }
 
-        var path = Path.GetFullPath(values[Output], _currentDirectory);
+        var path = Path.GetFullPath(values[Package], _currentDirectory);
         var package = new PackageContent
         {
             Name = Path.GetFileNameWithoutExtension(path),
@@ -208,11 +325,11 @@ internal sealed partial class CommandLineTool
                     .Select(element => new PackageReference(PackageReferenceKind.Extension, element.Id.Name.Name, element.Get(ExtensionKind.Version))),
             ],
         };
-        return WritePackage(package, path, ref diagnostics);
+        return WritePackage(invocation, package, path, ref diagnostics);
 
         async Task<DatabaseSnapshot?> ReadAsync()
         {
-            await using var database = DatabaseConnection.Create(values.GetValueOrDefault(Connection), password, _environment, problems);
+            await using var database = DatabaseConnection.Create(values.GetValueOrDefault(Connection), passwords[0], _environment, problems, UsesTokens(values));
             return database is null ? null : await DatabaseReader.ReadAsync(database, ElementKinds.All, options, problems, cancellationToken);
         }
 
@@ -220,8 +337,29 @@ internal sealed partial class CommandLineTool
             [.. values.GetValueOrDefault(option, "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)];
     }
 
-    private static ExitCode WritePackage(PackageContent package, string path, ref ImmutableArray<Diagnostic> diagnostics) =>
-        WriteFile(PackageWriter.Write(package), path, ref diagnostics);
+    private ExitCode WritePackage(Invocation invocation, PackageContent package, string path, ref ImmutableArray<Diagnostic> diagnostics)
+    {
+        var code = WriteFile(PackageWriter.Write(package), path, ref diagnostics);
+        if (code == ExitCode.Success)
+        {
+            invocation.Result.Json = writer =>
+            {
+                writer.WriteStartObject("package");
+                writer.WriteString("path", Show(path));
+                writer.WriteString("name", package.Name);
+                writer.WriteString("version", package.Version);
+                writer.WriteNumber("postgresVersion", package.PostgresVersion);
+                if (package.ServerVersion is { } serverVersion)
+                {
+                    writer.WriteString("serverVersion", serverVersion);
+                }
+
+                writer.WriteEndObject();
+            };
+        }
+
+        return code;
+    }
 
     private static ExitCode WriteFile(byte[] content, string path, ref ImmutableArray<Diagnostic> diagnostics)
     {
@@ -229,7 +367,7 @@ internal sealed partial class CommandLineTool
         var temporary = path + ".tmp";
         try
         {
-            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            Directory.CreateDirectory(Path.GetDirectoryName(path) ?? throw new IOException("A root is not a file"));
             File.WriteAllBytes(temporary, content);
             File.Move(temporary, path, overwrite: true);
             return ExitCode.Success;
@@ -254,21 +392,6 @@ internal sealed partial class CommandLineTool
         }
     }
 
-    private void Write(ImmutableArray<Diagnostic> diagnostics, bool asJson, CultureInfo culture)
-    {
-        var formatter = new DiagnosticFormatter(_catalog, culture);
-        if (asJson)
-        {
-            _error.Write(formatter.ToJson(diagnostics));
-            return;
-        }
-
-        foreach (var diagnostic in diagnostics)
-        {
-            _error.WriteLine(formatter.ToMSBuild(diagnostic));
-        }
-    }
-
     /// <summary>The help of a command, or of the whole tool.</summary>
     private void WriteHelp(CultureInfo culture, Command? command = null)
     {
@@ -286,7 +409,7 @@ internal sealed partial class CommandLineTool
             _output.WriteLine();
         }
 
-        WriteList(CliMessages.HelpOptions(), (command?.Options ?? []).Concat(CommonOptions).Select(option => (option.Usage, option.Description)));
+        WriteList(CliMessages.HelpOptions(), (command?.Options ?? []).Concat(CommonOptionsOf(command)).Select(option => (option.Usage, option.Description)));
 
         void WriteList(Message title, IEnumerable<(string Name, Message Description)> items)
         {

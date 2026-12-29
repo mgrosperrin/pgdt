@@ -1,6 +1,7 @@
 using System.Collections.Immutable;
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
+using System.Text.Json;
 using PGDT.Compilation;
 using PGDT.Core.Diagnostics;
 using PGDT.Core.Messages;
@@ -23,7 +24,7 @@ internal sealed partial class CommandLineTool
 
     private const string LogExtension = ".refactorlog.json";
 
-    private static readonly CommandOption Project = new("--project", "<path>", CliMessages.HelpOptionProject());
+    private static readonly CommandOption Project = new("--project", "<path>", CliMessages.HelpOptionProject()) { IsSubject = true };
     private static readonly CommandOption RenamedElement = new("--element", "<name>", CliMessages.HelpOptionElement());
     private static readonly CommandOption NewName = new("--to", "<name>", CliMessages.HelpOptionTo());
     private static readonly CommandOption NoPropagate = new("--no-propagate", null, CliMessages.HelpOptionNoPropagate());
@@ -115,13 +116,24 @@ internal sealed partial class CommandLineTool
             return written;
         }
 
-        foreach (var file in changes)
+        List<(string Path, int Count)> changed = [.. changes.Select(file => (Show(Path.GetFullPath(file.Key, manifest.Directory)), file.Count()))];
+        invocation.Result.Text = () => string.Concat(changed.Select(file => CliMessages.RefactorChanged(file.Path, file.Count)).Append(CliMessages.RefactorRecorded(Show(log!)))
+            .Select(line => _catalog.Render(line, invocation.Culture) + "\n")) + ToText(operations);
+        invocation.Result.Json = writer =>
         {
-            Say(CliMessages.RefactorChanged(Show(Path.GetFullPath(file.Key, manifest.Directory)), file.Count()), invocation.Culture);
-        }
+            WriteJson(writer, operations);
+            writer.WriteString("refactorlog", Show(log!));
+            writer.WriteStartArray("files");
+            foreach (var (path, count) in changed)
+            {
+                writer.WriteStartObject();
+                writer.WriteString("path", path);
+                writer.WriteNumber("changes", count);
+                writer.WriteEndObject();
+            }
 
-        Say(CliMessages.RefactorRecorded(Show(log!)), invocation.Culture);
-        WriteOperations(operations);
+            writer.WriteEndArray();
+        };
         if (!isListed && TryReadProject(invocation, problems, out manifest, out _) && !IsListed(manifest, log!))
         {
             diagnostics = [.. diagnostics, NotListed(log!)];
@@ -154,7 +166,8 @@ internal sealed partial class CommandLineTool
             return failure;
         }
 
-        WriteOperations(Refactorlog.Merge(logs.Values).Operations);
+        var operations = Refactorlog.Merge(logs.Values).Operations;
+        (invocation.Result.Text, invocation.Result.Json) = (() => ToText(operations), writer => WriteJson(writer, operations));
         return ExitCode.Success;
     }
 
@@ -187,20 +200,30 @@ internal sealed partial class CommandLineTool
         }
 
         var removed = Refactorlog.Merge(logs.Values).Operations.Where(operation => operation.Time < limit).ToList();
+        var isRemoved = false;
+        invocation.Result.Json = writer =>
+        {
+            WriteJson(writer, removed);
+            writer.WriteBoolean("removed", isRemoved);
+        };
         if (removed.Count == 0)
         {
-            Say(CliMessages.RefactorNothing(), invocation.Culture);
+            Say(invocation, CliMessages.RefactorNothing());
             return ExitCode.Success;
         }
 
-        WriteOperations(removed);
+        if (!values.ContainsKey(Yes) || invocation.Verbosity != Verbosity.Quiet)
+        {
+            WriterFor(invocation).Write(ToText(removed));
+        }
+
         if (!values.ContainsKey(Yes))
         {
-            Say(CliMessages.RefactorConfirm(removed.Count), invocation.Culture);
+            Say(invocation, CliMessages.RefactorConfirm(removed.Count), Verbosity.Quiet);
             var answer = _input.ReadLine();
             if (answer?.Trim() is not ("y" or "Y"))
             {
-                Say(CliMessages.RefactorUnchanged(), invocation.Culture);
+                Say(invocation, CliMessages.RefactorUnchanged());
 
                 // Nobody is there to answer: a script must not believe that it is done.
                 return answer is null ? ExitCode.ToolFailure : ExitCode.Success;
@@ -215,19 +238,31 @@ internal sealed partial class CommandLineTool
             return written;
         }
 
-        Say(CliMessages.RefactorRemoved(removed.Count), invocation.Culture);
+        isRemoved = true;
+        Say(invocation, CliMessages.RefactorRemoved(removed.Count));
         return ExitCode.Success;
     }
 
-    private void Say(Message message, CultureInfo culture) => _output.WriteLine(_catalog.Render(message, culture));
-
     /// <summary>Data, the same in all languages.</summary>
-    private void WriteOperations(IEnumerable<RefactorOperation> operations)
+    private static string ToText(IEnumerable<RefactorOperation> operations) =>
+        string.Concat(operations.Select(operation => $"  {TimeOf(operation)} {operation.From} -> {operation.To.ToDisplay()}\n"));
+
+    private static string TimeOf(RefactorOperation operation) => operation.Time.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture);
+
+    private static void WriteJson(Utf8JsonWriter writer, IEnumerable<RefactorOperation> operations)
     {
+        writer.WriteStartArray("renames");
         foreach (var operation in operations)
         {
-            _output.WriteLine($"  {operation.Time.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture)} {operation.From} -> {operation.To.ToDisplay()}");
+            writer.WriteStartObject();
+            writer.WriteString("id", operation.Id.ToString());
+            writer.WriteString("time", TimeOf(operation));
+            writer.WriteString("from", operation.From.ToString());
+            writer.WriteString("to", operation.To.ToString());
+            writer.WriteEndObject();
         }
+
+        writer.WriteEndArray();
     }
 
     /// <summary>A path as the user would write it.</summary>
@@ -286,6 +321,7 @@ internal sealed partial class CommandLineTool
         }
 
         manifest = BuildManifest.Read(path, Show(path), problems);
+        invocation.Result.BaseDirectory = manifest?.Directory;
         return manifest is not null;
     }
 
