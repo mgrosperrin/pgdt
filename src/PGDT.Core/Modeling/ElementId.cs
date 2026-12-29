@@ -15,6 +15,8 @@ namespace PGDT.Core.Modeling;
 /// </remarks>
 public sealed class ElementId : IEquatable<ElementId>, IComparable<ElementId>
 {
+    private int _hash;
+
     /// <summary>Creates an id.</summary>
     /// <param name="kind">The id of the element kind: lower-case letters, digits and hyphens.</param>
     /// <param name="name">The name, with its schema or its parent.</param>
@@ -105,7 +107,16 @@ public sealed class ElementId : IEquatable<ElementId>, IComparable<ElementId>
     public override bool Equals(object? obj) => Equals(obj as ElementId);
 
     /// <inheritdoc />
-    public override int GetHashCode() => HashCode.Combine(Kind, Name, Signature);
+    public override int GetHashCode()
+    {
+        // Ids are the keys of everything, and never change.
+        if (_hash == 0)
+        {
+            _hash = HashCode.Combine(Kind, Name, Signature);
+        }
+
+        return _hash;
+    }
 
     /// <summary>Orders by kind, then by name, then by signature, by character code.</summary>
     public int CompareTo(ElementId? other)

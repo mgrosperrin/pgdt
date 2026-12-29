@@ -1,0 +1,7 @@
+```sql
+lower(anymultirange) RETURNS anyelement
+lower(anyrange) RETURNS anyelement
+lower(text) RETURNS text
+```
+
+Part of PostgreSQL 18

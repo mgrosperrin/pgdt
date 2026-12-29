@@ -21,9 +21,9 @@ public class ProductAssemblyRules
         ProductAssemblies.All.SelectMany(ProductAssemblies.FindUnusedMessages).Should().BeEmpty();
 
     [Fact]
-    public void Only_the_command_line_writes_to_the_console() =>
+    public void Only_the_programs_use_the_console() =>
         ProductAssemblies.All
-            .Where(assembly => assembly.GetName().Name != "PGDT.Cli"
+            .Where(assembly => assembly.GetName().Name is not ("PGDT.Cli" or "PGDT.LanguageServer")
                 && assembly.GetReferencedAssemblies().Any(reference => reference.Name == "System.Console"))
             .Should().BeEmpty();
 

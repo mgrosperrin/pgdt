@@ -21,6 +21,7 @@
 
   <ItemGroup Label="Product">
     <PackageVersion Include="Azure.Identity" Version="1.21.0" />
+    <PackageVersion Include="StreamJsonRpc" Version="2.26.154" />
     <PackageVersion Include="Npgsql" Version="11.0.0" />
     <PackageVersion Include="pgsqlparser" Version="2.1.0" />
   </ItemGroup>

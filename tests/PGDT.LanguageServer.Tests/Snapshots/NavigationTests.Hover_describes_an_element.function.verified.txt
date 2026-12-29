@@ -1,0 +1,7 @@
+**function** `app.name_of(bigint)`
+
+```sql
+CREATE FUNCTION app.name_of(user_id bigint) RETURNS text LANGUAGE sql STABLE
+```
+
+Project: shop

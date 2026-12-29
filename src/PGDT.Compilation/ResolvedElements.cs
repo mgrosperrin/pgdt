@@ -13,14 +13,18 @@ internal sealed class ResolvedElements
 {
     private readonly Dictionary<ElementId, ResolvedElement> _elements;
 
-    private ResolvedElements(ResolvedElement[] elements, ProvidedCatalogs provided, int newCount)
+    private ResolvedElements(ResolvedElement[] elements, ProvidedCatalogs provided, IReadOnlyDictionary<ElementId, ExpansionMemo> expansions, int newCount)
     {
         _elements = elements.ToDictionary(element => element.Input.Id);
         Provided = provided;
+        Expansions = expansions;
         NewCount = newCount;
     }
 
     public ProvidedCatalogs Provided { get; }
+
+    /// <summary>What elements took from others before names were resolved.</summary>
+    public IReadOnlyDictionary<ElementId, ExpansionMemo> Expansions { get; }
 
     public IEnumerable<Element> Elements => _elements.Values.Select(element => element.Output);
 
@@ -33,7 +37,7 @@ internal sealed class ResolvedElements
 
     /// <summary>Resolves top-level elements with everything in them.</summary>
     public static ResolvedElements Resolve(
-        ImmutableArray<Element> elements, CompilationSettings settings, ProvidedCatalogs provided, ResolvedElements? previous,
+        ImmutableArray<Element> elements, CompilationSettings settings, ProvidedCatalogs provided, IReadOnlyDictionary<ElementId, ExpansionMemo> expansions, ResolvedElements? previous,
         ParallelOptions parallel)
     {
         var symbols = new SymbolTable(settings.Kinds, elements);
@@ -43,7 +47,7 @@ internal sealed class ResolvedElements
         Parallel.For(0, elements.Length, parallel, index =>
         {
             var element = elements[index];
-            if (kept.TryGetValue(element.Id, out var known) && IsSame(known.Input, element) && known.Trace.Matches(symbols))
+            if (kept.TryGetValue(element.Id, out var known) && ExpansionMemo.IsSame(known.Input, element) && known.Trace.Matches(symbols))
             {
                 results[index] = known;
                 return;
@@ -52,7 +56,7 @@ internal sealed class ResolvedElements
             Interlocked.Increment(ref newCount);
             results[index] = ResolveOne(element, symbols, settings, provided.Services);
         });
-        return new(results, provided, newCount);
+        return new(results, provided, expansions, newCount);
     }
 
     /// <summary>Whether the scripts of the project define a top-level element or something in it.</summary>
@@ -100,11 +104,6 @@ internal sealed class ResolvedElements
             }
         }
     }
-
-    /// <summary>Whether two elements are the same at the same place: Diagnostics and dependencies have places too.</summary>
-    private static bool IsSame(Element left, Element right) => ReferenceEquals(left, right)
-        || (left.Equals(right) && left.SelfAndDescendants().Zip(right.SelfAndDescendants())
-            .All(pair => pair.First.Origin == pair.Second.Origin && pair.First.IsNameGenerated == pair.Second.IsNameGenerated));
 
     private sealed record ResolvedElement(
         Element Input, SymbolTrace Trace, Element Output, ImmutableArray<Dependency> Dependencies, ImmutableArray<Diagnostic> Diagnostics);

@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <ProjectReference Include="../../src/PGDT.LanguageServer/PGDT.LanguageServer.csproj" />
+  </ItemGroup>
+
+</Project>

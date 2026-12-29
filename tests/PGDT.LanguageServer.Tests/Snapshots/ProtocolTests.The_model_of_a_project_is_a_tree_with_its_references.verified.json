@@ -1,0 +1,265 @@
+{
+  "project": {
+    "uri": "plugin/plugin.pgproj",
+    "name": "plugin",
+    "state": {
+      "id": "ready",
+      "label": "Ready"
+    }
+  },
+  "schemas": [
+    {
+      "label": "Database",
+      "kinds": [
+        {
+          "kind": {
+            "id": "extension",
+            "label": "extension"
+          },
+          "elements": [
+            {
+              "id": "extension:citext",
+              "name": "citext",
+              "kind": {
+                "id": "extension",
+                "label": "extension"
+              },
+              "location": {
+                "uri": "plugin/all.sql",
+                "range": {
+                  "start": {
+                    "line": 0,
+                    "character": 17
+                  },
+                  "end": {
+                    "line": 0,
+                    "character": 23
+                  }
+                }
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "app",
+      "label": "app",
+      "kinds": [
+        {
+          "kind": {
+            "id": "function",
+            "label": "function"
+          },
+          "elements": [
+            {
+              "id": "function:app.f(integer)",
+              "name": "f(integer)",
+              "kind": {
+                "id": "function",
+                "label": "function"
+              },
+              "location": {
+                "uri": "plugin/all.sql",
+                "range": {
+                  "start": {
+                    "line": 4,
+                    "character": 16
+                  },
+                  "end": {
+                    "line": 4,
+                    "character": 21
+                  }
+                }
+              }
+            }
+          ]
+        },
+        {
+          "kind": {
+            "id": "table",
+            "label": "table"
+          },
+          "elements": [
+            {
+              "id": "table:app.t",
+              "name": "t",
+              "kind": {
+                "id": "table",
+                "label": "table"
+              },
+              "location": {
+                "uri": "plugin/all.sql",
+                "range": {
+                  "start": {
+                    "line": 3,
+                    "character": 13
+                  },
+                  "end": {
+                    "line": 3,
+                    "character": 18
+                  }
+                }
+              },
+              "children": [
+                {
+                  "id": "column:app.t.id",
+                  "name": "id",
+                  "kind": {
+                    "id": "column",
+                    "label": "column"
+                  },
+                  "location": {
+                    "uri": "plugin/all.sql",
+                    "range": {
+                      "start": {
+                        "line": 3,
+                        "character": 20
+                      },
+                      "end": {
+                        "line": 3,
+                        "character": 22
+                      }
+                    }
+                  }
+                },
+                {
+                  "id": "column:app.t.name",
+                  "name": "name",
+                  "kind": {
+                    "id": "column",
+                    "label": "column"
+                  },
+                  "location": {
+                    "uri": "plugin/all.sql",
+                    "range": {
+                      "start": {
+                        "line": 3,
+                        "character": 57
+                      },
+                      "end": {
+                        "line": 3,
+                        "character": 61
+                      }
+                    }
+                  }
+                },
+                {
+                  "id": "constraint:app.t.t_key",
+                  "name": "t_key",
+                  "kind": {
+                    "id": "constraint",
+                    "label": "constraint"
+                  },
+                  "location": {
+                    "uri": "plugin/all.sql",
+                    "range": {
+                      "start": {
+                        "line": 3,
+                        "character": 27
+                      },
+                      "end": {
+                        "line": 3,
+                        "character": 37
+                      }
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "empty",
+      "label": "empty",
+      "kinds": []
+    },
+    {
+      "name": "public",
+      "label": "public",
+      "kinds": [
+        {
+          "kind": {
+            "id": "view",
+            "label": "view"
+          },
+          "elements": [
+            {
+              "id": "view:public.v",
+              "name": "v",
+              "kind": {
+                "id": "view",
+                "label": "view"
+              },
+              "location": {
+                "uri": "plugin/all.sql",
+                "range": {
+                  "start": {
+                    "line": 5,
+                    "character": 12
+                  },
+                  "end": {
+                    "line": 5,
+                    "character": 13
+                  }
+                }
+              },
+              "children": [
+                {
+                  "id": "column:public.v.id",
+                  "name": "id",
+                  "kind": {
+                    "id": "column",
+                    "label": "column"
+                  },
+                  "location": {
+                    "uri": "plugin/all.sql",
+                    "range": {
+                      "start": {
+                        "line": 5,
+                        "character": 12
+                      },
+                      "end": {
+                        "line": 5,
+                        "character": 13
+                      }
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "references": [
+    {
+      "kind": {
+        "id": "extension",
+        "label": "Extension"
+      },
+      "name": "citext",
+      "version": "1.8"
+    },
+    {
+      "kind": {
+        "id": "package",
+        "label": "Package"
+      },
+      "name": "shell",
+      "version": "1.0.0",
+      "mode": {
+        "id": "external",
+        "label": "Only checked"
+      },
+      "source": {
+        "id": "project",
+        "label": "Project"
+      },
+      "projectUri": "shell/shell.pgproj"
+    }
+  ]
+}

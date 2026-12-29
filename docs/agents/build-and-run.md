@@ -17,7 +17,7 @@
 | All supported versions, as CI does | `PGDT_PG_VERSIONS=15,16,17,18,19 PGDT_REQUIRE_DOCKER=1 dotnet test --filter Category=Integration` |
 | Build projects with the SDK, as a user does (about 1 min) | `dotnet test tests/PGDT.Sdk.Tests --filter Category=Build` |
 | Put the SDK, the templates and the tool in the local feed | `eng/build.sh local-feed` ([how to use it](sdk-and-package.md#try-the-sdk)) |
-| Put the command line in one file that needs no .NET | `eng/build.sh dist linux-x64` (any [platform](../user/guides/installing.md#without-net), from any machine), then `eng/smoke.sh artifacts/dist/linux-x64/pgdt` |
+| Make the programs that need no .NET: the command line and the language server | `eng/build.sh dist linux-x64` (any [platform](../user/guides/installing.md#without-net), from any machine), then `eng/smoke.sh artifacts/dist/pgdt-linux-x64/pgdt artifacts/dist/pgdt-language-server-linux-x64/pgdt-language-server` |
 | Write the reference of the command line and the snapshots of its help again | `PGDT_ACCEPT_SNAPSHOTS=1 dotnet test tests/PGDT.Cli.Tests --filter FullyQualifiedName~HelpTests` |
 | Compile a project by hand | `dotnet run --project src/PGDT.Cli -- compile --manifest <path>` ([manifest](compiler.md#the-build-manifest)) |
 | Benchmarks | `dotnet run -c Release --project tests/PGDT.Benchmarks -- --filter '*'` |

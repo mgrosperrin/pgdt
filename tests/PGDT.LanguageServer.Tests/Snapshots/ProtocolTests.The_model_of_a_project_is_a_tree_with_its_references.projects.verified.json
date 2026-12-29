@@ -1,0 +1,21 @@
+{
+  "protocolVersion": 1,
+  "projects": [
+    {
+      "uri": "plugin/plugin.pgproj",
+      "name": "plugin",
+      "state": {
+        "id": "ready",
+        "label": "Ready"
+      }
+    },
+    {
+      "uri": "shell/shell.pgproj",
+      "name": "shell",
+      "state": {
+        "id": "ready",
+        "label": "Ready"
+      }
+    }
+  ]
+}

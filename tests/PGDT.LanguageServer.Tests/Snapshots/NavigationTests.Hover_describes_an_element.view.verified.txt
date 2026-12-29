@@ -1,0 +1,12 @@
+**view** `app.report`
+
+```sql
+app.report (
+    id bigint,
+    owner bigint,
+    name text,
+    small text
+)
+```
+
+Project: shop

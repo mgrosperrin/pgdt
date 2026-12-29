@@ -1,0 +1,5 @@
+```sql
+text
+```
+
+Part of PostgreSQL 18

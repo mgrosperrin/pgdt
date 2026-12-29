@@ -292,6 +292,27 @@ Copyright (c) Microsoft Corporation. All rights reserved.
 
 The licence is the text of the MIT licence above.
 
+## StreamJsonRpc and what it uses
+
+- Source:
+  - <https://github.com/microsoft/vs-streamjsonrpc> (`StreamJsonRpc` 2.26.154), <https://github.com/microsoft/vs-threading> (`Microsoft.VisualStudio.Threading.Only` 18.7.23), <https://github.com/microsoft/vs-validation> (`Microsoft.VisualStudio.Validation` 17.13.22), <https://github.com/dotnet/msbuild> (`Microsoft.NET.StringTools` 17.6.3)
+  - <https://github.com/dotnet/Nerdbank.Streams> (2.13.16), <https://github.com/AArnott/Nerdbank.MessagePack> (1.3.88)
+  - <https://github.com/MessagePack-CSharp/MessagePack-CSharp> (2.5.307)
+  - <https://github.com/JamesNK/Newtonsoft.Json> (13.0.4)
+  - <https://github.com/eiriktsarpalis/PolyType> (1.4.1)
+- Licence: MIT
+- Used by: `PGDT.LanguageServer`, shipped in the language server
+
+```text
+Copyright (c) Microsoft Corporation. All rights reserved.
+Copyright (c) Andrew Arnott. All rights reserved.
+Copyright (c) 2017 Yoshifumi Kawai and contributors
+Copyright (c) 2007 James Newton-King
+Copyright (c) 2024 Eirik Tsarpalis
+```
+
+The licence is the text of the MIT licence above.
+
 ## .NET 11
 
 - Source: <https://github.com/dotnet/dotnet>

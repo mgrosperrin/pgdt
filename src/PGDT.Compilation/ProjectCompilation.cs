@@ -147,8 +147,9 @@ public sealed class ProjectCompilation
 
         var services = ProvidedCatalogs.Add(_settings, bound, _previous);
         cancellationToken.ThrowIfCancellationRequested();
-        var elements = new Assembler(_settings with { Services = services.Services }, diagnostics).Assemble(bound, cancellationToken);
-        var resolved = ResolvedElements.Resolve(elements, _settings, services, _previous, parallel);
+        var assembler = new Assembler(_settings with { Services = services.Services }, diagnostics, ReferenceEquals(_previous?.Provided, services) ? _previous.Expansions : null);
+        var elements = assembler.Assemble(bound, cancellationToken);
+        var resolved = ResolvedElements.Resolve(elements, _settings, services, assembler.Expansions, _previous, parallel);
         diagnostics.AddRange(resolved.Diagnostics);
         var model = Model.Create(resolved.Elements, resolved.Dependencies);
         Validate(model, resolved, services.Services, diagnostics, parallel);

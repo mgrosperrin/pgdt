@@ -42,4 +42,5 @@ PGDT is in early development: no version is released yet. The pages below are ad
   - [Owners, privileges and policies](objects/security.md)
 - **[Diagnostics](diagnostics/index.md)**: one page per `PGDT####` code
 - **IDEs**: Visual Studio and VS Code
+  - [What the editor shows](ide/editor.md)
 - **[Limitations](limitations.md)**: what PGDT does not handle
