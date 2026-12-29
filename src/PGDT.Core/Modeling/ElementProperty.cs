@@ -31,7 +31,9 @@ public enum PropertyAbsence
     /// <summary>The Target must not have it either.</summary>
     Managed,
 
-    /// <summary>The project says nothing about it: whatever the Target has is right (ADR 0004).</summary>
+    /// <summary>
+    /// The project says nothing about it: whatever the Target has is right (ADR 0004). In a map, this is about each entry.
+    /// </summary>
     Unmanaged,
 }
 

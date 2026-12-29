@@ -1,0 +1,12 @@
+CREATE SCHEMA app AUTHORIZATION app_owner;
+CREATE TABLE app.t (id serial, n bigint GENERATED ALWAYS AS IDENTITY);
+CREATE VIEW app.v AS SELECT 1 AS a;
+CREATE SEQUENCE app.s;
+CREATE SEQUENCE app.owned OWNED BY app.t.n;
+CREATE DOMAIN app.d AS text;
+CREATE FUNCTION app.f() RETURNS int LANGUAGE sql AS 'SELECT 1';
+ALTER TABLE app.t OWNER TO app_owner;
+ALTER TABLE app.v OWNER TO app_owner;
+ALTER TABLE app.s OWNER TO app_owner;
+ALTER TYPE app.d OWNER TO app_owner;
+ALTER ROUTINE app.f OWNER TO app_owner;

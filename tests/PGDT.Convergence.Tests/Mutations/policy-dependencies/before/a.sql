@@ -1,0 +1,10 @@
+CREATE FUNCTION old_check(id int) RETURNS boolean LANGUAGE sql AS 'SELECT true';
+CREATE FUNCTION kept(id int) RETURNS boolean LANGUAGE sql AS 'SELECT true';
+CREATE TABLE t (id int, gone int, kind text);
+CREATE TABLE other (id int, v int);
+ALTER TABLE t ENABLE ROW LEVEL SECURITY;
+CREATE POLICY a ON t USING (old_check(id));
+CREATE POLICY b ON t USING (gone > 0 AND id > 0);
+CREATE POLICY c ON t USING (kind = 'x');
+CREATE POLICY d ON t USING (id IN (SELECT v FROM other));
+CREATE POLICY e ON t USING (kept(id));

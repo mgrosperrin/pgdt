@@ -87,6 +87,13 @@ public class RenameTests(PostgresFixture postgres)
         CREATE TRIGGER of_log AFTER UPDATE OF note ON app.log FOR EACH ROW WHEN (new.day > old.day) EXECUTE FUNCTION app.touched();
         ALTER TABLE app.parent DISABLE TRIGGER touch;
         COMMENT ON TRIGGER touch ON app.parent IS 't';
+        ALTER TABLE app.parent ENABLE ROW LEVEL SECURITY;
+        CREATE POLICY "by code" ON app.parent TO app_reader USING (parent.code <> 'x' AND app.parent.mood = 'fine' AND id IN (SELECT c.parent FROM app.child c WHERE c.n > parent.id));
+        CREATE POLICY by_row ON app.parent FOR INSERT WITH CHECK (parent IS NOT NULL AND app.twice(id) > (SELECT count(*) FROM app.log parent WHERE parent.note = app.parent.code));
+        COMMENT ON POLICY by_row ON app.parent IS 'p';
+        ALTER TABLE app.calls OWNER TO app_owner;
+        GRANT SELECT, UPDATE (code) ON app.parent TO app_reader;
+        ALTER DEFAULT PRIVILEGES FOR ROLE app_owner IN SCHEMA app GRANT SELECT ON TABLES TO app_reader;
         COMMENT ON FUNCTION app.twice(app.positive) IS 'f';
         COMMENT ON PROCEDURE app.add_child IS 'p';
         COMMENT ON VIEW app.people IS 'v';
@@ -136,6 +143,7 @@ public class RenameTests(PostgresFixture postgres)
             ("function:app.touched()", "function:app.new()"),
             ("function:app.touched()", "function:other.touched()"),
             ("trigger:app.parent.touch", "trigger:app.parent.\"New name\""),
+            ("policy:app.parent.\"by code\"", "policy:app.parent.new"),
             ("trigger:app.child.linked", "trigger:app.child.new"),
             ("trigger:app.people.of_people", "trigger:app.people.new"),
             ("trigger:app.log.of_log", "trigger:app.log.new"),

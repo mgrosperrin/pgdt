@@ -62,6 +62,10 @@ public static class ModelComparer
                 // The Package of the Target only refers to it, so it is not for this Package to change it.
                 provided.Add(Describe(element, other.Name, match));
             }
+            else if (!hasMatch && !kinds.Get(element.Id.Kind).CountsAlone(element, isInSource: true, context))
+            {
+                // Nothing to do for it.
+            }
             else if (!hasMatch && kinds.Get(element.Id.Kind).IsAsCreated(element)
                 && (IsBrought(element) || (context.IsTargetProject && kinds.Get(element.Id.Kind).IsInNewDatabase(element.Id))))
             {
@@ -75,7 +79,7 @@ public static class ModelComparer
 
         foreach (var (id, element) in targets)
         {
-            if (!filter.IncludesUnknown(id))
+            if (!filter.IncludesUnknown(id) || !kinds.Get(id.Kind).CountsAlone(element, isInSource: false, context))
             {
                 continue;
             }

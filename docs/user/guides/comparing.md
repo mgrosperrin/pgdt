@@ -50,6 +50,9 @@ A project does not have to say everything. When it does not say the version of a
 | `--exclude-object-types extension` | Not these types of objects. The names are those of the [JSON output](../reference/output-formats.md), before the colon in `extension:citext` |
 | `--exclude-objects "app.tmp_*,audit.*"` | Not the objects with these names. `*` replaces any text, `?` one character. Capitals count, and quotes are not needed |
 | `--ignore-comments` | Not the comments |
+| `--ignore-owner` | Not the owners |
+| `--ignore-privileges` | Not the [privileges](../objects/security.md) |
+| `--drop-privileges-not-in-source` | Also the privileges that the source does not say |
 
 ## What PGDT cannot tell
 

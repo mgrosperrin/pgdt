@@ -90,4 +90,4 @@ A column that goes takes the sequence that belongs to it.
 In a script, these are errors ([PGDT1021](../diagnostics/PGDT1021.md)). In a database, you get a warning ([PGDT0014](../diagnostics/PGDT0014.md), [PGDT0018](../diagnostics/PGDT0018.md)):
 
 - typed tables (`CREATE TABLE ... OF type`);
-- row level security, options of a column (`SET (n_distinct = ...)`) and the comment of a `NOT NULL`.
+- options of a column (`SET (n_distinct = ...)`) and the comment of a `NOT NULL`.

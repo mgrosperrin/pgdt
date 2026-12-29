@@ -86,7 +86,7 @@ One change is not seen: `pg_typeof(a::integer)` instead of `pg_typeof(a)`, when 
 
 A view has no rows, so nothing is lost. The rows of a materialized view are computed again when it is created. During this time nobody can read it, and in one transaction the locks stay until the end of the deployment. With [`populateMaterializedViews`](../reference/publish-profile.md) set to `false`, or `--populate-materialized-views=false`, it is created empty: nobody can read it until you run `REFRESH MATERIALIZED VIEW`.
 
-A view that is dropped and created again belongs to the role that deploys, and loses its rights (`GRANT`): give them in a [post-deployment script](../guides/deploying.md).
+A view that is dropped and created again keeps its [owner and its privileges](security.md), unless the project says something else.
 
 ## Renames
 

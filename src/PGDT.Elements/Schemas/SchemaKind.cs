@@ -3,6 +3,7 @@ using PGDT.Core.Diagnostics;
 using PGDT.Core.Kinds;
 using PGDT.Core.Messages;
 using PGDT.Core.Modeling;
+using PGDT.Elements.Security;
 using PGDT.Parsing;
 using PgSqlParser;
 
@@ -147,7 +148,7 @@ public sealed class SchemaKind : IElementKind, IStatementBinder, IElementValidat
             context.Diagnostics.Add(new(NestedObjects, context.Locate(statement.Span), SchemaMessages.PGDT1017()));
         }
 
-        var owner = create.Authrole is null ? null : OwnerFacet.NameOf(create.Authrole, statement, context);
+        var owner = create.Authrole is null ? null : RoleNames.Read(create.Authrole, acceptsPublic: false, statement, context);
         var name = create.Schemaname.Length > 0 ? create.Schemaname : owner;
         if (name is not null)
         {

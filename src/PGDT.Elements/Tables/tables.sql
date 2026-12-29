@@ -2,8 +2,7 @@
 SELECT 'pg_catalog.pg_class'::pg_catalog.regclass::pg_catalog.oid, c.oid, n.nspname, c.relname,
        pg_catalog.obj_description(c.oid, 'pg_class'),
        pg_catalog.array_remove(ARRAY[
-           CASE WHEN c.reloftype <> 0 THEN 'OF' END,
-           CASE WHEN c.relrowsecurity OR c.relforcerowsecurity THEN 'ROW LEVEL SECURITY' END], NULL),
+           CASE WHEN c.reloftype <> 0 THEN 'OF' END], NULL),
        COALESCE(c.reloptions, '{}') || COALESCE((SELECT pg_catalog.array_agg('toast.' || o) FROM pg_catalog.unnest(t.reloptions) o), '{}'),
        CASE WHEN m.amname <> 'heap' THEN m.amname END,
        CASE WHEN c.reltablespace <> 0 THEN s.spcname WHEN ds.spcname <> 'pg_default' THEN ds.spcname END,

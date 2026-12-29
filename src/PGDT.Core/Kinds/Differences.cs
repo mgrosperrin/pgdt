@@ -215,7 +215,7 @@ public sealed class ComparisonContext : KindContext
     public bool IsTargetProject { get; init; }
 
     /// <summary>Whether the options say not to compare a property.</summary>
-    internal bool IsIgnored(ElementProperty property) => _ignored.Contains(property);
+    public bool IsIgnored(ElementProperty property) => _ignored.Contains(property);
 }
 
 /// <summary>Compares one element of the Source with its counterpart, children included.</summary>

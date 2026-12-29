@@ -95,6 +95,21 @@
       "type": "boolean",
       "default": false,
       "description": "Do not look at comments."
+    },
+    "dropPrivilegesNotInSource": {
+      "type": "boolean",
+      "default": false,
+      "description": "Take back the privileges (GRANT) that the project does not give."
+    },
+    "ignoreOwner": {
+      "type": "boolean",
+      "default": false,
+      "description": "Do not look at the owners of objects."
+    },
+    "ignorePrivileges": {
+      "type": "boolean",
+      "default": false,
+      "description": "Do not look at privileges (GRANT and REVOKE)."
     }
   }
 }

@@ -33,6 +33,7 @@ PGDT is in early development: no version is released yet. The pages below are ad
   - [Views and materialized views](objects/views.md)
   - [Functions and procedures](objects/routines.md)
   - [Triggers](objects/triggers.md)
+  - [Owners, privileges and policies](objects/security.md)
 - **[Diagnostics](diagnostics/index.md)**: one page per `PGDT####` code
 - **IDEs**: Visual Studio and VS Code
 - **[Limitations](limitations.md)**: what PGDT does not handle

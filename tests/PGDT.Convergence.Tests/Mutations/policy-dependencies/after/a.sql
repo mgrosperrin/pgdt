@@ -1,0 +1,10 @@
+CREATE FUNCTION new_check(id int) RETURNS boolean LANGUAGE sql AS 'SELECT true';
+CREATE FUNCTION kept(id int, more int DEFAULT 1) RETURNS boolean LANGUAGE sql AS 'SELECT true';
+CREATE TABLE t (id int, kind varchar(20));
+CREATE TABLE other (id int, v bigint);
+ALTER TABLE t ENABLE ROW LEVEL SECURITY;
+CREATE POLICY a ON t USING (new_check(id));
+CREATE POLICY b ON t USING (id > 0);
+CREATE POLICY c ON t USING (kind = 'x');
+CREATE POLICY d ON t USING (id IN (SELECT v FROM other));
+CREATE POLICY e ON t USING (kept(id));

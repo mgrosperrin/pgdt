@@ -86,7 +86,7 @@ When PostgreSQL cannot change a type, the deployment:
 
 The four steps are always in one transaction, unless you deploy with the transaction mode `none`. In this mode, a deployment that stops in the middle leaves `name_pgdt`, and you must finish or undo the replacement yourself.
 
-The new version belongs to the role that deploys, and the rights (`GRANT`) of the old one are lost: give them again in a [post-deployment script](../guides/deploying.md#your-own-scripts).
+The new version has the [owner and the privileges](security.md) of the old one, unless the project says something else.
 
 A value is converted by its text. The attributes of a composite type keep their values by their names, also in an array or inside another type. When a value goes from an enumeration, PGDT looks for the rows that have it. When it cannot know whether the values have a place in the new version, it stops if there are any: see [data that would be destroyed](../guides/deploying.md#data-that-would-be-destroyed).
 

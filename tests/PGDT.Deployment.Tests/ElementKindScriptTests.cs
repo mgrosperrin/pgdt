@@ -8,6 +8,7 @@ using PGDT.Elements;
 using PGDT.Elements.Indexes;
 using PGDT.Elements.Routines;
 using PGDT.Elements.Schemas;
+using PGDT.Elements.Security;
 using PGDT.Elements.Sequences;
 using PGDT.Elements.Tables;
 using PGDT.Elements.Triggers;
@@ -247,6 +248,33 @@ public sealed class ElementKindScriptTests
         Snapshot.Sql(Script(Source, Target, (TriggerKind.IdOf(new("public", "t"), "old_name"), TriggerKind.IdOf(new("public", "t"), "new_name"))));
     }
 
+    [Fact]
+    public void Security()
+    {
+        const string Common = """
+            CREATE SCHEMA app; CREATE TYPE app.mood AS ENUM ('sad'); CREATE DOMAIN app.d AS int; CREATE SEQUENCE app.s; CREATE VIEW app.v AS SELECT 1 AS a; CREATE MATERIALIZED VIEW app.mv AS SELECT 1 AS a;
+            CREATE FUNCTION app.f(a int) RETURNS int LANGUAGE sql AS 'SELECT 1'; CREATE PROCEDURE app.p() LANGUAGE sql AS 'SELECT 1';
+            CREATE TABLE app.t (id int, "Name" text);
+            """;
+        const string Source = Common + """
+            CREATE SCHEMA added AUTHORIZATION "app owner"; ALTER SCHEMA app OWNER TO bob; ALTER TYPE app.mood OWNER TO bob; ALTER DOMAIN app.d OWNER TO bob; ALTER SEQUENCE app.s OWNER TO bob;
+            ALTER VIEW app.v OWNER TO bob; ALTER MATERIALIZED VIEW app.mv OWNER TO bob; ALTER FUNCTION app.f(int) OWNER TO bob; ALTER PROCEDURE app.p() OWNER TO bob; ALTER TABLE app.t OWNER TO "app owner";
+            GRANT USAGE ON SCHEMA app TO reader, PUBLIC; GRANT ALL ON app.t TO writer; GRANT SELECT ON app.t TO reader WITH GRANT OPTION; GRANT SELECT ON app.v TO reader; REVOKE EXECUTE ON FUNCTION app.f(int) FROM PUBLIC;
+            GRANT SELECT ("Name", id), UPDATE ("Name") ON app.t TO bob; REVOKE USAGE ON DOMAIN app.d FROM PUBLIC; REVOKE DELETE ON app.t FROM old;
+            ALTER DEFAULT PRIVILEGES FOR ROLE bob IN SCHEMA app GRANT SELECT ON TABLES TO reader; ALTER DEFAULT PRIVILEGES FOR ROLE bob REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC;
+            ALTER TABLE app.t ENABLE ROW LEVEL SECURITY, FORCE ROW LEVEL SECURITY;
+            CREATE POLICY "Added" ON app.t AS RESTRICTIVE FOR UPDATE TO reader, bob USING ("Name" = 'it''s') WITH CHECK (id > 0); COMMENT ON POLICY "Added" ON app.t IS 'x';
+            CREATE POLICY changed ON app.t TO bob USING (id > 1); CREATE POLICY again ON app.t FOR DELETE USING (true); CREATE POLICY new_name ON app.t USING (true);
+            """;
+        const string Target = Common + """
+            GRANT SELECT, DELETE ON app.t TO old; GRANT SELECT ON app.t TO reader;
+            ALTER TABLE app.t ENABLE ROW LEVEL SECURITY;
+            CREATE POLICY changed ON app.t USING (id > 0); CREATE POLICY again ON app.t FOR SELECT USING (true); CREATE POLICY old_name ON app.t USING (true); CREATE POLICY dropped ON app.t USING (true);
+            """;
+
+        Snapshot.Sql(Script(Source, Target, (PolicyKind.IdOf(new("app", "t"), "old_name"), PolicyKind.IdOf(new("app", "t"), "new_name"))));
+    }
+
     private static string Script(string source, string target, params (ElementId From, ElementId To)[] renames) => Script(source, target, options => options, renames);
 
     private static string Script(string source, string target, Func<OptionSet, OptionSet> configure, params (ElementId From, ElementId To)[] renames)
@@ -263,7 +291,7 @@ public sealed class ElementKindScriptTests
     private static Model Compile(string script)
     {
         var extensions = CatalogPacks.Extensions(18).Where(name => name != CatalogPacks.DefaultExtension).Select(name => ReferencedExtension.BuiltIn(18, name)!);
-        return ProjectCompilation.Create(ElementKinds.All, new ProjectOptions { PostgresVersion = 18 }, extensions)
+        return ProjectCompilation.Create(ElementKinds.All, new ProjectOptions { PostgresVersion = 18, Roles = ["app owner", "bob", "old", "reader", "writer"] }, extensions)
             .WithAddedFiles([KeyValuePair.Create("a.sql", SourceText.From(script))]).GetResult(TestContext.Current.CancellationToken).Model;
     }
 }

@@ -55,7 +55,7 @@ internal sealed class OperationOrdering
         var gone = removal.Select((id, rank) => (id, rank)).ToDictionary(item => item.id, item => item.rank);
         var ranks = _operations.Select((operation, place) => operation.Kind == OperationKind.Drop
             ? (operation.NonTransactional, 0, gone.GetValueOrDefault(_context.Target.TopLevelOf(operation.Element)), place)
-            : (operation.NonTransactional, 1, made.GetValueOrDefault(_context.Source.TopLevelOf(operation.Element)), place)).ToArray();
+            : (operation.NonTransactional, _kinds.Get(operation.Element.Kind).AffectsNewElements ? 1 : 2, made.GetValueOrDefault(_context.Source.TopLevelOf(operation.Element)), place)).ToArray();
 
         // A soft dependency, such as a table in the body of a function, is only a preference.
         var order = Sort([.. _hard, .. _soft], ranks) ?? Sort(_hard, ranks);

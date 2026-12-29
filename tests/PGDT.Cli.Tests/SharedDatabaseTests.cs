@@ -26,6 +26,10 @@ public sealed class SharedDatabaseTests(PostgresFixture postgres) : IDisposable
         CREATE PROCEDURE shell.clean() LANGUAGE sql AS 'DELETE FROM shell.events';
         CREATE VIEW shell.active AS SELECT id, name FROM shell.users WHERE state = 'on';
         CREATE MATERIALIZED VIEW shell.totals AS SELECT state, count(*) AS count FROM shell.users GROUP BY state;
+        ALTER TABLE shell.events_shell OWNER TO app_owner;
+        GRANT USAGE ON SCHEMA shell TO app_reader; GRANT SELECT ON shell.users TO app_reader; GRANT SELECT (id) ON shell.active TO app_writer; REVOKE EXECUTE ON FUNCTION shell.label_of(integer) FROM PUBLIC;
+        ALTER DEFAULT PRIVILEGES FOR ROLE app_owner IN SCHEMA shell GRANT SELECT ON TABLES TO app_reader; ALTER DEFAULT PRIVILEGES FOR ROLE app_owner REVOKE USAGE ON TYPES FROM PUBLIC;
+        ALTER TABLE shell.users ENABLE ROW LEVEL SECURITY; CREATE POLICY own ON shell.users USING (code = current_user);
         """;
 
     private const string Billing = """
@@ -57,6 +61,8 @@ public sealed class SharedDatabaseTests(PostgresFixture postgres) : IDisposable
         $$;
         CREATE TRIGGER check_owner BEFORE INSERT ON billing.invoices FOR EACH ROW EXECUTE FUNCTION billing.check_owner();
         CREATE VIEW billing.users AS SELECT * FROM shell.users;
+        GRANT USAGE ON SCHEMA billing TO app_reader; ALTER TABLE billing.invoices OWNER TO app_owner; GRANT SELECT ON billing.invoices TO app_reader;
+        ALTER TABLE billing.invoices ENABLE ROW LEVEL SECURITY; CREATE POLICY mine ON billing.invoices USING (owner IN (SELECT id FROM shell.users) AND shell.label_of(owner) = current_user);
         CREATE VIEW billing.owners AS SELECT i.id, a.name, t.count FROM billing.invoices i JOIN shell.active a ON i.owner = a.id LEFT JOIN shell.totals t ON t.state = i.state;
         """;
 
@@ -278,6 +284,11 @@ public sealed class SharedDatabaseTests(PostgresFixture postgres) : IDisposable
     [InlineData("CREATE TABLE shell.mine (id int);", "error PGDT3019: shell.mine cannot be in the schema shell, which belongs to the package Shell.")]
     [InlineData("CREATE SEQUENCE shell.mine;", "error PGDT3019: ")]
     [InlineData("CREATE TYPE shell.mine AS ENUM ('a');", "error PGDT3019: ")]
+    [InlineData("ALTER DEFAULT PRIVILEGES FOR ROLE app_owner IN SCHEMA shell GRANT SELECT ON TABLES TO app_reader;", "error PGDT3019: ")]
+    [InlineData("ALTER DEFAULT PRIVILEGES FOR ROLE app_owner GRANT SELECT ON TABLES TO app_reader;", null)]
+    [InlineData("GRANT SELECT ON shell.users TO app_reader;", "error PGDT3010: ")]
+    [InlineData("ALTER TABLE shell.users OWNER TO app_owner;", "error PGDT3010: ")]
+    [InlineData("ALTER TABLE shell.users ENABLE ROW LEVEL SECURITY; CREATE POLICY mine ON shell.users USING (id > 0);", "error PGDT3010: ")]
     [InlineData("CREATE SCHEMA mine; CREATE TABLE mine.t (id int); CREATE INDEX i ON mine.t (id);", null)]
     [InlineData("CREATE TABLE public.mine (id serial);", null)]
     public void A_schema_has_one_owner(string script, string? expected)
@@ -363,7 +374,7 @@ public sealed class SharedDatabaseTests(PostgresFixture postgres) : IDisposable
                 ["path"] = $"{reference}.pgpac",
                 ["mode"] = written.EndsWith('+') ? "merge" : "external",
                 ["nuGetId"] = _nuGetIds.GetValueOrDefault(reference),
-            }).Append(new() { ["kind"] = "extension", ["name"] = "citext" }),
+            }).Append(new() { ["kind"] = "extension", ["name"] = "citext" }).Concat(PostgresFixture.Roles.Select(role => new Dictionary<string, string?> { ["kind"] = "role", ["name"] = role })),
         }));
         return Run("compile", "--manifest", $"{name}.build.json").Error;
     }

@@ -57,7 +57,7 @@ internal static class Oracle
         // With all the extensions that PGDT describes.
         static CompilationResult Compile(int version, string script) => ProjectCompilation
             .Create(
-                ElementKinds.All, new Core.Options.ProjectOptions { PostgresVersion = version },
+                ElementKinds.All, new Core.Options.ProjectOptions { PostgresVersion = version, Roles = [.. PostgresFixture.Roles] },
                 CatalogPacks.Extensions(version).Where(name => name != CatalogPacks.DefaultExtension).Select(name => ReferencedExtension.BuiltIn(version, name)!))
             .WithAddedFiles([KeyValuePair.Create("1.sql", SourceText.From(script))]).GetResult(TestContext.Current.CancellationToken);
 

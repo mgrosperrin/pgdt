@@ -97,6 +97,13 @@ internal sealed class Assembler(CompilationSettings settings, DiagnosticBag diag
 
             if (_names.GetValueOrDefault(Key(id))?.Find(other => other.Id.Signature == id.Signature) is { } first)
             {
+                if (first.Provider is null && _kinds.Get(id.Kind).HasSeveralDefinitions)
+                {
+                    first.IsChanged = true;
+                    Merge(first.Builder, definition.ToBuilder().WithId(first.Id).Build());
+                    continue;
+                }
+
                 if (first.Provider is null || !settings.Packages.IsBroughtByExtension(first.Id))
                 {
                     ReportDuplicate(definition, first.Origin, first.Provider);
@@ -394,9 +401,22 @@ internal sealed class Assembler(CompilationSettings settings, DiagnosticBag diag
         bool IsSource(Slot slot) => slot.Provider is null && _kinds.Get(slot.Id.Kind) is IImplicitElementSource;
     }
 
+    private void Merge(ElementBuilder element, Element other)
+    {
+        foreach (var name in element.Merge(other))
+        {
+            var property = _kinds.PartsOf(element.Id.Kind).SelectMany(part => part.Properties).Append(ElementProperty.Comment)
+                .FirstOrDefault(property => property.Name == name);
+            diagnostics.Add(new(CompilationDiagnostics.Conflict, other.Origin,
+                CompilationMessages.PGDT2004(property is null ? name : property.DisplayName, element.Id)));
+        }
+    }
+
     private void Complete(Element supplement, ElementTarget target)
     {
-        if (!TryFind(target, out var slot, out var element))
+        // ALTER TABLE can name an index, which has no owner of its own.
+        if (!TryFind(target, out var slot, out var element)
+            || supplement.Values.Keys.Any(name => !_kinds.PartsOf(element.Id.Kind).SelectMany(part => part.Properties).Any(property => property.Name == name)))
         {
             ReportUnknown(supplement, target);
             return;
@@ -408,13 +428,7 @@ internal sealed class Assembler(CompilationSettings settings, DiagnosticBag diag
         }
 
         slot.IsChanged = true;
-        foreach (var name in element.Merge(supplement.ToBuilder().WithId(element.Id).Build()))
-        {
-            var property = _kinds.PartsOf(element.Id.Kind).SelectMany(part => part.Properties).Append(ElementProperty.Comment)
-                .FirstOrDefault(property => property.Name == name);
-            diagnostics.Add(new(CompilationDiagnostics.Conflict, supplement.Origin,
-                CompilationMessages.PGDT2004(property is null ? name : property.DisplayName, element.Id)));
-        }
+        Merge(element, supplement.ToBuilder().WithId(element.Id).Build());
     }
 
     private bool TryFind(ElementTarget target, [NotNullWhen(true)] out Slot? slot, [NotNullWhen(true)] out ElementBuilder? element)

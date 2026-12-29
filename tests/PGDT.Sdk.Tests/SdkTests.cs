@@ -97,10 +97,12 @@ public partial class SdkTests(SdkFixture sdk)
     [InlineData("<PostgresVersion>12</PostgresVersion>", "", "error PGDT0003: The build manifest cannot be used. properties.postgresVersion cannot be 12.")]
     [InlineData("", """<ArtifactReference Include="a.pgpac" Mode="Copy" />""", "error PGDT0008: Mode cannot be Copy. Correct it in the project file.")]
     [InlineData("", """<ArtifactReference Include="a.pgpac" />""", "a.pgpac(1,1): error PGDT0001: The file cannot be read. It does not exist.")]
+    [InlineData("", """<RoleReference Include="app_owner" />""", "roles.sql(1,69): error PGDT2072: The project does not declare the role app_reader. Add <RoleReference Include=\"app_reader\" /> to the project file, or correct the name.")]
     [InlineData("", """<ExtensionReference Include="nothing" />""", "error PGDT3007: PGDT has no catalog pack of nothing for PostgreSQL 18.")]
     public async Task What_is_wrong_in_a_project_file_is_explained(string properties, string items, string expected)
     {
-        var (exitCode, output) = await new Workspace(sdk).Project("Shop.pgproj", properties, items).TryBuildAsync("Shop.pgproj");
+        var (exitCode, output) = await new Workspace(sdk).Project("Shop.pgproj", properties, items)
+            .File("roles.sql", items.Contains("RoleReference", StringComparison.Ordinal) ? "CREATE SCHEMA a AUTHORIZATION app_owner; GRANT USAGE ON SCHEMA a TO app_reader;" : "").TryBuildAsync("Shop.pgproj");
 
         exitCode.Should().Be(1);
         output.Should().Contain(expected).And.Contain("1 Error(s)");

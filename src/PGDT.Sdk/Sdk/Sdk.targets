@@ -98,6 +98,7 @@
       PostDeploymentScripts="@(PostDeploy)"
       Refactorlogs="@(Refactorlog)"
       Extensions="@(ExtensionReference)"
+      Roles="@(RoleReference)"
       Packages="@(PgdtPackage)" />
     <!-- The files of another version of the SDK can be older than the last build: its path says that it changed. -->
     <WriteLinesToFile File="$(PgdtCompilerCache)" Lines="$([System.IO.Path]::GetFullPath('$(PgdtCompiler)'))" Overwrite="true" WriteOnlyWhenDifferent="true" />

@@ -95,6 +95,12 @@ Every problem that PGDT reports has a code. The first digit tells what it is abo
 | [PGDT1053](PGDT1053.md) | error | A clause of a function has a wrong value |
 | [PGDT1054](PGDT1054.md) | error | The syntax of a body is wrong |
 | [PGDT1055](PGDT1055.md) | error | Two clauses of a trigger that do not go together |
+| [PGDT1056](PGDT1056.md) | error | A privilege that this object does not have |
+| [PGDT1057](PGDT1057.md) | error | The right to give a privilege, for every role |
+| [PGDT1058](PGDT1058.md) | error | Default privileges without a role |
+| [PGDT1059](PGDT1059.md) | error | Default privileges in a schema, for what is not in a schema |
+| [PGDT1060](PGDT1060.md) | error | Default privileges that take nothing |
+| [PGDT1061](PGDT1061.md) | error | A condition that the command of a policy does not have |
 | [PGDT2001](PGDT2001.md) | error | A name is too long |
 | [PGDT2002](PGDT2002.md) | error | An object is defined twice |
 | [PGDT2003](PGDT2003.md) | error | A statement is about an object that is not in the project |
@@ -166,6 +172,10 @@ Every problem that PGDT reports has a code. The first digit tells what it is abo
 | [PGDT2069](PGDT2069.md) | error | A partition already gets this trigger from its table |
 | [PGDT2070](PGDT2070.md) | error | The condition of a trigger uses a value that does not exist |
 | [PGDT2071](PGDT2071.md) | warning | A name is both a column and a variable |
+| [PGDT2072](PGDT2072.md) | error | A role that the project does not declare |
+| [PGDT2073](PGDT2073.md) | error | An owner for the sequence of a column |
+| [PGDT2074](PGDT2074.md) | warning | A policy that does nothing |
+| [PGDT2075](PGDT2075.md) | warning | A policy that reads its own table |
 | [PGDT3001](PGDT3001.md) | error | An extension is not referenced |
 | [PGDT3002](PGDT3002.md) | warning | Another version of an extension |
 | [PGDT3003](PGDT3003.md) | error | An extension needs another |

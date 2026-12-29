@@ -14,6 +14,7 @@ Some elements without a match are not Differences:
 | Implied by an element that is itself new, and as this one makes it (`IElementKind.IsAsCreated`) | The Difference about that element says enough |
 | `IElementKind.IsInNewDatabase` (`public`, `plpgsql`), only in the Target, when the Source is a project | A project does not have to say it |
 | The same, only in the Source, when the Target is a project and `IElementKind.IsAsCreated` | See below |
+| `IElementKind.CountsAlone` is `false` | It says what is usual, or the project does not have to say it: default privileges ([ADR 0020](../adr/0020-privileges-are-compared-entry-by-entry.md)) |
 
 **`isSourceDatabase` and `isTargetDatabase`** tell what each side is. A database compared with a Package (`ComparisonContext.IsTargetProject`) shows what someone changed by hand. A database has a value for everything, and a project does not: an unmanaged property that the Target does not have is then equal. Between two Packages this rule is off, because a value that a new version adds is worth showing.
 

@@ -138,6 +138,12 @@ public sealed record Operation(ElementId Element, OperationKind Kind, string Sql
     public bool JoinsNext { get; init; }
 
     /// <summary>
+    /// The table that shows its rows to more or fewer roles with it. All such operations of one table are in one transaction,
+    /// even when each has its own: a deployment that stops in the middle must not show rows that both versions hide.
+    /// </summary>
+    public ElementId? Protects { get; init; }
+
+    /// <summary>
     /// Whether it concerns every project of the database, whatever the schema: PostgreSQL has an extension only once, and
     /// moving it breaks what calls it by its old name. It does not run when the Target has objects that the Source does
     /// not know, because they can belong to another project (ADR 0011).
@@ -201,6 +207,9 @@ public interface IElementPlanner : IElementPart
     /// fail, <see cref="Plan"/> is called for it before its parent.
     /// </summary>
     bool IsDroppedWithParent(Element child) => true;
+
+    /// <summary>For a facet: whether it is asked about each element that is created, even without any of its properties.</summary>
+    bool CompletesEveryElement => false;
 
     /// <summary>
     /// Whether PostgreSQL cannot make a change in place, so that a new element must replace the old one. Called for the
@@ -336,7 +345,7 @@ public sealed class PlanningContext(ElementKindRegistry kinds, ComparisonContext
     {
         var creation = new Difference(DifferenceKind.Create, element, null, [], []);
         return kinds.PartsOf(element.Id.Kind).Skip(1)
-            .Where(facet => facet.Properties.Any(property => element.ValueOf(property) is not null))
+            .Where(facet => facet.Properties.Any(property => element.ValueOf(property) is not null) || (facet as IElementPlanner)?.CompletesEveryElement == true)
             .SelectMany(facet => PlannerOf(facet).Plan(creation, this))
             .Concat(element.Children.SelectMany(child => PlannerOf(kinds.Get(child.Id.Kind)) is var planner && planner.IsCreatedWithParent(child)
                 ? [.. planner.PlanCreatedWithParent(child, this), .. PlanAdditions(child)]
@@ -348,10 +357,18 @@ public sealed class PlanningContext(ElementKindRegistry kinds, ComparisonContext
     {
         foreach (var property in kinds.PartsOf(target.Id.Kind).SelectMany(part => part.Properties))
         {
-            if (property.Absence == PropertyAbsence.Unmanaged && !source.Values.ContainsKey(property.Name)
-                && target.ValueOf(property) is { } value)
+            if (property.Absence != PropertyAbsence.Unmanaged || target.ValueOf(property) is not { } value)
+            {
+                continue;
+            }
+
+            if (!source.Values.TryGetValue(property.Name, out var wanted))
             {
                 source.Values.Add(property.Name, value);
+            }
+            else if (wanted is PropertyValue.Map map && value is PropertyValue.Map current)
+            {
+                source.Values[property.Name] = new PropertyValue.Map(current.Entries.SetItems(map.Entries));
             }
         }
 

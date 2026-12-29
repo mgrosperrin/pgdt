@@ -76,7 +76,7 @@ PostgreSQL does not look into the bodies between quotes to know what a function 
 
 **Functions that call each other** have no right order. PGDT then creates the first one with `check_function_bodies = off`: PostgreSQL accepts it without a look. The build has already looked.
 
-A function that is dropped and created again belongs to the role that deploys, and loses its rights (`GRANT`): give them in a [post-deployment script](../guides/deploying.md). With `CREATE OR REPLACE`, it keeps them.
+A function that is dropped and created again keeps its [owner and its privileges](security.md), unless the project says something else.
 
 ## Not supported yet
 

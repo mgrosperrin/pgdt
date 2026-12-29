@@ -10,6 +10,7 @@ A database project is a `.pgproj` file, built by MSBuild with the SDK `PGDT.Sdk`
   </PropertyGroup>
   <ItemGroup>
     <ExtensionReference Include="pg_trgm" />
+    <RoleReference Include="shop_reader" />
     <PostDeploy Include="deployment/reference-data.sql" />
   </ItemGroup>
 </Project>
@@ -50,6 +51,7 @@ A database project is a `.pgproj` file, built by MSBuild with the SDK `PGDT.Sdk`
 | `PostDeploy` | | Scripts to run after each deployment, in the same way |
 | `Refactorlog` | `**/*.refactorlog.json` | The [renamed objects](refactorlog.md) |
 | `ExtensionReference` | | An extension of PostgreSQL that the project uses |
+| `RoleReference` | | A role that the scripts name. See [Roles](#roles) |
 | `ProjectReference` | | Another database project. It is built first |
 | `PackageReference` | | A NuGet package that contains a `.pgpac` file |
 | `ArtifactReference` | | A `.pgpac` file |
@@ -65,6 +67,14 @@ A file outside the folder of the project can be an item too: `<Build Include="..
 ```
 
 `Version` is checked against what PGDT knows. `Pack` is the path of a catalog pack, for an extension that PGDT does not have. See [extensions and catalogs](../guides/extensions-and-catalogs.md).
+
+### Roles
+
+```xml
+<RoleReference Include="app_owner;app_reader" />
+```
+
+A role belongs to the server, so no script creates it. The project declares each role that its scripts name, as an owner, in a `GRANT` or in a policy ([PGDT2072](../diagnostics/PGDT2072.md)). Write the name as PostgreSQL has it, without quotes: `Sales Team`. The roles whose names start with `pg_`, and `PUBLIC`, need no declaration. See [Owners, privileges and policies](../objects/security.md#roles).
 
 ### Other projects and packages
 

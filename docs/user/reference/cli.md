@@ -77,6 +77,9 @@ Says what is different between two structures. A side is a package, a project or
 | `--exclude-object-types <a,b>` | Does not compare these types of objects, such as `extension` |
 | `--exclude-objects <a,b>` | Does not compare these objects. `*` replaces any text, as in `app.tmp_*` |
 | `--ignore-comments` | Does not compare comments |
+| `--drop-privileges-not-in-source` | Also compares the [privileges](../objects/security.md#what-a-project-does-not-say-stays) that the source does not say |
+| `--ignore-owner` | Does not compare owners |
+| `--ignore-privileges` | Does not compare privileges |
 
 ## script, report and publish
 
