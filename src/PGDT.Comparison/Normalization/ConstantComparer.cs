@@ -18,6 +18,8 @@ public static partial class ConstantComparer
         ("microsecond", 0, 0, 1), ("millisecond", 0, 0, 1000), ("second", 0, 0, 1_000_000), ("sec", 0, 0, 1_000_000),
         ("minute", 0, 0, 60_000_000), ("min", 0, 0, 60_000_000), ("hour", 0, 0, 3_600_000_000), ("day", 0, 1, 0), ("week", 0, 7, 0),
         ("month", 1, 0, 0), ("mon", 1, 0, 0), ("year", 12, 0, 0),
+        ("us", 0, 0, 1), ("ms", 0, 0, 1000), ("s", 0, 0, 1_000_000), ("m", 0, 0, 60_000_000), ("h", 0, 0, 3_600_000_000), ("hr", 0, 0, 3_600_000_000),
+        ("d", 0, 1, 0), ("w", 0, 7, 0), ("y", 12, 0, 0), ("yr", 12, 0, 0),
     ];
 
     /// <summary>Which of two values comes first, for the types whose order never depends on a setting.</summary>

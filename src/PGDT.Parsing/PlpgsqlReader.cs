@@ -70,9 +70,10 @@ internal sealed partial class PlpgsqlReader
             error = secondError;
         }
 
-        var result = new PlpgsqlParseResult(body, [.. variables.Select(variable => variable with
+        var result = new PlpgsqlParseResult(body, reader._tokens, [.. variables.Select(variable => variable with
         {
             TypeSpan = body.ToScript(variable.TypeSpan),
+            BodySpan = variable.TypeSpan,
         })]);
         if (error is null)
         {
@@ -355,6 +356,10 @@ internal sealed partial class PlpgsqlReader
             var lastOfName = QualifiedName.LastToken(tokens, first);
             var last = lastOfName;
             var hasPercent = tokens.IsSymbol(Next(last), "%");
+            var name = NameOf(variable);
+
+            // The parser takes t%ROWTYPE and t.a%TYPE for scalars.
+            var isRow = hasPercent && (tokens.IsWord(Next(Next(last)), "rowtype") || UsesFieldsOf(name));
             last = hasPercent ? Next(Next(last)) : last;
             var hasModifier = !hasPercent && tokens.IsSymbol(Next(last), "(");
             last = hasModifier ? ClosingParenthesis(Next(last)) : last;
@@ -366,7 +371,6 @@ internal sealed partial class PlpgsqlReader
             }
 
             var span = SpanOf(first, last);
-            var name = NameOf(variable);
             if (found is not null)
             {
                 var wholeSpan = SpanOf(first, EndOfType(last));
@@ -376,14 +380,14 @@ internal sealed partial class PlpgsqlReader
             var isArray = last > beforeArray;
             var isQualified = lastOfName > first && !tokens.IsWord(first, "pg_catalog");
             if (hasPercent
-                ? !isArray
+                ? !isArray && !isRow
                 : !isQualified && !((guessScalars || isArray) && lastOfName == first
                     && IsUnknown(tokens.Source.GetText(SpanOf(first, lastOfName)))))
             {
                 return;
             }
 
-            var isScalar = isArray || hasModifier || (guessScalars && !UsesFieldsOf(name));
+            var isScalar = isArray || hasModifier || (guessScalars && !isRow && !UsesFieldsOf(name));
             Replace(span, types.Add(tokens.Source.GetText(span), isScalar));
         }
 
@@ -453,10 +457,12 @@ internal sealed partial class PlpgsqlReader
         return false;
     }
 
+    private string NameOf(int index) => NameOf(_tokens, index);
+
     /// <summary>A name as the parser gives it: folded unless it is quoted.</summary>
-    private string NameOf(int index)
+    internal static string NameOf(TokenList tokens, int index)
     {
-        var text = _tokens.TextOf(index);
+        var text = tokens.TextOf(index);
         return text[0] == '"'
             ? text[1..^1].ToString().Replace("\"\"", "\"", StringComparison.Ordinal)
             : IdentifierRules.Fold(text.ToString());

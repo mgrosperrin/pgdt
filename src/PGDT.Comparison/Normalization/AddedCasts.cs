@@ -446,8 +446,12 @@ internal sealed class AddedCasts(ExpressionTypes types)
                 return tree.Children.FirstOrDefault(child => child.Label == "op")?.Value switch
                 {
                     nameof(SQLValueFunctionOp.SvfopCurrentDate) => "date",
-                    nameof(SQLValueFunctionOp.SvfopCurrentTimestamp) => "timestamp with time zone",
-                    nameof(SQLValueFunctionOp.SvfopLocaltimestamp) => "timestamp without time zone",
+                    nameof(SQLValueFunctionOp.SvfopCurrentTime) or nameof(SQLValueFunctionOp.SvfopCurrentTimeN) => "time with time zone",
+                    nameof(SQLValueFunctionOp.SvfopCurrentTimestamp) or nameof(SQLValueFunctionOp.SvfopCurrentTimestampN) => "timestamp with time zone",
+                    nameof(SQLValueFunctionOp.SvfopLocaltime) or nameof(SQLValueFunctionOp.SvfopLocaltimeN) => "time without time zone",
+                    nameof(SQLValueFunctionOp.SvfopLocaltimestamp) or nameof(SQLValueFunctionOp.SvfopLocaltimestampN) => "timestamp without time zone",
+                    nameof(SQLValueFunctionOp.SvfopCurrentRole) or nameof(SQLValueFunctionOp.SvfopCurrentUser) or nameof(SQLValueFunctionOp.SvfopUser) or nameof(SQLValueFunctionOp.SvfopSessionUser)
+                        or nameof(SQLValueFunctionOp.SvfopCurrentCatalog) or nameof(SQLValueFunctionOp.SvfopCurrentSchema) => "name",
                     _ => null,
                 };
             case SqlTree.Column:

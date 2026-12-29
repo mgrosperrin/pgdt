@@ -4,12 +4,12 @@ What PGDT does not handle. This page grows with each feature.
 
 ## Objects
 
-Projects can contain [schemas and extensions](objects/schemas-extensions.md), [types and domains](objects/types.md), [sequences](objects/sequences.md) and [tables](objects/tables.md) with their [constraints](objects/constraints.md), [indexes](objects/indexes.md) and [partitions](objects/partitioning.md), [views](objects/views.md), and [functions and procedures](objects/routines.md). Statements about other objects are errors ([PGDT1016](diagnostics/PGDT1016.md)) until PGDT supports them.
+Projects can contain [schemas and extensions](objects/schemas-extensions.md), [types and domains](objects/types.md), [sequences](objects/sequences.md) and [tables](objects/tables.md) with their [constraints](objects/constraints.md), [indexes](objects/indexes.md) and [partitions](objects/partitioning.md), [views](objects/views.md), [functions and procedures](objects/routines.md), and [triggers](objects/triggers.md). Statements about other objects are errors ([PGDT1016](diagnostics/PGDT1016.md)) until PGDT supports them.
 
 PGDT finds most errors of a project, but only PostgreSQL finds them all. A build does not see:
 
 - an operator that does not exist for its types, such as the comparison of an enumeration with `'a'::text`, or of a domain on an enumeration with a value of this enumeration;
-- the tables, the columns and the functions that a [function in `plpgsql`](guides/function-bodies.md) uses;
+- some mistakes in a [function in `plpgsql`](guides/function-bodies.md#what-pgdt-does-not-see-in-plpgsql), such as those in the text that `EXECUTE` runs;
 - a value that an enumeration does not have when it is inside an array: `'{unknown}'::status[]`;
 - a text that its type refuses, such as `DEFAULT 'abc'` for an integer;
 - a value of a storage parameter that is out of its limits, such as `fillfactor = 5`;

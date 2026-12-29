@@ -32,6 +32,42 @@ public class RenameEngineTests
         .WithAddedFiles(files.Select((file, index) => KeyValuePair.Create(NameOf(index), SourceText.From(file))));
 
     [Fact, UnitTest]
+    public void The_types_of_variables_follow_and_the_rest_of_a_body_is_shown()
+    {
+        const string Table = "CREATE SCHEMA app; CREATE TABLE app.«t»u» (id int, a text);";
+        const string Body = """
+            CREATE FUNCTION app.f() RETURNS int LANGUAGE plpgsql AS $$
+            DECLARE r app.«t»u»; w app . «t»u»%ROWTYPE; x app.«t»u».a%TYPE; n int; s app.«t»u»[];
+            BEGIN SELECT * INTO r FROM app.t; RETURN r.id; END
+            $$;
+            """;
+
+        Reviews(Check("table:app.t", "table:app.u", Table, Body)).Should().Equal("b.sql(3,32)");
+        Reviews(Check("column:app.t.a", "column:app.t.b", "CREATE SCHEMA app; CREATE TABLE app.t (id int, «a»b» text);", """
+            CREATE FUNCTION app.f() RETURNS int LANGUAGE plpgsql AS 'DECLARE r app.t; x app.t.«a»b»%TYPE; BEGIN x := r.a; RETURN 1; END';
+            """)).Should().Equal("b.sql(1,104)");
+        Check("schema:app", "schema:new", "CREATE SCHEMA «app»new»; CREATE TYPE «app»new».e AS ENUM ('x');",
+            "CREATE FUNCTION public.f() RETURNS int LANGUAGE plpgsql AS 'DECLARE r «app»new».e := ''x''; BEGIN RETURN 1; END';");
+    }
+
+    [Fact, UnitTest]
+    public void The_columns_of_new_and_old_are_shown()
+    {
+        const string Functions = """
+            CREATE FUNCTION f() RETURNS trigger LANGUAGE plpgsql AS 'BEGIN new.a := OLD . "a"; RETURN new; END';
+            CREATE FUNCTION g() RETURNS trigger LANGUAGE plpgsql AS 'BEGIN new.a := 1; RETURN new; END';
+            """;
+        var result = Check(
+            "column:public.t.a", "column:public.t.b", "CREATE TABLE t (id int, «a»b» int); CREATE TABLE other (a int);", Functions,
+            "CREATE TRIGGER x BEFORE UPDATE ON t FOR EACH ROW EXECUTE FUNCTION f(); CREATE TRIGGER y BEFORE UPDATE ON other FOR EACH ROW EXECUTE FUNCTION g();");
+
+        // Only for the function that a trigger of the table calls.
+        Reviews(result).Should().Equal("b.sql(1,68)", "b.sql(1,80)");
+    }
+
+    private static IEnumerable<string> Reviews(RenameResult result) => result.Diagnostics.Select(diagnostic => diagnostic.Location!.ToString());
+
+    [Fact, UnitTest]
     public void A_table_has_another_name_everywhere()
     {
         var result = Check(

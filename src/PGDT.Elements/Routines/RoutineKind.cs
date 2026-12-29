@@ -10,7 +10,7 @@ using PgSqlParser;
 namespace PGDT.Elements.Routines;
 
 /// <summary>What functions and procedures share. Their id has the types of their input arguments.</summary>
-public abstract class RoutineKind : IStatementBinder, ISignatureResolver, IReferenceResolver, IPropertyComparer, IElementPlanner, IElementRenamer, INameRewriter
+public abstract class RoutineKind : IStatementBinder, ISignatureResolver, IReferenceResolver, IElementValidator, IPropertyComparer, IElementPlanner, IElementRenamer, INameRewriter
 {
     private protected RoutineKind(string id) => Id = id;
 
@@ -19,6 +19,14 @@ public abstract class RoutineKind : IStatementBinder, ISignatureResolver, IRefer
 
     /// <inheritdoc />
     public abstract Message DisplayName { get; }
+
+    /// <inheritdoc />
+    public void Validate(Element element, ValidationContext context)
+    {
+        ArgumentNullException.ThrowIfNull(element);
+        ArgumentNullException.ThrowIfNull(context);
+        TriggerRows.Validate(element, context);
+    }
 
     /// <inheritdoc />
     public string NameScope => RoutineDefinition.Scope;
@@ -131,11 +139,19 @@ public abstract class RoutineKind : IStatementBinder, ISignatureResolver, IRefer
             element.Set(RoutineDefinition.Body, null).Set(RoutineDefinition.SqlBody, element.Get(RoutineDefinition.ResolvedBody));
         }
 
-        // The search path has the names of schemas.
-        if (element.Get(RoutineDefinition.Settings) is var settings && settings.GetValueOrDefault(RoutineSettings.SearchPath) is PropertyValue.List path)
+        var settings = element.Get(RoutineDefinition.Settings);
+        if (element.Get(RoutineDefinition.DeclaredTypes) is { IsEmpty: false } types)
         {
-            element.Set(RoutineDefinition.Settings, settings.SetItem(RoutineSettings.SearchPath,
-                new PropertyValue.List([.. path.Items.Select(schema => new PropertyValue.Reference(new(SchemaKind.KindId, new QualifiedName(schema.ToString()!))))])));
+            // Another name only changes the types: they are compared with the settings, which nothing else calls like this.
+            settings = settings.SetItem("declared types", new PropertyValue.List([.. types.Select(type => new PropertyValue.Reference(type))]));
+            element.Set(RoutineDefinition.Body, element.Get(RoutineDefinition.ResolvedBody)).Set(RoutineDefinition.Settings, settings);
+        }
+
+        // The search path has the names of schemas.
+        if (settings.GetValueOrDefault(RoutineSettings.SearchPath) is PropertyValue.List path)
+        {
+            var schemas = new PropertyValue.List([.. path.Items.Select(schema => new PropertyValue.Reference(new(SchemaKind.KindId, new QualifiedName(schema.ToString()!))))]);
+            element.Set(RoutineDefinition.Settings, settings.SetItem(RoutineSettings.SearchPath, schemas));
         }
     }
 

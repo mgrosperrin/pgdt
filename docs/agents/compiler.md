@@ -68,6 +68,7 @@ The references of the project are in the service `ReferencedExtensions`.
   "properties": {
     "postgresVersion": 18,
     "searchPath": ["public"],
+    "checkPlpgsqlBodies": true,
     "treatWarningsAsErrors": false,
     "warningsAsErrors": [],
     "noWarn": ["PGDT1012"]

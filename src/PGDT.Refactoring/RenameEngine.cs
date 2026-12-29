@@ -45,6 +45,7 @@ public sealed partial class RenameEngine
     private readonly ElementId _renamed;
     private readonly HashSet<NameChange> _changes = [];
     private readonly Dictionary<Place, Candidate> _candidates = [];
+    private readonly Dictionary<Place, ImmutableArray<TextSpan>> _declaredTypes = [];
     private ProjectCompilation _current;
 
     private RenameEngine(ElementKindRegistry kinds, ProjectCompilation project, Model model, Model expected, IReadOnlyDictionary<ElementId, ElementId> newIds, ElementId renamed, bool isPart, CancellationToken cancellationToken)
@@ -580,9 +581,23 @@ public sealed partial class RenameEngine
                 AddCandidates(change, place, script.Tokens, statement.Span, body: null);
 
                 // The body of a function is a text for the parser.
-                if (RoutineText.Find(statement) is { IsExact: true, Language: "sql" } body)
+                var body = RoutineText.Find(statement);
+                if (body is { IsExact: true, Language: "sql" })
                 {
                     AddCandidates(change, place, PostgresSqlParser.Instance.Scan(SourceText.From(body.Content)), new(0, body.Content.Length), body);
+                }
+                else if (body is { IsExact: true, Language: "plpgsql" })
+                {
+                    // PostgreSQL only looks at the types of the variables: a wrong one is an error, and all the rest is for the user.
+                    if (!_declaredTypes.TryGetValue(place, out var types))
+                    {
+                        _declaredTypes.Add(place, types = [.. PostgresSqlParser.Instance.ParsePlpgsql(statement).Variables.Select(variable => variable.BodySpan)]);
+                    }
+
+                    foreach (var type in types)
+                    {
+                        AddCandidates(change, place, PostgresSqlParser.Instance.Scan(SourceText.From(body.Content)), type, body);
+                    }
                 }
             }
         }
@@ -621,6 +636,12 @@ public sealed partial class RenameEngine
         // Many things can be called id: then only where the name of the table is too, in the text or in its statement.
         var owner = from.Name.Parts.Length > 2 ? WordOf(from.Name.Parts[^2]) : null;
         var isPart = _kinds.FindPart(from.Kind) is not null;
+
+        // The functions of the triggers of a table only say NEW and OLD.
+        var row = owner is null ? null : new Regex($"""(?<![\w$])(?:NEW|OLD)\s*\)?\s*\.\s*"?{Regex.Escape(from.Name.Name)}(?![\w$])""", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, TimeSpan.FromSeconds(5));
+        var model = _original.GetResult(_cancellationToken).Model;
+        var usedByTable = model.Find(model.TopLevelOf(from))?.SelfAndDescendants().SelectMany(part => model.Dependencies.DependenciesOf(part.Id)).Select(dependency => model.Find(dependency.DependsOn))
+            .OfType<Element>().Where(element => element is { Origin: not null, Provider: null }).Select(element => StatementAt(element.Origin!.Path, element.Origin.Span.Start)).ToHashSet() ?? [];
         var done = edits.Select(edit => (edit.Path, edit.Span)).ToHashSet();
         foreach (var (path, script) in _scripts)
         {
@@ -662,10 +683,12 @@ public sealed partial class RenameEngine
         IEnumerable<Diagnostic> FindIn(string path, SourceText text, TextSpan span, TextSpan? around)
         {
             var part = text.GetText(span);
-            return around is { } context && owner?.IsMatch(text.GetText(context)) == false ? []
+            return around is { } context && owner?.IsMatch(text.GetText(context)) == false && !IsRow(path, text.GetText(context), context.Start) ? []
                 : name.Matches(part).Select(match => new TextSpan(span.Start + match.Index, match.Length)).Where(match => !done.Contains((path, match)))
                     .Select(match => new Diagnostic(ToReview, SourceLocation.Create(path, text, match), RefactoringMessages.PGDT3018(from)));
         }
+
+        bool IsRow(string path, string text, int start) => row?.IsMatch(text) == true && _scripts.ContainsKey(path) && usedByTable.Contains(StatementAt(path, start));
 
         static Regex WordOf(string name) => new($@"(?<![\w$]){Regex.Escape(name)}(?![\w$])", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, TimeSpan.FromSeconds(5));
     }

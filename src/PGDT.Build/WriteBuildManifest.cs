@@ -43,6 +43,9 @@ public sealed class WriteBuildManifest : Microsoft.Build.Utilities.Task
     /// <summary>The schemas where names are looked for, separated as in MSBuild or as in PostgreSQL.</summary>
     public string SearchPath { get; set; } = "";
 
+    /// <summary>Whether to look for tables and columns in the bodies in PL/pgSQL.</summary>
+    public bool CheckPlpgsqlBodies { get; set; } = true;
+
     /// <summary>Whether warnings are errors.</summary>
     public bool TreatWarningsAsErrors { get; set; }
 
@@ -90,6 +93,7 @@ public sealed class WriteBuildManifest : Microsoft.Build.Utilities.Task
             {
                 json.Member("postgresVersion").Number(postgresVersion);
                 json.Member("searchPath").Texts(Split(SearchPath));
+                json.Member("checkPlpgsqlBodies").Flag(CheckPlpgsqlBodies);
                 json.Member("treatWarningsAsErrors").Flag(TreatWarningsAsErrors);
                 json.Member("warningsAsErrors").Texts(Split(WarningsAsErrors));
                 json.Member("noWarn").Texts(Split(NoWarn));

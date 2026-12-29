@@ -9,6 +9,7 @@ using PGDT.Core.Refactoring;
 using PGDT.Database;
 using PGDT.Deployment;
 using PGDT.Elements;
+using PGDT.Elements.Triggers;
 using PGDT.Elements.Types;
 using PGDT.Parsing;
 
@@ -58,20 +59,21 @@ public static class ConvergenceHarness
         ArgumentNullException.ThrowIfNull(project);
         var ranks = project.CreationOrder.Order.Select((id, rank) => (id, rank)).ToDictionary(item => item.id, item => item.rank);
 
-        // An index has its own statement, and goes with its table.
+        // An index has its own statement, and goes with its table. A trigger also needs its function.
         var elements = project.Model.Elements.Where(element => element.IsDeployed)
-            .SelectMany(element => element.SelfAndDescendants().Select(part => (part.Origin, Element: element))).Where(item => item.Origin is not null).ToLookup(item => item.Origin!.Path);
+            .SelectMany(element => element.SelfAndDescendants().Select(part => (part.Origin, Element: element, IsTrigger: part.Id.Kind == TriggerKind.KindId))).Where(item => item.Origin is not null).ToLookup(item => item.Origin!.Path);
         return convergenceCase.Files
             .SelectMany(file => PostgresSqlParser.Instance.ParseScript(file.Value).Statements.Select(statement =>
                 (
                 statement.Text,
 
                 // The sequence of a serial column comes from the statement of its table.
-                Element: elements[file.Key].Where(item => statement.Span.Contains(item.Origin!.Span)).Select(item => item.Element).MaxBy(element => ranks[element.Id]))))
+                Found: elements[file.Key].Where(item => statement.Span.Contains(item.Origin!.Span)).OrderBy(item => ranks[item.Element.Id]).LastOrDefault())))
 
             // The database already has public.
-            .Where(statement => statement.Element is not { Id: var id } || !ElementKinds.All.Get(id.Kind).IsInNewDatabase(id))
-            .OrderBy(statement => statement.Element is null ? int.MaxValue : ranks[statement.Element.Id])
+            .Where(statement => statement.Found.Element is not { Id: var id } || !ElementKinds.All.Get(id.Kind).IsInNewDatabase(id))
+            .OrderBy(statement => statement.Found.Element is null ? 2 : statement.Found.IsTrigger ? 1 : 0)
+            .ThenBy(statement => statement.Found.Element is null ? 0 : ranks[statement.Found.Element.Id])
             .Select(statement => statement.Text);
     }
 

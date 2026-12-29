@@ -76,16 +76,26 @@ internal static class RoutineDefinition
     /// </summary>
     public static readonly ElementProperty<ImmutableArray<string>> BodySearchPath = ElementProperty.TextList("bodySearchPath", RoutineMessages.RoutinePropertySettings(), PropertyComparison.NotCompared);
 
+    /// <summary>What the types of the variables of a body in PL/pgSQL mean in the project.</summary>
+    public static readonly ElementProperty<ImmutableArray<ElementId>> DeclaredTypes = ElementProperty.ReferenceList("declaredTypes", RoutineMessages.RoutinePropertyBody(), PropertyComparison.NotCompared);
+
     /// <summary>
-    /// What the text of a body in SQL means, in the form of <see cref="SqlBody"/>. Only there when it is certain.
+    /// What the text of a body in SQL means, in the form of <see cref="SqlBody"/>. Only there when it is certain. For a body in
+    /// PL/pgSQL, the text without the types of its variables, which are in <see cref="DeclaredTypes"/>.
     /// </summary>
     public static readonly ElementProperty<string?> ResolvedBody = ElementProperty.Sql("resolvedBody", RoutineMessages.RoutinePropertyBody(), PropertyComparison.NotCompared);
+
+    /// <summary>
+    /// The columns of <c>NEW</c> and <c>OLD</c> in a body in PL/pgSQL, each with its place in the body: only the triggers tell
+    /// which ones exist.
+    /// </summary>
+    public static readonly ElementProperty<ImmutableArray<string>> RowColumns = ElementProperty.TextList("rowColumns", RoutineMessages.RoutinePropertyBody(), PropertyComparison.NotCompared);
 
     /// <summary>All of them.</summary>
     public static ImmutableArray<ElementProperty> Properties { get; } =
     [
         Arguments, Returns, ReturnsSet, Language, Body, Library, SqlBody, Volatility, IsStrict, IsSecurityDefiner, IsLeakproof, IsWindow, Parallel,
-        Cost, Rows, Support, Transforms, Settings, BodyPosition, BodySearchPath, ResolvedBody,
+        Cost, Rows, Support, Transforms, Settings, BodyPosition, BodySearchPath, ResolvedBody, RowColumns, DeclaredTypes,
     ];
 
     /// <summary>Whether a kind is a function or a procedure.</summary>

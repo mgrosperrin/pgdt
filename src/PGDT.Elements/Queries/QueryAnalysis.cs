@@ -22,10 +22,14 @@ internal sealed partial class QueryAnalysis
     /// <summary>The name of the columns that nothing else names.</summary>
     public const string NoName = "?column?";
 
+    /// <summary>The rows that the condition of a trigger can use.</summary>
+    internal const string OldRow = "old", NewRow = "new";
+
     internal const string Untyped = "unknown", Text = "text";
 
     // Every table has them, and the star does not show them.
-    private static readonly ImmutableHashSet<string> SystemColumns = ["tableoid", "ctid", "xmin", "xmax", "cmin", "cmax"];
+    private static readonly ImmutableDictionary<string, string> SystemColumns = ImmutableDictionary.CreateRange<string, string>(
+        [new("tableoid", "oid"), new("ctid", "tid"), new("xmin", "xid"), new("xmax", "xid"), new("cmin", "cid"), new("cmax", "cid")]);
 
     private readonly QuerySource _source;
     private readonly QueryParameters? _parameters;
@@ -104,7 +108,7 @@ internal sealed partial class QueryAnalysis
     public bool IsCertain { get; private set; } = true;
 
     /// <summary>Whether a number in the text gives the place of a parameter that there is, or that nobody knows.</summary>
-    private QueryColumn? FindParameter(int number) => _parameters is not null && number >= 1 && number <= _parameters.Columns.Length ? _parameters.Columns[number - 1] : null;
+    private QueryColumn? FindParameter(int number) => _parameters is not null && number >= 1 && number <= (_parameters.Count ?? _parameters.Columns.Length) ? _parameters.Columns[number - 1] : null;
 
     /// <summary>Reads a query.</summary>
     public static QueryAnalysis Of(SelectStmt query, QuerySource source) => Of(query, source, parameters: null);
@@ -256,6 +260,11 @@ internal sealed partial class QueryAnalysis
             return null;
         }
 
+        if (_parameters.RowsOf is { } table)
+        {
+            return new(null, ImmutableDictionary<string, CommonTable>.Empty) { Items = [.. new[] { OldRow, NewRow }.Select((name, index) => RowOf(table, name, -1 - index))] };
+        }
+
         var item = new RangeItem(0, _parameters) { Output = new([.. _parameters.Columns], IsComplete: true) };
         ParameterItem = item;
         var items = ImmutableArray.CreateBuilder<VisibleItem>();
@@ -263,7 +272,12 @@ internal sealed partial class QueryAnalysis
         foreach (var (index, column) in _parameters.Columns.Index().Where(column => column.Item.Name.Length > 0))
         {
             // p.a is a part of the parameter p.
-            if (Parse(column.Type) is { } type && _source.AttributesOf(Calls.BaseOf(type)) is { IsEmpty: false } parts)
+            if (_parameters.Rows.TryGetValue(column.Name, out var row))
+            {
+                var part = new RangeItem(0, column) { Output = row, Parameter = index + 1 };
+                items.Add(new(part, column.Name, ColumnsOf(part), AreColumnsVisible: false) { FullName = new(_parameters.Name, column.Name) });
+            }
+            else if (Parse(column.Type) is { } type && _source.AttributesOf(Calls.BaseOf(type)) is { IsEmpty: false } parts)
             {
                 var part = new RangeItem(0, column) { Output = new(parts, IsComplete: true), HasNamedType = true, Parameter = index + 1 };
                 items.Add(new(part, column.Name, ColumnsOf(part), AreColumnsVisible: false) { FullName = new(_parameters.Name, column.Name) });
@@ -274,7 +288,24 @@ internal sealed partial class QueryAnalysis
             }
         }
 
+        // PL/pgSQL also accepts the name of a block before the one of a variable.
+        foreach (var label in _parameters.Labels)
+        {
+            items.Add(new(item, label, items[0].Columns, AreColumnsVisible: false));
+            items.AddRange(items.Where(part => part.FullName is { } name && name.Parts[0] == _parameters.Name).ToList().Select(part => part with { Name = null, FullName = new(label, part.FullName!.Name) }));
+        }
+
         return new(null, ImmutableDictionary<string, CommonTable>.Empty) { Items = items.ToImmutable() };
+    }
+
+    /// <summary>Whether every table has a column with this name.</summary>
+    public static bool IsSystemColumn(string name) => SystemColumns.ContainsKey(name);
+
+    private VisibleItem RowOf(QualifiedName table, string name, int number)
+    {
+        var relation = _source.FindRelation(table).Items is [var found, ..] ? found : null;
+        var item = new RangeItem(number, name) { Relation = relation, HasNamedType = true, Output = relation?.Output ?? QueryOutput.Unknown };
+        return new(item, name, ColumnsOf(item));
     }
 
     /// <summary>The parameters of the function, when the statement is in one. Its columns are the parameters.</summary>
@@ -1113,9 +1144,9 @@ internal sealed partial class QueryAnalysis
                 return (!onlyThis, null, false);
             }
 
-            if (SystemColumns.Contains(name) && level.Items.FirstOrDefault(item => item.Item.Relation is not null) is { } table)
+            if (SystemColumns.TryGetValue(name, out var type) && level.Items.FirstOrDefault(item => item.Item.Relation is not null) is { } table)
             {
-                return (true, new(table.Item, ColumnUse.SystemColumn), false);
+                return (true, new(table.Item, ColumnUse.SystemColumn) { SystemType = type }, false);
             }
         }
 
@@ -1176,9 +1207,9 @@ internal sealed partial class QueryAnalysis
         {
             Report(QueryProblems.Ambiguous, QueryMessages.PGDT2035(new QualifiedName([.. parts]).ToString()));
         }
-        else if (SystemColumns.Contains(parts[^1]) && item.Item.Relation is not null)
+        else if (SystemColumns.TryGetValue(parts[^1], out var type) && item.Item.Relation is not null)
         {
-            _uses[column] = new(item.Item, ColumnUse.SystemColumn);
+            _uses[column] = new(item.Item, ColumnUse.SystemColumn) { SystemType = type };
         }
         else if (!item.Item.Output.IsComplete)
         {
@@ -1302,7 +1333,7 @@ internal sealed partial class QueryAnalysis
                 _location = parameter.Location;
                 if (FindParameter(parameter.Number) is null)
                 {
-                    Report(QueryProblems.UnknownParameter, QueryMessages.PGDT2062(parameter.Number, _parameters.Columns.Length));
+                    Report(QueryProblems.UnknownParameter, QueryMessages.PGDT2062(parameter.Number, _parameters.Count ?? _parameters.Columns.Length));
                 }
 
                 return;

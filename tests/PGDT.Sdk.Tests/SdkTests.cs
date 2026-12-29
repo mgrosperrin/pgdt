@@ -82,6 +82,12 @@ public partial class SdkTests(SdkFixture sdk)
             output.Should().Contain("a b/é.sql(2,1): error PGDT1012: ").And.Contain("1 Error(s)");
         }
 
+        // What only a call would tell is a warning, and a project can refuse it.
+        workspace.File("f.sql", "CREATE FUNCTION f() RETURNS void LANGUAGE plpgsql AS 'BEGIN DELETE FROM missing; END';");
+        (await workspace.BuildAsync("Shop.pgproj", "-t:Rebuild", "-p:NoWarn=PGDT1012")).Should().Contain("f.sql(1,73): warning PGDT2014: ").And.Contain("1 Warning(s)");
+        (await workspace.BuildAsync("Shop.pgproj", "-t:Rebuild", "-p:NoWarn=PGDT1012", "-p:CheckPlpgsqlBodies=false")).Should().Contain("0 Warning(s)");
+        File.Delete(Path.Combine(workspace.Directory, "f.sql"));
+
         // The language of an IDE reaches the compiler.
         (await workspace.BuildAsync("Shop.pgproj", "-t:Rebuild", "-p:PreferredUILang=qps-ploc")).Should().Contain("warning PGDT1012: [");
     }

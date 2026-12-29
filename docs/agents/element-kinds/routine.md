@@ -19,6 +19,7 @@ Code: `src/PGDT.Elements/Routines`. For users: [routines.md](../../user/objects/
 | `SqlBody` | `RETURN` or `BEGIN ATOMIC`, resolved | By its meaning (`RoutineComparison`) |
 | `ResolvedBody` | What a text in `sql` means, only when it is certain. Renames use it | No |
 | `BodySearchPath` | The search path of the project, only when the text needs it (`NamesWithoutSchema`) | No |
+| `RowColumns` | The columns of `NEW` and `OLD` in a body in `plpgsql`, with their place ([trigger.md](trigger.md)) | No |
 | `BodyPosition` | Where the text starts, counted from the name of the function, so that a change above the function does not change the element | No |
 
 `RoutineResolver.ResolveBody` does the same for a text in `sql` and for a `SqlBody`: `QueryAnalysis` for tables and columns, `ExpressionResolver` for the rest, `RoutineResult` for the last statement. The arguments are one more item that the statements see: `f.a`, `a` and `$1` ([view.md](view.md)). A column has priority over an argument with the same name, as in PostgreSQL.
@@ -26,6 +27,18 @@ Code: `src/PGDT.Elements/Routines`. For users: [routines.md](../../user/objects/
 **The search path decides what is certain** (`SearchPathOf`). It is the one of the function, or else the one of the project. With `"$user"` in it, nothing is certain and nothing is reported.
 
 Statements that `QueryAnalysis` does not read, such as `CREATE TEMP TABLE`, make the rest uncertain. `DeclaredTypes` looks for the types of the variables in `plpgsql`, because PostgreSQL does it when it creates the function.
+
+### PL/pgSQL
+
+`PlpgsqlQueries` (`PGDT.Parsing`) gives the SQL inside a body, the variables, and what fills each `record`. `PlpgsqlBody` runs the same analysis on it, and turns each finding into a **warning**. `ProjectOptions.CheckPlpgsqlBodies` turns them off, but not the dependencies.
+
+- **When in doubt, nothing.** The tree does not say in which block a variable is, so a variable counts in the whole body, and two variables with one name have no type. Tables that the body makes or changes, and those whose name is in a text with `TABLE`, are unknown.
+- **The tree only has the line of a statement.** `PlpgsqlQueries.Locate` looks for the text from there. The place is good for a warning, and not to change the script: renames do not touch these bodies.
+- **The columns of a `record`** are those of the queries that fill it, unless something else does (`EXECUTE`, `:=`, a cursor without a query).
+- **A name that is a column and a variable** (PGDT2071) is only reported for arguments and variables of the first block, which every statement sees. `ORDER BY` and `DISTINCT ON` look at the names of the result first; the columns of `ON CONFLICT` count.
+- A trigger function can read tables that `REFERENCING` names, so an unknown table without a schema is not reported there.
+
+`tests/PGDT.Elements.Tests/Plpgsql` has the functions that measure this: `PlpgsqlOracleTests` runs each one in PostgreSQL. **Add one there for each change of the analysis.** Today: 43 functions that work, without any warning, and 37 that fail: 30 have a warning, and 7 are what the user documentation says that PGDT does not see.
 
 ## Calls
 
@@ -48,6 +61,8 @@ The function of `SUBTYPE_DIFF` cannot be dropped while the range that uses it ho
 
 ## Traps
 
+- **The types after `DECLARE` are the only part of a body in PL/pgSQL that a rename changes.** `DeclaredTypes` has what they mean, and `ResolvedBody` the text without them: `ReadTexts` puts both in what the rename engine compares.
+- The tree of PL/pgSQL leaves out a number that is 0: a missing `varno` is the first variable, often `new`. Use `DatumOf`.
 - **A function can have the name of the table that it reads**: `t.x` is then a column of `t`, or else the argument `x`. PostgreSQL writes arguments like this in `pg_get_function_sqlbody`.
 - `NamesWithoutSchema` also looks at the constants: `nextval('numbers')` needs the search path during the deployment.
 - `IMessage.Walk()` leaves out some of the nodes that hold others. Use `RoutineQueries.NodesOf` to replace a node.
@@ -59,4 +74,4 @@ The function of `SUBTYPE_DIFF` cannot be dropped while the range that uses it ho
 
 ## Tests
 
-`RoutineOracleTests` has what PGDT and the servers accept. The cases and the mutations of the convergence harness start with `function-` and `procedure`. `RoutineTests` of the convergence tests has what a deployment keeps, and the one of `PGDT.Elements.Tests` the places of problems in bodies.
+`RoutineOracleTests` has what PGDT and the servers accept. The cases and the mutations of the convergence harness start with `function-` and `procedure`. `RoutineTests` of the convergence tests has what a deployment keeps, and the one of `PGDT.Elements.Tests` the places of problems in bodies. `PlpgsqlTests` and `PlpgsqlOracleTests` are about PL/pgSQL.

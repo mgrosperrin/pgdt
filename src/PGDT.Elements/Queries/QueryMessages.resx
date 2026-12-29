@@ -76,4 +76,8 @@
     <value>The statement gives two values to the column {column}.</value>
     <comment>column: a name.</comment>
   </data>
+  <data name="PGDT2071" xml:space="preserve">
+    <value>The name {name} means both a column and a variable, so PostgreSQL refuses to choose. Write the table or the function before it, or give the variable another name.</value>
+    <comment>name: a name. A variable can also be an argument of the function.</comment>
+  </data>
 </root>

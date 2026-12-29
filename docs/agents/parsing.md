@@ -48,6 +48,8 @@ The parser has no catalog, and takes a type it does not know for a composite one
 
 `DO` blocks are not supported: definition scripts refuse them.
 
+`PlpgsqlQueries.Read(result)` gives the SQL of the body as parsed statements, with their place, the variables, and what fills each record. Prefer it to the tree.
+
 `RoutineText.Find(statement)` says where the body is in the script, and `ToScript` turns a place in the body into one of the file. When `IsExact` is false (`E''` strings with backslashes, strings in several parts), only a line, or the whole body, has a place.
 
 ## Native library

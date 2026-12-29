@@ -44,6 +44,18 @@ public sealed class SharedDatabaseTests(PostgresFixture postgres) : IDisposable
         CREATE FUNCTION billing.owner_of(invoice integer) RETURNS text LANGUAGE sql STABLE AS 'SELECT shell.label_of(owner) FROM billing.invoices WHERE id = invoice';
         CREATE FUNCTION billing.is_late(due date) RETURNS boolean LANGUAGE sql STABLE RETURN shell.next_day(due) < current_date;
         CREATE PROCEDURE billing.close(state shell.state) LANGUAGE sql BEGIN ATOMIC UPDATE billing.invoices SET state = close.state WHERE shell.label_of(owner) IS NULL; END;
+        CREATE FUNCTION billing.check_owner() RETURNS trigger LANGUAGE plpgsql AS $$
+        DECLARE
+            person shell.users%ROWTYPE;
+        BEGIN
+            SELECT * INTO person FROM shell.users WHERE id = new.owner;
+            IF person.state <> 'on' THEN
+                RAISE EXCEPTION '% cannot have an invoice', shell.label_of(person.id);
+            END IF;
+            RETURN new;
+        END;
+        $$;
+        CREATE TRIGGER check_owner BEFORE INSERT ON billing.invoices FOR EACH ROW EXECUTE FUNCTION billing.check_owner();
         CREATE VIEW billing.users AS SELECT * FROM shell.users;
         CREATE VIEW billing.owners AS SELECT i.id, a.name, t.count FROM billing.invoices i JOIN shell.active a ON i.owner = a.id LEFT JOIN shell.totals t ON t.state = i.state;
         """;

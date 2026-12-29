@@ -1,0 +1,19 @@
+{
+  "$schema": "../../../../docs/schemas/template.schema.json",
+  "name": "PostgreSQL Trigger",
+  "description": "A script that defines a trigger and its function: it runs before each row of a table changes.",
+  "kind": "trigger",
+  "defaultName": "set_updated_at",
+  "parameters": [
+    {
+      "name": "schema",
+      "description": "The schema of the table.",
+      "default": "public"
+    },
+    {
+      "name": "table",
+      "description": "The table that has the trigger.",
+      "default": "customer"
+    }
+  ]
+}

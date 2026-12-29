@@ -52,4 +52,7 @@ internal static class QueryProblems
 
     /// <summary>PGDT2063: a column that gets two values.</summary>
     public static readonly DiagnosticDescriptor RepeatedValue = new("PGDT2063", DiagnosticSeverity.Error);
+
+    /// <summary>PGDT2071: a name that is a column and a variable of PL/pgSQL.</summary>
+    public static readonly DiagnosticDescriptor ColumnOrVariable = new("PGDT2071", DiagnosticSeverity.Warning);
 }

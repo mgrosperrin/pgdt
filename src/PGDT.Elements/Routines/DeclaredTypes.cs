@@ -1,4 +1,3 @@
-using System.Collections.Immutable;
 using System.Text.RegularExpressions;
 using PGDT.Catalogs;
 using PGDT.Core.Diagnostics;
@@ -7,6 +6,7 @@ using PGDT.Core.Messages;
 using PGDT.Core.Modeling;
 using PGDT.Core.Options;
 using PGDT.Elements.Expressions;
+using PGDT.Elements.Queries;
 using PGDT.Elements.Sequences;
 using PGDT.Elements.Tables;
 using PGDT.Elements.Types;
@@ -37,7 +37,9 @@ internal static partial class DeclaredTypes
 
         var (path, isCertain) = RoutineResolver.SearchPathOf(element, context);
         var catalog = new ProjectCatalog(routine, context);
+        PlpgsqlBody.Resolve(routine, body, context, path, isCertain);
         var needsPath = body.UnsupportedReason is not null;
+        var types = new Dictionary<string, ElementId>(StringComparer.Ordinal);
         foreach (var written in body.Variables.Select(variable => variable.TypeName).Distinct(StringComparer.Ordinal))
         {
             var reference = Reference().Match(written);
@@ -73,7 +75,7 @@ internal static partial class DeclaredTypes
                 if (found is not null)
                 {
                     if (!reference.Groups["row"].Success && context.Symbols.Find(found) is { } table && !table.Get(ViewDefinition.HasUnknownColumns) && table.Id.Kind != SequenceKind.KindId
-                        && context.Symbols.Find(ColumnKind.IdOf(found.Name, name.Name)) is null && !SystemColumns.Contains(name.Name))
+                        && context.Symbols.Find(ColumnKind.IdOf(found.Name, name.Name)) is null && !QueryAnalysis.IsSystemColumn(name.Name))
                     {
                         Report(ExpressionResolver.UnknownColumn, ExpressionMessages.PGDT2012(new QualifiedName(name.Name), found.Name));
                     }
@@ -88,8 +90,20 @@ internal static partial class DeclaredTypes
 
             if (found is not null)
             {
+                types.Add(written, reference.Success && !reference.Groups["row"].Success ? ColumnKind.IdOf(found.Name, name.Name) : found);
                 context.AddDependency(routine.Id, found, DependencyKind.Soft, location: routine.Origin);
             }
+        }
+
+        if (types.Count > 0)
+        {
+            var text = body.Content;
+            foreach (var span in body.Variables.Where(variable => types.ContainsKey(variable.TypeName)).Select(variable => variable.BodySpan).OrderByDescending(span => span.Start))
+            {
+                text = text.Remove(span.Start, span.Length);
+            }
+
+            routine.Set(RoutineDefinition.ResolvedBody, text).Set(RoutineDefinition.DeclaredTypes, [.. body.Variables.Select(variable => types.GetValueOrDefault(variable.TypeName)).OfType<ElementId>()]);
         }
 
         void Report(DiagnosticDescriptor descriptor, Message message)
@@ -106,7 +120,10 @@ internal static partial class DeclaredTypes
         }
     }
 
-    private static readonly ImmutableHashSet<string> SystemColumns = ["tableoid", "xmin", "cmin", "xmax", "cmax", "ctid"];
+    /// <summary>The name before <c>%TYPE</c> or <c>%ROWTYPE</c>, or <see langword="null"/> for another type.</summary>
+    /// <param name="written">The type as written.</param>
+    public static (QualifiedName? Name, bool IsRow)? ReadReference(string written) =>
+        Reference().Match(written) is { Success: true } reference ? (TypeNames.NameOf(reference.Groups["name"].Value).Name, reference.Groups["row"].Success) : null;
 
     [GeneratedRegex(@"^(?<name>.+?)\s*%\s*(type|(?<row>rowtype))\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Singleline)]
     private static partial Regex Reference();

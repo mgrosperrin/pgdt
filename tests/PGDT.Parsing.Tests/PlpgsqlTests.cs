@@ -15,6 +15,16 @@ public class PlpgsqlTests
         result.UnsupportedReason.Should().BeNull();
     }
 
+    [Theory]
+    [InlineData("k int", "int", "RETURN g.k;")]
+    [InlineData("k int", "int", "RETURN g.k + 1;")]
+    [InlineData("k int", "int", "RETURN k;")]
+    [InlineData("k int", "int", "RETURN (g.k);")]
+    [InlineData("k int", "app.t", "RETURN g.k;")]
+    [InlineData("OUT k int", "int", "g.k := 1; RETURN;")]
+    public void A_parameter_can_have_the_name_of_the_function(string parameters, string returns, string body) =>
+        Parse($"CREATE FUNCTION app.g({parameters}) RETURNS {returns} LANGUAGE plpgsql AS $$ BEGIN {body} END $$").Error.Should().BeNull();
+
     // libpg_query refuses every one of these without the temporary type names.
     [Theory]
     [InlineData("a app.t", "int", "")]
