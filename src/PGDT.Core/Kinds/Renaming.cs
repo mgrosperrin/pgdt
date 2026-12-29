@@ -15,6 +15,9 @@ public interface IElementRenamer : IElementPart
     /// </summary>
     bool IsNamespace => false;
 
+    /// <summary>Whether PostgreSQL takes an element to the new schema of what it belongs to: the sequence of a column.</summary>
+    bool FollowsOwner => false;
+
     /// <summary>Whether an element can go to another schema by itself.</summary>
     /// <param name="element">The element as it is before.</param>
     bool CanMove(Element element) => false;

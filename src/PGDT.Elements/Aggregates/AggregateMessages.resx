@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <data name="aggregate.displayName" xml:space="preserve">
+    <value>aggregate</value>
+    <comment>A kind of database object: a function that makes one value from many rows. Shown in sentences and lists.</comment>
+  </data>
+  <data name="aggregate.property.arguments" xml:space="preserve">
+    <value>arguments</value>
+    <comment>Shown in sentences and lists.</comment>
+  </data>
+  <data name="aggregate.property.directCount" xml:space="preserve">
+    <value>number of arguments before ORDER BY</value>
+    <comment>Shown in sentences and lists.</comment>
+  </data>
+  <data name="aggregate.property.isHypothetical" xml:space="preserve">
+    <value>hypothetical-set aggregate</value>
+    <comment>A sort of aggregate of PostgreSQL. Shown in sentences and lists.</comment>
+  </data>
+  <data name="aggregate.property.option" xml:space="preserve">
+    <value>option {option}</value>
+    <comment>option: a word of SQL, such as SFUNC. Shown in sentences and lists.</comment>
+  </data>
+  <data name="reason.value" xml:space="preserve">
+    <value>The option {option} has one of these values: {values}.</value>
+    <comment>option: a word of SQL. values: a list of words of SQL.</comment>
+  </data>
+  <data name="reason.number" xml:space="preserve">
+    <value>The option {option} is a number.</value>
+    <comment>option: a word of SQL.</comment>
+  </data>
+  <data name="reason.optionNeedsOther" xml:space="preserve">
+    <value>The option {option} needs the option {other}.</value>
+    <comment>option, other: words of SQL.</comment>
+  </data>
+  <data name="reason.sortOperator" xml:space="preserve">
+    <value>Only an aggregate with one argument and without ORDER BY can have SORTOP.</value>
+    <comment>A sentence.</comment>
+  </data>
+  <data name="reason.hypothetical" xml:space="preserve">
+    <value>Only an aggregate with ORDER BY can have HYPOTHETICAL.</value>
+    <comment>A sentence.</comment>
+  </data>
+</root>

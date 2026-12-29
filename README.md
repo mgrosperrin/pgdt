@@ -14,10 +14,10 @@ Migration scripts say how a database changed, not what it should be. With PGDT t
 
 | Feature | Status |
 |---|---|
-| Database project (`.pgproj`) checked at build time, producing a `.pgpac` package | schemas, extensions, types, sequences, tables, partitions, indexes, views, functions, procedures, triggers, owners, privileges and policies; other objects are planned |
-| Reading a live database into a package (`pgdt extract`) | schemas, extensions, types, sequences, tables, partitions, indexes, views, functions, procedures, triggers, owners, privileges and policies |
-| Comparison of a package with a live database (`pgdt compare`) | schemas, extensions, types, sequences, tables, partitions, indexes, views, functions, procedures, triggers, owners, privileges and policies |
-| Deployment script, report and publish (`pgdt script`, `pgdt report`, `pgdt publish`) | schemas, extensions, types, sequences, tables, partitions, indexes, views, functions, procedures, triggers, owners, privileges and policies |
+| Database project (`.pgproj`) checked at build time, producing a `.pgpac` package | schemas, extensions, types, collations, sequences, tables, partitions, indexes, extended statistics, views, functions, procedures, aggregates, triggers, event triggers, owners, privileges and policies; other objects are planned |
+| Reading a live database into a package (`pgdt extract`) | schemas, extensions, types, collations, sequences, tables, partitions, indexes, extended statistics, views, functions, procedures, aggregates, triggers, event triggers, owners, privileges and policies |
+| Comparison of a package with a live database (`pgdt compare`) | schemas, extensions, types, collations, sequences, tables, partitions, indexes, extended statistics, views, functions, procedures, aggregates, triggers, event triggers, owners, privileges and policies |
+| Deployment script, report and publish (`pgdt script`, `pgdt report`, `pgdt publish`) | schemas, extensions, types, collations, sequences, tables, partitions, indexes, extended statistics, views, functions, procedures, aggregates, triggers, event triggers, owners, privileges and policies |
 | Packages shared through NuGet, for an application shell and its plugins | available |
 | Import of an existing database into a project | planned |
 | Visual Studio 2026 extension | planned |

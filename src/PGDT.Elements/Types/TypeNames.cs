@@ -144,6 +144,11 @@ internal static class TypeNames
     public static bool IsAbout(string type, Element other) => NameOf(type).Name is { } name
         && (name.Equals(other.Id.Name) || (other.Id.Kind == RangeTypeKind.KindId && name.Equals(RangeTypeKind.MultirangeNameOf(other))));
 
+    /// <summary>Whether a collation is another element.</summary>
+    /// <param name="collation">A collation, as it is in a resolved element.</param>
+    /// <param name="other">An element.</param>
+    public static bool IsCollation(string? collation, Element other) => collation is not null && other.Id.Kind == Collations.CollationKind.KindId && QualifiedName.Parse(collation).Equals(other.Id.Name);
+
     /// <summary>A name that the old version of a type can have for a while.</summary>
     public static QualifiedName FindFree(QualifiedName name, PlanningContext context)
     {

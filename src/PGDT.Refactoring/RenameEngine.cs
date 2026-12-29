@@ -591,7 +591,7 @@ public sealed partial class RenameEngine
                     // PostgreSQL only looks at the types of the variables: a wrong one is an error, and all the rest is for the user.
                     if (!_declaredTypes.TryGetValue(place, out var types))
                     {
-                        _declaredTypes.Add(place, types = [.. PostgresSqlParser.Instance.ParsePlpgsql(statement).Variables.Select(variable => variable.BodySpan)]);
+                        _declaredTypes.Add(place, types = [.. PostgresSqlParser.Instance.ParsePlpgsql(statement).Variables.SelectMany(variable => variable.Collation is null ? [variable.BodySpan] : new[] { variable.BodySpan, variable.CollationSpan })]);
                     }
 
                     foreach (var type in types)

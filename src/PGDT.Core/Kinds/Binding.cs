@@ -37,6 +37,9 @@ public sealed record ElementTarget(string NameScope, QualifiedName Name, string?
     /// </summary>
     public string? Kind { get; init; }
 
+    /// <summary>Another kind that the statement accepts next to <see cref="Kind"/>: a function can be an aggregate.</summary>
+    public string? OtherKind { get; init; }
+
     /// <summary>The whole name as written.</summary>
     public QualifiedName FullName => Parent is null ? Name : new([.. Parent.FullName.Parts, .. Name.Parts]);
 }

@@ -4,7 +4,20 @@ What PGDT does not handle. This page grows with each feature.
 
 ## Objects
 
-Projects can contain [schemas and extensions](objects/schemas-extensions.md), [types and domains](objects/types.md), [sequences](objects/sequences.md) and [tables](objects/tables.md) with their [constraints](objects/constraints.md), [indexes](objects/indexes.md) and [partitions](objects/partitioning.md), [views](objects/views.md), [functions and procedures](objects/routines.md), and [triggers](objects/triggers.md). Statements about other objects are errors ([PGDT1016](diagnostics/PGDT1016.md)) until PGDT supports them.
+Projects can contain [schemas and extensions](objects/schemas-extensions.md), [types and domains](objects/types.md), [collations](objects/collations.md), [sequences](objects/sequences.md) and [tables](objects/tables.md) with their [constraints](objects/constraints.md), [indexes](objects/indexes.md) and [partitions](objects/partitioning.md), [views](objects/views.md), [extended statistics](objects/statistics.md), [functions and procedures](objects/routines.md), [aggregates](objects/aggregates.md), [triggers](objects/triggers.md) and [event triggers](objects/event-triggers.md), with their [owners, privileges and policies](objects/security.md).
+
+These objects are not supported yet. A statement about one of them in a project is an error ([PGDT1016](diagnostics/PGDT1016.md)). When a database has some, PGDT says so ([PGDT0014](diagnostics/PGDT0014.md)) and leaves them alone:
+
+- operators, operator classes and operator families, and casts;
+- foreign-data wrappers, servers, user mappings and foreign tables;
+- rules (`CREATE RULE`);
+- text search configurations, dictionaries, parsers and templates;
+- publications;
+- languages, conversions, transforms and security labels.
+
+Those of an [extension](guides/extensions-and-catalogs.md) come with it: you can use them.
+
+A subscription will stay out of projects: it holds the password of another server.
 
 PGDT finds most errors of a project, but only PostgreSQL finds them all. A build does not see:
 

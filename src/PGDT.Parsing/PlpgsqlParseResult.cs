@@ -54,4 +54,10 @@ public sealed record PlpgsqlVariable(string Name, string TypeName, TextSpan Type
 {
     /// <summary>Where the type is in <see cref="PlpgsqlParseResult.Content"/>.</summary>
     public TextSpan BodySpan { get; init; }
+
+    /// <summary>The name after <c>COLLATE</c>, as written, or <see langword="null"/>.</summary>
+    public string? Collation { get; init; }
+
+    /// <summary>Where <see cref="Collation"/> is in <see cref="PlpgsqlParseResult.Content"/>.</summary>
+    public TextSpan CollationSpan { get; init; }
 }

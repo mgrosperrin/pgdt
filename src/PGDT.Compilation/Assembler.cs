@@ -452,7 +452,7 @@ internal sealed class Assembler(CompilationSettings settings, DiagnosticBag diag
                 .Where(parent.HasChild).Select(parent.Child).FirstOrDefault();
         }
 
-        return slot is not null && element is not null && (target.Kind is null || target.Kind == element.Id.Kind);
+        return slot is not null && element is not null && (target.Kind is null || target.Kind == element.Id.Kind || target.OtherKind == element.Id.Kind);
     }
 
     /// <summary>

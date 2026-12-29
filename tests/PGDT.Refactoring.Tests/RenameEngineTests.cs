@@ -79,6 +79,15 @@ public class RenameEngineTests
         Check("policy:public.t.p", "policy:public.t.q", "CREATE TABLE t (id int); ALTER TABLE t ENABLE ROW LEVEL SECURITY; CREATE POLICY «p»q» ON t USING (id > 0); COMMENT ON POLICY «p»q» ON t IS 'x';");
     }
 
+    [Fact, UnitTest]
+    public void The_functions_of_an_aggregate_follow()
+    {
+        const string Aggregate = "CREATE AGGREGATE total(int) (sfunc = «sf»add», stype = int, finalfunc = public.done);";
+        Check("function:public.sf(integer, integer)", "function:public.add(integer, integer)", "CREATE FUNCTION «sf»add»(int, int) RETURNS int LANGUAGE sql AS 'SELECT 1'; CREATE FUNCTION done(int) RETURNS int LANGUAGE sql AS 'SELECT 1';", Aggregate);
+        Check("function:public.done(integer)", "function:public.end_of(integer)", "CREATE FUNCTION sf(int, int) RETURNS int LANGUAGE sql AS 'SELECT 1'; CREATE FUNCTION «done»end_of»(int) RETURNS int LANGUAGE sql AS 'SELECT 1';",
+            "CREATE AGGREGATE total(int) (sfunc = sf, stype = int, finalfunc = public.«done»end_of»);");
+    }
+
     private static IEnumerable<string> Reviews(RenameResult result) => result.Diagnostics.Select(diagnostic => diagnostic.Location!.ToString());
 
     [Fact, UnitTest]

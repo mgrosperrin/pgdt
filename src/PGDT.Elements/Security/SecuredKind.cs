@@ -1,9 +1,13 @@
 using System.Collections.Frozen;
 using System.Collections.Immutable;
 using PGDT.Core.Modeling;
+using PGDT.Elements.Aggregates;
+using PGDT.Elements.Collations;
+using PGDT.Elements.EventTriggers;
 using PGDT.Elements.Routines;
 using PGDT.Elements.Schemas;
 using PGDT.Elements.Sequences;
+using PGDT.Elements.Statistics;
 using PGDT.Elements.Tables;
 using PGDT.Elements.Types;
 using PGDT.Elements.Views;
@@ -36,9 +40,13 @@ internal sealed record SecuredKind(string OwnerWord, string GrantWord, Immutable
         [SequenceKind.KindId] = new("SEQUENCE", "SEQUENCE", [Usage, "SELECT", "UPDATE"]),
         [FunctionKind.KindId] = new("FUNCTION", "FUNCTION", [Execute]) { PublicPrivilege = Execute },
         [ProcedureKind.KindId] = new("PROCEDURE", "PROCEDURE", [Execute]) { PublicPrivilege = Execute },
+        [AggregateKind.KindId] = new("FUNCTION", "FUNCTION", [Execute]) { PublicPrivilege = Execute },
         [EnumKind.KindId] = Type,
         [CompositeTypeKind.KindId] = Type,
         [RangeTypeKind.KindId] = Type,
+        [CollationKind.KindId] = new("COLLATION", "", []),
+        [EventTriggerKind.KindId] = new("EVENT TRIGGER", "", []),
+        [StatisticsKind.KindId] = new("STATISTICS", "", []),
         [DomainKind.KindId] = Type with { OwnerWord = "DOMAIN", GrantWord = "DOMAIN" },
     }.ToFrozenDictionary(StringComparer.Ordinal);
 

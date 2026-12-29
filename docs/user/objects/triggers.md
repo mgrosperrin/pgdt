@@ -64,4 +64,4 @@ A deployment never disables triggers: they run for the rows that your pre-deploy
 ## Not supported yet
 
 - A condition that is not a boolean, or that uses a function which returns several rows: the build accepts it, and the deployment fails without any change.
-- Event triggers (`CREATE EVENT TRIGGER`), and triggers of foreign tables.
+- Triggers of foreign tables.

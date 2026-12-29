@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using System.Text.RegularExpressions;
 using PGDT.Catalogs;
 using PGDT.Core.Diagnostics;
@@ -95,15 +96,40 @@ internal static partial class DeclaredTypes
             }
         }
 
-        if (types.Count > 0)
+        var collations = new Dictionary<string, ElementId>(StringComparer.Ordinal);
+        foreach (var written in body.Variables.Select(variable => variable.Collation).OfType<string>().Distinct(StringComparer.Ordinal))
+        {
+            var name = QualifiedName.Parse(written);
+            var answer = catalog.ResolveName(CatalogNameKind.Collation, name, path);
+            if (answer.IsAbsent)
+            {
+                Report(ExpressionResolver.UnknownCollation, ExpressionMessages.PGDT2013(name));
+            }
+
+            if (answer.IsFound && catalog.FindOwner(CatalogNameKind.Collation, answer.Items[0]) is { } collation)
+            {
+                needsPath |= name.Parts.Length == 1;
+                collations.Add(written, collation.Id);
+                context.AddDependency(routine.Id, collation.Id, DependencyKind.Soft, location: routine.Origin);
+            }
+        }
+
+        if (types.Count + collations.Count > 0)
         {
             var text = body.Content;
-            foreach (var span in body.Variables.Where(variable => types.ContainsKey(variable.TypeName)).Select(variable => variable.BodySpan).OrderByDescending(span => span.Start))
+            foreach (var span in body.Variables.Where(variable => types.ContainsKey(variable.TypeName)).Select(variable => variable.BodySpan)
+                .Concat(body.Variables.Where(variable => variable.Collation is { } collation && collations.ContainsKey(collation)).Select(variable => variable.CollationSpan)).OrderByDescending(span => span.Start))
             {
                 text = text.Remove(span.Start, span.Length);
             }
 
-            routine.Set(RoutineDefinition.ResolvedBody, text).Set(RoutineDefinition.DeclaredTypes, [.. body.Variables.Select(variable => types.GetValueOrDefault(variable.TypeName)).OfType<ElementId>()]);
+            // For each variable, its type and then its collation.
+            ImmutableArray<ElementId> used =
+            [
+                .. body.Variables.SelectMany(variable => new[] { types.GetValueOrDefault(variable.TypeName), variable.Collation is { } collation ? collations.GetValueOrDefault(collation) : null })
+                    .OfType<ElementId>(),
+            ];
+            routine.Set(RoutineDefinition.ResolvedBody, text).Set(RoutineDefinition.DeclaredTypes, used);
         }
 
         void Report(DiagnosticDescriptor descriptor, Message message)

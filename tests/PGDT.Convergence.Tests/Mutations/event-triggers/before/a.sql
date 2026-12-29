@@ -1,0 +1,12 @@
+CREATE SCHEMA app;
+CREATE FUNCTION app.watch() RETURNS event_trigger LANGUAGE plpgsql AS 'BEGIN END';
+CREATE FUNCTION app.watch_drops() RETURNS event_trigger LANGUAGE plpgsql AS 'BEGIN IF EXISTS (SELECT FROM app.t) THEN END IF; END';
+CREATE TABLE app.t (a int);
+CREATE TABLE app.gone (a int);
+CREATE EVENT TRIGGER same ON ddl_command_end WHEN TAG IN ('CREATE TABLE', 'ALTER TABLE') EXECUTE FUNCTION app.watch();
+CREATE EVENT TRIGGER gone ON ddl_command_end EXECUTE FUNCTION app.watch();
+CREATE EVENT TRIGGER drops ON sql_drop EXECUTE FUNCTION app.watch_drops();
+CREATE EVENT TRIGGER state ON ddl_command_end EXECUTE FUNCTION app.watch();
+CREATE EVENT TRIGGER state_again ON ddl_command_end EXECUTE FUNCTION app.watch(); ALTER EVENT TRIGGER state_again DISABLE; COMMENT ON EVENT TRIGGER state_again IS 'a';
+CREATE EVENT TRIGGER tags ON ddl_command_end EXECUTE FUNCTION app.watch(); COMMENT ON EVENT TRIGGER tags IS 'a';
+CREATE EVENT TRIGGER event ON ddl_command_end EXECUTE FUNCTION app.watch();

@@ -1,0 +1,10 @@
+CREATE SCHEMA app;
+CREATE FUNCTION app.watch() RETURNS event_trigger LANGUAGE plpgsql AS 'BEGIN RAISE NOTICE ''%'', tg_tag; END';
+CREATE FUNCTION app.watch_more() RETURNS event_trigger LANGUAGE plpgsql AS 'BEGIN END';
+CREATE TABLE app.other (a int);
+CREATE EVENT TRIGGER same ON ddl_command_end WHEN TAG IN ('alter table', 'create table') EXECUTE PROCEDURE app.watch();
+CREATE EVENT TRIGGER added ON ddl_command_end EXECUTE FUNCTION app.watch_more(); ALTER EVENT TRIGGER added ENABLE REPLICA;
+CREATE EVENT TRIGGER state ON ddl_command_end EXECUTE FUNCTION app.watch(); ALTER EVENT TRIGGER state DISABLE;
+CREATE EVENT TRIGGER state_again ON ddl_command_end EXECUTE FUNCTION app.watch(); COMMENT ON EVENT TRIGGER state_again IS 'b';
+CREATE EVENT TRIGGER tags ON ddl_command_end WHEN TAG IN ('CREATE TABLE') EXECUTE FUNCTION app.watch(); COMMENT ON EVENT TRIGGER tags IS 'a'; ALTER EVENT TRIGGER tags OWNER TO postgres;
+CREATE EVENT TRIGGER event ON ddl_command_start EXECUTE FUNCTION app.watch_more();

@@ -92,7 +92,11 @@ public partial class TemplateTests(SdkFixture sdk, PostgresFixture postgres)
         await NewAsync("pgdt-composite-type", "-o", "Shop/types", "--schema", "sales");
         await NewAsync("pgdt-range-type", "-o", "Shop/types", "--schema", "sales");
         await NewAsync("pgdt-domain", "-o", "Shop/types", "--schema", "sales");
+        await NewAsync("pgdt-collation", "-o", "Shop/collations", "--schema", "sales");
         await NewAsync("pgdt-policy", "-n", "Own Rows", "-o", "Shop/policies", "--schema", "sales", "--table", "order");
+        await NewAsync("pgdt-aggregate", "-o", "Shop/aggregates", "--schema", "sales");
+        await NewAsync("pgdt-event-trigger", "-o", "Shop/event-triggers", "--schema", "sales");
+        await NewAsync("pgdt-statistics", "-n", "order_owner", "-o", "Shop/statistics", "--schema", "sales", "--table", "order", "--column", "id", "--otherColumn", "owner_name");
         workspace.File("Shop/tables/order.sql", "CREATE TABLE sales.\"order\" (id int, owner_name text);");
         await NewAsync("pgdt-refactorlog", "-n", "2026", "-o", "Shop");
         workspace.File("Shop/Shop.pgproj", File.ReadAllText(workspace["Shop/Shop.pgproj"]).Replace("</Project>", """<ItemGroup><ExtensionReference Include="uuid-ossp" /></ItemGroup></Project>""", StringComparison.Ordinal));
@@ -107,8 +111,8 @@ public partial class TemplateTests(SdkFixture sdk, PostgresFixture postgres)
         using var package = workspace.Package("Shop/bin/Debug/Shop.pgpac");
         package.Manifest.PostgresVersion.Should().Be(17);
         package.ReadModel().Elements.Select(element => element.Id.ToString()).Should().Equal(
-            "composite-type:sales.address", "domain:sales.email", "enum:sales.\"Order State\"",
-            "extension:\"uuid-ossp\"", "range-type:sales.price_range", "schema:\"Old Sales\"", "schema:app", "schema:order", "schema:sales", "table:sales.order");
+            "aggregate:sales.product(numeric)", "collation:sales.ignore_case", "composite-type:sales.address", "domain:sales.email", "enum:sales.\"Order State\"",
+            "event-trigger:watch_changes", "extension:\"uuid-ossp\"", "function:sales.product(numeric, numeric)", "function:sales.watch_changes()", "range-type:sales.price_range", "schema:\"Old Sales\"", "schema:app", "schema:order", "schema:sales", "statistics:sales.order_owner", "table:sales.order");
 
         Task NewAsync(params string[] arguments) => DotNetAsync(["new", .. arguments]);
 

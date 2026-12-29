@@ -1,0 +1,14 @@
+{
+  "$schema": "../../../../docs/schemas/template.schema.json",
+  "name": "PostgreSQL Event Trigger",
+  "description": "A script that defines an event trigger and its function: it runs when the structure of the database changes.",
+  "kind": "event-trigger",
+  "defaultName": "watch_changes",
+  "parameters": [
+    {
+      "name": "schema",
+      "description": "The schema of the function.",
+      "default": "public"
+    }
+  ]
+}

@@ -1,0 +1,14 @@
+{
+  "$schema": "../../../../docs/schemas/template.schema.json",
+  "name": "PostgreSQL Collation",
+  "description": "A script that creates a collation, which says how texts are sorted and compared.",
+  "kind": "collation",
+  "defaultName": "ignore_case",
+  "parameters": [
+    {
+      "name": "schema",
+      "description": "The schema of the collation.",
+      "default": "public"
+    }
+  ]
+}

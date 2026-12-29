@@ -3,6 +3,8 @@ using System.Runtime.CompilerServices;
 using PGDT.Catalogs;
 using PGDT.Core.Kinds;
 using PGDT.Core.Modeling;
+using PGDT.Elements.Aggregates;
+using PGDT.Elements.Collations;
 using PGDT.Elements.Extensions;
 using PGDT.Elements.Routines;
 
@@ -82,7 +84,7 @@ internal sealed class ProjectCatalog(
         {
             foreach (var owner in findRoutines(name))
             {
-                var routine = Describe(owner);
+                var routine = owner.Id.Kind == AggregateKind.KindId ? DescribeAggregate(owner) : Describe(owner);
                 _routines.Add(routine, owner);
                 known = known with { Items = known.Items.Add(routine) };
             }
@@ -127,7 +129,14 @@ internal sealed class ProjectCatalog(
     public CatalogAnswer<CatalogCast> FindCasts(QualifiedName source, QualifiedName target) => _catalog.FindCasts(source, target);
 
     /// <inheritdoc />
-    public bool? Contains(CatalogNameKind kind, QualifiedName name) => _catalog.Contains(kind, name);
+    public bool? Contains(CatalogNameKind kind, QualifiedName name) => FindOwner(kind, name) is not null ? true : _catalog.Contains(kind, name);
+
+    /// <summary>The element of the project with a name that is not one of a type, a function or a relation.</summary>
+    public Element? FindOwner(CatalogNameKind kind, QualifiedName name) => kind switch
+    {
+        CatalogNameKind.Collation when name is { Parts.Length: 2 } => find(CollationKind.KindId, name),
+        _ => null,
+    };
 
     /// <summary>The name of the array type of another one.</summary>
     public static QualifiedName ArrayOf(QualifiedName element) => element.Qualifier!.Append("_" + element.Name);
@@ -185,6 +194,48 @@ internal sealed class ProjectCatalog(
 
         // A name that means nothing here stays, and nothing has this type.
         QualifiedName Named(string type) => Resolve(type)?.Name ?? TypeNames.NameOf(type).Name ?? new QualifiedName(type);
+    }
+
+    private CatalogRoutine DescribeAggregate(Element element) => new()
+    {
+        Name = element.Id.Name,
+        Kind = CatalogRoutineKind.Aggregate,
+        Arguments = [.. AggregateKind.ArgumentsOf(element).Select(argument => new CatalogArgument
+        {
+            Name = argument.Name,
+            Type = Resolve(argument.Type)?.Name ?? new QualifiedName(argument.Type),
+            Mode = argument.Mode == RoutineArgument.Variadic ? CatalogArgumentMode.Variadic : CatalogArgumentMode.In,
+        })],
+        DirectArgumentCount = (int?)element.Get(AggregateKind.DirectCount),
+        Returns = ResultOf(element),
+        Volatility = CatalogVolatility.Immutable,
+    };
+
+    /// <summary>The type that the final function gives, or the one of the state.</summary>
+    private QualifiedName? ResultOf(Element aggregate)
+    {
+        if (aggregate.Get(AggregateKind.FinalFunction) is not { } final)
+        {
+            return Resolve(aggregate.Get(AggregateKind.StateType)!)?.Name;
+        }
+
+        // An aggregate and its function can have the same name.
+        if (_depth >= MaximumDepth)
+        {
+            return null;
+        }
+
+        _depth += MaximumDepth;
+        try
+        {
+            var types = AggregateKind.FinalTypesOf(aggregate);
+            var found = this.ResolveRoutines(QualifiedName.Parse(final), searchPath, types.Length).Items.Where(item => item.Kind == CatalogRoutineKind.Function).ToList();
+            return found.Select(item => item.Returns).Distinct().ToList() is [var only] ? only : null;
+        }
+        finally
+        {
+            _depth -= MaximumDepth;
+        }
     }
 
     /// <summary>A type as another element writes it, which is not resolved yet.</summary>

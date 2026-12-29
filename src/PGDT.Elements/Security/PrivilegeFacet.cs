@@ -68,7 +68,7 @@ public sealed class PrivilegeFacet : IElementFacet, IStatementBinder, IReference
     public bool AppliesTo(IElementKind kind)
     {
         ArgumentNullException.ThrowIfNull(kind);
-        return SecuredKind.All.ContainsKey(kind.Id);
+        return SecuredKind.All.GetValueOrDefault(kind.Id) is { GrantWord.Length: > 0 };
     }
 
     /// <inheritdoc />

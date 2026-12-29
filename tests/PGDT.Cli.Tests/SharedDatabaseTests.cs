@@ -12,6 +12,7 @@ public sealed class SharedDatabaseTests(PostgresFixture postgres) : IDisposable
         CREATE EXTENSION citext SCHEMA shell;
         CREATE SEQUENCE shell.numbers;
         CREATE TYPE shell.state AS ENUM ('on', 'off');
+        CREATE COLLATION shell.sorted (LOCALE = 'C');
         CREATE TYPE shell.place AS (street text, town text);
         CREATE DOMAIN shell.positive AS integer CHECK (VALUE > 0);
         CREATE TYPE shell.span AS RANGE (SUBTYPE = numeric);
@@ -24,6 +25,10 @@ public sealed class SharedDatabaseTests(PostgresFixture postgres) : IDisposable
         CREATE FUNCTION shell.label_of(person integer) RETURNS text LANGUAGE sql STABLE AS 'SELECT name FROM shell.users WHERE id = person';
         CREATE FUNCTION shell.next_day(day date, days integer DEFAULT 1) RETURNS date LANGUAGE sql IMMUTABLE RETURN day + days;
         CREATE PROCEDURE shell.clean() LANGUAGE sql AS 'DELETE FROM shell.events';
+        CREATE AGGREGATE shell.longest(text) (SFUNC = text_larger, STYPE = text);
+        CREATE STATISTICS shell.users_state ON state, code FROM shell.users;
+        CREATE FUNCTION shell.watch() RETURNS event_trigger LANGUAGE plpgsql AS 'BEGIN END';
+        CREATE EVENT TRIGGER watch ON ddl_command_end EXECUTE FUNCTION shell.watch();
         CREATE VIEW shell.active AS SELECT id, name FROM shell.users WHERE state = 'on';
         CREATE MATERIALIZED VIEW shell.totals AS SELECT state, count(*) AS count FROM shell.users GROUP BY state;
         ALTER TABLE shell.events_shell OWNER TO app_owner;
@@ -42,7 +47,8 @@ public sealed class SharedDatabaseTests(PostgresFixture postgres) : IDisposable
             address shell.place,
             quantity shell.positive,
             period shell.span,
-            label shell.citext);
+            label shell.citext,
+            reference text COLLATE shell.sorted);
         CREATE TABLE billing.events PARTITION OF shell.events (CHECK (id > 0)) FOR VALUES IN ('billing');
         CREATE TABLE billing.notes (event integer, source text, FOREIGN KEY (event, source) REFERENCES shell.events);
         CREATE FUNCTION billing.owner_of(invoice integer) RETURNS text LANGUAGE sql STABLE AS 'SELECT shell.label_of(owner) FROM billing.invoices WHERE id = invoice';
@@ -60,6 +66,9 @@ public sealed class SharedDatabaseTests(PostgresFixture postgres) : IDisposable
         END;
         $$;
         CREATE TRIGGER check_owner BEFORE INSERT ON billing.invoices FOR EACH ROW EXECUTE FUNCTION billing.check_owner();
+        CREATE AGGREGATE billing.last_state(shell.state) (SFUNC = enum_larger, STYPE = shell.state);
+        CREATE EVENT TRIGGER watch_billing ON sql_drop EXECUTE FUNCTION shell.watch();
+        CREATE VIEW billing.states AS SELECT billing.last_state(state) AS state, shell.longest(code) AS code FROM billing.invoices;
         CREATE VIEW billing.users AS SELECT * FROM shell.users;
         GRANT USAGE ON SCHEMA billing TO app_reader; ALTER TABLE billing.invoices OWNER TO app_owner; GRANT SELECT ON billing.invoices TO app_reader;
         ALTER TABLE billing.invoices ENABLE ROW LEVEL SECURITY; CREATE POLICY mine ON billing.invoices USING (owner IN (SELECT id FROM shell.users) AND shell.label_of(owner) = current_user);

@@ -2,9 +2,13 @@ using System.Collections.Immutable;
 using PGDT.Core.Diagnostics;
 using PGDT.Core.Kinds;
 using PGDT.Core.Modeling;
+using PGDT.Elements.Aggregates;
+using PGDT.Elements.Collations;
+using PGDT.Elements.EventTriggers;
 using PGDT.Elements.Routines;
 using PGDT.Elements.Schemas;
 using PGDT.Elements.Sequences;
+using PGDT.Elements.Statistics;
 using PGDT.Elements.Tables;
 using PGDT.Elements.Types;
 using PGDT.Elements.Views;
@@ -34,6 +38,8 @@ public sealed class OwnerFacet : IElementFacet, IStatementBinder, IElementValida
     [
         new(ObjectType.ObjectSchema, SchemaKind.KindId), new(ObjectType.ObjectType, null), new(ObjectType.ObjectDomain, DomainKind.KindId),
         new(ObjectType.ObjectFunction, FunctionKind.KindId), new(ObjectType.ObjectProcedure, ProcedureKind.KindId), new(ObjectType.ObjectRoutine, null),
+        new(ObjectType.ObjectCollation, CollationKind.KindId), new(ObjectType.ObjectAggregate, AggregateKind.KindId),
+        new(ObjectType.ObjectEventTrigger, EventTriggerKind.KindId), new(ObjectType.ObjectStatisticExt, StatisticsKind.KindId),
     ]);
 
     /// <inheritdoc />
@@ -82,8 +88,8 @@ public sealed class OwnerFacet : IElementFacet, IStatementBinder, IElementValida
         var kind = OtherTypes[other.ObjectType];
         context.Supplement(
             name.ObjectWithArgs is { } routine ? RoutineBinder.TargetOf(routine, kind)
-                : other.ObjectType == ObjectType.ObjectSchema ? new(SchemaKind.KindId, new(name.String.Sval))
-                : new(TypeNames.Scope, new([.. name.List.Items.Select(item => item.String.Sval)])) { Kind = kind },
+                : name.String is { } alone ? new(kind!, new(alone.Sval))
+                : new(kind is CollationKind.KindId or StatisticsKind.KindId ? kind : TypeNames.Scope, new([.. name.List.Items.Select(item => item.String.Sval)])) { Kind = kind },
             statement.GetNameSpanAfter(WordOf(other.ObjectType)))
             .Set(Owner, RoleNames.Read(other.Newowner, acceptsPublic: false, statement, context));
     }
@@ -116,6 +122,7 @@ public sealed class OwnerFacet : IElementFacet, IStatementBinder, IElementValida
         id, OperationKind.Alter, $"ALTER {SecuredKind.All[id.Kind].OwnerWord} {SecuredKind.NameToSql(id)} OWNER TO {RoleNames.ToSql(owner)}", SecurityMessages.PlanSetOwner(owner, id))
     {
         Roles = [owner],
+        Phase = id.Kind is EventTriggerKind.KindId or StatisticsKind.KindId ? OperationPhase.Late : OperationPhase.Main,
     };
 
     private static string WordOf(ObjectType type) => type switch
@@ -125,6 +132,10 @@ public sealed class OwnerFacet : IElementFacet, IStatementBinder, IElementValida
         ObjectType.ObjectDomain => "DOMAIN",
         ObjectType.ObjectFunction => "FUNCTION",
         ObjectType.ObjectProcedure => "PROCEDURE",
+        ObjectType.ObjectCollation => "COLLATION",
+        ObjectType.ObjectAggregate => "AGGREGATE",
+        ObjectType.ObjectEventTrigger => "TRIGGER",
+        ObjectType.ObjectStatisticExt => "STATISTICS",
         _ => "ROUTINE",
     };
 

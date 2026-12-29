@@ -1,0 +1,16 @@
+CREATE SCHEMA app;
+CREATE TABLE app.t (a int, b int, c text, gone int, d text);
+CREATE TABLE app.dropped (a int, b int);
+CREATE MATERIALIZED VIEW app.m AS SELECT a, b FROM app.t;
+CREATE STATISTICS app.same ON a, b FROM app.t;
+CREATE STATISTICS app.gone ON a, b FROM app.t;
+CREATE STATISTICS app.of_dropped ON a, b FROM app.dropped;
+CREATE STATISTICS app.moved ON a, b FROM app.dropped;
+CREATE STATISTICS app.columns ON a, b, gone FROM app.t;
+CREATE STATISTICS app.kinds (mcv) ON a, b FROM app.t; COMMENT ON STATISTICS app.kinds IS 'a';
+CREATE STATISTICS app.target ON a, b FROM app.t;
+CREATE STATISTICS app.no_target ON a, b FROM app.t; ALTER STATISTICS app.no_target SET STATISTICS 10;
+CREATE STATISTICS app.typed ON b, c FROM app.t;
+CREATE STATISTICS app.typed_expression ON (b + 1), a FROM app.t;
+CREATE STATISTICS app.expression ON lower(c) FROM app.t;
+CREATE STATISTICS app.of_view ON a, b FROM app.m;
