@@ -257,6 +257,72 @@ CREATE TYPE {{schema:identifier}}.{{name:identifier}} AS ENUM ('draft', 'sent', 
 === extension/{{name}}.sql
 -- The project file also needs: <ExtensionReference Include="{{name}}" />
 CREATE EXTENSION {{name:identifier}} SCHEMA {{schema:identifier}};
+=== function/.template.config/template.json
+{
+  "$schema": "https://json.schemastore.org/template",
+  "author": "PGDT contributors",
+  "classifications": [
+    "Database",
+    "PostgreSQL"
+  ],
+  "identity": "PGDT.Templates.function",
+  "name": "PostgreSQL Function",
+  "description": "A script that defines a function in SQL. PGDT checks what it uses.",
+  "shortName": "pgdt-function",
+  "tags": {
+    "type": "item"
+  },
+  "sourceName": "{{name}}",
+  "defaultName": "add_numbers",
+  "preferDefaultName": true,
+  "preferNameDirectory": false,
+  "symbols": {
+    "nameIdentifier": {
+      "type": "derived",
+      "valueSource": "name",
+      "valueTransform": "identifier",
+      "replaces": "{{name:identifier}}"
+    },
+    "schema": {
+      "type": "parameter",
+      "datatype": "string",
+      "description": "The schema of the function.",
+      "defaultValue": "public",
+      "replaces": "{{schema}}"
+    },
+    "schemaIdentifier": {
+      "type": "derived",
+      "valueSource": "schema",
+      "valueTransform": "identifier",
+      "replaces": "{{schema:identifier}}"
+    }
+  },
+  "forms": {
+    "identifier": {
+      "identifier": "chain",
+      "steps": [
+        "doubleQuotes",
+        "quote"
+      ]
+    },
+    "doubleQuotes": {
+      "identifier": "replace",
+      "pattern": "\"",
+      "replacement": "\"\""
+    },
+    "quote": {
+      "identifier": "replace",
+      "pattern": "^(?!(?!(?:all|analyse|analyze|and|any|array|as|asc|asymmetric|authorization|binary|both|case|cast|check|collate|collation|column|concurrently|constraint|create|cross|current_catalog|current_date|current_role|current_schema|current_time|current_timestamp|current_user|default|deferrable|desc|distinct|do|else|end|except|false|fetch|for|foreign|freeze|from|full|grant|group|having|ilike|in|initially|inner|intersect|into|is|isnull|join|lateral|leading|left|like|limit|localtime|localtimestamp|natural|not|notnull|null|offset|on|only|or|order|outer|overlaps|placing|primary|references|returning|right|select|session_user|similar|some|symmetric|system_user|table|tablesample|then|to|trailing|true|union|unique|user|using|variadic|verbose|when|where|window|with)$)[a-z_][a-z0-9_]*$)(.*)$",
+      "replacement": "\"$1\""
+    }
+  }
+}
+=== function/{{name}}.sql
+CREATE FUNCTION {{schema:identifier}}.{{name:identifier}}(first integer, second integer DEFAULT 1)
+RETURNS integer
+LANGUAGE sql
+IMMUTABLE
+RETURN first + second;
 === index/.template.config/template.json
 {
   "$schema": "https://json.schemastore.org/template",
@@ -490,6 +556,74 @@ CREATE TABLE {{schema:identifier}}.{{name:identifier}} (
 ) PARTITION BY RANGE (created_at);
 
 CREATE TABLE {{schema:identifier}}."{{name}}_default" PARTITION OF {{schema:identifier}}.{{name:identifier}} DEFAULT;
+=== procedure/.template.config/template.json
+{
+  "$schema": "https://json.schemastore.org/template",
+  "author": "PGDT contributors",
+  "classifications": [
+    "Database",
+    "PostgreSQL"
+  ],
+  "identity": "PGDT.Templates.procedure",
+  "name": "PostgreSQL Procedure",
+  "description": "A script that defines a procedure in PL/pgSQL.",
+  "shortName": "pgdt-procedure",
+  "tags": {
+    "type": "item"
+  },
+  "sourceName": "{{name}}",
+  "defaultName": "refresh_data",
+  "preferDefaultName": true,
+  "preferNameDirectory": false,
+  "symbols": {
+    "nameIdentifier": {
+      "type": "derived",
+      "valueSource": "name",
+      "valueTransform": "identifier",
+      "replaces": "{{name:identifier}}"
+    },
+    "schema": {
+      "type": "parameter",
+      "datatype": "string",
+      "description": "The schema of the procedure.",
+      "defaultValue": "public",
+      "replaces": "{{schema}}"
+    },
+    "schemaIdentifier": {
+      "type": "derived",
+      "valueSource": "schema",
+      "valueTransform": "identifier",
+      "replaces": "{{schema:identifier}}"
+    }
+  },
+  "forms": {
+    "identifier": {
+      "identifier": "chain",
+      "steps": [
+        "doubleQuotes",
+        "quote"
+      ]
+    },
+    "doubleQuotes": {
+      "identifier": "replace",
+      "pattern": "\"",
+      "replacement": "\"\""
+    },
+    "quote": {
+      "identifier": "replace",
+      "pattern": "^(?!(?!(?:all|analyse|analyze|and|any|array|as|asc|asymmetric|authorization|binary|both|case|cast|check|collate|collation|column|concurrently|constraint|create|cross|current_catalog|current_date|current_role|current_schema|current_time|current_timestamp|current_user|default|deferrable|desc|distinct|do|else|end|except|false|fetch|for|foreign|freeze|from|full|grant|group|having|ilike|in|initially|inner|intersect|into|is|isnull|join|lateral|leading|left|like|limit|localtime|localtimestamp|natural|not|notnull|null|offset|on|only|or|order|outer|overlaps|placing|primary|references|returning|right|select|session_user|similar|some|symmetric|system_user|table|tablesample|then|to|trailing|true|union|unique|user|using|variadic|verbose|when|where|window|with)$)[a-z_][a-z0-9_]*$)(.*)$",
+      "replacement": "\"$1\""
+    }
+  }
+}
+=== procedure/{{name}}.sql
+CREATE PROCEDURE {{schema:identifier}}.{{name:identifier}}(message text)
+LANGUAGE plpgsql
+AS $$
+BEGIN
+    RAISE NOTICE '%', message;
+END;
+$$;
 === project/.gitignore
 bin/
 obj/

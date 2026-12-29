@@ -34,7 +34,7 @@ public sealed class ToyRoutineKind : IStatementBinder, ISignatureResolver, IRefe
 
     /// <inheritdoc />
     public ImmutableArray<StatementShape> Statements =>
-        [StatementShape.Of<CreateFunctionStmt>(), StatementShape.Of<CommentStmt>(ObjectType.ObjectFunction)];
+        [StatementShape.Of<CreateFunctionStmt>(ObjectType.ObjectFunction), StatementShape.Of<CommentStmt>(ObjectType.ObjectFunction)];
 
     /// <inheritdoc />
     public void Bind(ParsedStatement statement, BindingContext context)

@@ -118,8 +118,10 @@ public static class DeploymentExecutor
 
         async Task ExecuteAsync(string sql)
         {
-            await using var command = new NpgsqlCommand(sql, connection) { CommandTimeout = timeout };
-            await command.ExecuteNonQueryAsync(cancellationToken);
+            // Npgsql cuts the text of a command at each semicolon, even in the body of a function. A batch sends it as it is.
+            await using var batch = new NpgsqlBatch(connection) { Timeout = timeout };
+            batch.BatchCommands.Add(new(sql));
+            await batch.ExecuteNonQueryAsync(cancellationToken);
         }
 
         // The server does it too when the connection closes, but only once it notices.

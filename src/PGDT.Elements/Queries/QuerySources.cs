@@ -7,6 +7,7 @@ using PGDT.Core.Kinds;
 using PGDT.Core.Modeling;
 using PGDT.Core.Options;
 using PGDT.Elements.Expressions;
+using PGDT.Elements.Routines;
 using PGDT.Elements.Sequences;
 using PGDT.Elements.Tables;
 using PGDT.Elements.Types;
@@ -22,14 +23,17 @@ internal static class QuerySources
     private static readonly ConditionalWeakTable<Model, QuerySource> Models = [];
 
     /// <summary>For the resolution of a view, or of anything that has a query.</summary>
-    public static QuerySource Of(ResolutionContext context) => Create(
-        context.Services.Get<ICatalog>(), (scope, name) => FindWithRows(scope, inside => context.Symbols.Find(inside, name).Select(context.Symbols.Find).FirstOrDefault(found => found is not null)), context.Options);
+    /// <param name="context">Looks names up.</param>
+    /// <param name="searchPath">Where names without a schema are, when it is not where the project says.</param>
+    public static QuerySource Of(ResolutionContext context, ImmutableArray<string>? searchPath = null) => Create(
+        context.Services.Get<ICatalog>(), (scope, name) => FindWithRows(scope, inside => context.Symbols.Find(inside, name).Select(context.Symbols.Find).FirstOrDefault(found => found is not null)), context.Options,
+        name => context.Symbols.Find(RoutineDefinition.Scope, name).Select(context.Symbols.Find).OfType<Element>(), searchPath);
 
     /// <summary>For the columns of a view, before anything is resolved.</summary>
     public static QuerySource Of(ExpansionContext context)
     {
         // The target can be a name of the search path, and these are complete.
-        return Create(context.Services.Get<ICatalog>(), (scope, name) => FindWithRows(scope, inside => context.Find(new(inside, name))), context.Options);
+        return Create(context.Services.Get<ICatalog>(), (scope, name) => FindWithRows(scope, inside => context.Find(new(inside, name))), context.Options, name => context.FindAll(RoutineDefinition.Scope, name));
     }
 
     /// <summary>The rows of a table have a type with its name.</summary>
@@ -37,13 +41,21 @@ internal static class QuerySources
         find(scope) ?? (scope == TypeNames.Scope && find(TableKind.RelationScope) is { } table && ViewDefinition.RowKinds.Contains(table.Id.Kind) ? table : null);
 
     /// <summary>For the queries of a Model, whose names are complete.</summary>
-    public static QuerySource Of(Model model) => Models.GetValue(model, static model => Create(CatalogPacks.PostgreSql(PostgresSqlParser.GrammarVersion), (scope, name) => scope switch
+    public static QuerySource Of(Model model) => Models.GetValue(model, Create);
+
+    private static QuerySource Create(Model model)
     {
-        TableKind.RelationScope => RelationKinds.Select(kind => model.Find(new ElementId(kind, name))).FirstOrDefault(found => found is not null),
-        TypeNames.Scope => TypeNames.Find(model, name) ?? ViewDefinition.RowKinds.Select(kind => model.Find(new ElementId(kind, name))).FirstOrDefault(found => found is not null),
-        RangeTypeKind.ConstructorScope => TypeNames.Find(model, name) is { Id.Kind: RangeTypeKind.KindId } range ? range : null,
-        _ => null,
-    }, new()));
+        var routines = model.Elements.Where(element => RoutineDefinition.IsRoutine(element.Id.Kind)).ToLookup(element => element.Id.Name);
+        return Create(CatalogPacks.PostgreSql(PostgresSqlParser.GrammarVersion), Find, new(), name => routines[name]);
+
+        Element? Find(string scope, QualifiedName name) => scope switch
+        {
+            TableKind.RelationScope => RelationKinds.Select(kind => model.Find(new ElementId(kind, name))).FirstOrDefault(found => found is not null),
+            TypeNames.Scope => TypeNames.Find(model, name) ?? ViewDefinition.RowKinds.Select(kind => model.Find(new ElementId(kind, name))).FirstOrDefault(found => found is not null),
+            RangeTypeKind.ConstructorScope => TypeNames.Find(model, name) is { Id.Kind: RangeTypeKind.KindId } range ? range : null,
+            _ => null,
+        };
+    }
 
     /// <summary>
     /// Finds the names of types, which can be the rows of a table: <c>(jsonb_populate_record(NULL::t, x)).*</c> has the
@@ -67,17 +79,20 @@ internal static class QuerySources
 
     private static ImmutableArray<string> RelationKinds { get; } = [.. ViewDefinition.RowKinds, SequenceKind.KindId];
 
-    private static QuerySource Create(ICatalog catalog, Func<string, QualifiedName, Element?> find, ProjectOptions options)
+    private static QuerySource Create(
+        ICatalog catalog, Func<string, QualifiedName, Element?> find, ProjectOptions options, Func<QualifiedName, IEnumerable<Element>> findRoutines, ImmutableArray<string>? searchPath = null)
     {
-        var project = new ProjectCatalog(catalog, find, options.SearchPath);
+        // The other elements of the project always use its own path.
+        var path = searchPath ?? options.SearchPath;
+        var project = new ProjectCatalog(catalog, find, options.SearchPath, findRoutines: findRoutines);
         var types = new CallTypes(project, options.SearchPath, _ => null);
         var complete = new ConcurrentDictionary<string, string?>(StringComparer.Ordinal);
-        return new(project, options.SearchPath, FindRelation, AttributesOf);
+        return new(project, path, FindRelation, AttributesOf);
 
         CatalogAnswer<QueryRelation> FindRelation(QualifiedName name)
         {
             var isComplete = true;
-            foreach (var candidate in options.GetCandidates(name))
+            foreach (var candidate in ProjectOptions.GetCandidates(name, path))
             {
                 if (find(TableKind.RelationScope, candidate) is { } element && RelationKinds.Contains(element.Id.Kind))
                 {

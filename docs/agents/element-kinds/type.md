@@ -25,7 +25,7 @@ PostgreSQL compares a value of a domain as one of its base type. `IN` with a dom
 
 The server writes a constant of a domain through the type under it: `'1'::positive` is stored as `(1)::positive`, and `ARRAY['a']::e[]` as `ARRAY['a'::e]`. `AddedCasts` gives both sides the same form. The case `type-values` has the list.
 
-A text between quotes that becomes a value of an enumeration must be one of its values (PGDT2034): a default value, a cast, or the other side of a comparison. A text inside an array (`'{a,b}'::e[]`) is not checked.
+A text between quotes that becomes a value of an enumeration must be one of its values (PGDT2034): a default value, a cast, or the other side of a comparison. The same goes for an argument of a function of the project, and for a value that a function in `sql` writes in a column. A text inside an array (`'{a,b}'::e[]`) is not checked.
 
 `LIKE` accepts a composite type, as PostgreSQL does. A statement about what has no element, such as `COMMENT ON TYPE` for a multirange or for the rows of a table, is PGDT1044 and not an unknown name.
 

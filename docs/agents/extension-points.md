@@ -24,7 +24,7 @@ Working examples: `SchemaKind` and `ExtensionKind` in `src/PGDT.Elements`, and f
    | Interface | Does |
    |---|---|
    | `IStatementBinder` | Turns a statement into elements, or into additions to an element that another statement creates |
-   | `ISignatureResolver` | For ids with a signature: writes its types in the one canonical way |
+   | `ISignatureResolver` | For ids with a signature: writes its types in the one canonical way (`ResolveSignature`), and with new names after a rename (`RenameInSignature`) |
    | `INameGenerator` | Names an element that the script does not name, as PostgreSQL would |
    | `ITemplateExpander` | Makes parts of an element from others: `CREATE TABLE a (LIKE b)`, the columns of a view. `MustExpand` says that it needs this without naming any other |
    | `IImplicitElementSource` | Gives the elements PostgreSQL creates along with this one |
@@ -63,7 +63,7 @@ A target is a name in a `NameScope`, as written: `t` can be a table or a view, i
 - **An element that cannot change in place** gives a `Drop` and a `Create` operation, with a `Reason`. Its children and facets are then created again without your help. What depends on it is the work of the [planner](deployment.md#the-planner).
 - **An element that holds data and cannot change in place**, such as a type, implements `MustReplace` and `SetAside` instead: the [planner](deployment.md#the-planner) puts the new version next to the old one.
 - **Read what to create from `difference.Source`, never from the Model.** It also has the current value of each unmanaged property that the project does not specify, so that nothing is lost when the element is created again.
-- **Renames come first.** Implement `IElementRenamer` with the SQL of the rename and of the move, and `INameRewriter` when a property has names inside a text ([ADR 0016](../adr/0016-renames-come-first-and-one-at-a-time.md)). In a plan, every other name is already the new one, in all phases but `First`. `RenameTests` in the convergence tests needs a line for each kind.
+- **Renames come first.** Implement `IElementRenamer` with the SQL of the rename and of the move, and `INameRewriter` when a property has names inside a text, with `ReadTexts` when PostgreSQL keeps this text as it is ([ADR 0016](../adr/0016-renames-come-first-and-one-at-a-time.md)). In a plan, every other name is already the new one, in all phases but `First`. `RenameTests` in the convergence tests needs a line for each kind.
 - **Cycles.** Mark a dependency `isBreakable` only if the kind really creates the dependent first and completes it later: a foreign key in the phase `References`, or a sequence `OWNED BY` a column whose default uses it.
 - **What every new database has**, such as `public`, is told by `IsInNewDatabase`. A project that does not mention it does not drop it. `IsAsCreated` tells whether it is still as PostgreSQL makes it: override it when the kind gets a property that a person can change on such an element.
 - **`SchemaOf`** gives the schema that `--include-schemas` filters on. The default is right for a top-level element with a qualified name.

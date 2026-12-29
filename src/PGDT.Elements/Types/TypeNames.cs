@@ -75,13 +75,24 @@ internal static class TypeNames
     public static ExpressionTypes WithDomains(ExpressionTypes types, ComparisonContext context)
     {
         // The casts are those of the database.
-        return WithDomains(types, context.IsTargetProject ? context.Source : context.Target);
+        return WithDomains(types, context.IsTargetProject ? context.Source : context.Target) with
+        {
+            RoutinesOf = name => Queries.QuerySources.Of(context.Target).Catalog.FindRoutines(name).Items,
+            SourceRoutinesOf = name => Queries.QuerySources.Of(context.Source).Catalog.FindRoutines(name).Items,
+        };
     }
 
     /// <summary>The same with the types of one Model.</summary>
     public static ExpressionTypes WithDomains(ExpressionTypes types, Model model)
     {
-        return types with { BaseOf = type => BaseOf(type, model), RangeOf = type => RangeOf(type, model), AttributesOf = type => AttributesOf(type, model), IsEnum = type => IsEnum(type, model) };
+        return types with
+        {
+            BaseOf = type => BaseOf(type, model),
+            RangeOf = type => RangeOf(type, model),
+            AttributesOf = type => AttributesOf(type, model),
+            IsEnum = type => IsEnum(type, model),
+            RoutinesOf = name => Queries.QuerySources.Of(model).Catalog.FindRoutines(name).Items,
+        };
     }
 
     /// <summary>Whether a type is an enumeration of a Model.</summary>

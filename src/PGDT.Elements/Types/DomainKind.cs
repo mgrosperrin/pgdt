@@ -227,6 +227,14 @@ public sealed class DomainKind : IElementKind, IStatementBinder, IReferenceResol
     /// <inheritdoc />
     public ReplacedElement? SetAside(Difference difference, PlanningContext context) => TypeNames.SetAside(difference, "DOMAIN", context);
 
+    /// <summary>A default value can go and come back. The type under the domain cannot.</summary>
+    public ImmutableArray<ElementProperty> GetReattached(Element current, Element replaced, bool isBeside, PlanningContext context)
+    {
+        ArgumentNullException.ThrowIfNull(current);
+        ArgumentNullException.ThrowIfNull(replaced);
+        return current.Get(Default) is not null && !TypeNames.IsAbout(current.Get(Type)!, replaced) ? [Default] : [];
+    }
+
     /// <inheritdoc />
     public bool CanMove(Element element) => true;
 
@@ -288,6 +296,11 @@ public sealed class DomainKind : IElementKind, IStatementBinder, IReferenceResol
         if (difference.Find(Default) is { } changed)
         {
             var value = difference.Source!.Get(Default);
+            if (value is not null && !changed.Leaves.IsEmpty)
+            {
+                yield return new(id, OperationKind.Alter, $"{domain} DROP DEFAULT", TypeMessages.PlanDomainDefault(id)) { Leaves = changed.Leaves };
+            }
+
             yield return new(id, OperationKind.Alter, value is null ? $"{domain} DROP DEFAULT" : $"{domain} SET DEFAULT {ColumnKind.DefaultOf(value)}", TypeMessages.PlanDomainDefault(id))
             {
                 Reason = changed.IsUnverifiable ? TableMessages.ReasonUnsureDefault() : null,

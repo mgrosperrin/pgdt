@@ -6,6 +6,7 @@ using PGDT.Core.Modeling;
 using PGDT.Core.Options;
 using PGDT.Elements;
 using PGDT.Elements.Indexes;
+using PGDT.Elements.Routines;
 using PGDT.Elements.Schemas;
 using PGDT.Elements.Sequences;
 using PGDT.Elements.Tables;
@@ -183,6 +184,42 @@ public sealed class ElementKindScriptTests
 
         Snapshot.Sql(Script(Source, Target, options => options.With(EnumKind.ReplaceEnums, true),
             (DomainKind.IdOf(new("app", "old_name")), DomainKind.IdOf(new("app", "new_name")))));
+    }
+
+    /// <summary>
+    /// Two functions that call each other: no order suits both, so that PostgreSQL does not read the first text. The names
+    /// without a schema need the search path of the project.
+    /// </summary>
+    [Fact]
+    public void Routines()
+    {
+        const string Source = """
+            CREATE TABLE t (a int);
+            CREATE FUNCTION even(n int) RETURNS boolean LANGUAGE sql STABLE AS $$ SELECT n = 0 OR odd(n - 1) $$;
+            CREATE FUNCTION odd(n int) RETURNS boolean LANGUAGE sql STABLE AS $$ SELECT n <> 0 AND even(n - 1) $$;
+            CREATE FUNCTION first() RETURNS int LANGUAGE sql BEGIN ATOMIC SELECT a FROM t ORDER BY a LIMIT 1; END;
+            CREATE FUNCTION changed(n int DEFAULT 2, VARIADIC items text[] DEFAULT '{}') RETURNS TABLE (a int, b text) LANGUAGE plpgsql ROWS 5 SET work_mem = '4MB' AS $$
+            BEGIN
+                RETURN QUERY SELECT n, 'it''s'::text;
+            END $$;
+            COMMENT ON FUNCTION changed(int, text[]) IS 'x';
+            CREATE FUNCTION altered() RETURNS int LANGUAGE sql IMMUTABLE STRICT PARALLEL SAFE COST 5 SET search_path = '' AS 'SELECT 1';
+            CREATE FUNCTION replaced() RETURNS bigint LANGUAGE sql AS 'SELECT 1::bigint';
+            CREATE VIEW v AS SELECT replaced() AS r;
+            CREATE PROCEDURE added(INOUT n int) LANGUAGE sql AS 'SELECT n + 1';
+            CREATE FUNCTION public.new_name() RETURNS int LANGUAGE sql AS 'SELECT 1';
+            """;
+        const string Target = """
+            CREATE TABLE t (a int);
+            CREATE FUNCTION changed(n int, VARIADIC items text[] DEFAULT '{}') RETURNS TABLE (a int, b text) LANGUAGE plpgsql AS 'BEGIN END';
+            CREATE FUNCTION altered() RETURNS int LANGUAGE sql SECURITY DEFINER AS 'SELECT 1';
+            CREATE FUNCTION replaced() RETURNS int LANGUAGE sql AS 'SELECT 1';
+            CREATE VIEW v AS SELECT replaced() AS r;
+            CREATE PROCEDURE dropped() LANGUAGE sql AS '';
+            CREATE FUNCTION public.old_name() RETURNS int LANGUAGE sql AS 'SELECT 1';
+            """;
+
+        Snapshot.Sql(Script(Source, Target, (new(FunctionKind.KindId, new("public", "old_name"), ""), new(FunctionKind.KindId, new("public", "new_name"), ""))));
     }
 
     private static string Script(string source, string target, params (ElementId From, ElementId To)[] renames) => Script(source, target, options => options, renames);

@@ -35,6 +35,11 @@ internal sealed record QueryRelation(QualifiedName Name, ElementId? Element, Que
 internal sealed record QuerySource(
     ICatalog Catalog, ImmutableArray<string> SearchPath, Func<QualifiedName, CatalogAnswer<QueryRelation>> FindRelation, Func<QualifiedName, ImmutableArray<QueryColumn>> AttributesOf);
 
+/// <summary>What a function gives to the statements of its body.</summary>
+/// <param name="Name">The name of the function, which can come before the one of a parameter.</param>
+/// <param name="Columns">The parameters in order: those without a name have an empty one.</param>
+internal sealed record QueryParameters(string Name, ImmutableArray<QueryColumn> Columns);
+
 /// <summary>Something after <c>FROM</c>, or a join.</summary>
 /// <param name="number">Its place in the whole statement, from 1. The server keeps this order.</param>
 /// <param name="node">What says it.</param>
@@ -57,6 +62,9 @@ internal sealed class RangeItem(int number, object node)
     /// those that the query gives, and functions such as <c>row_to_json</c> show them.
     /// </summary>
     public bool HasNamedType { get; init; }
+
+    /// <summary>For the parts of a parameter that has several, its number.</summary>
+    public int Parameter { get; init; }
 
     /// <summary>The columns by the names that the query uses, which can be others than those of the relation.</summary>
     public required QueryOutput Output { get; init; }

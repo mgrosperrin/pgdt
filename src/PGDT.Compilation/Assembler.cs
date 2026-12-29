@@ -228,7 +228,8 @@ internal sealed class Assembler(CompilationSettings settings, DiagnosticBag diag
 
             slot.IsChanged = true;
             expander.Expand(slot.Builder, new(
-                target => TryFind(target, out var template, out _) ? template.Build() : null,
+                Find,
+                (scope, name) => (_names.GetValueOrDefault((scope, name)) ?? []).Select(found => found.Build()),
                 (template, from, to) => _comments.Add((template.Id, from, slot.Id, to)),
                 diagnostics, settings.Options, settings.Services));
             if (AddNames(slot.Build(), names))
@@ -237,6 +238,22 @@ internal sealed class Assembler(CompilationSettings settings, DiagnosticBag diag
             }
 
             isDone[slot.Id] = true;
+        }
+
+        Element? Find(ElementTarget target)
+        {
+            if (!TryFind(target, out var template, out _))
+            {
+                return null;
+            }
+
+            // What the element does not name itself, such as the view whose rows a function returns.
+            if (copies.Contains(template.Id) && !isDone.ContainsKey(template.Id))
+            {
+                Expand(template);
+            }
+
+            return template.Build();
         }
     }
 

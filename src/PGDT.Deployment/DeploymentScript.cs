@@ -168,7 +168,18 @@ public sealed class DeploymentScript
                 if (index < parts.Count)
                 {
                     var part = parts[index];
-                    Add(new(index + 1, part.Kind, part.Description, [], part.Operation) { Text = part.Text, Values = part.Values }, part.Statements, needsTransaction: part.Operation is not { NonTransactional: true });
+                    var before = index == plan.FirstCount || index == firstGuard ? [] : SettingsAt(index - 1);
+                    var after = index + 1 == plan.FirstCount || index + 1 == firstGuard ? [] : SettingsAt(index + 1);
+                    var own = SettingsAt(index);
+                    Add(
+                        new(index + 1, part.Kind, part.Description, [], part.Operation) { Text = part.Text, Values = part.Values },
+                        [
+                            // The same settings stay for all the operations that need them.
+                            .. own.Except(before).Select(setting => $"SET {setting.Name} = {setting.Value}"),
+                            .. part.Statements,
+                            .. own.Where(setting => !after.Any(next => next.Name == setting.Name)).Select(setting => $"RESET {setting.Name}"),
+                        ],
+                        needsTransaction: part.Operation is not { NonTransactional: true });
                 }
             }
 
@@ -182,6 +193,8 @@ public sealed class DeploymentScript
 
         static (ScriptStepKind, Message, ImmutableArray<string>, Operation?, string?, ImmutableArray<string>) Step(Operation operation) =>
             (ScriptStepKind.Operation, operation.Description, [operation.Sql], operation, null, []);
+
+        ImmutableArray<(string Name, string Value)> SettingsAt(int place) => parts.ElementAtOrDefault(place).Operation?.Settings ?? [];
 
         IEnumerable<string> Guard(Operation operation, int number)
         {

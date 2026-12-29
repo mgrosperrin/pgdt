@@ -30,6 +30,15 @@ public sealed record ExpressionTypes(IReadOnlyDictionary<string, string> Columns
     /// <summary>Whether a type is an enumeration: two of its values are the same when their texts are.</summary>
     public Func<string, bool> IsEnum { get; init; } = _ => false;
 
+    /// <summary>The functions with a complete name that are not in <c>pg_catalog</c>.</summary>
+    public Func<QualifiedName, ImmutableArray<CatalogRoutine>> RoutinesOf { get; init; } = _ => [];
+
+    /// <summary>
+    /// The same in the Source of a comparison, when it can have others: with one more function of the same name, the same
+    /// call can mean this one.
+    /// </summary>
+    public Func<QualifiedName, ImmutableArray<CatalogRoutine>>? SourceRoutinesOf { get; init; }
+
     /// <summary>No column.</summary>
     public static ExpressionTypes None { get; } = new(ImmutableDictionary<string, string>.Empty);
 }
@@ -47,7 +56,7 @@ public sealed record RangeContent(string Element, bool IsMultirange);
 /// </summary>
 internal sealed class AddedCasts(ExpressionTypes types)
 {
-    private const string Text = "text", Integer = "integer", Numeric = "numeric", Boolean = "boolean", Null = nameof(A_Const);
+    private const string Text = "text", Integer = "integer", Numeric = "numeric", Boolean = "boolean", Null = nameof(A_Const), AnyList = "\"any\"";
 
     // The conversions between the types that everybody uses are the same in every version.
     private static readonly CatalogPack Catalog = CatalogPacks.PostgreSql(PostgresSqlParser.GrammarVersion);
@@ -92,10 +101,6 @@ internal sealed class AddedCasts(ExpressionTypes types)
         if (tree.Label == SqlTree.Cast)
         {
             var (value, type) = (tree.Children[0], tree.Children[1].Value!);
-            if (Exact(type) == target || type == WrittenType(value))
-            {
-                return value.Label == SqlTree.Cast ? Convert(value, null) : Convert(value, target ?? (value.Label == SqlTree.Literal ? type : null));
-            }
 
             // ARRAY['a']::text[] is ARRAY['a'::text].
             if (IsArray(value) && ElementOf(type) is { } element && element == Base(element) && value.Children is [{ Children: var values } list])
@@ -106,6 +111,16 @@ internal sealed class AddedCasts(ExpressionTypes types)
 
             // To the type under a domain, then to the domain.
             var under = types.BaseOf(type);
+            if (type == target && value.Label == SqlTree.Cast && value.Children[1].Value == Base(under) && value.Children[0].Label == SqlTree.Literal)
+            {
+                value = value.Children[0];
+            }
+
+            if (Exact(type) == target || type == WrittenType(value))
+            {
+                return value.Label == SqlTree.Cast ? Convert(value, null) : Convert(value, target ?? (value.Label == SqlTree.Literal ? type : null));
+            }
+
             return tree with { Children = [Convert(value, under == type ? null : Base(under)), tree.Children[1]] };
         }
 
@@ -157,14 +172,21 @@ internal sealed class AddedCasts(ExpressionTypes types)
                     return OrderedSet(tree, name, function, arguments.Children, order);
                 }
 
-                ImmutableArray<string?> given = [.. arguments.Children.Select(TypeOf)];
-                var signature = SignatureOfRange(function, given) ?? FindFunction(function, given)?.CallArguments.Take(given.Length).Select(argument => Display(argument.Type)).ToImmutableArray();
+                var isVariadic = others.Any(IsVariadic);
+                var found = SignatureOfRange(function, [.. arguments.Children.Select(TypeOf)]) is null ? FindFunction(function, arguments.Children, isVariadic) : null;
+                if (isVariadic && found is { Routine: var called } && Display(called.CallArguments.Last().Type) != AnyList && ItemsOf(arguments.Children[^1]) is { IsEmpty: false } listed)
+                {
+                    // The values, as nearly everybody writes them.
+                    return Convert(tree with { Children = [name, arguments with { Children = [.. arguments.Children[..^1], .. listed] }, .. others.Where(child => !IsVariadic(child))] }, target);
+                }
+
+                var signature = SignatureOfRange(function, [.. arguments.Children.Select(TypeOf)]) ?? found?.Signature;
                 var targets = TargetsOf(signature, arguments.Children);
                 return tree with
                 {
                     Children =
                     [
-                        Typed(name, targets), arguments with { Children = [.. arguments.Children.Select((item, index) => targets.IsEmpty ? Convert(WithoutText(item), null) : Convert(item, targets[index]))] },
+                        Typed(name, targets), arguments with { Children = [.. arguments.Children.Select((item, index) => ConvertArgument(item, argument => targets.IsEmpty ? Convert(WithoutText(argument), null) : Convert(argument, targets[index])))] },
                         .. others.Select(child => Convert(child, null)),
                     ],
                 };
@@ -206,7 +228,7 @@ internal sealed class AddedCasts(ExpressionTypes types)
     private SqlTree OrderedSet(SqlTree tree, SqlTree name, string function, ImmutableArray<SqlTree> before, SqlTree order)
     {
         ImmutableArray<SqlTree> all = [.. before, .. order.Children.SelectMany(sort => Under(sort, "node"))];
-        var targets = TargetsOf(FindFunction(function, [.. all.Select(TypeOf)])?.CallArguments.Select(argument => Display(argument.Type)).ToImmutableArray(), all);
+        var targets = TargetsOf(FindFunction(function, all, isVariadic: false)?.Signature, all);
         var place = before.Length;
         return tree with
         {
@@ -224,6 +246,16 @@ internal sealed class AddedCasts(ExpressionTypes types)
 
         string? Target(int index) => targets.IsEmpty ? null : targets[index];
     }
+
+    /// <summary>In <c>f(a =&gt; 1)</c>, only the value.</summary>
+    private static SqlTree ConvertArgument(SqlTree argument, Func<SqlTree, SqlTree> convert) => argument.Label != nameof(NamedArgExpr) ? convert(argument)
+        : argument with { Children = [.. argument.Children.Select(child => child.Label == "arg" ? child with { Children = [.. child.Children.Select(convert)] } : child)] };
+
+    /// <summary>The values of a list that is written with them; nothing for another expression.</summary>
+    private static ImmutableArray<SqlTree> ItemsOf(SqlTree list) =>
+        IsArray(list) ? [.. list.Children.SelectMany(child => child.Children)]
+        : list.Label == SqlTree.Cast && IsArray(list.Children[0]) && ElementOf(list.Children[1].Value!) is { } element ? [.. ItemsOf(list.Children[0]).Select(item => list with { Children = [item, list.Children[1] with { Value = element }] })]
+        : [];
 
     // Apart, so that the usual case does not create a delegate.
     private SqlTree ConvertElsewhere(SqlTree tree, string? target) => DeepRecursion.Run(() => Convert(tree, target));
@@ -288,6 +320,7 @@ internal sealed class AddedCasts(ExpressionTypes types)
         return Certain(type) ?? Given(type) ?? type switch
         {
             "anyelement" => ContentOf(Given("anyrange") ?? ContentOf(Given("anymultirange"))) ?? ElementOf(Given("anyarray")),
+            "anyarray" => (Given("anyelement") ?? Given("anynonarray")) is { } item ? item + "[]" : null,
             "anycompatible" => ElementOf(Given("anycompatiblearray")) ?? Common(),
             "anyrange" => ContentOf(Given("anymultirange")),
             _ => null,
@@ -433,10 +466,13 @@ internal sealed class AddedCasts(ExpressionTypes types)
             case SqlTree.InList or nameof(A_ArrayExpr):
                 return tree.Children is [{ Children: var items }] && (CommonType(items) ?? (items.All(IsUntyped) ? Text : null)) is { } element ? element + "[]" : null;
             case nameof(FuncCall) when tree.Children is [{ Value: { } name }, ..]:
-                ImmutableArray<string?> given = [.. Under(tree, "args").Select(TypeOf)];
+                var arguments = Under(tree, "args");
+                ImmutableArray<string?> given = [.. arguments.Select(TypeOf)];
                 return SignatureOfRange(name, given) is not null ? name
-                    : FindFunction(name, given) is { Returns: { } returned } found ? Actual(Display(returned), [.. found.CallArguments.Take(given.Length).Select(argument => Display(argument.Type))], given)
+                    : FindFunction(name, arguments, tree.Children.Any(IsVariadic)) is { Routine.Returns: { } returned } found ? Actual(Display(returned), found.Signature, given)
                     : null;
+            case nameof(NamedArgExpr):
+                return Under(tree, "arg") is [var value] ? TypeOf(value) : null;
         }
 
         if (Results(tree) is { } results)
@@ -520,19 +556,51 @@ internal sealed class AddedCasts(ExpressionTypes types)
         return candidates.Find(candidate => candidate.AsEnumerable<string?>().SequenceEqual(written)) is { IsDefault: false } exact ? exact : Choose(candidates, operands);
     }
 
-    private CatalogRoutine? FindFunction(string name, ImmutableArray<string?> arguments)
+    /// <summary>The function that PostgreSQL chooses for a call, with the type of the parameter of each argument.</summary>
+    private (CatalogRoutine Routine, ImmutableArray<string> Signature)? FindFunction(string name, ImmutableArray<SqlTree> arguments, bool isVariadic)
     {
-        // Someone can have made a function with the same name, but the search path always starts with pg_catalog.
-        if (!QualifiedName.TryParse(name, out var parsed) || parsed.Parts.Length != 1)
+        if (!QualifiedName.TryParse(name, out var parsed))
         {
             return null;
         }
 
-        var candidates = Catalog.FindRoutines(new(CatalogPack.SystemSchema, parsed.Name)).Items
-            .Where(routine => routine.CallArguments.Count() - arguments.Length is var missing && missing >= 0 && missing <= routine.DefaultCount && routine.CallArguments.All(argument => argument.Mode != CatalogArgumentMode.Variadic))
-            .OrderBy(routine => routine.CallArguments.Count())
-            .Select(routine => (Routine: routine, Signature: routine.CallArguments.Take(arguments.Length).Select(argument => Display(argument.Type)).ToImmutableArray())).ToList();
-        return Choose([.. candidates.Select(candidate => candidate.Signature)], arguments) is { } chosen ? candidates.Find(candidate => candidate.Signature.SequenceEqual(chosen)).Routine : null;
+        // Someone can have made a function with the same name, but the search path always starts with pg_catalog.
+        ImmutableArray<string?> names = [.. arguments.Select(argument => argument.Label == nameof(NamedArgExpr) ? argument.Children.FirstOrDefault(child => child.Label == "name")?.Value : null)];
+        var candidates = (parsed.Parts.Length == 1 ? Catalog.FindRoutines(new(CatalogPack.SystemSchema, parsed.Name)).Items : types.RoutinesOf(parsed))
+            .Select(routine => (Routine: routine, Signature: SignatureOf(routine, names, isVariadic))).Where(candidate => !candidate.Signature.IsDefault)
+            .OrderBy(candidate => candidate.Routine.CallArguments.Count()).ToList();
+        ImmutableArray<string?> given = [.. arguments.Select(TypeOf)];
+
+        // With only one, the types can change nothing.
+        return candidates is [var only] && given.Contains(null) ? only
+            : Choose([.. candidates.Select(candidate => candidate.Signature)], given) is { } chosen ? candidates.Find(candidate => candidate.Signature.SequenceEqual(chosen))
+            : null;
+    }
+
+    /// <summary>The types of the parameters for the arguments of a call, or the default value when the function cannot have them.</summary>
+    /// <param name="routine">The function.</param>
+    /// <param name="names">The name that each argument has in the call, if any.</param>
+    /// <param name="isVariadic">Whether the last argument is after <c>VARIADIC</c>.</param>
+    private static ImmutableArray<string> SignatureOf(CatalogRoutine routine, ImmutableArray<string?> names, bool isVariadic)
+    {
+        ImmutableArray<CatalogArgument> parameters = [.. routine.CallArguments];
+        var hasList = parameters is [.., { Mode: CatalogArgumentMode.Variadic }];
+        if (hasList && !isVariadic)
+        {
+            // Each value of the list is an argument.
+            var item = Display(parameters[^1].Type) switch { "anyarray" => "anyelement", "anycompatiblearray" => "anycompatible", var list => ElementOf(list) ?? list };
+            return names.Length < parameters.Length || names.Any(name => name is not null) ? default
+                : [.. parameters[..^1].Select(parameter => Display(parameter.Type)), .. Enumerable.Repeat(item, names.Length - parameters.Length + 1)];
+        }
+
+        if (names.Length > parameters.Length || isVariadic != hasList)
+        {
+            return default;
+        }
+
+        ImmutableArray<int> places = [.. names.Select((name, place) => name is null ? place : parameters.ToList().FindIndex(parameter => parameter.Name == name))];
+        return places.Contains(-1) || places.Distinct().Count() < places.Length || Enumerable.Range(0, parameters.Length - routine.DefaultCount).Except(places).Any() ? default
+            : [.. places.Select(place => Display(parameters[place].Type))];
     }
 
     /// <summary>
@@ -556,7 +624,8 @@ internal sealed class AddedCasts(ExpressionTypes types)
         return possible is [var only] ? only : null;
 
         bool Accepts(ImmutableArray<string> candidate) =>
-            candidate.Zip(written).All(pair => pair.Second == Untyped || pair.First == pair.Second || (Certain(pair.First) is null ? CanStandFor(pair.First, pair.Second!) : IsImplicit(pair.Second!, pair.First)));
+            candidate.Select(type => Certain(type) is null ? type : BaseType(type)).Zip(written)
+                .All(pair => pair.Second == Untyped || pair.First == pair.Second || (Certain(pair.First) is null ? CanStandFor(pair.First, pair.Second!) : IsImplicit(pair.Second!, pair.First)));
 
         static List<ImmutableArray<string>> Best(List<ImmutableArray<string>> found, Func<ImmutableArray<string>, int> count) =>
             found.Count == 0 ? found : [.. found.GroupBy(count).MaxBy(group => group.Key)!];
@@ -570,7 +639,10 @@ internal sealed class AddedCasts(ExpressionTypes types)
 
     /// <summary>The name of a type in a cast. An array has a name in the catalog that nobody writes: _text.</summary>
     private static string Display(QualifiedName type) =>
-        type.Name.StartsWith('_') && Catalog.FindTypes(type).Items is [{ Category: 'A', Element: { } element }] ? SqlTypeNames.ToDisplay(element) + "[]" : SqlTypeNames.ToDisplay(type);
+        !type.Name.StartsWith('_') ? SqlTypeNames.ToDisplay(type)
+            : Catalog.FindTypes(type).Items is [{ Category: 'A', Element: { } element }] ? SqlTypeNames.ToDisplay(element) + "[]"
+            : type.Parts is [not CatalogPack.SystemSchema, { Length: > 1 } array] ? SqlTypeNames.ToDisplay(type.Qualifier!.Append(array[1..])) + "[]"
+            : SqlTypeNames.ToDisplay(type);
 
     /// <summary>The type, unless it stands for others.</summary>
     private static string? Certain(string type) => type.StartsWith("any", StringComparison.Ordinal) || type.StartsWith("\"any", StringComparison.Ordinal) ? null : type;

@@ -65,10 +65,9 @@ internal static class Oracle
         async Task<PostgresException?> RunAsync(string script)
         {
             await using var transaction = await connection.BeginTransactionAsync(token);
-            await using var command = new NpgsqlCommand(script, connection, transaction);
             try
             {
-                await command.ExecuteNonQueryAsync(token);
+                await PostgresServer.ExecuteAsync(connection, script, token);
                 return null;
             }
             catch (PostgresException exception)

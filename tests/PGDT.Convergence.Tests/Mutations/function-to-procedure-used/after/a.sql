@@ -1,0 +1,2 @@
+CREATE PROCEDURE f(a int) LANGUAGE sql AS '';
+CREATE TABLE t (a int DEFAULT 2);

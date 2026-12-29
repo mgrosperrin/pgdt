@@ -27,12 +27,14 @@ public interface ITemplateExpander : IElementKind
 
 /// <summary>What an <see cref="ITemplateExpander"/> can see.</summary>
 /// <param name="find">Looks a template up.</param>
+/// <param name="findAll">Looks up everything with a complete name.</param>
 /// <param name="copyComment">Copies the comment of a child of a template, once comments are known.</param>
 /// <param name="diagnostics">Where to report problems.</param>
 /// <param name="options">The settings of the project.</param>
 /// <param name="services">What else the phase gives.</param>
 public sealed class ExpansionContext(
-    Func<ElementTarget, Element?> find, Action<Element, ElementId, ElementId> copyComment, DiagnosticBag diagnostics, ProjectOptions options, KindServices? services = null) : KindContext(services)
+    Func<ElementTarget, Element?> find, Func<string, QualifiedName, IEnumerable<Element>> findAll, Action<Element, ElementId, ElementId> copyComment, DiagnosticBag diagnostics,
+    ProjectOptions options, KindServices? services = null) : KindContext(services)
 {
     /// <summary>The settings of the project.</summary>
     public ProjectOptions Options { get; } = options;
@@ -42,6 +44,11 @@ public sealed class ExpansionContext(
 
     /// <summary>A template, or <see langword="null"/> when nothing has this name.</summary>
     public Element? Find(ElementTarget target) => find(target);
+
+    /// <summary>The elements with a complete name: several when they have signatures.</summary>
+    /// <param name="scope">The set of names (<see cref="IElementKind.NameScope"/>).</param>
+    /// <param name="name">The name.</param>
+    public IEnumerable<Element> FindAll(string scope, QualifiedName name) => findAll(scope, name);
 
     /// <summary>Gives a child of the copy the comment of a child of the template.</summary>
     /// <param name="template">The template.</param>

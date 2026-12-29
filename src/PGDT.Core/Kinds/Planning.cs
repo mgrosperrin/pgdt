@@ -126,6 +126,12 @@ public sealed record Operation(ElementId Element, OperationKind Kind, string Sql
     public bool Reattaches { get; init; }
 
     /// <summary>
+    /// What the element does not use any more from then on, so that it can be dropped, even when the operations after this
+    /// one use its new version: see <see cref="PropertyDifference.Leaves"/>.
+    /// </summary>
+    public ImmutableArray<ElementId> Leaves { get; init; } = [];
+
+    /// <summary>
     /// Whether it must be in the same transaction as the operation after it, even when each has its own: what is between
     /// the two would confuse the next deployment. Set by the planner.
     /// </summary>
@@ -137,6 +143,18 @@ public sealed record Operation(ElementId Element, OperationKind Kind, string Sql
     /// not know, because they can belong to another project (ADR 0011).
     /// </summary>
     public bool ConcernsWholeDatabase { get; init; }
+
+    /// <summary>
+    /// What PostgreSQL must have as settings while it runs, such as the <c>search_path</c> of the names in the text of a
+    /// function. The session has its own values again after. The values are SQL.
+    /// </summary>
+    public ImmutableArray<(string Name, string Value)> Settings { get; init; } = [];
+
+    /// <summary>
+    /// The settings in place of <see cref="Settings"/> when it comes before something that the element only prefers to have
+    /// (<see cref="DependencyKind.Soft"/>), as when two functions call each other. Without any, the order does not matter.
+    /// </summary>
+    public ImmutableArray<(string Name, string Value)> SettingsWhenEarly { get; init; } = [];
 
     /// <summary>Whether it stops all use of a table while it runs, for a time that grows with the data.</summary>
     public bool RequiresExclusiveLock { get; init; }
@@ -200,13 +218,17 @@ public interface IElementPlanner : IElementPart
     ReplacedElement? SetAside(Difference difference, PlanningContext context) => null;
 
     /// <summary>
-    /// The properties to set again so that an element that stays leaves the old version of another one, which exists
-    /// beside the new one: the type of a column. Empty when only a new element can do it.
+    /// The properties to set again so that an element that stays leaves the old version of another one: the type of a
+    /// column, or its default value. Empty when only a new element can do it.
     /// </summary>
     /// <param name="current">The element in the Target.</param>
     /// <param name="replaced">What it uses, in the Target.</param>
+    /// <param name="isBeside">
+    /// Whether the new version exists beside the old one (<see cref="SetAside"/>). If not, the old one goes first, and the
+    /// element must do without it for a while: the operations follow <see cref="PropertyDifference.Leaves"/>.
+    /// </param>
     /// <param name="context">The deployment.</param>
-    ImmutableArray<ElementProperty> GetReattached(Element current, Element replaced, PlanningContext context) => [];
+    ImmutableArray<ElementProperty> GetReattached(Element current, Element replaced, bool isBeside, PlanningContext context) => [];
 }
 
 /// <summary>An element that gave its name to the one that replaces it.</summary>

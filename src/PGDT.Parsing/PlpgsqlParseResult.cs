@@ -9,9 +9,9 @@ namespace PGDT.Parsing;
 /// </summary>
 public sealed record PlpgsqlParseResult
 {
-    private readonly PlpgsqlBody _body;
+    private readonly RoutineText _body;
 
-    internal PlpgsqlParseResult(PlpgsqlBody body, IReadOnlyList<PlpgsqlVariable> variables)
+    internal PlpgsqlParseResult(RoutineText body, IReadOnlyList<PlpgsqlVariable> variables)
     {
         _body = body;
         Variables = variables;

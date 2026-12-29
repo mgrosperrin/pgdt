@@ -30,12 +30,39 @@ public static class ModelRenamer
 
         // What contains the names is in several places: ids, other names that elements take, and texts.
         var ids = FindNewIds(kinds, model, from, to);
+        FollowSignatures(kinds, model, from, to, ids);
         newIds = ids;
         if (ids.Values.FirstOrDefault(id => !ids.ContainsKey(id) && model.Find(id) is not null) is { } taken)
         {
             throw new InvalidOperationException($"The Model already has {taken}.");
         }
 
+        return Rewrite(kinds, model, NamesFor(kinds, model, from, to, ids));
+    }
+
+    /// <summary>A Model where the texts are what they mean (<see cref="INameRewriter.ReadTexts"/>).</summary>
+    /// <param name="kinds">The kinds of the Model.</param>
+    /// <param name="model">The Model of a project.</param>
+    public static Model ReadTexts(ElementKindRegistry kinds, Model model)
+    {
+        ArgumentNullException.ThrowIfNull(kinds);
+        ArgumentNullException.ThrowIfNull(model);
+        return Model.Create(model.Elements.Select(Read), model.Dependencies.Dependencies);
+
+        Element Read(Element element)
+        {
+            var result = element.ToBuilder();
+            foreach (var part in kinds.PartsOf(element.Id.Kind).OfType<INameRewriter>())
+            {
+                part.ReadTexts(result);
+            }
+
+            return result.Build() is var built && built.Equals(element) ? element : built;
+        }
+    }
+
+    private static RenamedNames NamesFor(ElementKindRegistry kinds, Model model, ElementId from, ElementId to, Dictionary<ElementId, ElementId> ids)
+    {
         var moved = ids.Keys.Select(model.Find).OfType<Element>().ToDictionary(element => element.Id, element => Move(kinds, element, ids));
         var names = new Dictionary<(string, QualifiedName), QualifiedName>();
         foreach (var (id, after) in moved)
@@ -48,7 +75,21 @@ public static class ModelRenamer
             }
         }
 
-        return Rewrite(kinds, model, new(from, to, ids, names, kinds.FindRenamer(from.Kind)?.IsNamespace == true ? (from.Name.Name, to.Name.Name) : null) { Before = model });
+        return new(from, to, ids, names, kinds.FindRenamer(from.Kind)?.IsNamespace == true ? (from.Name.Name, to.Name.Name) : null) { Before = model };
+    }
+
+    /// <summary>The id of a function has the types of its arguments.</summary>
+    private static void FollowSignatures(ElementKindRegistry kinds, Model model, ElementId from, ElementId to, Dictionary<ElementId, ElementId> ids)
+    {
+        RenamedNames? names = null;
+        foreach (var id in model.Elements.Select(element => element.Id).Where(id => id.Signature is { Length: > 0 } && kinds.Get(id.Kind) is ISignatureResolver))
+        {
+            names ??= NamesFor(kinds, model, from, to, ids);
+            if (((ISignatureResolver)kinds.Get(id.Kind)).RenameInSignature(id.Signature!, names) is var signature && signature != id.Signature)
+            {
+                ids[id] = new(id.Kind, ids.GetValueOrDefault(id, id).Name, signature);
+            }
+        }
     }
 
     /// <summary>
@@ -74,7 +115,7 @@ public static class ModelRenamer
 
         // An index has the id of its table in its own, and keeps its name: the table cannot take it.
         var ids = FindNewIds(kinds, model, from, to);
-        var wanted = new Dictionary<(string, QualifiedName), ElementId>();
+        var wanted = new Dictionary<(string, QualifiedName, string?), ElementId>();
         foreach (var element in ids.Keys.Select(model.Find).OfType<Element>())
         {
             foreach (var name in NamesOf(kinds, Move(kinds, element, ids)))
@@ -110,13 +151,16 @@ public static class ModelRenamer
         return ids.Values.FirstOrDefault(id => !ids.ContainsKey(id) && model.Find(id) is not null);
     }
 
-    /// <summary>The names that nothing else can have while an element has them, with the set of each one.</summary>
-    public static IEnumerable<(string Scope, QualifiedName Name)> NamesOf(ElementKindRegistry kinds, Element element)
+    /// <summary>
+    /// The names that nothing else can have while an element has them, with the set of each one. Two functions can share a
+    /// name when their arguments differ.
+    /// </summary>
+    public static IEnumerable<(string Scope, QualifiedName Name, string? Signature)> NamesOf(ElementKindRegistry kinds, Element element)
     {
         ArgumentNullException.ThrowIfNull(kinds);
         ArgumentNullException.ThrowIfNull(element);
         var kind = kinds.Get(element.Id.Kind);
-        return kind.GetOtherNames(element).Where(name => name.IsExclusive).Select(name => (name.Scope, name.Name)).Prepend((kind.NameScope, element.Id.Name)).Distinct();
+        return kind.GetOtherNames(element).Where(name => name.IsExclusive).Select(name => (name.Scope, name.Name, (string?)null)).Prepend((kind.NameScope, element.Id.Name, element.Id.Signature)).Distinct();
     }
 
     /// <summary>The ids that change: with the element, its parts, and what goes to another schema with it.</summary>

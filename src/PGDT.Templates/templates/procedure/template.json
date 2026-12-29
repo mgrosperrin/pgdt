@@ -1,0 +1,14 @@
+{
+  "$schema": "../../../../docs/schemas/template.schema.json",
+  "name": "PostgreSQL Procedure",
+  "description": "A script that defines a procedure in PL/pgSQL.",
+  "kind": "procedure",
+  "defaultName": "refresh_data",
+  "parameters": [
+    {
+      "name": "schema",
+      "description": "The schema of the procedure.",
+      "default": "public"
+    }
+  ]
+}

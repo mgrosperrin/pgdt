@@ -570,12 +570,12 @@ public sealed class ColumnKind : IElementKind, IStatementBinder, IReferenceResol
     public bool CanSetAgain(ElementProperty definition) => ReferenceEquals(definition, Default) || ReferenceEquals(definition, Storage);
 
     /// <summary>The values stay when only their type is replaced. PostgreSQL computes those of a generated column again.</summary>
-    public ImmutableArray<ElementProperty> GetReattached(Element current, Element replaced, PlanningContext context)
+    public ImmutableArray<ElementProperty> GetReattached(Element current, Element replaced, bool isBeside, PlanningContext context)
     {
         ArgumentNullException.ThrowIfNull(current);
         ArgumentNullException.ThrowIfNull(replaced);
         return current.Get(Generated) is not null ? []
-            : TypeNames.IsAbout(current.Get(Type)!, replaced) ? [Type]
+            : TypeNames.IsAbout(current.Get(Type)!, replaced) ? isBeside ? [Type] : []
             : current.Get(Default) is not null ? [Default]
             : [];
     }

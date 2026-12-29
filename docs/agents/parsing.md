@@ -48,6 +48,8 @@ The parser has no catalog, and takes a type it does not know for a composite one
 
 `DO` blocks are not supported: definition scripts refuse them.
 
+`RoutineText.Find(statement)` says where the body is in the script, and `ToScript` turns a place in the body into one of the file. When `IsExact` is false (`E''` strings with backslashes, strings in several parts), only a line, or the whole body, has a place.
+
 ## Native library
 
 `pgsqlparser` contains `libpg_query` for win, linux, linux-musl and osx, each on x64 and arm64.

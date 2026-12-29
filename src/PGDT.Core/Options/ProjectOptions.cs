@@ -48,13 +48,18 @@ public sealed record ProjectOptions
     /// <c>pg_catalog</c> first unless the search path has it elsewhere, then with each schema of the path. The name
     /// alone comes last, for the objects that are not in a schema.
     /// </summary>
-    public ImmutableArray<QualifiedName> GetCandidates(QualifiedName name)
+    public ImmutableArray<QualifiedName> GetCandidates(QualifiedName name) => GetCandidates(name, SearchPath);
+
+    /// <summary>The same with another search path, such as the one that a function has for its body.</summary>
+    /// <param name="name">The name as written.</param>
+    /// <param name="searchPath">The schemas, or none.</param>
+    public static ImmutableArray<QualifiedName> GetCandidates(QualifiedName name, ImmutableArray<string> searchPath)
     {
         ArgumentNullException.ThrowIfNull(name);
         return name.Parts.Length > 1 ? [name]
             :
             [
-                .. (SearchPath.Contains(SystemSchema) ? SearchPath : SearchPath.Insert(0, SystemSchema))
+                .. (searchPath.Contains(SystemSchema) ? searchPath : searchPath.Insert(0, SystemSchema))
                     .Select(schema => new QualifiedName(schema, name.Name)),
                 name,
             ];

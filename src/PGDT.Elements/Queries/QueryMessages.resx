@@ -64,4 +64,16 @@
     <value>The column {column} of {view} is a row without a type, which no view can have. Convert it to a composite type, or select its values.</value>
     <comment>column: name of a column. view: name of a view.</comment>
   </data>
+  <data name="PGDT2061" xml:space="preserve">
+    <value>The statement gives {actual} values for the {expected} columns of {table}.</value>
+    <comment>actual, expected: numbers. table: a name. The statement is an INSERT.</comment>
+  </data>
+  <data name="PGDT2062" xml:space="preserve">
+    <value>The number ${number} is not the one of an argument: the function has {count}.</value>
+    <comment>number: what follows the dollar in the text. count: how many arguments.</comment>
+  </data>
+  <data name="PGDT2063" xml:space="preserve">
+    <value>The statement gives two values to the column {column}.</value>
+    <comment>column: a name.</comment>
+  </data>
 </root>

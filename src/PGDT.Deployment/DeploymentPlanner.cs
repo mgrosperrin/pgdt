@@ -212,12 +212,12 @@ public static class DeploymentPlanner
                             continue;
                         }
 
-                        if (wanted is { Provider: null } && _filter.Includes(Source.TopLevelOf(id)) && IsReplacedBeside(needed) && ReattachedOf(current, needed) is { IsEmpty: false } properties)
+                        if (wanted is { Provider: null } && _filter.Includes(Source.TopLevelOf(id)) && IsReplacedBeside(needed) is var isBeside && ReattachedOf(current, needed, isBeside) is { IsEmpty: false } properties)
                         {
                             // It goes from the old one to the new one, with its data.
                             if (reattached.Add((dependent, needed)))
                             {
-                                SetAgain(current, wanted, properties);
+                                SetAgain(current, wanted, properties, isBeside ? null : needed);
                                 hasChanged = true;
                             }
 
@@ -332,9 +332,14 @@ public static class DeploymentPlanner
         }
 
         /// <summary>Plans properties as if they had changed.</summary>
-        private void SetAgain(Element current, Element wanted, ImmutableArray<ElementProperty> properties) => Change(wanted.Id, known => known with
+        private void SetAgain(Element current, Element wanted, ImmutableArray<ElementProperty> properties, ElementId? left = null) => Change(wanted.Id, known => known with
         {
-            Properties = [.. known.Properties, .. properties.Where(property => known.Find(property) is null).Select(property => new PropertyDifference(property, wanted.ValueOf(property), current.ValueOf(property)))],
+            Properties =
+            [
+                .. known.Properties.Where(property => !properties.Contains(property.Property)),
+                .. properties.Select(property => known.Find(property) ?? new PropertyDifference(property, wanted.ValueOf(property), current.ValueOf(property)))
+                    .Select(difference => left is null ? difference : difference with { Leaves = difference.Leaves.Add(left) }),
+            ],
         });
 
         /// <summary>Whether the old version of an element is still there when the new one is made.</summary>
@@ -345,8 +350,8 @@ public static class DeploymentPlanner
             return kinds.IndexOf(OperationKind.Create) is >= 0 and var created && kinds.LastIndexOf(OperationKind.Drop) > created;
         }
 
-        private ImmutableArray<ElementProperty> ReattachedOf(Element current, ElementId needed) =>
-            _kinds.PartsOf(current.Id.Kind)[0] is IElementPlanner planner ? planner.GetReattached(current, Target.Find(Target.TopLevelOf(needed))!, _context) : [];
+        private ImmutableArray<ElementProperty> ReattachedOf(Element current, ElementId needed, bool isBeside) =>
+            _kinds.PartsOf(current.Id.Kind)[0] is IElementPlanner planner ? planner.GetReattached(current, Target.Find(Target.TopLevelOf(needed))!, isBeside, _context) : [];
 
         private Message DisplayName(ElementId id) => _kinds.Get(id.Kind).DisplayName;
 

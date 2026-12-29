@@ -20,6 +20,11 @@ public interface ISignatureResolver : IElementKind
     /// Looks names up. A name that means nothing stays as it is: <see cref="IReferenceResolver"/> reports it.
     /// </param>
     string ResolveSignature(string signature, ResolutionContext context);
+
+    /// <summary>The signature once something is renamed, such as a type.</summary>
+    /// <param name="signature">The signature, already resolved.</param>
+    /// <param name="names">What has another name.</param>
+    string RenameInSignature(string signature, RenamedNames names) => signature;
 }
 
 /// <summary>

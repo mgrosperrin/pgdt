@@ -1,12 +1,15 @@
 using System.Collections;
 using System.Collections.Immutable;
 using Google.Protobuf;
+using Google.Protobuf.Collections;
 using PGDT.Catalogs;
 using PGDT.Comparison.Normalization;
 using PGDT.Core.Diagnostics;
 using PGDT.Core.Kinds;
 using PGDT.Core.Modeling;
+using PGDT.Core.Options;
 using PGDT.Elements.Queries;
+using PGDT.Elements.Routines;
 using PGDT.Elements.Tables;
 using PGDT.Elements.Types;
 using PGDT.Parsing;
@@ -24,7 +27,9 @@ namespace PGDT.Elements.Expressions;
 /// <param name="mustBeImmutable">Whether PostgreSQL stores the results, and so refuses a function that can give another one tomorrow.</param>
 /// <param name="valueType">In the check of a domain, the type of <c>VALUE</c>.</param>
 /// <param name="query">For what is inside a query, what the names of its columns mean.</param>
-internal sealed class ExpressionResolver(ElementBuilder element, ElementId? table, ResolutionContext context, bool mustBeImmutable = false, string? valueType = null, QueryAnalysis? query = null)
+/// <param name="body">For what is inside the body of a function, how it differs from the rest of the project.</param>
+internal sealed class ExpressionResolver(
+    ElementBuilder element, ElementId? table, ResolutionContext context, bool mustBeImmutable = false, string? valueType = null, QueryAnalysis? query = null, BodySource? body = null)
 {
     /// <summary>PGDT2010: a type that does not exist.</summary>
     public static readonly DiagnosticDescriptor UnknownType = new("PGDT2010", DiagnosticSeverity.Error);
@@ -83,8 +88,10 @@ internal sealed class ExpressionResolver(ElementBuilder element, ElementId? tabl
     /// <summary>How the check of a domain calls the value that it checks.</summary>
     public const string Value = "value";
 
+    private readonly ImmutableArray<string> _searchPath = body?.SearchPath ?? context.Options.SearchPath;
     private readonly ProjectCatalog _catalog = new(element, context);
-    private readonly CallTypes _calls = query?.Calls ?? new(new ProjectCatalog(element, context), context.Options.SearchPath, column => valueType is not null && IsValue(column) ? valueType : FindType(column, table, context));
+    private int _location = -1;
+    private readonly CallTypes _calls = query?.Calls ?? new(new ProjectCatalog(element, context), body?.SearchPath ?? context.Options.SearchPath, column => valueType is not null && IsValue(column) ? valueType : FindType(column, table, context));
 
     /// <summary>The expression with complete names.</summary>
     public string Resolve(string sql)
@@ -107,14 +114,24 @@ internal sealed class ExpressionResolver(ElementBuilder element, ElementId? tabl
     }
 
     /// <summary>Gives complete names to a whole query, except to its columns.</summary>
-    public void Resolve(SelectStmt statement) => Visit(statement);
+    public void Resolve(IMessage statement)
+    {
+        foreach (var (value, type) in query!.Assigned)
+        {
+            CheckLabel(value, type);
+        }
+
+        Visit(statement);
+    }
+
+    private void CheckLabel(Node? value, string type) => CheckLabel(value, Find(type)?.Name);
 
     /// <summary>A default value with complete names.</summary>
     /// <param name="sql">The expression.</param>
     /// <param name="type">The type that it is for.</param>
     public string ResolveDefault(string sql, string type)
     {
-        CheckLabel(SqlTree.ParseNode($"ROW({sql})") is RowExpr { Args: [var only] } ? only : null, Find(type)?.Name);
+        CheckLabel(SqlTree.ParseNode($"ROW({sql})") is RowExpr { Args: [var only] } ? only : null, type);
         return Resolve(sql);
     }
 
@@ -227,7 +244,7 @@ internal sealed class ExpressionResolver(ElementBuilder element, ElementId? tabl
     public QualifiedName FindCollation(string collation)
     {
         var name = QualifiedName.Parse(collation);
-        var answer = _catalog.ResolveName(CatalogNameKind.Collation, name, context.Options.SearchPath);
+        var answer = _catalog.ResolveName(CatalogNameKind.Collation, name, _searchPath);
         if (answer.IsAbsent)
         {
             Report(UnknownCollation, ExpressionMessages.PGDT2013(name));
@@ -269,6 +286,14 @@ internal sealed class ExpressionResolver(ElementBuilder element, ElementId? tabl
             case ColumnRef column:
                 Resolve(column);
                 return;
+            case CallStmt { Funccall: { } call }:
+                Resolve(call, CatalogRoutineKind.Procedure);
+                foreach (var argument in call.Args)
+                {
+                    Visit(argument);
+                }
+
+                return;
             case FuncCall function:
                 Resolve(function);
                 break;
@@ -303,6 +328,9 @@ internal sealed class ExpressionResolver(ElementBuilder element, ElementId? tabl
                 break;
             case TypeCast { Arg.AConst: { ValCase: A_Const.ValOneofCase.Sval } constant } cast when cast.TypeName.Names[^1].String.Sval == "regclass" && cast.TypeName.ArrayBounds.Count == 0:
                 ResolveRelation(constant);
+                break;
+            case TypeCast { Arg.AConst: { ValCase: A_Const.ValOneofCase.Sval } constant } cast when cast.TypeName.Names[^1].String.Sval is "regproc" or "regprocedure" && cast.TypeName.ArrayBounds.Count == 0:
+                ResolveRoutine(constant);
                 break;
             case TypeCast { Arg.AConst: { ValCase: A_Const.ValOneofCase.Sval } constant } cast when cast.TypeName.Names[^1].String.Sval == "regtype" && cast.TypeName.ArrayBounds.Count == 0:
                 if (TypeNames.Parse(constant.Sval.Sval) is { } written)
@@ -353,8 +381,9 @@ internal sealed class ExpressionResolver(ElementBuilder element, ElementId? tabl
 
     private void Resolve(TypeName type)
     {
+        _location = type.Location;
         var name = NameOf(type.Names);
-        var answer = _catalog.ResolveType(name, context.Options.SearchPath);
+        var answer = _catalog.ResolveType(name, _searchPath);
         _catalog.Use(answer);
         if (answer.IsFound)
         {
@@ -381,8 +410,9 @@ internal sealed class ExpressionResolver(ElementBuilder element, ElementId? tabl
         }
     }
 
-    private void Resolve(FuncCall function)
+    private void Resolve(FuncCall function, CatalogRoutineKind? kind = null)
     {
+        _location = function.Location;
         if (query is not null && function is { Funcname: [.., { String.Sval: "unnest" }], Args.Count: > 1 })
         {
             // Only after FROM: one call for each array, side by side.
@@ -399,7 +429,7 @@ internal sealed class ExpressionResolver(ElementBuilder element, ElementId? tabl
         // EXTRACT and the like are not names that a script can hide.
         if (function.Funcformat == CoercionForm.CoerceSqlSyntax)
         {
-            CheckImmutable(name, _catalog.ResolveRoutines(name, context.Options.SearchPath, function.Args.Count), function);
+            CheckImmutable(name, _catalog.ResolveRoutines(name, _searchPath, function.Args.Count), function);
             return;
         }
 
@@ -408,12 +438,19 @@ internal sealed class ExpressionResolver(ElementBuilder element, ElementId? tabl
             ResolveRelation(sequence);
         }
 
-        var answer = _catalog.ResolveRoutines(name, context.Options.SearchPath, CallTypes.CountOf(function));
+        var answer = _catalog.ResolveRoutines(name, _searchPath, CallTypes.CountOf(function));
+        if (answer.IsFound)
+        {
+            // One name can be the one of a function and of a procedure.
+            answer = answer with { Items = [.. answer.Items.Where(item => (item.Kind == CatalogRoutineKind.Procedure) == (kind == CatalogRoutineKind.Procedure))] };
+        }
+
         if (answer.IsFound)
         {
             var routine = Choose(answer.Items, function);
             Replace(function.Funcname, routine.Name);
             _catalog.Use(_catalog.FindRoutines(routine.Name));
+            AddDependencies(answer.Items, function);
             if (routine.Returns is { } returned && _catalog.FindOwner(returned) is { } range)
             {
                 // The function comes with the range.
@@ -439,15 +476,48 @@ internal sealed class ExpressionResolver(ElementBuilder element, ElementId? tabl
         }
     }
 
+    /// <summary>
+    /// The function of the project that a call means. When only PostgreSQL can tell which one it is, all of those that it can
+    /// be come first, but nothing says that they are needed.
+    /// </summary>
+    private void AddDependencies(ImmutableArray<CatalogRoutine> candidates, FuncCall function)
+    {
+        ImmutableArray<Element> own = [.. candidates.Select(_catalog.FindOwner).OfType<Element>()];
+        if (own.IsEmpty)
+        {
+            return;
+        }
+
+        var chosen = candidates is [var only] ? only : _calls.Choose(candidates, function.Args);
+        if (chosen is not null)
+        {
+            CheckLabels(chosen, function.Args);
+            if (_catalog.FindOwner(chosen) is { } owner)
+            {
+                context.AddDependency(element.Id, owner.Id, location: element.Origin);
+            }
+
+            return;
+        }
+
+        foreach (var possible in own)
+        {
+            context.AddDependency(element.Id, possible.Id, DependencyKind.Soft, location: element.Origin);
+        }
+    }
+
     private void CheckImmutable(QualifiedName name, CatalogAnswer<CatalogRoutine> answer, FuncCall function)
     {
         // When one of them would do, only the types of the arguments can tell. PostgreSQL replaces some functions by what they do.
         if (mustBeImmutable && answer is { IsFound: true, IsComplete: true } && !InlinedFunctions.Contains(name.Name)
-            && (_calls.Choose(answer.Items, function.Args) is { } chosen ? [chosen] : answer.Items).All(routine => routine.Volatility != CatalogVolatility.Immutable))
+            && (_calls.Choose(answer.Items, function.Args) is { } chosen ? [chosen] : answer.Items).All(routine => routine.Volatility != CatalogVolatility.Immutable && !IsReplaced(routine)))
         {
             Report(NotImmutable, ExpressionMessages.PGDT2025(name));
         }
     }
+
+    /// <summary>PostgreSQL replaces a function in SQL by its text when it can, so it does not matter what the function says about itself.</summary>
+    private bool IsReplaced(CatalogRoutine routine) => _catalog.FindOwner(routine) is { } owner && owner.Get(RoutineDefinition.Language) == "sql";
 
     private void CheckImmutable(A_Expr expression)
     {
@@ -457,7 +527,7 @@ internal sealed class ExpressionResolver(ElementBuilder element, ElementId? tabl
         }
 
         var (name, pairs) = Operands.ComparisonsOf(expression);
-        var candidates = _catalog.ResolveOperators(name, context.Options.SearchPath).Items;
+        var candidates = _catalog.ResolveOperators(name, _searchPath).Items;
         if (pairs.Any(pair => _calls.VolatilityOf(candidates, pair.Left, Operands.TypeOf(expression, pair.Right, _calls)) is not (null or CatalogVolatility.Immutable)))
         {
             Report(NotImmutable, ExpressionMessages.PGDT2025(PostgresSqlParser.Instance.Deparse(expression)));
@@ -512,7 +582,7 @@ internal sealed class ExpressionResolver(ElementBuilder element, ElementId? tabl
         CheckImmutable(expression);
 
         // PostgreSQL finds its own operators without a schema, and writes OPERATOR(app.+) for others.
-        var answer = _catalog.ResolveOperators(NameOf(expression.Name), context.Options.SearchPath);
+        var answer = _catalog.ResolveOperators(NameOf(expression.Name), _searchPath);
         if (!answer.IsFound || answer.Items.All(item => !CallTypes.IsOwn(item.Name)))
         {
             _catalog.Use(answer);
@@ -536,6 +606,21 @@ internal sealed class ExpressionResolver(ElementBuilder element, ElementId? tabl
         Report(HiddenOperator, ExpressionMessages.PGDT2030(names.First(CallTypes.IsOwn)));
     }
 
+    /// <summary>A text for an argument that is an enumeration.</summary>
+    private void CheckLabels(CatalogRoutine routine, RepeatedField<Node> values)
+    {
+        ImmutableArray<CatalogArgument> arguments = [.. routine.CallArguments];
+        for (var index = 0; index < values.Count; index++)
+        {
+            var named = values[index].NamedArgExpr;
+            var argument = named is null ? arguments.ElementAtOrDefault(index) : arguments.FirstOrDefault(item => item.Name == named.Name);
+            if (argument is { Mode: not CatalogArgumentMode.Variadic })
+            {
+                CheckLabel(named?.Arg ?? values[index], argument.Type);
+            }
+        }
+    }
+
     /// <summary>A text next to a value of an enumeration is one too.</summary>
     private void CheckLabels(A_Expr expression)
     {
@@ -554,6 +639,7 @@ internal sealed class ExpressionResolver(ElementBuilder element, ElementId? tabl
         if (value?.AConst is { Isnull: false, Sval.Sval: { } label } && type is not null
             && _catalog.FindTypes(_calls.BaseOf(type)).Items is [{ Kind: CatalogTypeKind.Enum } found, ..] && _catalog.FindOwner(found.Name) is { } owner && owner.Id.Kind == EnumKind.KindId && !owner.Get(EnumKind.Labels).Contains(label))
         {
+            _location = value.AConst.Location;
             Report(UnknownLabel, ExpressionMessages.PGDT2034(owner.Id, SqlLiteral.Quote(label)));
         }
     }
@@ -574,7 +660,7 @@ internal sealed class ExpressionResolver(ElementBuilder element, ElementId? tabl
     /// <param name="key">The expression that it compares.</param>
     public QualifiedName FindOperator(QualifiedName name, string key)
     {
-        var answer = _catalog.ResolveOperators(name, context.Options.SearchPath);
+        var answer = _catalog.ResolveOperators(name, _searchPath);
         var type = SqlTree.ParseNode($"ROW({key})") is RowExpr { Args: [var only] } ? _calls.TypeOf(only) : null;
         if (!answer.IsFound)
         {
@@ -683,13 +769,13 @@ internal sealed class ExpressionResolver(ElementBuilder element, ElementId? tabl
             return;
         }
 
-        if (context.Find(name, TableKind.RelationScope) is [var relation, ..])
+        if (ProjectOptions.GetCandidates(name, _searchPath).SelectMany(candidate => context.Symbols.Find(TableKind.RelationScope, candidate)).FirstOrDefault() is { } relation)
         {
             // A sequence that a column implies is not in the scripts, but it is in the Model.
             context.AddDependency(element.Id, relation, location: element.Origin);
             constant.Sval.Sval = relation.Name.ToString();
         }
-        else if (_catalog.ResolveRelation(name, context.Options.SearchPath) is var answer && answer.IsFound)
+        else if (_catalog.ResolveRelation(name, _searchPath) is var answer && answer.IsFound)
         {
             constant.Sval.Sval = answer.Items[0].Name.ToString();
         }
@@ -699,9 +785,27 @@ internal sealed class ExpressionResolver(ElementBuilder element, ElementId? tabl
         }
     }
 
+    /// <summary><c>'f'::regproc</c> or <c>'f(integer)'::regprocedure</c>. The types stay as they are.</summary>
+    private void ResolveRoutine(A_Const constant)
+    {
+        var text = constant.Sval.Sval;
+        var end = text.IndexOf('(', StringComparison.Ordinal) is >= 0 and var start ? start : text.Length;
+        if (!QualifiedName.TryParse(text[..end], out var name) || _catalog.ResolveRoutines(name, _searchPath) is not { IsFound: true } answer || !CallTypes.IsOwn(answer.Items[0].Name))
+        {
+            return;
+        }
+
+        constant.Sval.Sval = answer.Items[0].Name + text[end..];
+        ImmutableArray<Element> own = [.. answer.Items.Select(_catalog.FindOwner).OfType<Element>()];
+        foreach (var routine in own)
+        {
+            context.AddDependency(element.Id, routine.Id, own.Length == 1 ? DependencyKind.Normal : DependencyKind.Soft, location: element.Origin);
+        }
+    }
+
     private static bool IsValue(ColumnRef column) => column.Fields is [{ String.Sval: Value }];
 
-    private void Report(DiagnosticDescriptor descriptor, Core.Messages.Message message) => context.Diagnostics.Add(new(descriptor, element.Origin, message));
+    private void Report(DiagnosticDescriptor descriptor, Core.Messages.Message message) => context.Diagnostics.Add(new(descriptor, body?.Locate(_location) ?? element.Origin, message));
 
     private static QualifiedName NameOf(IEnumerable<Node> parts) => new([.. parts.Select(part => part.String.Sval)]);
 

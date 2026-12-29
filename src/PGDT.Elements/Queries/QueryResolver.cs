@@ -18,12 +18,12 @@ internal static class QueryResolver
     public static QueryAnalysis Resolve(SelectStmt query, ElementBuilder element, ResolutionContext context)
     {
         var analysis = QueryAnalysis.Of(query, QuerySources.Of(context));
-        foreach (var (descriptor, message) in analysis.Problems.Distinct())
+        foreach (var (descriptor, message) in analysis.Problems.Select(problem => (problem.Descriptor, problem.Message)).Distinct())
         {
             context.Diagnostics.Add(new(descriptor, element.Origin, message));
         }
 
-        AddDependencies(analysis, element, context);
+        AddDependencies(analysis, element.Id, element.Origin, context);
         foreach (var select in analysis.Outputs.Keys.Cast<SelectStmt>())
         {
             ExpandStars(select, analysis);
@@ -33,7 +33,8 @@ internal static class QueryResolver
         return analysis;
     }
 
-    private static void AddDependencies(QueryAnalysis analysis, ElementBuilder element, ResolutionContext context)
+    /// <summary>Records the tables, the views and the columns that a statement uses.</summary>
+    public static void AddDependencies(QueryAnalysis analysis, ElementId element, SourceLocation? origin, ResolutionContext context, DependencyKind kind = DependencyKind.Normal)
     {
         var used = analysis.Items.Values.Select(item => item.Relation?.Element).OfType<ElementId>()
             .Concat(analysis.Uses.Values.Concat(analysis.Stars.Values.SelectMany(star => star).Select(item => item.Column.Use))
@@ -42,7 +43,7 @@ internal static class QueryResolver
                 .Select(use => ColumnKind.IdOf(use.Item.Relation!.Name, use.Item.NameOf(use.Index))).Where(id => context.Symbols.Find(id) is not null));
         foreach (var id in used.Distinct().Order())
         {
-            context.AddDependency(element.Id, id, location: element.Origin);
+            context.AddDependency(element, id, kind, location: origin);
         }
     }
 
@@ -50,7 +51,7 @@ internal static class QueryResolver
     /// The server does the same when it creates the view: a column that comes later is not in it. The columns of a table
     /// can also have another order there.
     /// </summary>
-    private static void ExpandStars(SelectStmt select, QueryAnalysis analysis)
+    public static void ExpandStars(SelectStmt select, QueryAnalysis analysis)
     {
         if (!select.TargetList.Any(target => target.ResTarget.Val.ColumnRef is { } column && analysis.Stars.ContainsKey(column)))
         {

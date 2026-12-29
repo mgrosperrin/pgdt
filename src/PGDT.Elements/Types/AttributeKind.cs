@@ -86,11 +86,11 @@ public sealed class AttributeKind : IElementKind, IReferenceResolver, ICatalogRe
     }
 
     /// <inheritdoc />
-    public ImmutableArray<ElementProperty> GetReattached(Element current, Element replaced, PlanningContext context)
+    public ImmutableArray<ElementProperty> GetReattached(Element current, Element replaced, bool isBeside, PlanningContext context)
     {
         ArgumentNullException.ThrowIfNull(current);
         ArgumentNullException.ThrowIfNull(replaced);
-        return TypeNames.IsAbout(current.Get(Type)!, replaced) ? [Type] : [];
+        return isBeside && TypeNames.IsAbout(current.Get(Type)!, replaced) ? [Type] : [];
     }
 
     /// <inheritdoc />

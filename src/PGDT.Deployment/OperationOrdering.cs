@@ -60,7 +60,20 @@ internal sealed class OperationOrdering
         // A soft dependency, such as a table in the body of a function, is only a preference.
         var order = Sort([.. _hard, .. _soft], ranks) ?? Sort(_hard, ranks);
         cycle = order is null ? FindCycle() : [];
-        return [.. (order ?? Enumerable.Range(0, _operations.Length)).Select(place => _operations[place])];
+        order ??= [.. Enumerable.Range(0, _operations.Length)];
+        var early = FindEarly(order);
+        return [.. order.Select(place => early.Contains(place) ? _operations[place] with { Settings = _operations[place].SettingsWhenEarly } : _operations[place])];
+    }
+
+    /// <summary>The operations that come before something that they prefer to have, and that have other settings then.</summary>
+    private HashSet<int> FindEarly(List<int> order)
+    {
+        var positions = order.Select((place, position) => (place, position)).ToDictionary(item => item.place, item => (_operations[item.place].Phase, item.position));
+        return [.. _context.Source.Dependencies.Dependencies.Where(dependency => dependency.Kind == DependencyKind.Soft).SelectMany(dependency =>
+        {
+            var waiting = MakersOf(dependency.Dependent).Where(place => !_operations[place].SettingsWhenEarly.IsEmpty).ToList();
+            return waiting.Count == 0 ? [] : MakersOf(dependency.DependsOn).SelectMany(needed => waiting.Where(place => positions[place].CompareTo(positions[needed]) < 0));
+        })];
     }
 
     /// <summary>The operations of one element stay in the order of its kind, inside those of what contains it.</summary>
@@ -160,6 +173,7 @@ internal sealed class OperationOrdering
     private void AddSourceRules(HashSet<(ElementId Dependent, ElementId DependsOn)> broken)
     {
         var source = _context.Source;
+        var overloads = _droppers.Where(group => group.Key.Signature is not null).ToLookup(group => group.Key.Name, group => group.Key);
         foreach (var dependency in source.Dependencies.Dependencies)
         {
             var isPreference = dependency.Kind == DependencyKind.Soft || dependency.IsBreakable && broken.Contains((source.TopLevelOf(dependency.Dependent), source.TopLevelOf(dependency.DependsOn)));
@@ -178,7 +192,20 @@ internal sealed class OperationOrdering
                     Add(needed, dependent, isPreference);
                 }
             }
+
+            // As long as a function with the same name is there, f(1) can mean that one.
+            foreach (var other in dependency.DependsOn.Signature is null || dependency.Kind == DependencyKind.Soft ? [] : overloads[dependency.DependsOn.Name].Where(other => !IsLeft(dependency.Dependent, other)))
+            {
+                foreach (var dependent in others)
+                {
+                    Add(_droppers[other].First(), dependent);
+                }
+            }
         }
+
+        // One change makes the element stop to use the function, which can only go after.
+        bool IsLeft(ElementId id, ElementId routine) => !_droppers[id].Any() && !_makers[id].Any(place => _operations[place].Leaves.Contains(routine))
+            && _context.Target.Dependencies.DependenciesOf(id).Any(dependency => dependency.DependsOn.Equals(routine));
     }
 
     /// <summary>The operations after which an element of the Source is there, as it must be.</summary>
@@ -188,8 +215,8 @@ internal sealed class OperationOrdering
         {
             for (var current = id; current is not null; current = _context.Source.ParentOf(current)?.Id)
             {
-                // What follows the creation of its parent, such as a comment, is not what others need.
-                var places = _makers[current].Where(place => (current.Equals(id) && !IsCreatedWithParent(id) && !IsCompletion(place)) || _operations[place].Kind == OperationKind.Create);
+                // What follows the creation of its parent, such as a comment, is not what others need, nor what only removes something.
+                var places = _makers[current].Where(place => _operations[place].Leaves.IsEmpty && (current.Equals(id) && !IsCreatedWithParent(id) && !IsCompletion(place)) || _operations[place].Kind == OperationKind.Create);
                 if (places.Any())
                 {
                     return places;
@@ -298,6 +325,12 @@ internal sealed class OperationOrdering
                 {
                     Add(place, other);
                 }
+
+                // Its statement names the types of the arguments, and one of them is about to have another name.
+                if (dependency.Dependent.Signature is { Length: > 0 } && _operations[place].Kind == OperationKind.Drop && _replacements.ContainsKey(target.TopLevelOf(dependency.DependsOn)))
+                {
+                    Add(place, _makers[target.TopLevelOf(dependency.DependsOn)].First());
+                }
             }
         }
 
@@ -319,7 +352,8 @@ internal sealed class OperationOrdering
         IEnumerable<int> DetachersOf(ElementId id, ElementId needed)
         {
             var places = _makers[id].ToList();
-            var last = _replacements.ContainsKey(target.TopLevelOf(needed)) ? places.FindLastIndex(place => _operations[place].Reattaches) : -1;
+            var last = _replacements.ContainsKey(target.TopLevelOf(needed)) ? places.FindLastIndex(place => _operations[place].Reattaches)
+                : places.FindLastIndex(place => _operations[place].Leaves.Contains(needed));
             return last < 0 ? places : places.Take(last + 1);
         }
 

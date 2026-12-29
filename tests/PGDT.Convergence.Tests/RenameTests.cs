@@ -62,6 +62,24 @@ public class RenameTests(PostgresFixture postgres)
         CREATE TABLE app.base (a int, b text DEFAULT 'b', CONSTRAINT base_a CHECK (a > 0));
         CREATE TABLE app.derived (b text DEFAULT 'own', c int) INHERITS (app.base);
         CREATE VIEW app.logs AS SELECT o.day, l.id, d.a FROM app.log_old o JOIN app.log l USING (id), app.derived d;
+        CREATE FUNCTION app.twice(value app.positive) RETURNS int LANGUAGE sql IMMUTABLE AS 'SELECT value * 2';
+        CREATE FUNCTION app.moods_of(wanted app.mood DEFAULT 'fine', OUT id int, OUT mood app.mood) RETURNS SETOF record LANGUAGE sql STABLE AS $$
+            -- The rows of app.parent.
+            SELECT parent.id, p.mood FROM app.parent AS p JOIN app.parent USING (id) WHERE p.mood = wanted OR p.mood = 'fine' AND app.twice(parent.id) > 2
+        $$;
+        CREATE FUNCTION app.short() RETURNS bigint LANGUAGE sql SET search_path TO app AS $$ SELECT count(*) + max(twice(n)) FROM child $$;
+        CREATE FUNCTION app.read(p app.pair) RETURNS int LANGUAGE sql STABLE RETURN (SELECT p.a + app.twice(c.n) FROM app.child c LIMIT 1);
+        CREATE PROCEDURE app.add_child(n int, mood app.mood[]) LANGUAGE sql BEGIN ATOMIC INSERT INTO app.child (n) VALUES (add_child.n + app.twice(1)); UPDATE app.parent SET mood = 'sad' WHERE parent.mood = ANY (add_child.mood); END;
+        CREATE PROCEDURE app.keep(code text) LANGUAGE sql BEGIN ATOMIC
+            INSERT INTO app.parent AS p (code, mood) VALUES (keep.code, 'fine') ON CONFLICT (code) DO UPDATE SET code = excluded.code, mood = excluded.mood WHERE p.code <> 'a' RETURNING code;
+            DELETE FROM app.child USING app.parent WHERE child.parent = parent.id AND parent.code = keep.code;
+        END;
+        CREATE PROCEDURE app.keep_all() LANGUAGE sql AS 'INSERT INTO app.parent (code) SELECT code FROM app.people; UPDATE app.parent SET code = ''b'' WHERE code IS NULL';
+        CREATE FUNCTION app.log_it() RETURNS int LANGUAGE plpgsql AS 'DECLARE m int; BEGIN RETURN m; END';
+        CREATE TABLE app.calls (a int DEFAULT app.twice(2), CONSTRAINT called CHECK (app.twice(a) > 0));
+        CREATE VIEW app.called AS SELECT m.id, app.twice(m.id) AS t FROM app.moods_of('sad') m;
+        COMMENT ON FUNCTION app.twice(app.positive) IS 'f';
+        COMMENT ON PROCEDURE app.add_child IS 'p';
         COMMENT ON VIEW app.people IS 'v';
         COMMENT ON COLUMN app.people.code IS 'vc';
         """;
@@ -76,6 +94,7 @@ public class RenameTests(PostgresFixture postgres)
             ("table:app.parent", "table:other.parent"),
             ("table:app.child", "table:other.child"),
             ("column:app.parent.id", "column:app.parent.key"),
+            ("column:app.parent.code", "column:app.parent.new"),
             ("column:app.parent.pair", "column:app.parent.select"),
             ("column:app.child.n", "column:app.child.\"New n\""),
             ("column:app.child.span", "column:app.child.new"),
@@ -100,6 +119,11 @@ public class RenameTests(PostgresFixture postgres)
             ("materialized-view:app.stored", "materialized-view:app.new"),
             ("materialized-view:app.stored", "materialized-view:other.stored"),
             ("index:app.stored.stored_id", "index:app.stored.new"),
+            ("function:app.twice(app.positive)", "function:app.new(app.positive)"),
+            ("function:app.twice(app.positive)", "function:other.twice(app.positive)"),
+            ("function:app.moods_of(app.mood)", "function:app.\"New moods\"(app.mood)"),
+            ("function:app.read(app.pair)", "function:other.read(app.pair)"),
+            ("procedure:app.add_child(integer, app.mood[])", "procedure:app.new(integer, app.mood[])"),
             ("table:app.log", "table:app.new"),
             ("table:app.log", "table:other.log"),
             ("table:app.log_old", "table:app.new"),
@@ -143,7 +167,9 @@ public class RenameTests(PostgresFixture postgres)
         var script = await ConvergenceHarness.PublishAsync(after, database, refactorlog: log);
 
         var steps = Regex.Split(script, "^-- pgdt: step ", RegexOptions.Multiline).Skip(1).ToList();
-        steps.Should().NotBeEmpty().And.AllSatisfy(step => step.Should().MatchRegex("RENAME|SET SCHEMA"), "{0}", script);
+
+        // PostgreSQL does not change the text of a function.
+        steps.Should().NotBeEmpty().And.AllSatisfy(step => step.Should().MatchRegex("RENAME|SET SCHEMA|CREATE OR REPLACE (FUNCTION|PROCEDURE)|ALTER FUNCTION .* SET \"search_path\""), "{0}", script);
         (await ReadRowsAsync()).Should().Be(from.StartsWith("enum-value", StringComparison.Ordinal) ? rows.Replace("fine", "new", StringComparison.Ordinal) : rows);
         (await ConvergenceHarness.CompareAsync(after, database)).Differences.Should().BeEmpty("{0}", script);
         (await ConvergenceHarness.PublishAsync(after, database, refactorlog: log)).Should().EndWith("-- Steps: 0\n", "the log does nothing the second time");

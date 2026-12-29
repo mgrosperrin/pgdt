@@ -1,0 +1,14 @@
+{
+  "$schema": "../../../../docs/schemas/template.schema.json",
+  "name": "PostgreSQL Function",
+  "description": "A script that defines a function in SQL. PGDT checks what it uses.",
+  "kind": "function",
+  "defaultName": "add_numbers",
+  "parameters": [
+    {
+      "name": "schema",
+      "description": "The schema of the function.",
+      "default": "public"
+    }
+  ]
+}

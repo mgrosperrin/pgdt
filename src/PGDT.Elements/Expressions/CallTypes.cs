@@ -121,6 +121,9 @@ internal sealed class CallTypes(ICatalog catalog, ImmutableArray<string> searchP
     /// <summary>Whether something can be called by a name.</summary>
     public bool IsKnownFunction(string name) => !catalog.ResolveRoutines(new(name), searchPath, 1).IsAbsent;
 
+    /// <summary>Whether a name with one argument is certainly a function that is not one of PostgreSQL.</summary>
+    public bool IsOwnFunction(string name) => catalog.ResolveRoutines(new(name), searchPath, 1).Items is { IsEmpty: false } found && found.All(item => IsOwn(item.Name));
+
     /// <summary>The type that a parameter or a result has in a call: <c>anyelement</c> depends on the arguments.</summary>
     /// <param name="routine">The function.</param>
     /// <param name="type">One of its types.</param>
@@ -357,6 +360,27 @@ internal sealed class CallTypes(ICatalog catalog, ImmutableArray<string> searchP
         "anyenum" => type.Kind == CatalogTypeKind.Enum,
         _ => true,
     };
+
+    /// <summary>Whether a value can go where another type is wanted, as in a column, or <see langword="null"/> when nobody knows.</summary>
+    public bool? CanAssign(QualifiedName from, QualifiedName to)
+    {
+        (from, to) = (BaseOf(from), BaseOf(to));
+        if (from.Equals(Untyped) || from.Equals(to))
+        {
+            return true;
+        }
+
+        if (Find(from) is not { Kind: not (CatalogTypeKind.Pseudo or CatalogTypeKind.Composite) } source || Find(to) is not { Kind: not (CatalogTypeKind.Pseudo or CatalogTypeKind.Composite) } target)
+        {
+            return null;
+        }
+
+        // Everything can become a text.
+        var casts = catalog.FindCasts(from, to);
+        return target.Category == 'S' || casts.Items.Any(cast => cast.Context != CatalogCastContext.Explicit) ? true
+            : source.Kind == CatalogTypeKind.Array && target.Kind == CatalogTypeKind.Array && source.Element is { } item && target.Element is { } other ? CanAssign(item, other)
+            : casts.Extensions.IsEmpty ? false : null;
+    }
 
     private bool IsImplicit(QualifiedName from, QualifiedName to) =>
         catalog.FindCasts(from, to).Items.Any(cast => cast.Context == CatalogCastContext.Implicit)
