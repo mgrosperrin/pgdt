@@ -1,0 +1,11 @@
+<Project Sdk="PGDT.Sdk">
+
+  <PropertyGroup>
+    <PostgresVersion>18</PostgresVersion>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../Common/Common.pgproj" />
+  </ItemGroup>
+
+</Project>

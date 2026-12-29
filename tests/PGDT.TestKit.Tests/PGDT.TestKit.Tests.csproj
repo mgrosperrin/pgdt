@@ -2,4 +2,10 @@
 
   <!-- Everything a test project needs comes from Directory.Build.props and Directory.Build.targets. -->
 
+  <ItemGroup>
+    <!-- DocumentationTests reads what they distribute. -->
+    <ProjectReference Include="../../src/PGDT.Cli/PGDT.Cli.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="../../src/PGDT.LanguageServer/PGDT.LanguageServer.csproj" ReferenceOutputAssembly="false" />
+  </ItemGroup>
+
 </Project>

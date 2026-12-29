@@ -40,4 +40,12 @@
 |---|---|
 | `ci.yml` | Build, unit tests, SDK tests and format on Windows and Linux; integration tests on PostgreSQL 15 to 19. The job `CI` sums them up: require that one in branch protection |
 | `dist.yml` | Only by hand or from a release: the .NET tool and the programs without .NET, tried on each platform. It publishes nothing |
+| `docs.yml` | The documentation site. It publishes the one of a released version, or of `main` when someone runs it by hand, if the variable `PGDT_PAGES` is `true` |
+| `release.yml` | Every artifact of a release: see [release](release.md) |
 | `codeql.yml` | Code scanning, skipped while the repository is private |
+
+## Documentation site
+
+`node eng/site.mjs` makes it in `artifacts/site`, and `dotnet docfx serve artifacts/site` shows it. A broken link is an error. docfx makes it because it is a .NET tool of one package, reads the Markdown that GitHub shows as it is, and has a search that needs no service; GitHub Pages hosts it for free beside the sources.
+
+The menu comes from `docs/user/index.md`: a page that is not there is not in the menu, and `DocumentationTests` refuses it.

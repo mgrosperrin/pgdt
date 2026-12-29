@@ -1,6 +1,6 @@
 # Localization
 
-Everything a tool shows to a user is a `Message` (ADR 0010, rule C13): the ID of a catalog entry and arguments. Its wording is chosen by whoever shows it, for an explicit culture. No translation exists yet; this page is about keeping text translatable.
+Everything a tool shows to a user is a `Message` (ADR 0010, rule C13): the ID of a catalog entry and arguments. Its wording is chosen by whoever shows it, for an explicit culture. The first half of this page is about writing text that can be translated, the second about translating it.
 
 ## Add a Message
 
@@ -54,32 +54,39 @@ new DiagnosticFormatter(catalog, culture).ToMSBuild(diagnostic);
 
 Two things are not caught, so look for them in review and in the English text of a test: a string that is rendered or concatenated by hand, and two arguments in the wrong order. The parameters of a generated method are in the order of the placeholders in the text.
 
-## Translations, later
+## Translate the tools
 
-`TableMessages.fr.resx` next to `TableMessages.resx` is enough for French: .NET builds a satellite assembly, and an entry without a translation falls back to English. How translations are stored and managed is not decided; `IMessageCatalog` is what a later phase replaces.
+Nothing is translated yet. Each surface has the mechanism of its platform; the English source and the work left are:
 
-## The command line
+| Surface | English source | A translation is | Left to do |
+|---|---|---|---|
+| Messages of .NET: Diagnostics, `pgdt`, language server | `*Messages.resx` | `*Messages.<language>.resx` beside it. .NET builds a satellite assembly, and an entry without a translation falls back to English | Decide how translations are stored and managed (`IMessageCatalog` is what changes), and ship the satellite assemblies in the packages and in the programs without .NET |
+| Labels of templates | `template.<culture>.json` of the catalog | The same file for the language | Nothing |
+| VS Code: `package.json` | `package.nls.json` | `package.nls.<language>.json` | Nothing |
+| VS Code: sources | The text in `vscode.l10n.t`, gathered in `l10n/bundle.l10n.json` by `npm run l10n` | `l10n/bundle.l10n.<language>.json` | Nothing |
+| Azure Pipelines: labels | `tasks/*.json`, from which `bundle.mjs` writes `resources.resjson/en-US` | `resources.resjson` in the folder of its language, with the same keys | Teach `bundle.mjs` to copy it, and look at it in a real organization |
+| Azure Pipelines and GitHub Actions: messages | `messages.json` of `integrations/shared` and of each | For Azure, the same `resources.resjson`. GitHub has nothing | Choose a language for GitHub: `PGDT_UI_LANGUAGE`, probably |
+| `action.yml` | Itself | Impossible: GitHub has no way | Nothing |
+| Builds with `PGDT.Sdk` | The Messages of .NET, in the language of `PreferredUILang` | The same | Ship the satellite assemblies in the package |
+| Visual Studio | Steps 26 to 28: `.resx` and `.vsct` | | With these steps |
+| Documentation | `docs/user/` | English only (decision U8) | Nothing |
+
+## Rules of each surface
+
+**The command line**
 
 - `--locale` and `PGDT_UI_LANGUAGE` choose the language; without them it is English, never the language of the machine. `CommandLineTool` is the only place that turns Messages into text.
 - Descriptions of commands and options, progress and errors are Messages. Names of commands and options, their values, JSON fields and exit codes are not: write them in a Message as they are, and say in its comment not to translate them.
 - In JSON, a Message is `messageId`, `arguments` and `message`. In SARIF, it is `message.id`, `message.arguments` and `message.text`, and the rule has the English text in `messageStrings`, with `{0}` for the first argument.
 - `HelpTests` compares the help in English and in the pseudo-locale: the first column must be the same.
 
-## GitHub Actions
+**GitHub Actions and Azure Pipelines**
 
-`action.yml` has no way to translate a description: they stay in English, and the guide says so. What the actions write themselves is in `actions/src/messages.json` and `integrations/shared/messages.json`: `text`, and a `comment` for the translator where a word must stay. A name between braces is a value. A test refuses a sentence in the sources, and a message that nothing uses.
+- What they write themselves is in `messages.json`: `text`, and a `comment` for the translator where a word must stay. A name between braces is a value. A test refuses a sentence in the sources, and a message that nothing uses.
+- The output of `pgdt` goes to the log as it is.
+- The messages of `task.json` have `%s` and no names: a translation must keep the values in the order of the English text.
 
-The output of `pgdt` goes to the log as it is. The actions choose no language: a user sets `PGDT_UI_LANGUAGE`.
+**VS Code**
 
-## Azure Pipelines
-
-`bundle.mjs` writes `task.json` and `Strings/resources.resjson/en-US/resources.resjson` from `tasks/*.json` and the two `messages.json`. A translation is a `resources.resjson` in the folder of its language, with the same keys. Azure DevOps chooses the one of the user for the labels, and the task library the one of the agent for the messages. Not tried yet, because there is no translation: check the labels in a real organization with the first one.
-
-The messages of `task.json` have `%s` and no names: a translation must keep the values in the order of the English text.
-
-## VS Code
-
-- `package.json` has `%key%` where people read something, and `package.nls.json` has the texts. A translation is `package.nls.<language>.json`.
-- The sources use `vscode.l10n.t`, with the English text as the key. `npm run l10n` writes `l10n/bundle.l10n.json`, and a translation is `bundle.l10n.<language>.json` next to it.
 - `npm run check` fails on a text of `package.json` that is not a `%key%`, on a key that nothing uses, and on an old bundle.
-- Templates use the `template.<culture>.json` of the catalog. The client gives its language to the server, whose labels and Diagnostics come in it.
+- The client gives its language to the server, whose labels and Diagnostics come in it.

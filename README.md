@@ -27,11 +27,33 @@ Migration scripts say how a database changed, not what it should be. With PGDT t
 | [GitHub Actions](docs/user/guides/ci-github-actions.md) | available |
 | [Azure Pipelines tasks](docs/user/guides/ci-azure-pipelines.md) | available |
 
-PostgreSQL 15 to 19 will be supported.
+PostgreSQL 15 to 19 are supported.
+
+## Install
+
+Nothing is published yet. This is what each release will have:
+
+| To | Install |
+|---|---|
+| Create and build projects | `dotnet new install PGDT.Templates`, with the .NET 11 SDK. `PGDT.Sdk` comes with the project |
+| Compare and deploy | `dotnet tool install --global PGDT.Tool`, or [a program without .NET](docs/user/guides/installing.md#without-net) |
+| Edit in VS Code | The extension [PGDT](docs/user/ide/vscode.md), in the Marketplace and in Open VSX |
+| Build and deploy with GitHub | [`mgrosperrin/pgdt/actions/...@v1`](docs/user/guides/ci-github-actions.md) |
+| Build and deploy with Azure DevOps | The extension of the [Azure Pipelines tasks](docs/user/guides/ci-azure-pipelines.md) |
+
+To try PGDT before, [build it](CONTRIBUTING.md).
+
+## Roadmap
+
+1. The extension for Visual Studio 2026.
+2. Tests on a large set of real schemas, on interrupted deployments and on speed, then the first release.
+3. [What projects cannot contain yet](docs/user/limitations.md#objects), such as operators, foreign tables and publications, and the syntax that is new in PostgreSQL 19.
+4. Translations.
 
 ## Learn more
 
-- [User documentation](docs/user/index.md)
+- [Getting started](docs/user/getting-started.md), in 15 minutes
+- [User documentation](docs/user/index.md) and [samples](samples/README.md)
 - [Implementation plan](docs/plan/00-overview.md) and [design decisions](docs/adr/)
 - [Contributing](CONTRIBUTING.md) and [security policy](SECURITY.md)
 

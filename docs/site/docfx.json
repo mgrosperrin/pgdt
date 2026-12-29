@@ -1,0 +1,16 @@
+{
+  "build": {
+    "content": [{ "files": ["**/*.md", "**/toc.yml"], "src": "../../artifacts/site-source", "dest": "" }],
+    "resource": [{ "files": ["**/*.{png,svg}"], "src": "../../artifacts/site-source", "dest": "" }],
+    "output": "../../artifacts/site",
+    "template": ["default", "modern"],
+    "globalMetadata": {
+      "_appTitle": "PGDT",
+      "_appName": "PostgreSQL Data Tools",
+      "_appFooter": "PGDT is an independent project, not affiliated with the PostgreSQL Global Development Group.",
+      "_enableSearch": true,
+      "_disableContribution": true,
+      "_lang": "en"
+    }
+  }
+}

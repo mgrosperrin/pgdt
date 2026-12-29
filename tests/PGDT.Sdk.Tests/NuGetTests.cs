@@ -153,18 +153,7 @@ public class NuGetTests(SdkFixture sdk)
     [Fact]
     public async Task The_sample_builds()
     {
-        var workspace = new Workspace(sdk);
-        var sample = Path.Combine(SdkFixture.RepositoryRoot(), "samples", "shell-and-plugins");
-        foreach (var file in Directory.EnumerateFiles(sample, "*", SearchOption.AllDirectories).Select(file => Path.GetRelativePath(sample, file)))
-        {
-            if (!file.Split(Path.DirectorySeparatorChar).Any(part => part is "bin" or "obj") && !file.EndsWith(".nupkg", StringComparison.Ordinal))
-            {
-                workspace.File(file, File.ReadAllText(Path.Combine(sample, file)));
-            }
-        }
-
-        // The SDK of this build, from the feed that the fixture adds.
-        workspace.File("global.json", $$"""{ "msbuild-sdks": { "PGDT.Sdk": "{{sdk.Version}}" } }""");
+        var workspace = SampleTests.Copy(sdk, "shell-and-plugins");
         var (exitCode, output) = await sdk.RunAsync(workspace.Directory, ["pack", "Shell", "--output", "feed"]);
         exitCode.Should().Be(0, output);
         (exitCode, output) = await sdk.RunAsync(workspace.Directory, ["build", "Shell.slnx"]);

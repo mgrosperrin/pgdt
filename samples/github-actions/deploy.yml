@@ -1,0 +1,42 @@
+name: Deploy the database
+on:
+  push:
+    branches: [main]
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 11.0.x
+      - uses: mgrosperrin/pgdt/actions/build@v1
+        with:
+          project: Shop/Shop.pgproj
+
+  report:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v5
+        with:
+          name: pgdt-package
+      - uses: mgrosperrin/pgdt/actions/report@v1
+        with:
+          package: Shop.pgpac
+          connection: ${{ secrets.PRODUCTION_READER }}
+
+  publish:
+    needs: report
+    runs-on: ubuntu-latest
+    environment: production
+    concurrency: production-database
+    steps:
+      - uses: actions/download-artifact@v5
+        with:
+          name: pgdt-package
+      - uses: mgrosperrin/pgdt/actions/publish@v1
+        with:
+          package: Shop.pgpac
+          connection: ${{ secrets.SHOP_CONNECTION }}
+          lock-timeout: 10

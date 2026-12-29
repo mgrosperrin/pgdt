@@ -1,6 +1,6 @@
 # Refactorlog
 
-A refactorlog is a `*.refactorlog.json` file of the project. It says which objects have another name, so that a deployment renames them and keeps their data. [Rename an object](../guides/renaming.md) tells how to use it. [`pgdt refactor`](cli.md#refactor) writes it: you seldom change it yourself.
+A refactorlog is a `*.refactorlog.json` file of the project. It says which objects have another name, so that a deployment renames them and keeps their data. [Rename an object](../guides/renaming.md) tells how to use it. [`pgdt refactor`](cli.md#refactor-rename) writes it: you seldom change it yourself.
 
 ```json
 {
