@@ -1,5 +1,5 @@
 # Makes everything that a release publishes, and looks at it. docs/agents/release.md says how to cut a release.
-# By hand, or without the variable PGDT_PUBLISH of the repository, it stops there: the result is in the artifact "release".
+# By hand, or without the variable PGDT_PUBLISH of the repository, it stops there: the result is in the artifacts "release" and "visual-studio".
 name: Release
 
 on:
@@ -65,6 +65,34 @@ jobs:
           path: artifacts/release
           compression-level: 0
 
+  # Its commands and windows only compile on Windows. It has the same programs as the other artifacts.
+  visual-studio:
+    name: Build the extension of Visual Studio
+    needs: build
+    runs-on: windows-2025-vs2026
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v8
+        with:
+          name: release
+          path: artifacts/release
+      - run: eng/release-visual-studio.sh
+      - uses: actions/upload-artifact@v7
+        with:
+          name: visual-studio
+          path: artifacts/visual-studio-release
+          compression-level: 0
+
   smoke:
     name: Try ${{ matrix.runtime }}
     needs: build
@@ -118,7 +146,7 @@ jobs:
   # From here, nothing can be taken back. The environment "release" has the secrets and the people who approve.
   publish:
     name: Publish
-    needs: [build, smoke, tool]
+    needs: [build, visual-studio, smoke, tool]
     if: needs.build.outputs.publish == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -169,9 +197,14 @@ jobs:
         with:
           name: release
           path: artifacts/release
+      - uses: actions/download-artifact@v8
+        with:
+          name: visual-studio
+          path: artifacts/release/visual-studio
       - name: Check what was built
         run: |
-          mkdir assets && cp artifacts/release/{programs,vscode,azure-pipelines,sbom}/* artifacts/release/SHA256SUMS assets/
+          mkdir assets && cp artifacts/release/{programs,vscode,visual-studio,azure-pipelines,sbom}/* assets/
+          cat artifacts/release/SHA256SUMS artifacts/release/visual-studio/SHA256SUMS > assets/SHA256SUMS
           cd assets && sha256sum --check SHA256SUMS
       - uses: actions/attest-build-provenance@v4
         with:

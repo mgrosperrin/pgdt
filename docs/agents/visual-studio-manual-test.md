@@ -2,7 +2,7 @@
 
 For a person, before a release and after a change in the project system. It takes about 40 minutes. Write the version of Visual Studio, the processor (x64 or arm64), and the numbers of the steps that fail in the pull request.
 
-Prepare: run `eng/build.ps1 local-feed`, then `extensions/visualstudio/deploy.ps1`, and start the experimental instance with the command that it writes. Create an empty folder with this `nuget.config`, and create the solution inside:
+Prepare: run `eng/build.ps1 local-feed`, then `extensions/visualstudio/deploy.ps1`, and start the experimental instance with the command that it writes. To try the file of a release, install `pgdt-visual-studio.vsix` (artifact `visual-studio` of the workflow) in the normal instance instead, and take the packages of its artifact `release` as the source below. Create an empty folder with this `nuget.config`, and create the solution inside:
 
 ```xml
 <configuration>
