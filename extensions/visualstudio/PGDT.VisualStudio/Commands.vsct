@@ -14,11 +14,86 @@
       </Menu>
     </Menus>
     <Groups>
+      <Group guid="Commands" id="DatabaseGroup" priority="0x0100">
+        <Parent guid="Commands" id="ToolsMenu" />
+      </Group>
+      <Group guid="Commands" id="ProjectGroup" priority="0x0110">
+        <Parent guid="guidSHLMainMenu" id="IDM_VS_CTXT_PROJNODE" />
+      </Group>
+      <Group guid="Commands" id="FileGroup" priority="0x0110">
+        <Parent guid="guidSHLMainMenu" id="IDM_VS_CTXT_ITEMNODE" />
+      </Group>
       <Group guid="Commands" id="ServerGroup" priority="0x0900">
         <Parent guid="Commands" id="ToolsMenu" />
       </Group>
     </Groups>
     <Buttons>
+      <Button guid="Commands" id="Compare" priority="0x0100" type="Button">
+        <Parent guid="Commands" id="DatabaseGroup" />
+        <Strings>
+          <ButtonText>Schema Compare</ButtonText>
+          <CanonicalName>.PGDT.SchemaCompare</CanonicalName>
+          <LocCanonicalName>.PGDT.SchemaCompare</LocCanonicalName>
+        </Strings>
+      </Button>
+      <Button guid="Commands" id="Import" priority="0x0200" type="Button">
+        <Parent guid="Commands" id="DatabaseGroup" />
+        <Strings>
+          <ButtonText>Import a Database...</ButtonText>
+          <CanonicalName>.PGDT.ImportDatabase</CanonicalName>
+          <LocCanonicalName>.PGDT.ImportDatabase</LocCanonicalName>
+        </Strings>
+      </Button>
+      <Button guid="Commands" id="Connections" priority="0x0300" type="Button">
+        <Parent guid="Commands" id="DatabaseGroup" />
+        <Strings>
+          <ButtonText>Connections...</ButtonText>
+          <CanonicalName>.PGDT.Connections</CanonicalName>
+          <LocCanonicalName>.PGDT.Connections</LocCanonicalName>
+        </Strings>
+      </Button>
+      <!-- On a project. -->
+      <Button guid="Commands" id="PublishProject" priority="0x0100" type="Button">
+        <Parent guid="Commands" id="ProjectGroup" />
+        <CommandFlag>DynamicVisibility</CommandFlag>
+        <CommandFlag>DefaultInvisible</CommandFlag>
+        <Strings>
+          <ButtonText>Publish...</ButtonText>
+          <CanonicalName>.PGDT.Publish</CanonicalName>
+          <LocCanonicalName>.PGDT.Publish</LocCanonicalName>
+        </Strings>
+      </Button>
+      <Button guid="Commands" id="CompareProject" priority="0x0200" type="Button">
+        <Parent guid="Commands" id="ProjectGroup" />
+        <CommandFlag>DynamicVisibility</CommandFlag>
+        <CommandFlag>DefaultInvisible</CommandFlag>
+        <Strings>
+          <ButtonText>Schema Compare</ButtonText>
+          <CanonicalName>.PGDT.CompareProject</CanonicalName>
+          <LocCanonicalName>.PGDT.CompareProject</LocCanonicalName>
+        </Strings>
+      </Button>
+      <!-- On a file: a package, a publish profile, a comparison. -->
+      <Button guid="Commands" id="PublishFile" priority="0x0100" type="Button">
+        <Parent guid="Commands" id="FileGroup" />
+        <CommandFlag>DynamicVisibility</CommandFlag>
+        <CommandFlag>DefaultInvisible</CommandFlag>
+        <Strings>
+          <ButtonText>Publish...</ButtonText>
+          <CanonicalName>.PGDT.PublishFile</CanonicalName>
+          <LocCanonicalName>.PGDT.PublishFile</LocCanonicalName>
+        </Strings>
+      </Button>
+      <Button guid="Commands" id="OpenComparison" priority="0x0200" type="Button">
+        <Parent guid="Commands" id="FileGroup" />
+        <CommandFlag>DynamicVisibility</CommandFlag>
+        <CommandFlag>DefaultInvisible</CommandFlag>
+        <Strings>
+          <ButtonText>Open the Comparison</ButtonText>
+          <CanonicalName>.PGDT.OpenComparison</CanonicalName>
+          <LocCanonicalName>.PGDT.OpenComparison</LocCanonicalName>
+        </Strings>
+      </Button>
       <Button guid="Commands" id="RestartServer" priority="0x0100" type="Button">
         <Parent guid="Commands" id="ServerGroup" />
         <Strings>
@@ -29,13 +104,39 @@
       </Button>
     </Buttons>
   </Commands>
+  <CommandPlacements>
+    <!-- File, New: an import makes a project. -->
+    <CommandPlacement guid="Commands" id="Import" priority="0x0900">
+      <Parent guid="guidSHLMainMenu" id="IDG_VS_FILE_NEW_PROJ_CSCD" />
+    </CommandPlacement>
+  </CommandPlacements>
+  <!-- PgdtPackage.cs says when each one is true. Nothing has to load for this. -->
+  <VisibilityConstraints>
+    <VisibilityItem guid="Commands" id="PublishProject" context="OnProject" />
+    <VisibilityItem guid="Commands" id="CompareProject" context="OnProject" />
+    <VisibilityItem guid="Commands" id="PublishFile" context="OnPublishFile" />
+    <VisibilityItem guid="Commands" id="OpenComparison" context="OnComparison" />
+  </VisibilityConstraints>
   <Symbols>
     <GuidSymbol name="Package" value="{0c4a5f0e-6b1d-4a57-9f3e-2f7a3f1d8c21}" />
     <!-- PgdtPackage.cs has the same. -->
     <GuidSymbol name="Commands" value="{6d6f3b8a-2c55-4f1b-9d0a-7f6f5a3c9b12}">
       <IDSymbol name="ToolsMenu" value="0x0010" />
       <IDSymbol name="ServerGroup" value="0x0020" />
+      <IDSymbol name="DatabaseGroup" value="0x0030" />
+      <IDSymbol name="ProjectGroup" value="0x0040" />
+      <IDSymbol name="FileGroup" value="0x0050" />
       <IDSymbol name="RestartServer" value="0x0100" />
+      <IDSymbol name="Compare" value="0x0101" />
+      <IDSymbol name="Import" value="0x0102" />
+      <IDSymbol name="Connections" value="0x0103" />
+      <IDSymbol name="PublishProject" value="0x0104" />
+      <IDSymbol name="CompareProject" value="0x0105" />
+      <IDSymbol name="PublishFile" value="0x0106" />
+      <IDSymbol name="OpenComparison" value="0x0107" />
     </GuidSymbol>
+    <GuidSymbol name="OnProject" value="{0b7d52a4-6a0e-4c0c-9f3b-0d6f6fd3a401}" />
+    <GuidSymbol name="OnPublishFile" value="{0b7d52a4-6a0e-4c0c-9f3b-0d6f6fd3a402}" />
+    <GuidSymbol name="OnComparison" value="{0b7d52a4-6a0e-4c0c-9f3b-0d6f6fd3a403}" />
   </Symbols>
 </CommandTable>

@@ -38,6 +38,13 @@ jobs:
           global-json-file: global.json
       - run: eng/build.ps1 local-feed
       - run: extensions/visualstudio/deploy.ps1
+      - name: Start the PostgreSQL of the machine
+        # Only the x64 machines have one. Without it, the tests that publish and import are skipped.
+        if: ${{ matrix.runtime == 'win-x64' }}
+        run: |
+          Get-Service postgresql* | Set-Service -StartupType Manual -PassThru | Start-Service
+          $env:PGBIN >> $env:GITHUB_PATH
+          "PGDT_TEST_DATABASE=Host=localhost;Port=5432;Username=$env:PGUSER;Password=$env:PGPASSWORD" >> $env:GITHUB_ENV
       # This machine lives for one job. Windows asks its first user about privacy there, and keeps the keyboard until an answer.
       - name: Close the first page of Windows
         run: Get-Process WWAHost -ErrorAction SilentlyContinue | Stop-Process -Force

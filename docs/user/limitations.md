@@ -76,7 +76,7 @@ PGDT finds most errors of a project, but only PostgreSQL finds them all. A build
 
 ## Tools
 
-- The extension for Visual Studio is not published yet, and it does not compare, publish or import. The [command line](reference/cli.md) does.
+- The extension for Visual Studio is not published yet.
 - The [VS Code extension](ide/vscode.md) needs a trusted workspace on a disk: it does not run in a browser.
 - The texts are in English only.
 

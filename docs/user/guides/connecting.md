@@ -31,7 +31,7 @@ The connection string wins over a service, and a service over the other variable
 Do not put it in the command: other users of the machine can see it, and the shell keeps it in its history. Instead:
 
 - Set `PGPASSWORD`, as CI systems do with their secrets.
-- Or send it through the standard input: `pgdt extract --password-stdin ... < password.txt`. PGDT reads the first line.
+- Or send it through the standard input: `pgdt extract --password-stdin ... < password.txt`. PGDT reads the first line, in UTF-8.
 - Or use a `.pgpass` file.
 - Or use no password at all, with [Microsoft Entra ID](#microsoft-entra-id).
 

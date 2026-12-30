@@ -1,12 +1,25 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
+  <PropertyGroup>
+    <!-- These ask for methods that .NET Framework does not have. -->
+    <NoWarn>$(NoWarn);CA1835;CA2016;CA2249</NoWarn>
+  </PropertyGroup>
+
   <!-- The parts of the Visual Studio extension that need no Visual Studio: the extension itself only builds on Windows. -->
   <ItemGroup>
     <Compile Include="../../extensions/visualstudio/PGDT.VisualStudio/Editor/Grammar.cs" Link="Extension/Grammar.cs" />
     <Compile Include="../../extensions/visualstudio/PGDT.VisualStudio/Editor/LineComments.cs" Link="Extension/LineComments.cs" />
     <Compile Include="../../extensions/visualstudio/PGDT.VisualStudio/Editor/LineStates.cs" Link="Extension/LineStates.cs" />
     <Compile Include="../../extensions/visualstudio/PGDT.VisualStudio/Editor/ServerText.cs" Link="Extension/ServerText.cs" />
+    <Compile Include="../../extensions/visualstudio/PGDT.VisualStudio/Database/*.cs" LinkBase="Extension/Database" />
+    <Compile Include="../../extensions/visualstudio/PGDT.VisualStudio/Texts.cs" Link="Extension/Texts.cs" />
+    <EmbeddedResource Include="../../extensions/visualstudio/PGDT.VisualStudio/Texts.resx" LogicalName="PGDT.VisualStudio.Texts.resources" />
     <EmbeddedResource Include="../../extensions/vscode/syntaxes/pgdt-sql.tmLanguage.json" LogicalName="pgdt-sql.tmLanguage.json" />
+  </ItemGroup>
+
+  <!-- The commands of the extension run the real program. -->
+  <ItemGroup>
+    <ProjectReference Include="../../src/PGDT.Cli/PGDT.Cli.csproj" />
   </ItemGroup>
 
 </Project>

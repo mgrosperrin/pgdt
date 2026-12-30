@@ -276,7 +276,7 @@ One line per step; the agent of a step edits only its own row.
 | 25 | done | |
 | 26 | done | [#76](https://github.com/mgrosperrin/pgdt/pull/76). [ADR 0023](../adr/0023-visual-studio-uses-the-common-project-system.md). The owner ran the [manual checklist](../agents/visual-studio-manual-test.md) on 2026-12-30 with Visual Studio 18.13.2 on x64: steps 1 (icons of the templates) and 13 (place of an error) failed, were repaired, and all 23 pass. Step 27 then tried arm64 and the installation of the `.vsix` in the normal instance |
 | 27 | done | The workflow "Visual Studio extension" tests it on x64 and arm64. The steps of the [manual checklist](../agents/visual-studio-manual-test.md) about the editor still wait for a person |
-| 28 | not started | |
+| 28 | done | The same workflow publishes, compares and imports with a real database, on x64: the arm64 machines have no PostgreSQL. The steps of the [manual checklist](../agents/visual-studio-manual-test.md) about the windows still wait for a person |
 | 29 | done | |
 | 30 | done | |
 | 31 | done | the version is in the repository and not made from Git (ADR 0022) |

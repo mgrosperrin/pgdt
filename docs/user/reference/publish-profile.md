@@ -18,7 +18,7 @@ A profile has no secret, so it can be in your repository. An option of the comma
 
 | Name | Meaning |
 |---|---|
-| `connection` | The name of the environment variable that has the connection string of the target. Used when there is no `--target`. [In VS Code](../ide/vscode.md#publish), it can be the name of a saved connection |
+| `connection` | The name of the environment variable that has the connection string of the target. Used when there is no `--target`. In [VS Code](../ide/vscode.md#publish) and [Visual Studio](../ide/visual-studio.md#publish), it can be the name of a saved connection |
 | `variables` | The values of [`${Name}`](../guides/deploying.md#variables) in the pre- and post-deployment scripts. `--var` adds others or replaces them. Give secrets with `--var`, not here |
 
 ## Options of the deployment

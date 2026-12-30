@@ -10,7 +10,9 @@
 | `PGDT.VisualStudio/ProjectSystem/` | Components for the capability `PGDT`: the editor of scripts, the property pages, the icons, the node **Database References** |
 | `PGDT.VisualStudio/Templates/NameWizard.cs` | Gives the name of a new file to its template, as an SQL identifier |
 | `PGDT.VisualStudio/Editor/` | The client of the [language server](language-server.md), and the colors of scripts |
-| `PGDT.VisualStudio/Commands.vsct` | The menu **Tools**, **PostgreSQL Data Tools** |
+| `PGDT.VisualStudio/Database/` | What comparing, publishing and importing do, without Visual Studio |
+| `PGDT.VisualStudio/Windows/` | The windows that show it |
+| `PGDT.VisualStudio/Commands.vsct` | The commands: **Tools**, **PostgreSQL Data Tools**, the menus of projects and files, and **File**, **New** |
 | `PGDT.VisualStudio.IntegrationTests/` | Drives the experimental instance from outside |
 
 It targets .NET Framework 4.7.2 and its `.vsix` builds on Windows only, so it has its own solution, `PGDT.VisualStudio.slnx`, and `PGDT.slnx` does not have it. On Linux, `dotnet build -t:Compile` in a project folder checks the C#, but not `Commands.vsct`. `tests/PGDT.VisualStudio.Tests` compiles the files that do not need Visual Studio and tests them everywhere.
@@ -80,6 +82,29 @@ Text goes in `Texts.resx`, and never in the code: a unit test fails for a text t
 
 To read what the server and Visual Studio say to each other, choose **Everything the server does** in the options.
 
+## Compare, publish, import
+
+The extension runs its own `pgdt` with `--output json` and shows what it says, as VS Code does. It never compares or plans.
+
+| Class | Role |
+|---|---|
+| `Pgdt` | Runs a command: arguments, progress, cancellation, and the JSON of the result |
+| `Connections` | The saved connections and their passwords |
+| `CompareModel`, `PublishModel`, `ImportModel` | What each window can do, and what it says. They know no window |
+| `OptionValues` | The options, to and from arguments, profiles and saved comparisons |
+| `DatabaseServices` (`Windows/`) | What they ask Visual Studio: save files, open a script, ask a password, the settings and the safe |
+
+**A model has the logic and a window has none.** The windows bind to properties such as `CanPublish`, and `tests/PGDT.VisualStudio.Tests` tests the models on any system, with the real `pgdt` and PostgreSQL. Add a rule to the model, not to the window.
+
+- **Secrets.** A password goes to `pgdt` through its standard input, never in an argument, a file or the Output window; a test looks for it. The connection string, which is an argument and is in the Output window, never has one. A password is in the Credential Manager, or in memory only.
+- **What a person agreed with is what runs.** `PublishAsync` asks the report again, compares it with the one on the screen, and stops when it is not the same.
+- **Cancel** ends `pgdt` as `Ctrl+C` does, so that PostgreSQL stops too. Windows has no signal for a program without a window, so both editors set `PGDT_CANCEL_WITH_INPUT=1` and keep the standard input open: its end cancels the command (`StandardInput` in `PGDT.Cli`). This also ends `pgdt` when the editor falls. They only kill it after 20 seconds.
+- **A profile that cannot be used blocks the dialog.** A wrong value stays in the profile that `pgdt` gets, so that `pgdt` refuses it. Never replace it with the default value: a deployment would do something else than the file says.
+- **The script of a deployment is a file in the temporary folder**, because the editor only opens files. Those that nobody changed for a week go away.
+- **The logic also compiles for .NET 11**, for its tests, so use what both frameworks have.
+- **Windows.** Take colors and styles from the theme (`ThemedDialogStyleLoader`, `EnvironmentColors`, `ThemedDialogColors`), so that dark and high contrast themes work. Each control has an `x:Name`, which is its automation id for the tests, and a text or an `AutomationProperties.Name` for a screen reader. A text that changes alone needs `LiveSetting` and `LiveRegions.Follow`.
+- XAML only compiles on Windows. The commands on a selected file depend on UI context rules in `PgdtPackage`, so that the extension does not have to be loaded to show them.
+
 ## Templates
 
 The build of the extension runs `PGDT.Templates`, which writes `.vstemplate` files in `artifacts/obj` and adds their texts to `VSPackage.resx`. A snapshot of `TemplateTests` has all of them.
@@ -96,13 +121,21 @@ The build of the extension runs `PGDT.Templates`, which writes `.vstemplate` fil
 |---|---|
 | The templates, the quotes of names | `TemplateTests`, everywhere |
 | What a project says to Visual Studio | `SdkTests`, when Visual Studio is there |
+| Comparing, publishing, importing, without the windows | `PGDT.VisualStudio.Tests`, everywhere |
 | The grammar, the colors of lines | `PGDT.VisualStudio.Tests`, everywhere |
-| Files, every template, builds, errors, references, the editor | `test.ps1`: about 5 minutes, on a machine with Visual Studio, which nobody uses meanwhile: one test types with the keyboard |
+| Files, every template, builds, errors, references, the editor, the windows | `test.ps1`: about 6 minutes, on a machine with Visual Studio, which nobody uses meanwhile: one test types with the keyboard |
 | What only an eye can judge | [The manual checklist](visual-studio-manual-test.md), before a release |
 
 The integration tests use the automation model (DTE) and not the test library of Microsoft: that one needs an unlocked session, puts an extension of its own in the instance, and hides types of CPS from the test. They close the start window and the news of Visual Studio, type with the keyboard, and say on failure what the screen, the Output window and the log had. When Visual Studio does not answer any more, `stacks.cs` shows what its threads do: it happened once in ten runs on arm64, while a script opened from a template, and nobody knows why yet. **A command that is available can still show an error to a person**: read the screen when you add a page or a dialog.
 
 **In CI**, `.github/workflows/visual-studio.yml` runs them on the machines of GitHub that have Visual Studio 2026, x64 and arm64, when a pull request changes what they test. It also installs the `.vsix` in the normal instance, as a person does. Its artifacts have the `.vsix` and pictures of the screen: `error.png`, `completion.png`, and `failed-<test>.png` when a test fails. Look at them before you ask a person to try.
+
+**The tests that publish and import need a PostgreSQL**, and are skipped without one. In CI, the x64 machine has one. On yours, `psql` must be in the `PATH`:
+
+```
+docker run -d --name pgdt-vs -p 5499:5432 -e POSTGRES_PASSWORD=pgdt postgres:18
+$env:PGDT_TEST_DATABASE = 'Host=localhost;Port=5499;Username=postgres;Password=pgdt'
+```
 
 The format check does not run there: run `dotnet format extensions/visualstudio/PGDT.VisualStudio.slnx` yourself.
 

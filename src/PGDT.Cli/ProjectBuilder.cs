@@ -35,9 +35,13 @@ internal sealed class ProjectBuilder(Func<string, string?> environment, CultureI
         {
             // The place of the project decides which SDK and which package sources there are.
             WorkingDirectory = directory,
+            // Ours can wait for an editor, and on Windows a program that gets such an input does not start.
+            RedirectStandardInput = true,
             RedirectStandardOutput = true,
             RedirectStandardError = true,
         };
+        // The build runs pgdt again, with an input that is already at its end.
+        start.Environment.Remove(StandardInput.CancelVariable);
         using var process = new Process { StartInfo = start };
         try
         {
@@ -48,6 +52,7 @@ internal sealed class ProjectBuilder(Func<string, string?> environment, CultureI
             return (BuildOutcome.NoDotNet, "");
         }
 
+        process.StandardInput.Close();
         try
         {
             var (output, errors) = (process.StandardOutput.ReadToEndAsync(cancellationToken), process.StandardError.ReadToEndAsync(cancellationToken));

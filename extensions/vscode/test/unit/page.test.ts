@@ -13,7 +13,7 @@ beforeAll(async () => {
   Object.assign(globalThis, { acquireVsCodeApi: () => ({ postMessage: (message: FromPage) => sent.push(message), getState: () => undefined, setState: () => {} }) });
   await import('../../webview/compare.ts');
   post({
-    type: 'start', kinds: { table: 'Tables' }, options: [{ name: 'ignoreOwner', scope: 'compare', type: 'boolean', label: 'Ignore owners' }],
+    type: 'start', kinds: { table: 'Tables' }, options: [{ name: 'ignoreOwner', scope: 'compare', type: 'boolean', isOn: false, label: 'Ignore owners' }, { name: 'populateMaterializedViews', scope: 'deploy', type: 'boolean', isOn: true, label: 'Fill' }],
     labels: { compare: 'Compare', publish: 'Publish', script: 'Script', updateProject: 'Update', choose: 'Choose', save: 'Save', swap: 'Swap', source: 'Source', target: 'Target', diff: 'Diff', create: 'New', 'risk.dataLoss': 'Destroys' },
   });
   // A page without a layout has no height.
@@ -33,6 +33,15 @@ test('has the actions of its target', () => {
   post({ type: 'state', state: { source: 'a', target: 'b', targetType: 'connection', options: {}, notes: ['Two'] } });
   expect(buttons().map(button => button.textContent)).toContain('Publish');
   expect(document.querySelector('.status')!.textContent).toBe('Two');
+});
+
+test('shows what pgdt does when nobody chose', () => {
+  const boxes = () => [...document.querySelectorAll<HTMLInputElement>('fieldset input')].map(box => box.checked);
+
+  post({ type: 'state', state: { source: 'a', target: 'b', targetType: 'connection', options: {}, notes: [] } });
+  expect(boxes()).toEqual([false, true]);
+  post({ type: 'state', state: { source: 'a', target: 'b', targetType: 'connection', options: { ignoreOwner: true, populateMaterializedViews: false }, notes: [] } });
+  expect(boxes()).toEqual([true, false]);
 });
 
 test('writes names as text, and tells what the user chooses', () => {

@@ -43,3 +43,4 @@ All notable changes to this project are documented here. The format follows [Kee
 - Tests on the databases of 21 real applications, on each version of PostgreSQL: see [Compatibility](docs/user/compatibility.md).
 - A release from one tag: packages, programs, extensions, SBOM, checksums and attestations, with a dry run.
 - Visual Studio 2026 extension: creates, opens and builds database projects, with templates, property pages, references and errors that lead to their script. Its editor shows problems while you type, completes names, and has the definitions, references, renames and quick fixes of VS Code.
+- In Visual Studio: connections, schema compare with a choice of the changes, publication after a report, scripts, and import of a database.

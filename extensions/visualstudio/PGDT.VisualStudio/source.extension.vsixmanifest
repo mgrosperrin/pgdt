@@ -3,7 +3,7 @@
   <Metadata>
     <Identity Id="PGDT.VisualStudio" Version="|%CurrentProject%;GetVsixVersion|" Language="en-US" Publisher="PGDT contributors" />
     <DisplayName>PostgreSQL Data Tools (PGDT)</DisplayName>
-    <Description>Database projects for PostgreSQL: write the structure of a database as SQL scripts, and build it.</Description>
+    <Description>Database projects for PostgreSQL: write the structure of a database as SQL scripts, build it, compare it and publish it. It has the pgdt program of the same version.</Description>
     <MoreInfo>https://github.com/mgrosperrin/pgdt</MoreInfo>
     <License>LICENSE.txt</License>
     <Tags>PostgreSQL;database;SQL</Tags>

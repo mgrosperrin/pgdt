@@ -6,6 +6,8 @@ export interface Option {
   /** Whether it changes the list of Differences, or only their deployment. */
   scope: 'compare' | 'deploy';
   type: 'boolean' | 'text' | 'number' | 'choice';
+  /** Whether pgdt does it when nobody chose. */
+  isOn: boolean;
   label: string;
   choices?: { value: string; label: string }[];
 }
@@ -52,7 +54,7 @@ export function describeOptions(): Option[] {
       { value: 'fail', label: vscode.l10n.t('Stop') },
     ],
   };
-  return names.map(([name, scope, type]) => ({ name, scope, type, label: labels[name]!, choices: choices[name] }));
+  return names.map(([name, scope, type]) => ({ name, scope, type, isOn: name === 'populateMaterializedViews', label: labels[name]!, choices: choices[name] }));
 }
 
 /** The kinds of elements, for people. One that a newer pgdt has keeps its id. */

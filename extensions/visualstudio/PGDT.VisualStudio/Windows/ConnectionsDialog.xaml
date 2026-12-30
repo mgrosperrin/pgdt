@@ -1,0 +1,27 @@
+<platform:DialogWindow x:Class="PGDT.VisualStudio.Windows.ConnectionsDialog" x:ClassModifier="internal"
+                       xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                       xmlns:ui="clr-namespace:PGDT.VisualStudio.Windows"
+                       xmlns:platform="clr-namespace:Microsoft.VisualStudio.PlatformUI;assembly=Microsoft.VisualStudio.Shell.15.0"
+                       platform:ThemedDialogStyleLoader.UseDefaultThemedDialogStyles="True"
+                       Title="{ui:Text ConnectionsTitle}" Width="520" Height="360" MinWidth="400" MinHeight="240" WindowStartupLocation="CenterOwner" ShowInTaskbar="False"
+                       Background="{DynamicResource {x:Static platform:ThemedDialogColors.WindowPanelBrushKey}}"
+                       TextElement.Foreground="{DynamicResource {x:Static platform:ThemedDialogColors.WindowPanelTextBrushKey}}">
+  <DockPanel Margin="16">
+    <DockPanel DockPanel.Dock="Bottom" Margin="0,12,0,0" LastChildFill="False">
+      <Button x:Name="Add" Content="{ui:Text Add}" Click="OnAdd" />
+      <Button x:Name="Edit" Content="{ui:Text Edit}" Margin="6,0,0,0" Click="OnEdit" />
+      <Button x:Name="Delete" Content="{ui:Text Delete}" Margin="6,0,0,0" Click="OnDelete" />
+      <Button x:Name="CloseButton" DockPanel.Dock="Right" Content="{ui:Text Close}" IsCancel="True" />
+    </DockPanel>
+    <ListBox x:Name="List" SelectionChanged="OnSelected" MouseDoubleClick="OnEdit" AutomationProperties.Name="{ui:Text ConnectionsTitle}">
+      <ListBox.ItemTemplate>
+        <DataTemplate>
+          <StackPanel Orientation="Horizontal">
+            <TextBlock Text="{Binding Name}" FontWeight="SemiBold" />
+            <TextBlock Margin="12,0,0,0"><Run Text="{Binding Host, Mode=OneWay}" />/<Run Text="{Binding Database, Mode=OneWay}" /></TextBlock>
+          </StackPanel>
+        </DataTemplate>
+      </ListBox.ItemTemplate>
+    </ListBox>
+  </DockPanel>
+</platform:DialogWindow>

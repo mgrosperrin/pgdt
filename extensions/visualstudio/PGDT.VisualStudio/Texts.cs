@@ -47,9 +47,13 @@ internal static class Texts
     /// <summary>The language of Visual Studio, for the programs that it starts.</summary>
     public static string Language => CultureInfo.CurrentUICulture.Name;
 
+    /// <summary>A text by its name, when there is one.</summary>
+    public static string? Find(string name) => Resources.GetString(name, CultureInfo.CurrentUICulture);
+
     /// <summary>A text by its name.</summary>
-    public static string Get(string name) => Resources.GetString(name, CultureInfo.CurrentUICulture)!;
+    public static string Get(string name) => Find(name) ?? throw new MissingManifestResourceException(name);
 #pragma warning restore RS0030
 
-    private static string Get(string name, params object[] values) => string.Format(CultureInfo.InvariantCulture, Get(name), values);
+    /// <summary>A text by its name, with its values.</summary>
+    public static string Get(string name, params object[] values) => string.Format(CultureInfo.InvariantCulture, Get(name), values);
 }
