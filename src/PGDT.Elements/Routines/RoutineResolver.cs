@@ -64,7 +64,11 @@ internal static class RoutineResolver
         var catalog = new ProjectCatalog(routine, context);
         ResolveSupport(routine, catalog, context);
         var language = routine.Get(RoutineDefinition.Language)!;
-        if (!KnownLanguages.Contains(language))
+        if (language.Length == 0)
+        {
+            Report(UnknownLanguage, RoutineMessages.PGDT2060(routine.Id, "\"\""));
+        }
+        else if (!KnownLanguages.Contains(language))
         {
             var answer = catalog.ResolveName(CatalogNameKind.Language, new(language), context.Options.SearchPath);
             catalog.Use(answer);

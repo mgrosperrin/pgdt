@@ -68,6 +68,8 @@ public class AggregateOracleTests(PostgresFixture postgres)
         ("CREATE AGGREGATE x(int) (SFUNC = int4pl, STYPE = app.nothing)", "PGDT2010", "42704"),
         ("CREATE AGGREGATE x(int) (SFUNC = int4pl, STYPE = int, MSFUNC = int4pl, MINVFUNC = int4mi, MSTYPE = nothing)", "PGDT2010", "42704"),
         ("CREATE AGGREGATE x(int) (STYPE = int)", "PGDT1062", "42P13"),
+        ("CREATE AGGREGATE x(int) (SFUNC = '', STYPE = int)", "PGDT1062", "42883"),
+        ("CREATE AGGREGATE x(int) (SFUNC = int4pl, STYPE = '')", "PGDT1062", "42704"),
         ("CREATE AGGREGATE x(int) (SFUNC = int4pl)", "PGDT1062", "42P13"),
         ("CREATE AGGREGATE x(int) (SFUNC = int4pl, STYPE = int, MSTYPE = int)", "PGDT1062", "42P13"),
         ("CREATE AGGREGATE x(int) (SFUNC = int4pl, STYPE = int, MSFUNC = int4pl)", "PGDT1062", "42P13"),

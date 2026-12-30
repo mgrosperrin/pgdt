@@ -243,7 +243,7 @@ internal sealed partial class PlpgsqlReader
         for (var index = Next(-1); index < count; previous = index, index = Next(index))
         {
             // After the first BEGIN, the word can also be the name of a column.
-            if (tokens.IsWord(index, "declare") && (!hasBegun || StartsStatement(previous))
+            if (IsWord(index, "declare") && (!hasBegun || StartsStatement(previous))
                 && Next(index) < count && !ReservedWords.Contains(tokens.TextOf(Next(index)).ToString()))
             {
                 isDeclaring = true;
@@ -252,7 +252,7 @@ internal sealed partial class PlpgsqlReader
             {
                 continue;
             }
-            else if (tokens.IsWord(index, "begin"))
+            else if (IsWord(index, "begin"))
             {
                 isDeclaring = false;
                 hasBegun = true;
@@ -271,35 +271,40 @@ internal sealed partial class PlpgsqlReader
 
         int Next(int index) => Math.Min(QualifiedName.NextSignificant(tokens, index), count);
 
+        // What comes after the part to read is not there.
+        bool IsSymbol(int index, string symbol) => index < count && tokens.IsSymbol(index, symbol);
+
+        bool IsWord(int index, string word) => index < count && tokens.IsWord(index, word);
+
         bool StartsStatement(int previous) =>
-            tokens.IsSymbol(previous, ";") || tokens.IsSymbol(previous, ">>")
-            || tokens.IsWord(previous, "begin") || tokens.IsWord(previous, "then")
-            || tokens.IsWord(previous, "else") || tokens.IsWord(previous, "loop");
+            IsSymbol(previous, ";") || IsSymbol(previous, ">>")
+            || IsWord(previous, "begin") || IsWord(previous, "then")
+            || IsWord(previous, "else") || IsWord(previous, "loop");
 
         // Reads "name ... ;" and returns the index of the semicolon.
         int ReadDeclaration(int name)
         {
             var index = Next(name);
-            index = tokens.IsWord(index, "constant") ? Next(index) : index;
+            index = IsWord(index, "constant") ? Next(index) : index;
 
-            var cursor = tokens.IsWord(index, "no") ? Next(index) : index;
-            cursor = tokens.IsWord(cursor, "scroll") ? Next(cursor) : cursor;
-            if (tokens.IsWord(cursor, "cursor"))
+            var cursor = IsWord(index, "no") ? Next(index) : index;
+            cursor = IsWord(cursor, "scroll") ? Next(cursor) : cursor;
+            if (IsWord(cursor, "cursor"))
             {
                 index = Next(cursor);
-                if (tokens.IsSymbol(index, "("))
+                if (IsSymbol(index, "("))
                 {
                     ReadCursorParameters(index);
                 }
             }
-            else if (!tokens.IsWord(index, "alias"))
+            else if (!IsWord(index, "alias"))
             {
                 var known = variables?.Count ?? 0;
                 ReadType(name, index, variables);
                 RemoveCollation(index, known);
             }
 
-            while (index < count && !tokens.IsSymbol(index, ";"))
+            while (index < count && !IsSymbol(index, ";"))
             {
                 index = Next(index);
             }
@@ -310,9 +315,15 @@ internal sealed partial class PlpgsqlReader
         // The parser cannot look a collation up, and the body does not depend on it.
         void RemoveCollation(int type, int known)
         {
-            var collate = Next(EndOfType(type));
+            if (type >= count)
+            {
+                return;
+            }
+
+            // The name of a type can end with this word.
+            var collate = Next(EndOfType(QualifiedName.LastToken(tokens, type)));
             var name = Next(collate);
-            if (type < count && tokens.IsWord(collate, "collate") && name < count && QualifiedName.IsNamePart(tokens[name].Kind))
+            if (IsWord(collate, "collate") && name < count && QualifiedName.IsNamePart(tokens[name].Kind))
             {
                 var last = QualifiedName.LastToken(tokens, name);
                 var span = SpanOf(collate, last);
@@ -336,15 +347,15 @@ internal sealed partial class PlpgsqlReader
         void ReadCursorParameters(int open)
         {
             var depth = 0;
-            for (var index = open; index < count; index = Next(index))
+            for (var index = open; index < count && !IsSymbol(index, ";"); index = Next(index))
             {
-                if (tokens.IsSymbol(index, ")") && --depth == 0)
+                if (IsSymbol(index, ")") && --depth == 0)
                 {
                     return;
                 }
 
-                depth += tokens.IsSymbol(index, "(") ? 1 : 0;
-                if (depth == 1 && (tokens.IsSymbol(index, "(") || tokens.IsSymbol(index, ",")))
+                depth += IsSymbol(index, "(") ? 1 : 0;
+                if (depth == 1 && (IsSymbol(index, "(") || IsSymbol(index, ",")))
                 {
                     ReadType(Next(index), Next(Next(index)), found: null);
                 }
@@ -361,13 +372,18 @@ internal sealed partial class PlpgsqlReader
 
             var lastOfName = QualifiedName.LastToken(tokens, first);
             var last = lastOfName;
-            var hasPercent = tokens.IsSymbol(Next(last), "%");
+            var hasPercent = IsSymbol(Next(last), "%");
             var name = NameOf(variable);
 
             // The parser takes t%ROWTYPE and t.a%TYPE for scalars.
-            var isRow = hasPercent && (tokens.IsWord(Next(Next(last)), "rowtype") || UsesFieldsOf(name));
+            var isRow = hasPercent && (IsWord(Next(Next(last)), "rowtype") || UsesFieldsOf(name));
             last = hasPercent ? Next(Next(last)) : last;
-            var hasModifier = !hasPercent && tokens.IsSymbol(Next(last), "(");
+            if (hasPercent && !IsWord(last, "type") && !IsWord(last, "rowtype"))
+            {
+                return;
+            }
+
+            var hasModifier = !hasPercent && IsSymbol(Next(last), "(");
             last = hasModifier ? ClosingParenthesis(Next(last)) : last;
             var beforeArray = last;
             last = SkipArray(last);
@@ -384,7 +400,7 @@ internal sealed partial class PlpgsqlReader
             }
 
             var isArray = last > beforeArray;
-            var isQualified = lastOfName > first && !tokens.IsWord(first, "pg_catalog");
+            var isQualified = lastOfName > first && !IsWord(first, "pg_catalog");
             if (hasPercent
                 ? !isArray && !isRow
                 : !isQualified && !((guessScalars || isArray) && lastOfName == first
@@ -404,13 +420,14 @@ internal sealed partial class PlpgsqlReader
             var depth = 0;
             for (var index = Next(last); index < count; index = Next(index))
             {
-                if (depth == 0 && (tokens.IsSymbol(index, ";") || tokens.IsSymbol(index, ":=") || tokens.IsSymbol(index, "=")
-                    || tokens.IsWord(index, "default") || tokens.IsWord(index, "not") || tokens.IsWord(index, "collate")))
+                if (IsSymbol(index, ";")
+                    || (depth == 0 && (IsSymbol(index, ":=") || IsSymbol(index, "=")
+                        || IsWord(index, "default") || IsWord(index, "not") || IsWord(index, "collate"))))
                 {
                     break;
                 }
 
-                depth += tokens.IsSymbol(index, "(") ? 1 : tokens.IsSymbol(index, ")") ? -1 : 0;
+                depth += IsSymbol(index, "(") ? 1 : IsSymbol(index, ")") ? -1 : 0;
                 last = index;
             }
 
@@ -419,28 +436,30 @@ internal sealed partial class PlpgsqlReader
 
         TextSpan SpanOf(int first, int last) => TextSpan.FromBounds(tokens[first].Span.Start, tokens[last].Span.End);
 
+        // Where the parenthesis is not closed, there is no type to replace: the parser refuses the declaration.
         int ClosingParenthesis(int open)
         {
             var index = open;
-            while (index < count && !tokens.IsSymbol(index, ")"))
+            while (index < count && !IsSymbol(index, ")"))
             {
-                index = Next(index);
+                index = IsSymbol(index, ";") ? count : Next(index);
             }
 
             return index;
         }
 
-        // Reads "[]", "[4]" as many times as there are, "ARRAY" and "ARRAY[4]".
+        // Reads "[]", "[4]" as many times as there are, "ARRAY" and "ARRAY[4]". Anything else is not a type either.
         int SkipArray(int last)
         {
-            last = tokens.IsWord(Next(last), "array") ? Next(last) : last;
-            while (tokens.IsSymbol(Next(last), "["))
+            last = IsWord(Next(last), "array") ? Next(last) : last;
+            while (IsSymbol(Next(last), "["))
             {
-                do
+                var size = Next(Next(last));
+                last = size < count && tokens[size].Kind == SqlTokenKind.NumericLiteral ? Next(size) : size;
+                if (last < count && !IsSymbol(last, "]"))
                 {
-                    last = Next(last);
+                    return count;
                 }
-                while (last < count && !tokens.IsSymbol(last, "]"));
             }
 
             return last;

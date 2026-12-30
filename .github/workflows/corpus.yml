@@ -73,8 +73,10 @@ jobs:
       - uses: actions/setup-dotnet@v5
         with:
           global-json-file: global.json
-      - run: dotnet test tests/PGDT.Convergence.Tests --configuration Release --filter FullyQualifiedName~FuzzTests
-      - run: dotnet test tests/PGDT.Package.Tests --configuration Release --filter FullyQualifiedName~damaged
+      # Not "dotnet test", which does not show the last words of a process that stops.
+      - run: dotnet run --project tests/PGDT.Convergence.Tests --configuration Release -- -class PGDT.Convergence.Tests.FuzzTests
+      - run: dotnet run --project tests/PGDT.Package.Tests --configuration Release -- -method "*damaged*"
+        if: ${{ !cancelled() }}
 
   table:
     name: Compatibility table
