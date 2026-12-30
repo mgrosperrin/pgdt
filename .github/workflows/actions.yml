@@ -26,8 +26,8 @@ jobs:
       run:
         working-directory: actions
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: npm
@@ -49,8 +49,8 @@ jobs:
       run:
         working-directory: integrations/azure-pipelines
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: npm
@@ -58,7 +58,7 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run package
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: azure-pipelines-extension
           path: integrations/azure-pipelines/*.vsix
@@ -78,8 +78,8 @@ jobs:
       CONNECTION: Host=localhost;Username=postgres;Database=postgres
       PASSWORD: not-a-secret-of-anyone
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-dotnet@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
         with:
           global-json-file: global.json
       - name: Install pgdt and the SDK from these sources
