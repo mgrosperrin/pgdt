@@ -88,7 +88,8 @@ internal sealed class ScriptPlaces
             {
                 foreach (var (location, place) in locations.Zip(written).Where(pair => pair.First >= 0 && pair.Second.Length > 0))
                 {
-                    result.TryAdd(location, place);
+                    // The text of the Model has fewer parentheses, so a column can start where its expression does: the inner node is right.
+                    result[location] = place;
                 }
             }
 

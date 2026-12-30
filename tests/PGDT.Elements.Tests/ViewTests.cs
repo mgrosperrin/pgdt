@@ -18,6 +18,9 @@ public class ViewTests
     [InlineData("CREATE\n  VIEW v AS SELECT x.a FROM (SELECT a FROM t WHERE «nothing» IS NULL) x", "PGDT2036")]
     [InlineData("CREATE MATERIALIZED VIEW m AS\nWITH w AS (SELECT * FROM t)\nSELECT w.a FROM w JOIN «missing» ON true\nWITH NO DATA;", "PGDT2014")]
     [InlineData("CREATE VIEW v AS SELECT * FROM t UNION ALL SELECT a, b FROM «missing»;", "PGDT2014")]
+    [InlineData("CREATE VIEW v AS SELECT ((«nothing») + 1) AS x FROM t;", "PGDT2036")]
+    [InlineData("CREATE VIEW v AS SELECT CAST(«nothing» AS int) AS x FROM t;", "PGDT2036")]
+    [InlineData("CREATE VIEW v AS SELECT (t.a), («missing»(1)) FROM t;", "PGDT2011")]
     public void A_problem_in_a_query_has_its_place(string script, string code)
     {
         const string Table = "CREATE TABLE t (a int, b text);\n";

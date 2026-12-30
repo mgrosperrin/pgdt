@@ -5,7 +5,8 @@ The extension **PostgreSQL Data Tools (PGDT)** opens database projects in Visual
 ## Install
 
 1. Install the [.NET SDK](https://dotnet.microsoft.com/download), version 11 or later.
-2. Close Visual Studio, and open the file `PGDT.VisualStudio.vsix`. It installs for your Windows account. PGDT uses the .NET project system: when Visual Studio does not have it, the installer asks to add it.
+2. [Build the extension](../../agents/visual-studio-extension.md#try-it) from its source, because no version of it is published yet.
+3. Close Visual Studio, and open the file `PGDT.VisualStudio.vsix`. It installs for your Windows account. PGDT uses the .NET project system: when Visual Studio does not have it, the installer asks to add it.
 
 ## Create a project
 

@@ -68,3 +68,14 @@ The build of the extension runs `PGDT.Templates`, which writes `.vstemplate` fil
 The integration tests use the automation model (DTE) and not the test library of Microsoft: that one needs an unlocked session, puts an extension of its own in the instance, and hides types of CPS from the test. **A command that is available can still show an error to a person**: read the screen when you add a page or a dialog.
 
 They do not run in CI, and neither does the format check: run `dotnet format extensions/visualstudio/PGDT.VisualStudio.slnx` yourself.
+
+## Known gaps
+
+Found by reading the code when step 26 was reviewed, not in Visual Studio. Try each one there, then correct it or remove it from this list.
+
+- **Suppressed warnings** of the page Database shows the evaluated `NoWarn`, to which `Sdk.targets` adds `NU5128`. Editing the box can write that code in the project file.
+- **Delete** is available for a reference that an imported file declares, such as `Directory.Build.props`, and does nothing: `ReferencesTree.CanRemove` does not look at it.
+- Visual Studio can add a number to the default name of a new file. For the template of an extension, the script would then create `pg_trgm1`, which does not exist.
+- The project embeds every `VSPackage*.resx` with `WithCulture="false"`. A translation, `VSPackage.<language>.resx`, would not become a satellite assembly.
+- There is no dialog to add an extension, a role or a `.pgpac` file as a reference: a person edits the project file.
+- The publisher in `source.extension.vsixmanifest` is a name to show. The account of the Marketplace is `mgrosperrin`, as for the other extensions.
