@@ -1,0 +1,9 @@
+{
+  "name": "other-sql",
+  "publisher": "test",
+  "version": "1.0.0",
+  "engines": { "vscode": "^1.105.0" },
+  "main": "./main.js",
+  "activationEvents": [ "onStartupFinished" ],
+  "contributes": { "languages": [ { "id": "sql", "extensions": [ ".sql" ] } ] }
+}

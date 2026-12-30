@@ -76,3 +76,10 @@ The output of `pgdt` goes to the log as it is. The actions choose no language: a
 `bundle.mjs` writes `task.json` and `Strings/resources.resjson/en-US/resources.resjson` from `tasks/*.json` and the two `messages.json`. A translation is a `resources.resjson` in the folder of its language, with the same keys. Azure DevOps chooses the one of the user for the labels, and the task library the one of the agent for the messages. Not tried yet, because there is no translation: check the labels in a real organization with the first one.
 
 The messages of `task.json` have `%s` and no names: a translation must keep the values in the order of the English text.
+
+## VS Code
+
+- `package.json` has `%key%` where people read something, and `package.nls.json` has the texts. A translation is `package.nls.<language>.json`.
+- The sources use `vscode.l10n.t`, with the English text as the key. `npm run l10n` writes `l10n/bundle.l10n.json`, and a translation is `bundle.l10n.<language>.json` next to it.
+- `npm run check` fails on a text of `package.json` that is not a `%key%`, on a key that nothing uses, and on an old bundle.
+- Templates use the `template.<culture>.json` of the catalog. The client gives its language to the server, whose labels and Diagnostics come in it.

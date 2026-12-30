@@ -1,0 +1,58 @@
+# Tests the VS Code extension in a real VS Code, then its package in a clean profile.
+name: VS Code extension
+
+on:
+  pull_request:
+    paths: ['extensions/vscode/**', 'src/**', 'Directory.*', 'global.json', '.github/workflows/vscode.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: vscode-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+
+jobs:
+  test:
+    name: Test (${{ matrix.target }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { target: linux-x64, runtime: linux-x64, os: ubuntu-latest }
+          - { target: win32-x64, runtime: win-x64, os: windows-latest }
+    defaults:
+      run:
+        shell: bash
+        working-directory: extensions/vscode
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-dotnet@v5
+        with:
+          global-json-file: global.json
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: extensions/vscode/package-lock.json
+      - run: npm ci
+      - run: npm test
+      - run: ../../eng/build.sh local-feed && ../../eng/build.sh dist ${{ matrix.runtime }}
+      - run: npm run package -- ${{ matrix.target }}
+      - name: Test in VS Code
+        run: ${{ runner.os == 'Linux' && 'xvfb-run -a' || '' }} npm run test:integration
+      - name: Install the package in a clean profile, and test it
+        run: |
+          node eng/install.mjs pgdt-${{ matrix.target }}.vsix
+          PGDT_EXTENSIONS=.vscode-test/installed ${{ runner.os == 'Linux' && 'xvfb-run -a' || '' }} npx vscode-test
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pgdt-${{ matrix.target }}-vsix
+          path: extensions/vscode/*.vsix

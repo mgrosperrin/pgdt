@@ -1,0 +1,429 @@
+{
+  "name": "pgdt",
+  "displayName": "PostgreSQL Data Tools",
+  "description": "%extension.description%",
+  "version": "0.1.0",
+  "publisher": "publisher-to-choose",
+  "license": "MIT",
+  "private": true,
+  "icon": "resources/icon.png",
+  "homepage": "https://github.com/mgrosperrin/pgdt",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/mgrosperrin/pgdt.git",
+    "directory": "extensions/vscode"
+  },
+  "bugs": {
+    "url": "https://github.com/mgrosperrin/pgdt/issues"
+  },
+  "categories": [
+    "Programming Languages",
+    "Linters",
+    "Other"
+  ],
+  "keywords": [
+    "postgresql",
+    "postgres",
+    "sql",
+    "database",
+    "schema"
+  ],
+  "engines": {
+    "vscode": "^1.105.0"
+  },
+  "type": "module",
+  "main": "./dist/extension.cjs",
+  "l10n": "./l10n",
+  "activationEvents": [
+    "workspaceContains:**/*.pgproj"
+  ],
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": false,
+      "description": "%trust%"
+    },
+    "virtualWorkspaces": {
+      "supported": false,
+      "description": "%virtual%"
+    }
+  },
+  "scripts": {
+    "bundle": "node eng/bundle.mjs",
+    "l10n": "vscode-l10n-dev export --outDir l10n src",
+    "check": "tsc --noEmit && node eng/check-l10n.mjs",
+    "test": "npm run check && vitest run",
+    "test:integration": "npm run bundle && vscode-test",
+    "package": "node eng/package.mjs"
+  },
+  "contributes": {
+    "languages": [
+      {
+        "id": "pgdt-sql",
+        "aliases": [
+          "PostgreSQL (PGDT)"
+        ],
+        "configuration": "./language-configuration.json"
+      },
+      {
+        "id": "xml",
+        "extensions": [
+          ".pgproj"
+        ]
+      }
+    ],
+    "grammars": [
+      {
+        "language": "pgdt-sql",
+        "scopeName": "source.sql.pgdt",
+        "path": "./syntaxes/pgdt-sql.tmLanguage.json"
+      }
+    ],
+    "configuration": {
+      "title": "PostgreSQL Data Tools",
+      "properties": {
+        "pgdt.server.path": {
+          "type": "string",
+          "scope": "machine",
+          "default": "",
+          "markdownDescription": "%setting.server.path%"
+        }
+      }
+    },
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "pgdt",
+          "title": "PostgreSQL Data Tools",
+          "icon": "resources/pgdt.svg"
+        }
+      ]
+    },
+    "views": {
+      "pgdt": [
+        {
+          "id": "pgdt.projects",
+          "name": "%view.projects%"
+        },
+        {
+          "id": "pgdt.files",
+          "name": "%view.files%"
+        }
+      ]
+    },
+    "viewsWelcome": [
+      {
+        "view": "pgdt.projects",
+        "contents": "%welcome%",
+        "when": "!pgdt.hasProjects"
+      }
+    ],
+    "commands": [
+      {
+        "command": "pgdt.newProject",
+        "title": "%command.newProject%",
+        "category": "PGDT",
+        "icon": "$(add)"
+      },
+      {
+        "command": "pgdt.addItem",
+        "title": "%command.addItem%",
+        "category": "PGDT",
+        "icon": "$(new-file)",
+        "enablement": "pgdt.hasProjects"
+      },
+      {
+        "command": "pgdt.build",
+        "title": "%command.build%",
+        "category": "PGDT",
+        "icon": "$(tools)",
+        "enablement": "pgdt.hasProjects"
+      },
+      {
+        "command": "pgdt.rebuild",
+        "title": "%command.rebuild%",
+        "category": "PGDT",
+        "enablement": "pgdt.hasProjects"
+      },
+      {
+        "command": "pgdt.clean",
+        "title": "%command.clean%",
+        "category": "PGDT",
+        "enablement": "pgdt.hasProjects"
+      },
+      {
+        "command": "pgdt.addReference",
+        "title": "%command.addReference%",
+        "category": "PGDT",
+        "enablement": "pgdt.hasProjects"
+      },
+      {
+        "command": "pgdt.openPackage",
+        "title": "%command.openPackage%",
+        "category": "PGDT"
+      },
+      {
+        "command": "pgdt.restartServer",
+        "title": "%command.restartServer%",
+        "category": "PGDT"
+      },
+      {
+        "command": "pgdt.showOutput",
+        "title": "%command.showOutput%",
+        "category": "PGDT"
+      },
+      {
+        "command": "pgdt.checkInstallation",
+        "title": "%command.checkInstallation%",
+        "category": "PGDT"
+      },
+      {
+        "command": "pgdt.refresh",
+        "title": "%command.refresh%",
+        "category": "PGDT",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "pgdt.goToDefinition",
+        "title": "%command.goToDefinition%",
+        "category": "PGDT",
+        "icon": "$(go-to-file)"
+      },
+      {
+        "command": "pgdt.copyScript",
+        "title": "%command.copyScript%",
+        "category": "PGDT"
+      },
+      {
+        "command": "pgdt.revealFile",
+        "title": "%command.revealFile%",
+        "category": "PGDT"
+      }
+    ],
+    "menus": {
+      "commandPalette": [
+        {
+          "command": "pgdt.goToDefinition",
+          "when": "false"
+        },
+        {
+          "command": "pgdt.copyScript",
+          "when": "false"
+        },
+        {
+          "command": "pgdt.revealFile",
+          "when": "false"
+        }
+      ],
+      "view/title": [
+        {
+          "command": "pgdt.newProject",
+          "when": "view == pgdt.projects",
+          "group": "navigation@1"
+        },
+        {
+          "command": "pgdt.refresh",
+          "when": "view =~ /^pgdt\\./",
+          "group": "navigation@2"
+        }
+      ],
+      "view/item/context": [
+        {
+          "command": "pgdt.addItem",
+          "when": "viewItem =~ /^(project|folder|schema)$/",
+          "group": "inline@1"
+        },
+        {
+          "command": "pgdt.addItem",
+          "when": "viewItem =~ /^(project|folder|schema)$/",
+          "group": "1_add@1"
+        },
+        {
+          "command": "pgdt.addReference",
+          "when": "viewItem =~ /^(project|references)$/",
+          "group": "1_add@2"
+        },
+        {
+          "command": "pgdt.build",
+          "when": "viewItem == project",
+          "group": "2_build@1"
+        },
+        {
+          "command": "pgdt.rebuild",
+          "when": "viewItem == project",
+          "group": "2_build@2"
+        },
+        {
+          "command": "pgdt.clean",
+          "when": "viewItem == project",
+          "group": "2_build@3"
+        },
+        {
+          "command": "pgdt.goToDefinition",
+          "when": "viewItem == element",
+          "group": "1_open@1"
+        },
+        {
+          "command": "pgdt.copyScript",
+          "when": "viewItem == element",
+          "group": "1_open@2"
+        },
+        {
+          "command": "pgdt.revealFile",
+          "when": "viewItem =~ /^(element|project)$/",
+          "group": "1_open@3"
+        }
+      ],
+      "explorer/context": [
+        {
+          "command": "pgdt.openPackage",
+          "when": "resourceExtname == .pgpac"
+        }
+      ]
+    },
+    "taskDefinitions": [
+      {
+        "type": "pgdt",
+        "required": [
+          "project",
+          "target"
+        ],
+        "properties": {
+          "project": {
+            "type": "string",
+            "description": "%task.project%"
+          },
+          "target": {
+            "type": "string",
+            "enum": [
+              "build",
+              "rebuild",
+              "clean"
+            ],
+            "description": "%task.target%"
+          }
+        }
+      }
+    ],
+    "problemMatchers": [
+      {
+        "name": "pgdt",
+        "label": "%matcher%",
+        "owner": "pgdt",
+        "source": "pgdt",
+        "fileLocation": [
+          "autoDetect",
+          "${workspaceFolder}"
+        ],
+        "pattern": {
+          "regexp": "^\\s*(.+?)\\((\\d+),(\\d+)(?:,(\\d+),(\\d+))?\\):\\s+(error|warning|info|message)\\s+(PGDT\\d+):\\s+(.*?)(?:\\s+\\[[^\\]]+\\])?$",
+          "file": 1,
+          "line": 2,
+          "column": 3,
+          "endLine": 4,
+          "endColumn": 5,
+          "severity": 6,
+          "code": 7,
+          "message": 8
+        }
+      },
+      {
+        "name": "pgdt-project",
+        "label": "%matcher.project%",
+        "owner": "pgdt-project",
+        "source": "msbuild",
+        "fileLocation": [
+          "autoDetect",
+          "${workspaceFolder}"
+        ],
+        "pattern": {
+          "regexp": "^\\s*(\\S.*?[^)\\s])\\s*:\\s+(error|warning)\\s+(?!PGDT\\d)([a-zA-Z]+\\d+):\\s+(.*?)(?:\\s+\\[[^\\]]+\\])?$",
+          "kind": "file",
+          "file": 1,
+          "severity": 2,
+          "code": 3,
+          "message": 4
+        }
+      },
+      {
+        "name": "pgdt-project-line",
+        "label": "%matcher.project.line%",
+        "owner": "pgdt-project",
+        "source": "msbuild",
+        "fileLocation": [
+          "autoDetect",
+          "${workspaceFolder}"
+        ],
+        "pattern": {
+          "regexp": "^\\s*(\\S.*?)\\((\\d+)(?:,(\\d+))?[,\\d]*\\)\\s*:\\s+(error|warning)\\s+(?!PGDT\\d)([a-zA-Z]+\\d+):\\s+(.*?)(?:\\s+\\[[^\\]]+\\])?$",
+          "file": 1,
+          "line": 2,
+          "column": 3,
+          "severity": 4,
+          "code": 5,
+          "message": 6
+        }
+      }
+    ],
+    "walkthroughs": [
+      {
+        "id": "start",
+        "title": "%walkthrough.title%",
+        "description": "%walkthrough.description%",
+        "steps": [
+          {
+            "id": "sdk",
+            "title": "%walkthrough.sdk.title%",
+            "description": "%walkthrough.sdk.description%",
+            "media": {
+              "svg": "resources/pgdt.svg",
+              "altText": "%walkthrough.image%"
+            },
+            "completionEvents": [
+              "onCommand:pgdt.checkInstallation"
+            ]
+          },
+          {
+            "id": "project",
+            "title": "%walkthrough.project.title%",
+            "description": "%walkthrough.project.description%",
+            "media": {
+              "svg": "resources/pgdt.svg",
+              "altText": "%walkthrough.image%"
+            },
+            "completionEvents": [
+              "onContext:pgdt.hasProjects"
+            ]
+          },
+          {
+            "id": "build",
+            "title": "%walkthrough.build.title%",
+            "description": "%walkthrough.build.description%",
+            "media": {
+              "svg": "resources/pgdt.svg",
+              "altText": "%walkthrough.image%"
+            },
+            "completionEvents": [
+              "onCommand:pgdt.build"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "devDependencies": {
+    "@types/mocha": "10.0.10",
+    "@types/node": "22.20.8",
+    "@types/vscode": "1.105.0",
+    "@vscode/l10n-dev": "0.0.35",
+    "@vscode/test-cli": "0.0.16",
+    "@vscode/test-electron": "4.0.0",
+    "@vscode/vsce": "4.1.1",
+    "esbuild": "0.28.2",
+    "fflate": "0.8.4",
+    "typescript": "7.1.2",
+    "vitest": "5.1.2",
+    "vscode-languageclient": "12.0.0",
+    "vscode-oniguruma": "2.0.1",
+    "vscode-textmate": "9.4.1"
+  }
+}

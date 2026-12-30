@@ -119,6 +119,7 @@
       Compiler="$(PgdtCompiler)"
       DotNetHost="$(PgdtDotNetHost)"
       Language="$(PreferredUILang)"
+      GenerateFullPaths="$(GenerateFullPaths)"
       RequiredRuntime="11.0" />
   </Target>
 

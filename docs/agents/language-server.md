@@ -73,7 +73,7 @@ A value that people read comes as `{ "id": "table", "label": "table" }`: the id 
 |---|---|---|
 | `pgdt/projects` | | `protocolVersion`, `projects`: each with `uri`, `name` and `state` (`loading`, `ready`, `failed`) |
 | `pgdt/projectModel` | `project` | `project`, `schemas` (each with `name`, `label` and `kinds`; the group of what is in no schema has no `name`), `references` |
-| `pgdt/buildStatus` | `project` | `errors`, `warnings`, `output` (the Package, when it exists) and `isOutputCurrent` |
+| `pgdt/buildStatus` | `project` | `errors`, `warnings`, `output` (the Package, when it exists), `isOutputCurrent` and `postgresVersion` |
 | `pgdt/elementScript` | `project`, `element` (an id of `projectModel`) | `script`, or `null` for something that is not a top-level element |
 | `pgdt/document` | `uri` with the scheme `pgdt-package` | `text`: a script of a referenced Package, to show read-only |
 

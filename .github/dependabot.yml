@@ -32,5 +32,13 @@ updates:
       azure-pipelines-npm:
         patterns: ['*']
 
-  # npm: add one entry per package.json when it lands (step 24). An entry for a folder without a
-  # package.json makes Dependabot report an error on every run.
+  - package-ecosystem: npm
+    directory: /extensions/vscode
+    schedule:
+      interval: monthly
+    ignore:
+      # They follow the oldest VS Code that the extension supports.
+      - dependency-name: '@types/vscode'
+    groups:
+      vscode-npm:
+        patterns: ['*']

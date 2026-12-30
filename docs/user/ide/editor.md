@@ -1,6 +1,6 @@
 # What the editor shows
 
-Visual Studio and VS Code use the same language server, so scripts behave in the same way in both. It is in development: no extension is released yet.
+Visual Studio and VS Code use the same language server, so scripts behave in the same way in both. The extension for [VS Code](vscode.md) is in development, and the one for Visual Studio is planned.
 
 ## Requirements
 
