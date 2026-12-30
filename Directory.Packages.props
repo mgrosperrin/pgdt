@@ -10,7 +10,7 @@
   </ItemGroup>
 
   <ItemGroup Label="Source generator">
-    <!-- At most the version of the compiler in the SDK of global.json, which loads the generator. -->
+    <!-- At most the version of the compiler in the SDK of global.json, which loads the generator. Dependabot ignores it: change it with global.json. -->
     <PackageVersion Include="Microsoft.CodeAnalysis.CSharp" Version="5.12.0" />
   </ItemGroup>
 

@@ -4,6 +4,10 @@ updates:
     directory: /
     schedule:
       interval: monthly
+    ignore:
+      # It follows the compiler of the oldest .NET SDK that global.json accepts, which refuses a source generator made
+      # for a newer one. Change it by hand with global.json.
+      - dependency-name: 'Microsoft.CodeAnalysis.CSharp'
     groups:
       nuget-minor:
         update-types: [minor, patch]
