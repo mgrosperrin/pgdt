@@ -1,6 +1,6 @@
 # Visual Studio
 
-The extension **PostgreSQL Data Tools (PGDT)** opens database projects in Visual Studio 2026, helps you write their scripts, and builds them. It is in development: it is not in the Marketplace yet, and it does not have comparisons.
+The extension **PostgreSQL Data Tools (PGDT)** opens database projects in Visual Studio 2026, helps you write their scripts, builds them, compares them with databases and publishes them. It is in development: it is not in the Marketplace yet.
 
 ## Install
 
@@ -13,13 +13,13 @@ The extension **PostgreSQL Data Tools (PGDT)** opens database projects in Visual
 1. In **File**, **New**, **Project**, look for `PostgreSQL`, and choose **PostgreSQL Database Project**.
 2. Give it a name and a folder.
 
-The new project is for PostgreSQL 18: choose another version in its [properties](#properties). To open a project that exists, use **File**, **Open**, **Project/Solution**. A solution can have database projects next to those of an application.
+The new project is for PostgreSQL 18: choose another version in its [properties](#properties). To start from a database that exists, [import it](#import). To open a project that exists, use **File**, **Open**, **Project/Solution**. A solution can have database projects next to those of an application.
 
 ## Write scripts
 
 In Solution Explorer, right-click the project or a folder, then **Add**, **New Item**. The templates are under **PGDT**: schemas and extensions, tables, views, functions and procedures, types. Write the name of the object, such as `customer.sql`: the script has it, with quotes when PostgreSQL needs them. The other names are examples to replace, such as the schema `public` or the table `customer`.
 
-The project has every `.sql` file of its folder. A file that you add, rename, move or delete, in Visual Studio or outside, changes nothing in the project file.
+The project has every `.sql` file of its folder, and shows the publish profiles, the comparisons and the packages that are there too. A file that you add, rename, move or delete, in Visual Studio or outside, changes nothing in the project file.
 
 To make a script run before or after a deployment, select it, and choose **Pre-deployment script** or **Post-deployment script** as its **Build action** in the Properties window. See [concepts](../concepts.md).
 
@@ -62,6 +62,50 @@ They are the [properties of the project file](../reference/project-file.md), whi
 
 **Database References** appears with its first reference. Select a reference to change it in the Properties window: **Mode** says whether its elements are expected in the database (External) or become part of the project (Merge). **Delete** removes the reference.
 
+## Connect to a database
+
+**Tools**, **PostgreSQL Data Tools**, **Connections...** A connection has a name, a server, a database, a user, an SSL mode, and either a password or [Microsoft Entra ID](../reference/cli.md). You can also add one where you choose a database.
+
+Passwords go to the safe of Windows (Credential Manager), and never to a file, to an argument or to the output. Without the box **Keep it in the safe of Windows**, Visual Studio forgets the password when it closes. When you change the server or the user, the saved password goes away.
+
+With Entra ID, sign in first, for example with `az login`.
+
+## Compare
+
+**Tools**, **PostgreSQL Data Tools**, **Schema Compare**, or a right click on a project. Choose a project, a package or a connection on each side: the source is the wanted structure, and the target is what changes. Then **Compare**. PGDT saves the files that are open first.
+
+- Everything starts selected, except what is only in the target: tick it to drop it.
+- A double click, or `Enter`, shows how both sides define an object, in the window of Visual Studio for differences. `Space` changes what is selected.
+- **Options** has those of [`pgdt`](../reference/cli.md). When one changes what to compare, compare again.
+- **⚠** says when a change destroys data, stays if a later step fails, needs a right, can be refused, or cannot be verified. The first two are about a deployment of everything.
+
+Then, for what is selected:
+
+| Target | |
+|---|---|
+| A connection | **Generate the Script** opens it in an editor. **Publish...** changes the database |
+| A package | **Generate the Script** |
+| A project | **Update the Project...** changes its scripts, after the list of the files |
+
+**Save...** writes a `.pgcompare.json` file, with the sides, the options, and what you did not select. It has the name of a connection, and nothing else of it. [VS Code](vscode.md) reads the same files. To open one, put it in the folder of a project, right-click it in Solution Explorer, and choose **Open the Comparison**.
+
+## Publish
+
+Right-click a project, a `.pgpac` file or a `.publish.json` file, then **Publish...** Choose the target. When the `connection` of a [profile](../reference/publish-profile.md) is the name of one of your connections, it is already there.
+
+Before any change, you see the steps, the checks that fail and the data that would be destroyed. Then:
+
+- **Publish** changes the database. When this destroys data, you have to agree first.
+- **Try, Then Cancel** runs everything that a transaction can cancel, and cancels it.
+- **Generate the Script** opens the script in an editor, and changes nothing.
+- **Save As...** writes the options in a publish profile.
+
+The report is made again just before the deployment: when what to do has changed in the meantime, you see the new one, and nothing happens. When a step fails, the message says which one. You can cancel a deployment: the current transaction is rolled back, and what was committed before stays.
+
+## Import
+
+**File**, **New**, **Import a Database...** asks for a connection, a name, a folder and a layout, creates a [project](../reference/cli.md) there and opens it. `import-report.md` says what the project could not take.
+
 ## Options
 
 **Tools**, **Options**, **PostgreSQL Data Tools**, **Language Server**. Restart the language server after a change.
@@ -75,4 +119,5 @@ They are the [properties of the project file](../reference/project-file.md), whi
 
 - **No help in a script**: the script must be in a project of the open solution. Then look at the Output window, **Show output from: PGDT**.
 - **The help stopped**: **Tools**, **PostgreSQL Data Tools**, **Restart the Language Server**. It also starts again when it stops alone, unless this happens too often.
+- **A comparison or a deployment fails**: the message is the one of `pgdt`, whose complete output is in the Output window. The extension has its own `pgdt`, of the same version.
 - **To report a problem**, choose **Everything the server does** in the options, do the same again, and add the text of the Output window. It has the paths of your files, and never the text of your scripts.

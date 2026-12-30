@@ -111,7 +111,19 @@ public abstract class VisualStudioTests(VisualStudioFixture visualStudio)
     }
 
     protected static UIHierarchyItem? Node(DTE2 dte, string project, string path) =>
-        path.Split('/').Aggregate((UIHierarchyItem?)Root(dte, project), (node, name) => node?.UIHierarchyItems.Cast<UIHierarchyItem>().FirstOrDefault(item => Name(item) == name));
+        path.Split('/').Aggregate((UIHierarchyItem?)Root(dte, project), (node, name) => Children(node).FirstOrDefault(item => Name(item) == name));
+
+    /// <summary>A node that is closed has no children yet.</summary>
+    private static IEnumerable<UIHierarchyItem> Children(UIHierarchyItem? node)
+    {
+        if (node is null)
+        {
+            return [];
+        }
+
+        node.UIHierarchyItems.Expanded = true;
+        return node.UIHierarchyItems.Cast<UIHierarchyItem>();
+    }
 
     /// <summary>The project system writes a star before the names of nodes that are not files, such as Dependencies. The screen does not have it.</summary>
     protected static string Name(UIHierarchyItem item) => item.Name.TrimStart('*');

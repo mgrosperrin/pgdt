@@ -1,6 +1,6 @@
 # Manual test of the Visual Studio extension
 
-For a person, before a release and after a change in the project system. It takes about 25 minutes. Write the version of Visual Studio, the processor (x64 or arm64), and the numbers of the steps that fail in the pull request.
+For a person, before a release and after a change in the project system. It takes about 40 minutes. Write the version of Visual Studio, the processor (x64 or arm64), and the numbers of the steps that fail in the pull request.
 
 Prepare: run `eng/build.ps1 local-feed`, then `extensions/visualstudio/deploy.ps1`, and start the experimental instance with the command that it writes. Create an empty folder with this `nuget.config`, and create the solution inside:
 
@@ -64,6 +64,24 @@ Prepare: run `eng/build.ps1 local-feed`, then `extensions/visualstudio/deploy.ps
 33. **Tools**, **Options**, **PostgreSQL Data Tools**: choose **Everything the server does**. Then **Tools**, **PostgreSQL Data Tools**, **Restart the Language Server**. *The Output window, pane PGDT, says that the server started, and shows what it does.*
 34. End `pgdt-language-server.exe` in the Task Manager. *It comes back, and so does the help.* Close the solution. *The program is gone.*
 
+## Compare, publish, import
+
+It needs a PostgreSQL, such as the one of this command: `docker run -d --name pgdt-vs -p 5499:5432 -e POSTGRES_PASSWORD=pgdt postgres:18`.
+
+35. Right-click `Shop`, **Publish...** Click on the target, **Add a Connection...**: the name `Test`, the server `localhost`, the port `5499`, the database `postgres`, the user `postgres`, the password `pgdt`. *The report has a step for each object.*
+36. **Try, Then Cancel**, then **Publish**. *The first one says that nothing stays, and the second one that the database is up to date.*
+37. **Save As...** `Test.publish.json` in the folder of the project. *It has no password.* Close the dialog.
+38. Remove a column of a table. Right-click `Shop`, **Schema Compare**, choose the connection `Test` as the target, and **Compare**. *The table is there, with ⚠ and "Destroys data".*
+39. Double-click it. *Both sides, with colors, and the column on one side only.*
+40. **Publish...** *The button is off until you agree that this destroys data.* Close the dialog.
+41. **Generate the Script**. *The script opens, with colors.*
+42. Exchange the source and the target, **Compare**, then **Update the Project...** *A list of files, then the column is back in the script.*
+43. **Save...** `Test.pgcompare.json` in the folder of the project. Right-click the file, **Open the Comparison**. *The same sides.*
+44. **File**, **New**, **Import a Database...** with `Test`, the name `Imported` and an empty folder. *The project opens in the solution, and builds.*
+45. Start a comparison and click **Cancel** at once. *It stops, without an error.*
+46. Use a comparison and the Publish dialog with the keyboard only: `Tab`, the arrows, `Space`, `Enter`, `Esc`. *You always see where you are.*
+47. Restart Visual Studio, and compare with `Test`. *No password is asked.* Look for `PGDT` in the Credential Manager of Windows, then delete the connection. *Its password is gone from there.*
+
 ## Look
 
-35. Change the theme to dark, to light, then to a high contrast one. *Icons, pages and the colors of scripts can be read.*
+48. Change the theme to dark, to light, then to a high contrast one. *Icons, pages, windows, dialogs and the colors of scripts can be read.*

@@ -35,6 +35,11 @@
     <PropertyPageSchema Include="$(PgdtRules)ReferenceModes.xaml" Context="BrowseObject" />
   </ItemGroup>
 
+  <!-- Files that a build does not read, and that Solution Explorer shows because they have commands. -->
+  <ItemGroup Condition="'$(EnableDefaultItems)' == 'true'">
+    <None Include="**/*.publish.json;**/*.pgcompare.json;**/*.pgpac;**/import-report.md" Exclude="@(None);$(DefaultItemExcludes);$(DefaultExcludesInProjectFolder)" />
+  </ItemGroup>
+
   <!-- The design-time build asks it for the arguments of a compiler of .NET. -->
   <Target Name="CompileDesignTime" />
 

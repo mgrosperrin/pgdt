@@ -74,6 +74,7 @@ Nothing is translated yet. Each surface has the mechanism of its platform; the E
 | Visual Studio: property pages, properties of files and of references | The XAML rules of `src/PGDT.Sdk/Sdk/VisualStudio` | A folder with **all** the rules, named as `LangName`, which Visual Studio gives (`fr`) | Look at it on the screen |
 | Visual Studio: name and description of the extension | `source.extension.vsixmanifest` | An `extension.vsixlangpack` | Look at it on the screen |
 | Visual Studio: commands | `Commands.vsct` | `Commands.<language>.vsct` | Look at it on the screen |
+| Visual Studio: windows | `Texts.resx`, with `{ui:Text Name}` in XAML | `Texts.<language>.resx` | Look at it on the screen |
 | Visual Studio: options pages | `VSPackage.resx` for their names, `Texts.resx` for what they have | The same files for the language | Look at it on the screen |
 | Documentation | `docs/user/` | English only (decision U8) | Nothing |
 

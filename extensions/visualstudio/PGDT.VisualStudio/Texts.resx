@@ -81,4 +81,673 @@
     <value>PGDT has to change files that have unsaved changes: {0}. Save them, then rename again.</value>
     <comment>0: names of files.</comment>
   </data>
+  <data name="TwoKindsOfConnections" xml:space="preserve">
+    <value>One connection uses a password and the other one Microsoft Entra ID. Use the same for both.</value>
+    <comment>An error.</comment>
+  </data>
+  <data name="Exit_1" xml:space="preserve">
+    <value>The project has errors.</value>
+    <comment>What an error of pgdt means.</comment>
+  </data>
+  <data name="Exit_3" xml:space="preserve">
+    <value>This would destroy data. Nothing changed.</value>
+    <comment>What an error of pgdt means.</comment>
+  </data>
+  <data name="Exit_4" xml:space="preserve">
+    <value>pgdt could not do its work.</value>
+    <comment>pgdt is the name of a program.</comment>
+  </data>
+  <data name="ExitOther" xml:space="preserve">
+    <value>pgdt stopped with the code {0}.</value>
+    <comment>0: a number.</comment>
+  </data>
+  <data name="Choose" xml:space="preserve">
+    <value>Choose...</value>
+    <comment>A button that has no project or database yet.</comment>
+  </data>
+  <data name="Comparing" xml:space="preserve">
+    <value>Comparing...</value>
+    <comment>What goes on.</comment>
+  </data>
+  <data name="LookingForRisks" xml:space="preserve">
+    <value>Looking for risks...</value>
+    <comment>What goes on.</comment>
+  </data>
+  <data name="WritingScript" xml:space="preserve">
+    <value>Writing the script...</value>
+    <comment>What goes on.</comment>
+  </data>
+  <data name="ChangingProject" xml:space="preserve">
+    <value>Changing the project...</value>
+    <comment>What goes on.</comment>
+  </data>
+  <data name="SameStructure" xml:space="preserve">
+    <value>Both sides have the same structure.</value>
+    <comment>The result of a comparison.</comment>
+  </data>
+  <data name="CompareSummary" xml:space="preserve">
+    <value>To create: {0}. To change: {1}. To rename: {2}. Only in the target: {3}.</value>
+    <comment>The result of a comparison: numbers.</comment>
+  </data>
+  <data name="NotComparable" xml:space="preserve">
+    <value>PGDT could not compare {0} values.</value>
+    <comment>0: a number, 6 or more.</comment>
+  </data>
+  <data name="NoFileToChange" xml:space="preserve">
+    <value>No file has to change.</value>
+    <comment>A message.</comment>
+  </data>
+  <data name="NotAProfile" xml:space="preserve">
+    <value>{0} is not a publish profile.</value>
+    <comment>0: a path.</comment>
+  </data>
+  <data name="NotAComparison" xml:space="preserve">
+    <value>{0} is not a comparison of PGDT.</value>
+    <comment>0: a path.</comment>
+  </data>
+  <data name="NoSuchConnection" xml:space="preserve">
+    <value>No connection has the name {0} of the profile. Choose the target.</value>
+    <comment>0: a name.</comment>
+  </data>
+  <data name="ComparingWith" xml:space="preserve">
+    <value>Comparing with {0}...</value>
+    <comment>0: the name of a database.</comment>
+  </data>
+  <data name="DeployingTo" xml:space="preserve">
+    <value>Deploying to {0}...</value>
+    <comment>0: the name of a database.</comment>
+  </data>
+  <data name="NothingToDeploy" xml:space="preserve">
+    <value>There is nothing to deploy.</value>
+    <comment>A message.</comment>
+  </data>
+  <data name="AlreadyThere" xml:space="preserve">
+    <value>{0} already has this structure.</value>
+    <comment>0: the name of a database.</comment>
+  </data>
+  <data name="Published" xml:space="preserve">
+    <value>{0} now has this structure. Steps: {1}</value>
+    <comment>0: the name of a database, 1: a number.</comment>
+  </data>
+  <data name="Tried" xml:space="preserve">
+    <value>The deployment works. Everything was cancelled.</value>
+    <comment>After a trial.</comment>
+  </data>
+  <data name="PlanChanged" xml:space="preserve">
+    <value>What to do has changed since you read it. Read it again.</value>
+    <comment>A warning before a deployment.</comment>
+  </data>
+  <data name="StoppedAtStep" xml:space="preserve">
+    <value>The deployment stopped at the step {0}: {1}</value>
+    <comment>0: a number, 1: what the step does.</comment>
+  </data>
+  <data name="DeploymentCancelled" xml:space="preserve">
+    <value>The deployment to {0} was cancelled. The steps that it had committed stay: compare again to see them.</value>
+    <comment>0: the name of a database.</comment>
+  </data>
+  <data name="PublishSummary" xml:space="preserve">
+    <value>Steps: {0}. To create: {1}. To change: {2}. To rename: {3}. To drop: {4}.</value>
+    <comment>What a deployment does: numbers.</comment>
+  </data>
+  <data name="StepsThatStay" xml:space="preserve">
+    <value>Steps that stay when a later one fails: {0}.</value>
+    <comment>0: a number.</comment>
+  </data>
+  <data name="Importing" xml:space="preserve">
+    <value>Importing {0}...</value>
+    <comment>0: the name of a database.</comment>
+  </data>
+  <data name="Imported" xml:space="preserve">
+    <value>The project {0} has {1} files. What it could not take: {2}.</value>
+    <comment>0: a name, 1 and 2: numbers.</comment>
+  </data>
+  <data name="Action_create" xml:space="preserve">
+    <value>Create</value>
+    <comment>What a deployment does with an object.</comment>
+  </data>
+  <data name="Action_alter" xml:space="preserve">
+    <value>Change</value>
+    <comment>What a deployment does with an object.</comment>
+  </data>
+  <data name="Action_rename" xml:space="preserve">
+    <value>Rename</value>
+    <comment>What a deployment does with an object.</comment>
+  </data>
+  <data name="Action_drop" xml:space="preserve">
+    <value>Drop</value>
+    <comment>What a deployment does with an object.</comment>
+  </data>
+  <data name="Risk_dataLoss" xml:space="preserve">
+    <value>Destroys data</value>
+    <comment>A risk of a change, in a list.</comment>
+  </data>
+  <data name="Risk_privileges" xml:space="preserve">
+    <value>Needs a right</value>
+    <comment>A risk of a change, in a list.</comment>
+  </data>
+  <data name="Risk_refusal" xml:space="preserve">
+    <value>Can be refused</value>
+    <comment>A risk of a change, in a list.</comment>
+  </data>
+  <data name="Risk_unverifiable" xml:space="preserve">
+    <value>Not verifiable</value>
+    <comment>A risk of a change, in a list.</comment>
+  </data>
+  <data name="Risk_nonTransactional" xml:space="preserve">
+    <value>Stays if a later step fails</value>
+    <comment>A risk of a change, in a list.</comment>
+  </data>
+  <data name="Kind_schema" xml:space="preserve">
+    <value>Schemas</value>
+    <comment>A kind of object of PostgreSQL.</comment>
+  </data>
+  <data name="Kind_extension" xml:space="preserve">
+    <value>Extensions</value>
+    <comment>A kind of object of PostgreSQL.</comment>
+  </data>
+  <data name="Kind_table" xml:space="preserve">
+    <value>Tables</value>
+    <comment>A kind of object of PostgreSQL.</comment>
+  </data>
+  <data name="Kind_view" xml:space="preserve">
+    <value>Views</value>
+    <comment>A kind of object of PostgreSQL.</comment>
+  </data>
+  <data name="Kind_materialized-view" xml:space="preserve">
+    <value>Materialized views</value>
+    <comment>A kind of object of PostgreSQL.</comment>
+  </data>
+  <data name="Kind_index" xml:space="preserve">
+    <value>Indexes</value>
+    <comment>A kind of object of PostgreSQL.</comment>
+  </data>
+  <data name="Kind_sequence" xml:space="preserve">
+    <value>Sequences</value>
+    <comment>A kind of object of PostgreSQL.</comment>
+  </data>
+  <data name="Kind_function" xml:space="preserve">
+    <value>Functions</value>
+    <comment>A kind of object of PostgreSQL.</comment>
+  </data>
+  <data name="Kind_procedure" xml:space="preserve">
+    <value>Procedures</value>
+    <comment>A kind of object of PostgreSQL.</comment>
+  </data>
+  <data name="Kind_aggregate" xml:space="preserve">
+    <value>Aggregates</value>
+    <comment>A kind of object of PostgreSQL.</comment>
+  </data>
+  <data name="Kind_trigger" xml:space="preserve">
+    <value>Triggers</value>
+    <comment>A kind of object of PostgreSQL.</comment>
+  </data>
+  <data name="Kind_event-trigger" xml:space="preserve">
+    <value>Event triggers</value>
+    <comment>A kind of object of PostgreSQL.</comment>
+  </data>
+  <data name="Kind_policy" xml:space="preserve">
+    <value>Policies</value>
+    <comment>A kind of object of PostgreSQL.</comment>
+  </data>
+  <data name="Kind_enum" xml:space="preserve">
+    <value>Enumerations</value>
+    <comment>A kind of object of PostgreSQL.</comment>
+  </data>
+  <data name="Kind_domain" xml:space="preserve">
+    <value>Domains</value>
+    <comment>A kind of object of PostgreSQL.</comment>
+  </data>
+  <data name="Kind_composite-type" xml:space="preserve">
+    <value>Composite types</value>
+    <comment>A kind of object of PostgreSQL.</comment>
+  </data>
+  <data name="Kind_range-type" xml:space="preserve">
+    <value>Range types</value>
+    <comment>A kind of object of PostgreSQL.</comment>
+  </data>
+  <data name="Kind_collation" xml:space="preserve">
+    <value>Collations</value>
+    <comment>A kind of object of PostgreSQL.</comment>
+  </data>
+  <data name="Kind_statistics" xml:space="preserve">
+    <value>Statistics</value>
+    <comment>A kind of object of PostgreSQL.</comment>
+  </data>
+  <data name="Kind_default-privileges" xml:space="preserve">
+    <value>Default privileges</value>
+    <comment>A kind of object of PostgreSQL.</comment>
+  </data>
+  <data name="Option_includeSchemas" xml:space="preserve">
+    <value>Only these schemas (a,b)</value>
+    <comment>An option, or one of its values.</comment>
+  </data>
+  <data name="Option_excludeSchemas" xml:space="preserve">
+    <value>Without these schemas (a,b)</value>
+    <comment>An option, or one of its values.</comment>
+  </data>
+  <data name="Option_excludeObjects" xml:space="preserve">
+    <value>Without these objects (app.tmp_*)</value>
+    <comment>An option, or one of its values.</comment>
+  </data>
+  <data name="Option_excludeObjectTypes" xml:space="preserve">
+    <value>Without these types of objects (extension)</value>
+    <comment>An option, or one of its values.</comment>
+  </data>
+  <data name="Option_ignoreOwner" xml:space="preserve">
+    <value>Ignore owners</value>
+    <comment>An option, or one of its values.</comment>
+  </data>
+  <data name="Option_ignorePrivileges" xml:space="preserve">
+    <value>Ignore privileges</value>
+    <comment>An option, or one of its values.</comment>
+  </data>
+  <data name="Option_ignoreComments" xml:space="preserve">
+    <value>Ignore comments</value>
+    <comment>An option, or one of its values.</comment>
+  </data>
+  <data name="Option_dropPrivilegesNotInSource" xml:space="preserve">
+    <value>Take back the privileges that the source does not have</value>
+    <comment>An option, or one of its values.</comment>
+  </data>
+  <data name="Option_dropObjectsNotInSource" xml:space="preserve">
+    <value>Drop the objects that only the target has</value>
+    <comment>An option, or one of its values.</comment>
+  </data>
+  <data name="Option_transactionMode" xml:space="preserve">
+    <value>Transactions</value>
+    <comment>An option, or one of its values.</comment>
+  </data>
+  <data name="Option_onUnverifiable" xml:space="preserve">
+    <value>When PGDT cannot compare two values</value>
+    <comment>An option, or one of its values.</comment>
+  </data>
+  <data name="Option_lockTimeout" xml:space="preserve">
+    <value>Seconds to wait for a lock</value>
+    <comment>An option, or one of its values.</comment>
+  </data>
+  <data name="Option_statementTimeout" xml:space="preserve">
+    <value>Seconds that a statement can run</value>
+    <comment>An option, or one of its values.</comment>
+  </data>
+  <data name="Option_commandTimeout" xml:space="preserve">
+    <value>Seconds to wait for a statement</value>
+    <comment>An option, or one of its values.</comment>
+  </data>
+  <data name="Option_createIndexesConcurrently" xml:space="preserve">
+    <value>Create indexes without stopping those who write</value>
+    <comment>An option, or one of its values.</comment>
+  </data>
+  <data name="Option_populateMaterializedViews" xml:space="preserve">
+    <value>Fill the new materialized views</value>
+    <comment>An option, or one of its values.</comment>
+  </data>
+  <data name="Option_replaceEnums" xml:space="preserve">
+    <value>Replace enumerations when values go or move</value>
+    <comment>An option, or one of its values.</comment>
+  </data>
+  <data name="Option_transactionMode_single" xml:space="preserve">
+    <value>One for everything</value>
+    <comment>An option, or one of its values.</comment>
+  </data>
+  <data name="Option_transactionMode_perBatch" xml:space="preserve">
+    <value>One for each step</value>
+    <comment>An option, or one of its values.</comment>
+  </data>
+  <data name="Option_transactionMode_none" xml:space="preserve">
+    <value>None</value>
+    <comment>An option, or one of its values.</comment>
+  </data>
+  <data name="Option_onUnverifiable_warn" xml:space="preserve">
+    <value>Warn</value>
+    <comment>An option, or one of its values.</comment>
+  </data>
+  <data name="Option_onUnverifiable_ignore" xml:space="preserve">
+    <value>Ignore</value>
+    <comment>An option, or one of its values.</comment>
+  </data>
+  <data name="Option_onUnverifiable_fail" xml:space="preserve">
+    <value>Stop</value>
+    <comment>An option, or one of its values.</comment>
+  </data>
+  <data name="SchemaCompare" xml:space="preserve">
+    <value>Schema Compare</value>
+    <comment>A label, a button or a title in a window.</comment>
+  </data>
+  <data name="SourceLabel" xml:space="preserve">
+    <value>Source: the wanted structure</value>
+    <comment>A label, a button or a title in a window.</comment>
+  </data>
+  <data name="TargetLabel" xml:space="preserve">
+    <value>Target: what changes</value>
+    <comment>A label, a button or a title in a window.</comment>
+  </data>
+  <data name="Swap" xml:space="preserve">
+    <value>Exchange the source and the target</value>
+    <comment>A label, a button or a title in a window.</comment>
+  </data>
+  <data name="Compare" xml:space="preserve">
+    <value>Compare</value>
+    <comment>A label, a button or a title in a window.</comment>
+  </data>
+  <data name="Cancel" xml:space="preserve">
+    <value>Cancel</value>
+    <comment>A label, a button or a title in a window.</comment>
+  </data>
+  <data name="GenerateScript" xml:space="preserve">
+    <value>Generate the Script</value>
+    <comment>A label, a button or a title in a window.</comment>
+  </data>
+  <data name="PublishDots" xml:space="preserve">
+    <value>Publish...</value>
+    <comment>A label, a button or a title in a window.</comment>
+  </data>
+  <data name="UpdateProject" xml:space="preserve">
+    <value>Update the Project...</value>
+    <comment>A label, a button or a title in a window.</comment>
+  </data>
+  <data name="Save" xml:space="preserve">
+    <value>Save...</value>
+    <comment>A label, a button or a title in a window.</comment>
+  </data>
+  <data name="Options" xml:space="preserve">
+    <value>Options</value>
+    <comment>A label, a button or a title in a window.</comment>
+  </data>
+  <data name="OptionsCompare" xml:space="preserve">
+    <value>What to compare</value>
+    <comment>A label, a button or a title in a window.</comment>
+  </data>
+  <data name="OptionsDeploy" xml:space="preserve">
+    <value>How to deploy</value>
+    <comment>A label, a button or a title in a window.</comment>
+  </data>
+  <data name="Search" xml:space="preserve">
+    <value>Search</value>
+    <comment>A label, a button or a title in a window.</comment>
+  </data>
+  <data name="ShowCreate" xml:space="preserve">
+    <value>To create</value>
+    <comment>A label, a button or a title in a window.</comment>
+  </data>
+  <data name="ShowAlter" xml:space="preserve">
+    <value>To change</value>
+    <comment>A label, a button or a title in a window.</comment>
+  </data>
+  <data name="ShowRename" xml:space="preserve">
+    <value>To rename</value>
+    <comment>A label, a button or a title in a window.</comment>
+  </data>
+  <data name="ShowDrop" xml:space="preserve">
+    <value>Only in the target</value>
+    <comment>A label, a button or a title in a window.</comment>
+  </data>
+  <data name="OnlyRisks" xml:space="preserve">
+    <value>With a risk</value>
+    <comment>A label, a button or a title in a window.</comment>
+  </data>
+  <data name="Error" xml:space="preserve">
+    <value>Error</value>
+    <comment>A label, a button or a title in a window.</comment>
+  </data>
+  <data name="Differences" xml:space="preserve">
+    <value>Differences</value>
+    <comment>A label, a button or a title in a window.</comment>
+  </data>
+  <data name="InTarget" xml:space="preserve">
+    <value>Target</value>
+    <comment>A label, a button or a title in a window.</comment>
+  </data>
+  <data name="InSource" xml:space="preserve">
+    <value>Source</value>
+    <comment>A label, a button or a title in a window.</comment>
+  </data>
+  <data name="ComparisonFiles" xml:space="preserve">
+    <value>Comparisons of PGDT</value>
+    <comment>A label, a button or a title in a window.</comment>
+  </data>
+  <data name="ProfileFiles" xml:space="preserve">
+    <value>Publish profiles</value>
+    <comment>A label, a button or a title in a window.</comment>
+  </data>
+  <data name="OpenPackage" xml:space="preserve">
+    <value>Open a Package...</value>
+    <comment>A label, a button or a title in a window.</comment>
+  </data>
+  <data name="AddConnection" xml:space="preserve">
+    <value>Add a Connection...</value>
+    <comment>A label, a button or a title in a window.</comment>
+  </data>
+  <data name="IsProject" xml:space="preserve">
+    <value>project</value>
+    <comment>After the name of a project, in a menu.</comment>
+  </data>
+  <data name="PublishTitle" xml:space="preserve">
+    <value>Publish a Database</value>
+    <comment>A label, a button or a title in a window.</comment>
+  </data>
+  <data name="Profile" xml:space="preserve">
+    <value>Publish profile</value>
+    <comment>A label, a button or a title in a window.</comment>
+  </data>
+  <data name="NoProfile" xml:space="preserve">
+    <value>None</value>
+    <comment>A label, a button or a title in a window.</comment>
+  </data>
+  <data name="OpenProfile" xml:space="preserve">
+    <value>Open...</value>
+    <comment>A label, a button or a title in a window.</comment>
+  </data>
+  <data name="SaveProfile" xml:space="preserve">
+    <value>Save As...</value>
+    <comment>A label, a button or a title in a window.</comment>
+  </data>
+  <data name="Close" xml:space="preserve">
+    <value>Close</value>
+    <comment>A label, a button or a title in a window.</comment>
+  </data>
+  <data name="Publish" xml:space="preserve">
+    <value>Publish</value>
+    <comment>A label, a button or a title in a window.</comment>
+  </data>
+  <data name="PublishAndDestroy" xml:space="preserve">
+    <value>Publish and Destroy Data</value>
+    <comment>A label, a button or a title in a window.</comment>
+  </data>
+  <data name="Try" xml:space="preserve">
+    <value>Try, Then Cancel</value>
+    <comment>A label, a button or a title in a window.</comment>
+  </data>
+  <data name="TryDescription" xml:space="preserve">
+    <value>Runs everything in the database, then cancels it</value>
+    <comment>A label, a button or a title in a window.</comment>
+  </data>
+  <data name="Preview" xml:space="preserve">
+    <value>Read Again</value>
+    <comment>A label, a button or a title in a window.</comment>
+  </data>
+  <data name="AcceptDataLoss" xml:space="preserve">
+    <value>I agree that this destroys data</value>
+    <comment>A label, a button or a title in a window.</comment>
+  </data>
+  <data name="DestroysData" xml:space="preserve">
+    <value>This destroys data:</value>
+    <comment>A label, a button or a title in a window.</comment>
+  </data>
+  <data name="Report" xml:space="preserve">
+    <value>What the deployment does</value>
+    <comment>A label, a button or a title in a window.</comment>
+  </data>
+  <data name="FilesToChange" xml:space="preserve">
+    <value>Files of {0} to change: {1}</value>
+    <comment>0: the name of a project, 1: a number.</comment>
+  </data>
+  <data name="FilesToDelete" xml:space="preserve">
+    <value>Files to delete: {0}</value>
+    <comment>0: a number.</comment>
+  </data>
+  <data name="File_create" xml:space="preserve">
+    <value>New</value>
+    <comment>A label, a button or a title in a window.</comment>
+  </data>
+  <data name="File_alter" xml:space="preserve">
+    <value>Changed</value>
+    <comment>A label, a button or a title in a window.</comment>
+  </data>
+  <data name="File_delete" xml:space="preserve">
+    <value>Deleted</value>
+    <comment>A label, a button or a title in a window.</comment>
+  </data>
+  <data name="ChangeFiles" xml:space="preserve">
+    <value>Change the Files</value>
+    <comment>A label, a button or a title in a window.</comment>
+  </data>
+  <data name="Files" xml:space="preserve">
+    <value>Files</value>
+    <comment>A label, a button or a title in a window.</comment>
+  </data>
+  <data name="ImportTitle" xml:space="preserve">
+    <value>Import a Database</value>
+    <comment>A label, a button or a title in a window.</comment>
+  </data>
+  <data name="ImportFrom" xml:space="preserve">
+    <value>Database</value>
+    <comment>A label, a button or a title in a window.</comment>
+  </data>
+  <data name="ProjectName" xml:space="preserve">
+    <value>Name of the project</value>
+    <comment>A label, a button or a title in a window.</comment>
+  </data>
+  <data name="ParentFolder" xml:space="preserve">
+    <value>Folder</value>
+    <comment>A label, a button or a title in a window.</comment>
+  </data>
+  <data name="Browse" xml:space="preserve">
+    <value>Browse...</value>
+    <comment>A label, a button or a title in a window.</comment>
+  </data>
+  <data name="LayoutLabel" xml:space="preserve">
+    <value>Where the scripts go</value>
+    <comment>A label, a button or a title in a window.</comment>
+  </data>
+  <data name="Layout_by-schema-kind" xml:space="preserve">
+    <value>A folder for each schema, then for each kind: app/Tables/orders.sql</value>
+    <comment>A label, a button or a title in a window.</comment>
+  </data>
+  <data name="Layout_by-kind" xml:space="preserve">
+    <value>A folder for each kind: Tables/app.orders.sql</value>
+    <comment>A label, a button or a title in a window.</comment>
+  </data>
+  <data name="Layout_by-schema" xml:space="preserve">
+    <value>A folder for each schema: app/orders.sql</value>
+    <comment>A label, a button or a title in a window.</comment>
+  </data>
+  <data name="Result" xml:space="preserve">
+    <value>Result</value>
+    <comment>A label, a button or a title in a window.</comment>
+  </data>
+  <data name="ImportButton" xml:space="preserve">
+    <value>Import</value>
+    <comment>A label, a button or a title in a window.</comment>
+  </data>
+  <data name="ConnectionTitle" xml:space="preserve">
+    <value>Connection</value>
+    <comment>A label, a button or a title in a window.</comment>
+  </data>
+  <data name="ConnectionsTitle" xml:space="preserve">
+    <value>Connections</value>
+    <comment>A label, a button or a title in a window.</comment>
+  </data>
+  <data name="ConnectionName" xml:space="preserve">
+    <value>Name</value>
+    <comment>A label, a button or a title in a window.</comment>
+  </data>
+  <data name="ConnectionNameDescription" xml:space="preserve">
+    <value>A publish profile and a comparison find a connection by its name</value>
+    <comment>A label, a button or a title in a window.</comment>
+  </data>
+  <data name="Host" xml:space="preserve">
+    <value>Server</value>
+    <comment>A label, a button or a title in a window.</comment>
+  </data>
+  <data name="Port" xml:space="preserve">
+    <value>Port</value>
+    <comment>A label, a button or a title in a window.</comment>
+  </data>
+  <data name="DatabaseName" xml:space="preserve">
+    <value>Database</value>
+    <comment>A label, a button or a title in a window.</comment>
+  </data>
+  <data name="SslMode" xml:space="preserve">
+    <value>SSL mode</value>
+    <comment>A label, a button or a title in a window.</comment>
+  </data>
+  <data name="SslModeDescription" xml:space="preserve">
+    <value>VerifyFull is the safest</value>
+    <comment>A label, a button or a title in a window.</comment>
+  </data>
+  <data name="Auth" xml:space="preserve">
+    <value>Sign in with</value>
+    <comment>A label, a button or a title in a window.</comment>
+  </data>
+  <data name="AuthPassword" xml:space="preserve">
+    <value>A password</value>
+    <comment>A label, a button or a title in a window.</comment>
+  </data>
+  <data name="User" xml:space="preserve">
+    <value>User</value>
+    <comment>A label, a button or a title in a window.</comment>
+  </data>
+  <data name="Password" xml:space="preserve">
+    <value>Password</value>
+    <comment>A label, a button or a title in a window.</comment>
+  </data>
+  <data name="PasswordNote" xml:space="preserve">
+    <value>There is already a password. Write another one to replace it.</value>
+    <comment>A label, a button or a title in a window.</comment>
+  </data>
+  <data name="SavePassword" xml:space="preserve">
+    <value>Keep it in the safe of Windows</value>
+    <comment>A label, a button or a title in a window.</comment>
+  </data>
+  <data name="Ok" xml:space="preserve">
+    <value>OK</value>
+    <comment>A label, a button or a title in a window.</comment>
+  </data>
+  <data name="Add" xml:space="preserve">
+    <value>Add...</value>
+    <comment>A label, a button or a title in a window.</comment>
+  </data>
+  <data name="Edit" xml:space="preserve">
+    <value>Change...</value>
+    <comment>A label, a button or a title in a window.</comment>
+  </data>
+  <data name="Delete" xml:space="preserve">
+    <value>Delete</value>
+    <comment>A label, a button or a title in a window.</comment>
+  </data>
+  <data name="DeleteConnection" xml:space="preserve">
+    <value>Delete the connection {0} and its password?</value>
+    <comment>0: a name.</comment>
+  </data>
+  <data name="ProfileIsFor" xml:space="preserve">
+    <value>The profile is for {0}.</value>
+  </data>
+  <data name="ConnectionNotInProfile" xml:space="preserve">
+    <value>The profile does not name the connection {0}: such a name only has letters without accents, digits and _.</value>
+  </data>
+  <data name="ScriptIsOpen" xml:space="preserve">
+    <value>The script is open in the editor.</value>
+  </data>
+  <data name="IsSelected" xml:space="preserve">
+    <value>selected</value>
+  </data>
+  <data name="IsNotSelected" xml:space="preserve">
+    <value>not selected</value>
+  </data>
+  <data name="IsPartlySelected" xml:space="preserve">
+    <value>partly selected</value>
+  </data>
+  <data name="ReplaceFile" xml:space="preserve">
+    <value>{0} exists. Replace it?</value>
+  </data>
 </root>

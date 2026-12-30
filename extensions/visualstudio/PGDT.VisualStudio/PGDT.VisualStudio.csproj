@@ -6,9 +6,16 @@
     <VSSDKTargetPlatformRegRootSuffix>Exp</VSSDKTargetPlatformRegRootSuffix>
     <DeployExtension>false</DeployExtension>
     <GeneratePkgDefFile>true</GeneratePkgDefFile>
+    <UseWPF>true</UseWPF>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
     <PackageGuid>{0c4a5f0e-6b1d-4a57-9f3e-2f7a3f1d8c21}</PackageGuid>
   </PropertyGroup>
+
+  <ItemGroup>
+    <!-- WPF takes it away. -->
+    <Using Include="System.IO" />
+  </ItemGroup>
 
   <ItemGroup>
     <PackageReference Include="Microsoft.VisualStudio.SDK" ExcludeAssets="runtime;contentFiles" />

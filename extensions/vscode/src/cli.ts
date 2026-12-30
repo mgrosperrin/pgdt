@@ -39,8 +39,13 @@ export interface RunOptions {
 export class NoProgram extends Error {}
 
 export async function runPgdt<T>(program: string, args: string[], { cwd, passwords = [], onLine, signal, format = 'json' }: RunOptions): Promise<Run<T>> {
-  const child = spawn(program, [...args, '--output', format, ...(passwords.length > 0 ? ['--password-stdin'] : [])], { cwd, windowsHide: true });
-  const cancel = () => child.kill('SIGINT');
+  const child = spawn(program, [...args, '--output', format, ...(passwords.length > 0 ? ['--password-stdin'] : [])], { cwd, windowsHide: true, env: { ...process.env, PGDT_CANCEL_WITH_INPUT: '1' } });
+  // Windows has no signal for this, and a program that ends at once leaves PostgreSQL at work.
+  let end: NodeJS.Timeout | undefined;
+  const cancel = () => {
+    child.stdin.end();
+    end = setTimeout(() => child.kill('SIGKILL'), 20_000);
+  };
   signal?.addEventListener('abort', cancel, { once: true });
   try {
     const exit = new Promise<number>((done, fail) => {
@@ -49,7 +54,8 @@ export async function runPgdt<T>(program: string, args: string[], { cwd, passwor
     });
     // A program that stops early closes its input.
     child.stdin.on('error', () => {});
-    child.stdin.end(passwords.map(password => `${password}\n`).join(''));
+    // It stays open: its end stops the command.
+    child.stdin.write(passwords.map(password => `${password}\n`).join(''));
     let output = '';
     const decoder = new StringDecoder('utf8');
     child.stdout.on('data', (data: Buffer) => output += decoder.write(data));
@@ -67,6 +73,8 @@ export async function runPgdt<T>(program: string, args: string[], { cwd, passwor
 
     return { code, result: parse(output + decoder.end()) };
   } finally {
+    clearTimeout(end);
+    child.stdin.destroy();
     signal?.removeEventListener('abort', cancel);
   }
 }

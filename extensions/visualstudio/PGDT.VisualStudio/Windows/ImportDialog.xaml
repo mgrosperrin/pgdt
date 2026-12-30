@@ -1,0 +1,41 @@
+<platform:DialogWindow x:Class="PGDT.VisualStudio.Windows.ImportDialog" x:ClassModifier="internal"
+                       xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                       xmlns:ui="clr-namespace:PGDT.VisualStudio.Windows"
+                       xmlns:platform="clr-namespace:Microsoft.VisualStudio.PlatformUI;assembly=Microsoft.VisualStudio.Shell.15.0"
+                       platform:ThemedDialogStyleLoader.UseDefaultThemedDialogStyles="True"
+                       Title="{ui:Text ImportTitle}" Width="640" SizeToContent="Height" MinWidth="480" WindowStartupLocation="CenterOwner" ShowInTaskbar="False"
+                       Background="{DynamicResource {x:Static platform:ThemedDialogColors.WindowPanelBrushKey}}"
+                       TextElement.Foreground="{DynamicResource {x:Static platform:ThemedDialogColors.WindowPanelTextBrushKey}}">
+  <platform:DialogWindow.Resources>
+    <BooleanToVisibilityConverter x:Key="Visible" />
+  </platform:DialogWindow.Resources>
+  <StackPanel Margin="16">
+    <Grid IsEnabled="{Binding CanChange, Mode=OneWay}">
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="Auto" /><ColumnDefinition /><ColumnDefinition Width="Auto" />
+      </Grid.ColumnDefinitions>
+      <Grid.RowDefinitions>
+        <RowDefinition /><RowDefinition /><RowDefinition /><RowDefinition />
+      </Grid.RowDefinitions>
+      <Label Content="{ui:Text ImportFrom}" Target="{Binding ElementName=Database}" Padding="0,6,12,6" />
+      <Button x:Name="Database" Grid.Column="1" Grid.ColumnSpan="2" Margin="0,3" Content="{Binding ConnectionName, Mode=OneWay}" HorizontalContentAlignment="Left" Click="OnDatabase" AutomationProperties.Name="{ui:Text ImportFrom}" AutomationProperties.HelpText="{Binding ConnectionName, Mode=OneWay}" />
+      <Label Grid.Row="1" Content="{ui:Text ProjectName}" Target="{Binding ElementName=ProjectName}" Padding="0,6,12,6" />
+      <TextBox x:Name="ProjectName" Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" Margin="0,3" Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}" />
+      <Label Grid.Row="2" Content="{ui:Text ParentFolder}" Target="{Binding ElementName=Folder}" Padding="0,6,12,6" />
+      <TextBox x:Name="Folder" Grid.Row="2" Grid.Column="1" Margin="0,3" Text="{Binding Folder, UpdateSourceTrigger=PropertyChanged}" />
+      <Button x:Name="Browse" Grid.Row="2" Grid.Column="2" Margin="6,3,0,3" Content="{ui:Text Browse}" Click="OnBrowse" />
+      <Label Grid.Row="3" Content="{ui:Text LayoutLabel}" Target="{Binding ElementName=LayoutList}" Padding="0,6,12,6" />
+      <ComboBox x:Name="LayoutList" Grid.Row="3" Grid.Column="1" Grid.ColumnSpan="2" Margin="0,3" SelectionChanged="OnLayout" />
+    </Grid>
+    <StackPanel Visibility="{Binding IsBusy, Mode=OneWay, Converter={StaticResource Visible}}" Margin="0,10,0,0">
+      <ProgressBar IsIndeterminate="True" Height="3" />
+      <TextBlock x:Name="Busy" Text="{Binding Busy, Mode=OneWay}" TextTrimming="CharacterEllipsis" Margin="0,3" AutomationProperties.LiveSetting="Polite" />
+    </StackPanel>
+    <TextBox x:Name="Result" Margin="0,10,0,0" MaxHeight="220" Text="{Binding Text, Mode=OneWay}" Visibility="{Binding HasText, Mode=OneWay, Converter={StaticResource Visible}}" IsReadOnly="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" AutomationProperties.Name="{ui:Text Result}" AutomationProperties.LiveSetting="Assertive" />
+    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,16,0,0">
+      <Button x:Name="Run" Content="{ui:Text ImportButton}" IsDefault="True" IsEnabled="{Binding CanImport, Mode=OneWay}" Click="OnRun" />
+      <Button x:Name="Stop" Content="{ui:Text Cancel}" Margin="6,0,0,0" IsEnabled="{Binding IsBusy, Mode=OneWay}" Click="OnStop" />
+      <Button x:Name="CloseButton" Content="{ui:Text Close}" Margin="6,0,0,0" IsCancel="True" Click="OnClose" />
+    </StackPanel>
+  </StackPanel>
+</platform:DialogWindow>

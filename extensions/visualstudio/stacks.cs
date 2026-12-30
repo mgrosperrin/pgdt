@@ -1,3 +1,4 @@
+// Dependabot does not read this version: change it by hand when Visual Studio has a runtime that it does not know.
 #:package Microsoft.Diagnostics.Runtime@4.2.751201
 // Usage: dotnet run stacks.cs -- <process id>
 // What the threads of a program of .NET do: the main one, and those with code of ours.

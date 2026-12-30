@@ -124,7 +124,7 @@ describe('pgdt', () => {
 
   test('gets passwords by its input, and never as arguments', async () => {
     const lines: string[] = [];
-    const run = create(`let input = ''; process.stdin.on('data', data => input += data).on('end', () => {
+    const run = create(`let input = ''; process.stdin.on('data', data => { input += data; if (input.split('\\n').length < 3) return; process.stdin.destroy();
       process.stderr.write('Reading é\\nDone'); console.log(JSON.stringify({ args: process.argv.slice(2), input })); process.exitCode = 3; });`);
 
     const { code, result } = await run(['compare'], { passwords: ['one', ''], onLine: (line: string) => lines.push(line) });
@@ -136,7 +136,7 @@ describe('pgdt', () => {
 
   test('can be stopped', async () => {
     const controller = new AbortController();
-    const running = create("console.error('ready'); setInterval(() => {}, 1000);")([], { signal: controller.signal, onLine: () => controller.abort() });
+    const running = create("process.stdin.on('end', () => process.exit(4)).resume(); console.error('ready');")([], { signal: controller.signal, onLine: () => controller.abort() });
 
     expect(await running).toEqual({ code: 4, result: undefined });
   });

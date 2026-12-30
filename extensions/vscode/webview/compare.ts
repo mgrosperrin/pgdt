@@ -73,7 +73,7 @@ function drawOptions(): void {
     const value = state.options[option.name] ?? '';
     const change = (next: string | boolean) => send({ type: 'option', name: option.name, value: next });
     if (option.type === 'boolean') {
-      const box = element('input', { type: 'checkbox', checked: value === true });
+      const box = element('input', { type: 'checkbox', checked: (state.options[option.name] ?? option.isOn) === true });
       box.onchange = () => change(box.checked);
       return element('label', { className: 'check' }, box, option.label);
     }

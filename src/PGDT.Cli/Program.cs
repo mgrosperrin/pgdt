@@ -6,8 +6,23 @@ using var cancellation = new CancellationTokenSource();
 Console.CancelKeyPress += (_, pressed) =>
 {
     pressed.Cancel = true;
-    cancellation.Cancel();
+    Cancel();
 };
+var input = !Console.IsInputRedirected ? Console.In
+    : Environment.GetEnvironmentVariable(StandardInput.CancelVariable) == "1" ? new StandardInput(Console.OpenStandardInput(), Cancel)
+    : StandardInput.Open(Console.OpenStandardInput());
 var tool = new CommandLineTool(
-    Console.Out, Console.Error, Console.In, Directory.GetCurrentDirectory(), Environment.GetEnvironmentVariable, !Console.IsErrorRedirected);
+    Console.Out, Console.Error, input, Directory.GetCurrentDirectory(), Environment.GetEnvironmentVariable, !Console.IsErrorRedirected);
 return (int)tool.Run(args, cancellation.Token);
+
+void Cancel()
+{
+    try
+    {
+        cancellation.Cancel();
+    }
+    catch (ObjectDisposedException)
+    {
+        // The command is over.
+    }
+}
