@@ -181,6 +181,8 @@ public class PlpgsqlTests
     [InlineData("$$ BEGIN\n RETURN NEXT 1;\nEND $$", 1, 8, "NEXT")]
     [InlineData("$$ BEGIN\n INSERT INTO t VALUEZ (1); \nEND $$", 1, 15, "VALUEZ")]
     [InlineData("$$ BEGIN\n PERFORM 'x; \nEND $$", 1, 9, "'x; \nEND ")]
+    [InlineData("$$\nDECLARE a app.t[]; b int[4] NOT NULL := '{}'; c app.t ARRAY[2]; d int[][];\nBEGIN\n  a := 1 +;\nEND $$", 3, 2, "a := 1 +;")]
+    [InlineData("$$\nDECLARE a app.t[3]; b oops oops app.t[];\nBEGIN\nEND $$", 1, 27, "oops")]
     public void Errors_point_at_the_token_or_the_statement(string body, int bodyLine, int character, string text)
     {
         var script = $"-- é\nCREATE FUNCTION f(a int)\nRETURNS int LANGUAGE plpgsql AS {body}";

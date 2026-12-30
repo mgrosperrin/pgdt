@@ -78,6 +78,8 @@ public class CollationOracleTests(PostgresFixture postgres)
         ("CREATE DOMAIN d AS text COLLATE app.nothing", "PGDT2013", "42704"),
         ("CREATE TYPE p AS (a text COLLATE app.nothing)", "PGDT2013", "42704"),
         ("CREATE TYPE r AS RANGE (SUBTYPE = text, COLLATION = app.nothing)", "PGDT2013", "42704"),
+        ("CREATE TYPE r AS RANGE (SUBTYPE = '')", "PGDT1043", "42704"),
+        ("CREATE TYPE r AS RANGE (SUBTYPE = text, COLLATION = '')", "PGDT1043", "42704"),
         ("CREATE FUNCTION f() RETURNS void LANGUAGE plpgsql AS $$ DECLARE a text COLLATE app.nothing; BEGIN END $$", "PGDT2013", "42704"),
     ];
 

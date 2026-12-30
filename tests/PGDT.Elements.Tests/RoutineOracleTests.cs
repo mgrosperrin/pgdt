@@ -149,6 +149,7 @@ public class RoutineOracleTests(PostgresFixture postgres)
         ("CREATE FUNCTION f(OUT a int) RETURNS text LANGUAGE sql AS 'SELECT 1'", "PGDT2059", "42P13"),
         ("CREATE FUNCTION f(OUT a int, OUT b int) RETURNS int LANGUAGE sql AS 'SELECT 1, 1'", "PGDT2059", "42P13"),
         ("CREATE FUNCTION f() RETURNS int LANGUAGE cobol AS 'x'", "PGDT2060", "42704"),
+        ("CREATE FUNCTION f() RETURNS int LANGUAGE '' AS 'x'", "PGDT2060", "42704"),
         ("CREATE FUNCTION f(a missing) RETURNS int LANGUAGE sql AS 'SELECT 1'", "PGDT2010", "42704"),
         ("CREATE FUNCTION f() RETURNS missing LANGUAGE sql AS 'SELECT 1'", "PGDT2010", "42704"),
         ("CREATE FUNCTION f(a int DEFAULT missing()) RETURNS int LANGUAGE sql AS 'SELECT 1'", "PGDT2011", "42883"),

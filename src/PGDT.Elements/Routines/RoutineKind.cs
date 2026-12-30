@@ -147,10 +147,10 @@ public abstract class RoutineKind : IStatementBinder, ISignatureResolver, IRefer
             element.Set(RoutineDefinition.Body, element.Get(RoutineDefinition.ResolvedBody)).Set(RoutineDefinition.Settings, settings);
         }
 
-        // The search path has the names of schemas.
+        // The search path has the names of schemas, or an empty text for no schema at all.
         if (settings.GetValueOrDefault(RoutineSettings.SearchPath) is PropertyValue.List path)
         {
-            var schemas = new PropertyValue.List([.. path.Items.Select(schema => new PropertyValue.Reference(new(SchemaKind.KindId, new QualifiedName(schema.ToString()!))))]);
+            var schemas = new PropertyValue.List([.. path.Items.Select(schema => schema.ToString() is { Length: > 0 } name ? new PropertyValue.Reference(new(SchemaKind.KindId, new QualifiedName(name))) : schema)]);
             element.Set(RoutineDefinition.Settings, settings.SetItem(RoutineSettings.SearchPath, schemas));
         }
     }

@@ -50,6 +50,13 @@ public class RenameEngineTests
             "CREATE FUNCTION public.f() RETURNS int LANGUAGE plpgsql AS 'DECLARE r «app»new».e := ''x''; BEGIN RETURN 1; END';");
     }
 
+    // An empty path is what the documentation of PostgreSQL advises for SECURITY DEFINER.
+    [Fact, UnitTest]
+    public void The_search_path_of_a_function_follows_and_can_be_empty() => Check(
+        "schema:app", "schema:new", "CREATE SCHEMA «app»new»; CREATE TABLE «app»new».t (id int);",
+        "CREATE FUNCTION public.f() RETURNS int LANGUAGE sql SET search_path = '' AS 'SELECT id FROM «app»new».t';",
+        "CREATE FUNCTION public.g() RETURNS int LANGUAGE plpgsql SET search_path = '', pg_temp AS 'BEGIN RETURN 1; END';");
+
     [Fact, UnitTest]
     public void The_column_of_a_view_follows_the_function_that_gives_its_name()
     {

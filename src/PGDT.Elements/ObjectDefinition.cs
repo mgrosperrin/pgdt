@@ -88,20 +88,27 @@ internal sealed class ObjectDefinition
     /// <summary>The value of an option as a name (<c>defGetQualifiedName</c>).</summary>
     public QualifiedName? Name(string name)
     {
-        switch (this[name])
+        if (this[name] is not { } option)
         {
-            case null:
-                return null;
-            case { Arg: { TypeName: { } type } }:
-                return new([.. type.Names.Select(part => part.String.Sval)]);
-            case { Arg: { List: { } list } }:
-                return new([.. list.Items.Select(part => part.String?.Sval ?? "")]);
-            case { Arg: { String: { } text } }:
-                return new(text.Sval);
-            case var option:
-                Report(ElementMessages.ReasonOptionWithoutValue(name), option);
-                return null;
+            return null;
         }
+
+        ImmutableArray<string> parts = option.Arg switch
+        {
+            { TypeName: { } type } => [.. type.Names.Select(part => part.String.Sval)],
+            { List: { } list } => [.. list.Items.Select(part => part.String?.Sval ?? "")],
+            { String: { } text } => [text.Sval],
+            _ => [],
+        };
+
+        // The parser accepts an empty text here, which is the name of nothing.
+        if (parts.IsEmpty || parts.Contains(""))
+        {
+            Report(ElementMessages.ReasonOptionWithoutValue(name), option);
+            return null;
+        }
+
+        return new(parts);
     }
 
     /// <summary>The value of an option as a type (<c>defGetTypeName</c>).</summary>
@@ -113,7 +120,7 @@ internal sealed class ObjectDefinition
                 return null;
             case { Arg: { TypeName: { } type } }:
                 return RoutineDefinition.WithoutLength(type);
-            case { Arg: { String: { } text } }:
+            case { Arg: { String: { Sval.Length: > 0 } text } }:
                 return SqlIdentifier.Quote(text.Sval);
             case var option:
                 Report(ElementMessages.ReasonOptionWithoutValue(name), option);

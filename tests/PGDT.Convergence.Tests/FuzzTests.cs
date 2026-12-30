@@ -2,6 +2,7 @@ using System.Text;
 using PGDT.Comparison;
 using PGDT.Compilation;
 using PGDT.Core.Diagnostics;
+using PGDT.Core.Kinds;
 using PGDT.Core.Modeling;
 using PGDT.Core.Options;
 using PGDT.Core.Refactoring;
@@ -55,6 +56,7 @@ public sealed class FuzzTests
             if (!after.HasErrors && before.GetResult(token) is { HasErrors: false } start)
             {
                 Interlocked.Increment(ref valid);
+                ModelRenamer.ReadTexts(ElementKinds.All, after.Model).Should().NotBeNull();
                 foreach (var (source, target) in new[] { (after.Model, start.Model), (start.Model, after.Model) })
                 {
                     DeploymentPlanner.Plan(ElementKinds.All, ModelComparer.Compare(ElementKinds.All, source, target, OptionSet.Default), 18).Should().NotBeNull();
