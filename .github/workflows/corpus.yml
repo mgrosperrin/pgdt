@@ -19,13 +19,13 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
       - run: node eng/corpus.mjs schemas
       # Without an application, the others still say something.
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}
         with:
           name: schemas
@@ -42,20 +42,20 @@ jobs:
       matrix:
         run: [check --postgres 15, check --postgres 16, check --postgres 17, check --postgres 18, check --postgres 19, cultures]
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-dotnet@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
         with:
           global-json-file: global.json
-      - uses: actions/setup-node@v5
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
-      - uses: actions/download-artifact@v5
+      - uses: actions/download-artifact@v8
         with:
           name: schemas
           path: artifacts/corpus
       - run: eng/build.sh local-feed
       - run: node eng/corpus.mjs ${{ matrix.run }}
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: ${{ always() && matrix.run != 'cultures' }}
         with:
           name: results-${{ strategy.job-index }}
@@ -69,8 +69,8 @@ jobs:
     env:
       PGDT_FUZZ: 50
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-dotnet@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
         with:
           global-json-file: global.json
       # Not "dotnet test", which does not show the last words of a process that stops.
@@ -85,17 +85,17 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
-      - uses: actions/download-artifact@v5
+      - uses: actions/download-artifact@v8
         with:
           pattern: results-*
           merge-multiple: true
           path: artifacts/corpus
       - run: node eng/corpus.mjs table
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: compatibility
           path: docs/user/compatibility.md
