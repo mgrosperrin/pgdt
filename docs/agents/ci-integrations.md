@@ -45,7 +45,7 @@ The work itself is in `integrations/shared/`, for Azure Pipelines too. It has no
 | `tasks/<name>.json` | Inputs, outputs and labels of a task. The id never changes |
 | `src/host.ts` | The `Host` of Azure: service connections, orders to the agent, identity for Microsoft Entra ID |
 | `src/messages.json` | The words that only Azure needs |
-| `vss-extension.json` | The extension and its service connection type. The publisher is a placeholder: the owner chooses it (section 10 of the [plan](../plan/00-overview.md)) |
+| `vss-extension.json` | The extension and its service connection type. |
 | `bundle.mjs` | Writes `task.json` with its messages, the strings for translators, the program and the licenses |
 | `samples/` | Pipelines that the guide shows |
 

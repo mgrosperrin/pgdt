@@ -1,7 +1,7 @@
 {
   "manifestVersion": 1,
   "id": "pgdt",
-  "publisher": "PUBLISHER-TO-CHOOSE",
+  "publisher": "mgrosperrin",
   "version": "",
   "name": "PostgreSQL Data Tools",
   "description": "Build a PostgreSQL database project, see what a deployment would change, and deploy it.",

@@ -4,7 +4,7 @@ import type { activate } from '../../src/extension.ts';
 import type { Node } from '../../src/explorer.ts';
 import { answer, file, find, read, write } from './help.ts';
 
-const extension = vscode.extensions.getExtension<Awaited<ReturnType<typeof activate>>>('publisher-to-choose.pgdt')!;
+const extension = vscode.extensions.getExtension<Awaited<ReturnType<typeof activate>>>('mgrosperrin.pgdt')!;
 
 suite('Commands', () => {
   const { showInputBox, showQuickPick, showOpenDialog } = vscode.window;

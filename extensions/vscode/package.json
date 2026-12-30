@@ -3,7 +3,7 @@
   "displayName": "PostgreSQL Data Tools",
   "description": "%extension.description%",
   "version": "0.1.0",
-  "publisher": "publisher-to-choose",
+  "publisher": "mgrosperrin",
   "license": "MIT",
   "private": true,
   "icon": "resources/icon.png",
