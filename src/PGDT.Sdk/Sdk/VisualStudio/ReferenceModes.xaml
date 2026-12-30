@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Mode, in the Properties window of the references that .NET has too. -->
+<ProjectSchemaDefinitions xmlns="http://schemas.microsoft.com/build/2009/properties">
+
+  <Rule Name="ProjectReference" OverrideMode="Extend" PageTemplate="generic">
+    <EnumProperty Name="Mode" DisplayName="Mode" Description="External: a deployment expects these elements in the database. Merge: they become part of this project.">
+      <EnumProperty.DataSource>
+        <DataSource Persistence="ProjectFile" ItemType="ProjectReference" HasConfigurationCondition="false" SourceOfDefaultValue="AfterContext" />
+      </EnumProperty.DataSource>
+      <EnumValue Name="External" DisplayName="External" />
+      <EnumValue Name="Merge" DisplayName="Merge" />
+    </EnumProperty>
+  </Rule>
+
+  <Rule Name="ResolvedProjectReference" OverrideMode="Extend" PageTemplate="generic">
+    <EnumProperty Name="Mode" DisplayName="Mode" Description="External: a deployment expects these elements in the database. Merge: they become part of this project.">
+      <EnumProperty.DataSource>
+        <DataSource Persistence="ProjectFile" ItemType="ProjectReference" HasConfigurationCondition="false" SourceOfDefaultValue="AfterContext" />
+      </EnumProperty.DataSource>
+      <EnumValue Name="External" DisplayName="External" />
+      <EnumValue Name="Merge" DisplayName="Merge" />
+    </EnumProperty>
+  </Rule>
+
+  <Rule Name="PackageReference" OverrideMode="Extend" PageTemplate="generic">
+    <EnumProperty Name="Mode" DisplayName="Mode" Description="External: a deployment expects these elements in the database. Merge: they become part of this project.">
+      <EnumProperty.DataSource>
+        <DataSource Persistence="ProjectFile" ItemType="PackageReference" HasConfigurationCondition="false" SourceOfDefaultValue="AfterContext" />
+      </EnumProperty.DataSource>
+      <EnumValue Name="External" DisplayName="External" />
+      <EnumValue Name="Merge" DisplayName="Merge" />
+    </EnumProperty>
+  </Rule>
+
+  <Rule Name="ResolvedPackageReference" OverrideMode="Extend" PageTemplate="generic">
+    <EnumProperty Name="Mode" DisplayName="Mode" Description="External: a deployment expects these elements in the database. Merge: they become part of this project.">
+      <EnumProperty.DataSource>
+        <DataSource Persistence="ProjectFile" ItemType="PackageReference" HasConfigurationCondition="false" SourceOfDefaultValue="AfterContext" />
+      </EnumProperty.DataSource>
+      <EnumValue Name="External" DisplayName="External" />
+      <EnumValue Name="Merge" DisplayName="Merge" />
+    </EnumProperty>
+  </Rule>
+
+</ProjectSchemaDefinitions>

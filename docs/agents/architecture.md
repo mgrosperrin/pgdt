@@ -21,6 +21,7 @@ What exists today. The target layout and the reasons behind it are in `docs/plan
 | `src/PGDT.Import` | Writes the scripts of a project from a Model, and changes them ([import.md](import.md)) |
 | `src/PGDT.LanguageServer` | The language server of Visual Studio and VS Code ([language-server.md](language-server.md)) |
 | `extensions/vscode` | The VS Code extension, a client of this server ([vscode-extension.md](vscode-extension.md)) |
+| `extensions/visualstudio` | The Visual Studio extension: project system and templates ([visual-studio-extension.md](visual-studio-extension.md)) |
 | `src/PGDT.Messages.Generator` | Source generator: one method per entry of the `*Messages.resx` catalogs ([localization.md](localization.md)) |
 | `tests/PGDT.TestKit` | PostgreSQL fixture, version selection, snapshots, test categories, toy element kinds ([testing.md](testing.md)) |
 | `tests/PGDT.Convergence.Tests` | Projects that must give the same Model once they are in a database ([comparison.md](comparison.md#convergence)) |

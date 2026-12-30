@@ -84,7 +84,7 @@ public class RenameTests
         // In its own project it can, and the user hears about the others.
         await client.RenameAsync("used/t.sql", "TABLE |t", "s");
         client.Notifications.Should().Contain(text => text.StartsWith("pgdt/renamePlaces", StringComparison.Ordinal) && text.Contains("user/v.sql", StringComparison.Ordinal));
-        client.Diagnostics.Should().Contain("user/v.sql(1,13) PGDT2014");
+        client.Diagnostics.Should().Contain("user/v.sql(1,40) PGDT2014");
     }
 
     [Fact]

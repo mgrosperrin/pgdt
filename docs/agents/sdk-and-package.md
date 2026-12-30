@@ -34,6 +34,7 @@
 | Path in the package | Holds |
 |---|---|
 | `Sdk/Sdk.props`, `Sdk/Sdk.targets` | What MSBuild imports before and after the project file |
+| `Sdk/VisualStudio/` | What only Visual Studio reads ([visual-studio-extension.md](visual-studio-extension.md)) |
 | `tools/tasks/` | `PGDT.Build.dll`, for the MSBuild of `dotnet` and the one of Visual Studio (netstandard2.0) |
 | `tools/compiler/` | The published `PGDT.Cli`, with the parser of every supported platform |
 
@@ -90,4 +91,4 @@ A folder of `src/PGDT.Templates/templates` is a template, and its name is the id
 
 Placeholders, in files and in their names: `{{name}}`, `{{parameter}}`, and `{{parameter:identifier}}` for an SQL identifier, quoted when it has capitals, spaces or punctuation. `{{sdkVersion}}` is the version of the package.
 
-`DotNetNewGenerator` writes the `dotnet new` form, checked by a snapshot. `TemplateTests` checks every folder and builds a project from the templates: **add the new template there**.
+`DotNetNewGenerator` writes the `dotnet new` form, and `VisualStudioGenerator` the one of [Visual Studio](visual-studio-extension.md#templates). Snapshots check both. `TemplateTests` checks every folder and builds a project from the templates: **add the new template there**.

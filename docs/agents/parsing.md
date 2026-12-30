@@ -26,6 +26,7 @@ Use the node types of `PgSqlParser` anywhere, with their tree helpers (`Walk`, `
 - Everything in PGDT counts UTF-16 characters from the start of the text, without the byte order mark. A line ends with LF, CRLF or CR.
 - A node's `Location` is in UTF-8 bytes, gives only a start, and is negative when unknown. Convert it with the `GetTokenSpan` or `GetNameSpan` of the **statement it comes from**: after a syntax error, statements are parsed one by one and their locations no longer count from the start of the script.
 - Many statements have no location for the name of their object. `GetNameSpanAfter("SCHEMA")` finds it after a key word.
+- The text of an expression or of a query in the Model is written again, so its locations are not those of the script. A binder records the places with `ScriptPlaces.Record`, and the resolver takes them with `ScriptPlaces.Take` to say where a problem is. A new property with an expression needs both, and a case in `PlaceTests`.
 
 ## What to know
 

@@ -14,13 +14,17 @@ namespace PGDT.Elements.Queries;
 internal static class QueryResolver
 {
     /// <summary>Resolves the query of an element, which it changes.</summary>
+    /// <param name="query">The query.</param>
+    /// <param name="element">The element.</param>
+    /// <param name="context">What the project has.</param>
+    /// <param name="locate">The place of a node in the script, when it is known. Without it, a problem is at the name of the element.</param>
     /// <returns>What the query means.</returns>
-    public static QueryAnalysis Resolve(SelectStmt query, ElementBuilder element, ResolutionContext context)
+    public static QueryAnalysis Resolve(SelectStmt query, ElementBuilder element, ResolutionContext context, Func<int, SourceLocation?>? locate = null)
     {
         var analysis = QueryAnalysis.Of(query, QuerySources.Of(context));
-        foreach (var (descriptor, message) in analysis.Problems.Select(problem => (problem.Descriptor, problem.Message)).Distinct())
+        foreach (var (descriptor, message, location) in analysis.Problems.DistinctBy(problem => (problem.Descriptor, problem.Message)))
         {
-            context.Diagnostics.Add(new(descriptor, element.Origin, message));
+            context.Diagnostics.Add(new(descriptor, locate?.Invoke(location) ?? element.Origin, message));
         }
 
         AddDependencies(analysis, element.Id, element.Origin, context);
@@ -29,7 +33,7 @@ internal static class QueryResolver
             ExpandStars(select, analysis);
         }
 
-        new ExpressionResolver(element, table: null, context, query: analysis).Resolve(query);
+        new ExpressionResolver(element, table: null, context, query: analysis, body: locate is null ? null : new(context.Options.SearchPath, locate)).Resolve(query);
         return analysis;
     }
 

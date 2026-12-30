@@ -80,9 +80,9 @@
                 },
                 "region": {
                   "startLine": 3,
-                  "startColumn": 13,
+                  "startColumn": 25,
                   "endLine": 3,
-                  "endColumn": 14
+                  "endColumn": 32
                 }
               }
             }

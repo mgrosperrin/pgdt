@@ -12,7 +12,7 @@
 | Corpus | `eng/corpus.mjs` | The databases of 21 real applications go through every command without a false error or a false difference ([below](#real-databases)) |
 | Fuzz | in the others | Damaged scripts, files and packages give a Diagnostic, never a crash ([below](#fuzz)) |
 | LSP and extensions | `Unit` | Protocol exchanges and extension behaviour |
-| Visual Studio | manual | A checklist run by the owner |
+| Visual Studio | `extensions/visualstudio/test.ps1`, and by hand | A person works with projects in the experimental instance ([tests](visual-studio-extension.md#tests), [checklist](visual-studio-manual-test.md)) |
 
 ## Add a test project
 

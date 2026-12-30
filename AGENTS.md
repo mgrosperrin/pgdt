@@ -12,6 +12,10 @@ Default vocabulary: `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-
 
 Single-context: one `GLOSSARY.md` + `docs/adr/` at the repo root. See `docs/agents/domain.md`.
 
+### Git history
+
+Never run `git merge`, and never make a merge commit. When a branch is behind `main` or in conflict with it: squash the commits of the branch into one, rebase it on `origin/main`, and push it with `--force-with-lease`.
+
 ### Language and user-facing text
 
 Everything people write is English: code, comments, docs, commits, issues. Before adding or changing any text a tool shows to a user (Diagnostic wording, command output, IDE or CI labels), read `docs/adr/0010-user-facing-text-is-localizable.md`: such text is a localizable Message, never a hard-coded sentence.
@@ -36,6 +40,7 @@ Read `docs/plan/00-overview.md` before starting any numbered step `docs/plan/NN-
 - `docs/agents/comparison.md`: how two Models are compared, normalizers, Unverifiable, and how to add convergence cases. Read it before changing `PGDT.Comparison`, or adding a property or an element kind.
 - `docs/agents/deployment.md`: the planner, what an operation says, scripts, preflight checks and the executor. Read it before changing `PGDT.Deployment` or writing an `IElementPlanner`.
 - `docs/agents/vscode-extension.md`: the VS Code extension, its tests in a real VS Code and its packages. Read it before changing `extensions/vscode`.
+- `docs/agents/visual-studio-extension.md`: the Visual Studio extension, its project system, the experimental instance and its tests. Read it before changing `extensions/visualstudio` or `src/PGDT.Sdk/Sdk/VisualStudio`.
 - `docs/agents/language-server.md`: the language server, how to add a feature, and the protocol that the extensions use. Read it before changing `PGDT.LanguageServer` or an extension that talks to it.
 - `docs/agents/extension-points.md`: how to add an element kind, a Diagnostic, an option or a Message.
 - `docs/agents/import.md`: how scripts are written from a Model, and how an update changes a project. Read it before changing `PGDT.Import`, and when an import test fails for a new element kind.

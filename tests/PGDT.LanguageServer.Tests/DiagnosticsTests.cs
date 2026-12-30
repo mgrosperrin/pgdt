@@ -18,7 +18,7 @@ public class DiagnosticsTests
         await client.OpenAsync("shop/users.sql", "CREATE TABLE users (id int);\n");
         await client.EditAsync("shop/users.sql", (0, 20, 0, 22, "key"));
         await client.SettleAsync();
-        client.Diagnostics.Should().Be("shop/active.sql(1,13) PGDT2036 No table of the query has the column id.");
+        client.Diagnostics.Should().Be("shop/active.sql(2,8) PGDT2036 No table of the query has the column id.");
 
         // Two changes in one message: the second starts from the result of the first.
         await client.EditAsync("shop/users.sql", (0, 20, 0, 23, ""), (0, 20, 0, 20, "id"));
@@ -27,7 +27,7 @@ public class DiagnosticsTests
 
         await client.ReplaceAsync("shop/users.sql", "CREATE TABLE");
         await client.SettleAsync();
-        client.Diagnostics.Should().Contain("shop/users.sql(1,").And.Contain("shop/active.sql(1,13) PGDT2014");
+        client.Diagnostics.Should().Contain("shop/users.sql(1,").And.Contain("shop/active.sql(2,16) PGDT2014");
 
         // The disk is right again.
         await client.CloseAsync("shop/users.sql");
@@ -72,7 +72,7 @@ public class DiagnosticsTests
         workspace.File("t.sql", "CREATE TABLE t (y int);");
         await client.FilesChangedAsync(("t.sql", 2));
         await client.SettleAsync();
-        client.Diagnostics.Should().Contain("v.sql(1,13) PGDT2036");
+        client.Diagnostics.Should().Contain("v.sql(1,25) PGDT2036");
         workspace.Evaluations.Should().Be(2, "the project has the same files");
 
         File.Delete(workspace["v.sql"]);
@@ -129,7 +129,7 @@ public class DiagnosticsTests
         // Nothing was built, and nothing is saved.
         await client.OpenAsync("shell/users.sql", "CREATE TABLE users (key int);");
         await client.SettleAsync();
-        client.Diagnostics.Should().Contain("plugin/v.sql(1,13) PGDT2036");
+        client.Diagnostics.Should().Contain("plugin/v.sql(1,25) PGDT2036");
 
         await client.ReplaceAsync("shell/users.sql", "CREATE TABLE users (id int);");
         await client.SettleAsync();

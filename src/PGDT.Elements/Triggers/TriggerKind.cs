@@ -86,7 +86,7 @@ public sealed class TriggerKind : IElementKind, IStatementBinder, IReferenceReso
     public ImmutableArray<ElementProperty> Properties =>
     [
         Timing, Events, Columns, IsForEachRow, Condition, OldTable, NewTable, Function, Arguments, IsConstraint, IsDeferrable, IsInitiallyDeferred, References, State,
-        WrittenReference, IsStateAlone,
+        WrittenReference, IsStateAlone, ScriptPlaces.Property,
     ];
 
     /// <inheritdoc />

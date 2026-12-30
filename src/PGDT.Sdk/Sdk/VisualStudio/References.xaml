@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The references that only a database project has. -->
+<ProjectSchemaDefinitions xmlns="http://schemas.microsoft.com/build/2009/properties">
+
+  <Rule Name="ArtifactReference" DisplayName="Package file" PageTemplate="generic" PropertyPagesHidden="true" Description="A package file (.pgpac) that the project uses.">
+    <Rule.DataSource>
+      <DataSource Persistence="ProjectFile" ItemType="ArtifactReference" HasConfigurationCondition="false" SourceOfDefaultValue="AfterContext" />
+    </Rule.DataSource>
+    <StringProperty Name="Identity" DisplayName="Path" ReadOnly="true">
+      <StringProperty.DataSource>
+        <DataSource Persistence="Intrinsic" ItemType="ArtifactReference" PersistedName="Identity" />
+      </StringProperty.DataSource>
+    </StringProperty>
+    <EnumProperty Name="Mode" DisplayName="Mode" Description="External: a deployment expects these elements in the database. Merge: they become part of this project.">
+      <EnumValue Name="External" DisplayName="External" />
+      <EnumValue Name="Merge" DisplayName="Merge" />
+    </EnumProperty>
+  </Rule>
+
+  <Rule Name="ExtensionReference" DisplayName="PostgreSQL extension" PageTemplate="generic" PropertyPagesHidden="true" Description="An extension of PostgreSQL that the project uses.">
+    <Rule.DataSource>
+      <DataSource Persistence="ProjectFile" ItemType="ExtensionReference" HasConfigurationCondition="false" SourceOfDefaultValue="AfterContext" />
+    </Rule.DataSource>
+    <StringProperty Name="Identity" DisplayName="Name" ReadOnly="true">
+      <StringProperty.DataSource>
+        <DataSource Persistence="Intrinsic" ItemType="ExtensionReference" PersistedName="Identity" />
+      </StringProperty.DataSource>
+    </StringProperty>
+    <StringProperty Name="Version" DisplayName="Version" Description="The version of the extension. Empty: the one that comes with the version of PostgreSQL." />
+    <StringProperty Name="Pack" DisplayName="Catalog pack" Description="The file that says what the extension has, when PGDT does not know it." Subtype="file" />
+  </Rule>
+
+  <Rule Name="RoleReference" DisplayName="Role" PageTemplate="generic" PropertyPagesHidden="true" Description="A role of the server that the scripts name.">
+    <Rule.DataSource>
+      <DataSource Persistence="ProjectFile" ItemType="RoleReference" HasConfigurationCondition="false" SourceOfDefaultValue="AfterContext" />
+    </Rule.DataSource>
+    <StringProperty Name="Identity" DisplayName="Name" ReadOnly="true">
+      <StringProperty.DataSource>
+        <DataSource Persistence="Intrinsic" ItemType="RoleReference" PersistedName="Identity" />
+      </StringProperty.DataSource>
+    </StringProperty>
+  </Rule>
+
+</ProjectSchemaDefinitions>

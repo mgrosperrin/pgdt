@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What the code of the extension shows. Texts.cs reads it. -->
+<root>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <data name="ScriptEditor" xml:space="preserve">
+    <value>PostgreSQL script</value>
+    <comment>The name of an editor, in the dialog Open With.</comment>
+  </data>
+  <data name="DatabaseReferences" xml:space="preserve">
+    <value>Database References</value>
+    <comment>A node of Solution Explorer: extensions, roles and package files that a project uses.</comment>
+  </data>
+  <data name="Extensions" xml:space="preserve">
+    <value>Extensions</value>
+    <comment>Extensions of PostgreSQL, such as postgis.</comment>
+  </data>
+  <data name="Roles" xml:space="preserve">
+    <value>Roles</value>
+    <comment>Roles of PostgreSQL: users and groups.</comment>
+  </data>
+  <data name="PackageFiles" xml:space="preserve">
+    <value>Package Files</value>
+    <comment>Files .pgpac that a project references by their path.</comment>
+  </data>
+  <data name="ReferenceWithMode" xml:space="preserve">
+    <value>{0} ({1})</value>
+    <comment>0: the name of a package. 1: how the project uses it, External or Merge.</comment>
+  </data>
+</root>

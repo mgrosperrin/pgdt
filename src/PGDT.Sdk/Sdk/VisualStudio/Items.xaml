@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The kinds of items that a database project has. -->
+<ProjectSchemaDefinitions xmlns="http://schemas.microsoft.com/build/2009/properties">
+
+  <ItemType Name="Build" DisplayName="Definition script" />
+  <ItemType Name="PreDeploy" DisplayName="Pre-deployment script" />
+  <ItemType Name="PostDeploy" DisplayName="Post-deployment script" />
+  <ItemType Name="Refactorlog" DisplayName="Refactorlog" />
+
+  <ContentType Name="PgdtScript" DisplayName="Definition script" ItemType="Build" />
+  <FileExtension Name=".sql" ContentType="PgdtScript" />
+
+</ProjectSchemaDefinitions>

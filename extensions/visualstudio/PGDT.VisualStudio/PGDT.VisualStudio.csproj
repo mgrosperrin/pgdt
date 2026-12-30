@@ -1,0 +1,66 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The extension of Visual Studio 2026 (docs/agents/visual-studio-extension.md). It only builds on Windows. -->
+  <PropertyGroup>
+    <VSSDKBuildToolsAutoSetup>true</VSSDKBuildToolsAutoSetup>
+    <VSSDKTargetPlatformRegRootSuffix>Exp</VSSDKTargetPlatformRegRootSuffix>
+    <DeployExtension>false</DeployExtension>
+    <GeneratePkgDefFile>true</GeneratePkgDefFile>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <PackageGuid>{0c4a5f0e-6b1d-4a57-9f3e-2f7a3f1d8c21}</PackageGuid>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.VisualStudio.SDK" ExcludeAssets="runtime;contentFiles" />
+    <PackageReference Include="Microsoft.VisualStudio.ProjectSystem.SDK" ExcludeAssets="runtime" />
+    <PackageReference Include="Microsoft.VisualStudio.TemplateWizardInterface" ExcludeAssets="runtime" />
+    <PackageReference Include="Microsoft.VisualStudio.ComponentModelHost" ExcludeAssets="all" />
+    <PackageReference Include="Microsoft.VSSDK.BuildTools" PrivateAssets="all" />
+    <Reference Include="System.ComponentModel.Composition" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="../../../src/PGDT.Templates/SqlIdentifier.cs" Link="Templates/SqlIdentifier.cs" />
+    <Content Include="ProjectType.pkgdef" />
+    <!-- The target below adds the texts of the templates to it. -->
+    <EmbeddedResource Remove="VSPackage.resx" />
+    <None Include="VSPackage.resx" />
+  </ItemGroup>
+
+  <!-- The manifest asks it. A VSIX has a version with numbers only. -->
+  <Target Name="GetVsixVersion" Outputs="$(Version.Split('-')[0])" />
+
+  <!--
+    The templates come from the catalog of PGDT.Templates, like those of dotnet new. They are not VSTemplate items, which
+    forget the project file of a project template.
+  -->
+  <Target Name="GenerateTemplates" BeforeTargets="PrepareResourceNames;AssignTargetPaths;GetVsixSourceItems" DependsOnTargets="GetAssemblyVersion">
+    <PropertyGroup>
+      <!-- Here and not above: the path of obj is only known after the project file. -->
+      <GeneratedTemplates>$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '$(IntermediateOutputPath)'))vs-templates/</GeneratedTemplates>
+      <TemplateCatalog>$(MSBuildProjectDirectory)/../../../src/PGDT.Templates/</TemplateCatalog>
+    </PropertyGroup>
+    <MSBuild Projects="$(TemplateCatalog)PGDT.Templates.csproj" Targets="Restore" Properties="Configuration=$(Configuration);_=restore" RemoveProperties="TargetFramework;DeployExtension" />
+    <MSBuild Projects="$(TemplateCatalog)PGDT.Templates.csproj" Properties="Configuration=$(Configuration)" RemoveProperties="TargetFramework;DeployExtension">
+      <Output TaskParameter="TargetOutputs" PropertyName="TemplateGenerator" />
+    </MSBuild>
+    <Error Condition="'$(IntermediateOutputPath)' == ''" Text="IntermediateOutputPath is empty." />
+    <RemoveDir Directories="$(GeneratedTemplates)" />
+    <!-- The VSSDK writes over its manifests without emptying them. When the new text is shorter, Visual Studio cannot read them. -->
+    <RemoveDir Directories="$(IntermediateOutputPath)TemplateManifests" />
+    <Delete Files="$(IntermediateOutputPath)createTemplateManifests.cache" />
+    <Exec Command="dotnet exec &quot;$(TemplateGenerator)&quot; &quot;$(TemplateCatalog)templates&quot; &quot;$(GeneratedTemplates.TrimEnd('/\'))&quot; $(Version) &quot;$(MSBuildProjectDirectory)/VSPackage.resx&quot; $(PackageGuid) &quot;$(AssemblyName), Version=$(AssemblyVersion), Culture=neutral, PublicKeyToken=null&quot; PGDT.VisualStudio.Templates.NameWizard" />
+    <!-- The installer shows it, and needs the extension. -->
+    <Copy SourceFiles="../../../LICENSE" DestinationFiles="$(GeneratedTemplates)LICENSE.txt" />
+    <ItemGroup>
+      <GeneratedTemplate Include="$(GeneratedTemplates)ProjectTemplates/**;$(GeneratedTemplates)ItemTemplates/**" />
+      <VSIXSourceItem Include="$(GeneratedTemplates)LICENSE.txt" />
+      <VSIXSourceItem Include="@(GeneratedTemplate)" VSIXSubPath="$([MSBuild]::MakeRelative('$(GeneratedTemplates)', '%(RootDir)%(Directory)'))" />
+      <!-- In two steps: a bare %(Filename) would be the one of the other resources of the project. -->
+      <PackageResource Include="$(GeneratedTemplates)*.resx" />
+      <EmbeddedResource Include="@(PackageResource)" MergeWithCTO="true" ManifestResourceName="%(PackageResource.Filename)" WithCulture="false" Type="Resx" />
+      <FileWrites Include="@(GeneratedTemplate)" />
+    </ItemGroup>
+  </Target>
+
+</Project>

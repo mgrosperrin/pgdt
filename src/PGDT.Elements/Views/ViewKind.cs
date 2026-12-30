@@ -3,6 +3,7 @@ using PGDT.Core.Diagnostics;
 using PGDT.Core.Kinds;
 using PGDT.Core.Messages;
 using PGDT.Core.Modeling;
+using PGDT.Elements.Expressions;
 using PGDT.Elements.Indexes;
 using PGDT.Elements.Queries;
 using PGDT.Elements.Tables;
@@ -49,7 +50,7 @@ public sealed class ViewKind : IStatementBinder, ITemplateExpander, IReferenceRe
 
     /// <inheritdoc />
     public ImmutableArray<ElementProperty> Properties =>
-        [ViewDefinition.Query, ViewDefinition.ColumnNames, ViewDefinition.HasUnknownColumns, CheckOption, IsSecurityBarrier, IsSecurityInvoker];
+        [ViewDefinition.Query, ViewDefinition.ColumnNames, ViewDefinition.HasUnknownColumns, ScriptPlaces.Property, CheckOption, IsSecurityBarrier, IsSecurityInvoker];
 
     /// <inheritdoc />
     public string DocumentationPage => "objects/views.md";

@@ -22,7 +22,7 @@ Migration scripts say how a database changed, not what it should be. With PGDT t
 | Deployment of a part of the differences | available |
 | Packages shared through NuGet, for an application shell and its plugins | available |
 | [Import of an existing database into a project](docs/user/guides/importing.md), and update of a project from a database | available |
-| Visual Studio 2026 extension | planned |
+| [Visual Studio 2026 extension](docs/user/ide/visual-studio.md) | projects, templates and builds; editor help and comparison are planned |
 | [VS Code extension](docs/user/ide/vscode.md) | available |
 | [GitHub Actions](docs/user/guides/ci-github-actions.md) | available |
 | [Azure Pipelines tasks](docs/user/guides/ci-azure-pipelines.md) | available |

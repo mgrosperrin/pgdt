@@ -95,7 +95,7 @@ public sealed class ConstraintKind : IStatementBinder, INameGenerator, IReferenc
     public ImmutableArray<ElementProperty> Properties =>
     [
         Type, Columns, Expression, IsNoInherit, IsNullsNotDistinct, IsDeferrable, IsInitiallyDeferred, References, ReferencedColumns, IsMatchFull,
-        OnUpdate, OnDelete, OnDeleteColumns, IsNotEnforced, IsNotValidated, IsWithoutOverlaps, IsPeriod, WrittenReference,
+        OnUpdate, OnDelete, OnDeleteColumns, IsNotEnforced, IsNotValidated, IsWithoutOverlaps, IsPeriod, WrittenReference, ScriptPlaces.Property,
         IndexDefinition.Method, IndexDefinition.Keys, IndexDefinition.Included, IndexDefinition.Predicate, IndexDefinition.Storage, IndexDefinition.Tablespace, IndexDefinition.IsReplicaIdentity,
     ];
 

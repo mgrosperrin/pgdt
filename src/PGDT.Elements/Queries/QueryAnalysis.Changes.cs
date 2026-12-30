@@ -56,7 +56,7 @@ internal sealed partial class QueryAnalysis
             // Without a list of columns, the last ones can be missing.
             if (given.IsComplete && (given.Columns.Length > count || (insert.Cols.Count > 0 && given.Columns.Length < count)))
             {
-                Report(QueryProblems.WrongValueCount, QueryMessages.PGDT2061(given.Columns.Length, count, target.Item.Relation?.Name.ToString() ?? insert.Relation.Relname));
+                Report(QueryProblems.WrongValueCount, QueryMessages.PGDT2061(given.Columns.Length, count, target.Item.Relation?.Name.ToString() ?? insert.Relation.Relname), insert.Relation.Location);
             }
 
             foreach (var row in ValuesOf(source))
@@ -132,7 +132,7 @@ internal sealed partial class QueryAnalysis
             var count = when.TargetList.Count > 0 ? when.TargetList.Count : target.Item.Output.IsComplete ? target.Columns.Length : int.MaxValue;
             if (when.CommandType == CmdType.CmdInsert && when.Values.Count > 0 && (when.Values.Count > count || (when.TargetList.Count > 0 && when.Values.Count < count)))
             {
-                Report(QueryProblems.WrongValueCount, QueryMessages.PGDT2061(when.Values.Count, count, target.Item.Relation?.Name.ToString() ?? merge.Relation.Relname));
+                Report(QueryProblems.WrongValueCount, QueryMessages.PGDT2061(when.Values.Count, count, target.Item.Relation?.Name.ToString() ?? merge.Relation.Relname), merge.Relation.Location);
             }
         }
 
@@ -166,14 +166,13 @@ internal sealed partial class QueryAnalysis
         var seen = new HashSet<string>(StringComparer.Ordinal);
         foreach (var column in columns.Select(node => node.ResTarget).Where(column => column.Name.Length > 0))
         {
-            _location = column.Location;
             if (target.Item.Output.IsComplete && target.Item.Relation is { } relation && !target.Columns.Any(known => known.Name == column.Name))
             {
-                Report(ExpressionResolver.UnknownColumn, ExpressionMessages.PGDT2012(new QualifiedName(column.Name), relation.Name));
+                Report(ExpressionResolver.UnknownColumn, ExpressionMessages.PGDT2012(new QualifiedName(column.Name), relation.Name), column.Location);
             }
             else if (!seen.Add(column.Name) && column.Indirection.Count == 0)
             {
-                Report(QueryProblems.RepeatedValue, QueryMessages.PGDT2063(column.Name));
+                Report(QueryProblems.RepeatedValue, QueryMessages.PGDT2063(column.Name), column.Location);
             }
             else if (target.Columns.FirstOrDefault(known => known.Name == column.Name) is { } found)
             {

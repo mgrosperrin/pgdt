@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Rule Name="PgdtPackagePage" DisplayName="NuGet package" PageTemplate="generic" Order="200"
+      Description="The NuGet package that shares this database with other projects."
+      xmlns="http://schemas.microsoft.com/build/2009/properties">
+  <Rule.Categories>
+    <Category Name="General" DisplayName="General" />
+    <Category Name="Description" DisplayName="Description" />
+  </Rule.Categories>
+  <Rule.DataSource>
+    <DataSource Persistence="ProjectFile" SourceOfDefaultValue="AfterContext" HasConfigurationCondition="false" />
+  </Rule.DataSource>
+
+  <BoolProperty Name="GeneratePackageOnBuild" DisplayName="Make a NuGet package at each build" Description="Other projects can then reference this database with NuGet." Category="General" />
+  <StringProperty Name="PackageId" DisplayName="Package id" Description="The name of the NuGet package. Empty: the name of the package." Category="General" />
+  <StringProperty Name="Version" DisplayName="Version" Description="The version of the database package and of the NuGet package." Category="General" />
+  <StringProperty Name="Authors" DisplayName="Authors" Description="Names, separated by semicolons." Category="Description" />
+  <StringProperty Name="Description" DisplayName="Description" Description="What a feed shows about the package." Category="Description" />
+  <StringProperty Name="PackageTags" DisplayName="Tags" Description="Words to find the package, separated by semicolons." Category="Description" />
+  <StringProperty Name="PackageProjectUrl" DisplayName="Project address" Description="The web page of the project." Category="Description" />
+  <StringProperty Name="RepositoryUrl" DisplayName="Repository address" Description="Where the source is." Category="Description" />
+  <StringProperty Name="PackageLicenseExpression" DisplayName="License" Description="An SPDX expression, such as MIT." Category="Description" />
+</Rule>

@@ -26,6 +26,8 @@ internal sealed class TriggerResolver(ElementBuilder trigger, ResolutionContext 
     private readonly ProjectCatalog _catalog = new(trigger, context);
     private readonly Element _table = context.Parent!;
 
+    private readonly ScriptPlaces _places = ScriptPlaces.Take(trigger);
+
     /// <summary>Does the work.</summary>
     public void Resolve()
     {
@@ -109,28 +111,30 @@ internal sealed class TriggerResolver(ElementBuilder trigger, ResolutionContext 
 
     private void ResolveCondition()
     {
-        if (TriggerCondition.Parse(trigger.Get(TriggerKind.Condition)) is not { } query)
+        var sql = trigger.Get(TriggerKind.Condition);
+        if (TriggerCondition.Parse(sql) is not { } query)
         {
             return;
         }
 
-        if (query.Walk().Any(visit => visit.Node is SubLink))
+        var locate = _places.Of(TriggerKind.Condition.Name, () => TriggerCondition.Parse(sql)?.WhereClause.Unwrap());
+        if (query.Walk().Select(visit => visit.Node).OfType<SubLink>().FirstOrDefault() is { } inside)
         {
-            Report(ExpressionResolver.QueryInside, ExpressionMessages.PGDT2024(trigger.Id));
+            context.Diagnostics.Add(new(ExpressionResolver.QueryInside, locate(inside.Location) ?? trigger.Origin, ExpressionMessages.PGDT2024(trigger.Id)));
             return;
         }
 
         var analysis = QueryAnalysis.Of(query, QuerySources.Of(context), TriggerCondition.RowsOf(trigger.Id));
-        foreach (var (descriptor, message) in analysis.Problems.Select(problem => (problem.Descriptor, problem.Message)).Distinct())
+        foreach (var (descriptor, message, location) in analysis.Problems.DistinctBy(problem => (problem.Descriptor, problem.Message)))
         {
-            context.Diagnostics.Add(new(descriptor, trigger.Origin, message));
+            context.Diagnostics.Add(new(descriptor, locate(location) ?? trigger.Origin, message));
         }
 
         foreach (var call in query.Walk().Select(visit => visit.Node).OfType<FuncCall>())
         {
             if (analysis.Calls.FindRoutines(call) is { IsFound: true, IsComplete: true } found && found.Items.All(item => item.Kind is CatalogRoutineKind.Aggregate or CatalogRoutineKind.Window))
             {
-                Report(ExpressionResolver.AggregateInside, ExpressionMessages.PGDT2031(found.Items[0].Name.Name));
+                context.Diagnostics.Add(new(ExpressionResolver.AggregateInside, locate(call.Location) ?? trigger.Origin, ExpressionMessages.PGDT2031(found.Items[0].Name.Name)));
             }
         }
 
@@ -140,7 +144,7 @@ internal sealed class TriggerResolver(ElementBuilder trigger, ResolutionContext 
         }
 
         QueryResolver.AddDependencies(analysis, trigger.Id, trigger.Origin, context);
-        new ExpressionResolver(trigger, table: null, context, query: analysis).Resolve(query);
+        new ExpressionResolver(trigger, table: null, context, query: analysis, body: new(context.Options.SearchPath, locate)).Resolve(query);
         trigger.Set(TriggerKind.Condition, TriggerCondition.ToSql(query));
     }
 

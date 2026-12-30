@@ -3,6 +3,7 @@ using PGDT.Comparison.Normalization;
 using PGDT.Core.Diagnostics;
 using PGDT.Core.Kinds;
 using PGDT.Core.Modeling;
+using PGDT.Elements.Expressions;
 using PGDT.Elements.Queries;
 using PGDT.Elements.Tables;
 using PGDT.Parsing;
@@ -39,6 +40,7 @@ internal static class ViewDefinition
         }
 
         view.Set(Query, PostgresSqlParser.Instance.Deparse(query)).Set(ColumnNames, [.. names.Select(name => name.String.Sval)]);
+        ScriptPlaces.Record(view, Query.Name, query, statement);
     }
 
     /// <summary>The query as a tree, which the caller can change.</summary>
@@ -95,7 +97,8 @@ internal static class ViewDefinition
     {
         if (QueryOf(view.Build()) is { } query)
         {
-            QueryResolver.Resolve(query, view, context);
+            var sql = view.Get(Query)!;
+            QueryResolver.Resolve(query, view, context, ScriptPlaces.Take(view).Of(Query.Name, () => SqlTree.ParseNode(sql)));
             view.Set(Query, PostgresSqlParser.Instance.Deparse(query));
         }
     }

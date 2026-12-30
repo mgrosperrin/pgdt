@@ -90,10 +90,27 @@ internal sealed class ExpressionResolver(
 
     private readonly ImmutableArray<string> _searchPath = body?.SearchPath ?? context.Options.SearchPath;
     private readonly ProjectCatalog _catalog = new(element, context);
-    private int _location = -1;
+    private Func<int, SourceLocation?>? _locate = body?.Locate;
     private readonly CallTypes _calls = query?.Calls ?? new(new ProjectCatalog(element, context), body?.SearchPath ?? context.Options.SearchPath, column => valueType is not null && IsValue(column) ? valueType : FindType(column, table, context));
 
     /// <summary>The expression with complete names.</summary>
+    /// <param name="sql">The expression.</param>
+    /// <param name="locate">The place of a node of the expression in the script, when it is known.</param>
+    public string Resolve(string sql, Func<int, SourceLocation?>? locate)
+    {
+        var before = _locate;
+        _locate = locate;
+        try
+        {
+            return Resolve(sql);
+        }
+        finally
+        {
+            _locate = before;
+        }
+    }
+
+    /// <summary>The expression with complete names. Its problems are at the name of the element.</summary>
     public string Resolve(string sql)
     {
         if (SqlTree.ParseNode(sql) is not { } node)
@@ -103,7 +120,7 @@ internal sealed class ExpressionResolver(
 
         if (node is SelectStmt)
         {
-            Report(QueryInside, ExpressionMessages.PGDT2024(element.Id));
+            Report(QueryInside, ExpressionMessages.PGDT2024(element.Id), -1);
             return sql;
         }
 
@@ -129,10 +146,15 @@ internal sealed class ExpressionResolver(
     /// <summary>A default value with complete names.</summary>
     /// <param name="sql">The expression.</param>
     /// <param name="type">The type that it is for.</param>
-    public string ResolveDefault(string sql, string type)
+    /// <param name="locate">The place of a node of the expression in the script, when it is known.</param>
+    public string ResolveDefault(string sql, string type, Func<int, SourceLocation?>? locate = null)
     {
-        CheckLabel(SqlTree.ParseNode($"ROW({sql})") is RowExpr { Args: [var only] } ? only : null, type);
-        return Resolve(sql);
+        if (SqlTree.ParseNode(sql) is A_Const constant)
+        {
+            CheckLabel(new Node { AConst = constant }, Find(type)?.Name, locate);
+        }
+
+        return Resolve(sql, locate);
     }
 
     /// <summary>The column that an expression gives as it is: a conversion to the type that it already has does nothing.</summary>
@@ -166,12 +188,12 @@ internal sealed class ExpressionResolver(
         var resolved = ResolveType(type);
         if (Find(resolved) is { Kind: CatalogTypeKind.Pseudo })
         {
-            Report(PseudoType, ExpressionMessages.PGDT2032(resolved));
+            Report(PseudoType, ExpressionMessages.PGDT2032(resolved), -1);
         }
         else if (FindOwner(resolved) is { } owner && (owner.Id.Equals(element.Id) || owner.Id.Equals(context.Parent?.Id)))
         {
             // It does not exist yet when PostgreSQL reads the statement.
-            Report(UnknownType, ExpressionMessages.PGDT2010(NameOf(TypeNames.Parse(type)!.Names)));
+            Report(UnknownType, ExpressionMessages.PGDT2010(NameOf(TypeNames.Parse(type)!.Names)), -1);
         }
 
         return resolved;
@@ -202,7 +224,7 @@ internal sealed class ExpressionResolver(
         if (found is { Kind: CatalogTypeKind.Enum or CatalogTypeKind.Composite or CatalogTypeKind.Range or CatalogTypeKind.Multirange }
             || (found is { Category: not 'S', Element: null, Kind: CatalogTypeKind.Base } && found.Name.Parts[0] == CatalogPack.SystemSchema))
         {
-            Report(NoCollation, ExpressionMessages.PGDT2017(type));
+            Report(NoCollation, ExpressionMessages.PGDT2017(type), -1);
         }
     }
 
@@ -241,13 +263,15 @@ internal sealed class ExpressionResolver(
     private CatalogType? Find(string type) => TypeNames.Parse(type) is { } name && _calls.Resolve(name) is { } resolved ? _catalog.FindTypes(resolved).Items.FirstOrDefault() : null;
 
     /// <summary>The complete name of a collation.</summary>
-    public QualifiedName FindCollation(string collation)
+    /// <param name="collation">The name as written.</param>
+    /// <param name="location">The location of the node that has it.</param>
+    public QualifiedName FindCollation(string collation, int location = -1)
     {
         var name = QualifiedName.Parse(collation);
         var answer = _catalog.ResolveName(CatalogNameKind.Collation, name, _searchPath);
         if (answer.IsAbsent)
         {
-            Report(UnknownCollation, ExpressionMessages.PGDT2013(name));
+            Report(UnknownCollation, ExpressionMessages.PGDT2013(name), location);
         }
 
         if (answer.IsFound && _catalog.FindOwner(CatalogNameKind.Collation, answer.Items[0]) is { } owner)
@@ -312,7 +336,7 @@ internal sealed class ExpressionResolver(
             case CaseExpr { Arg: { } compared } choice:
                 foreach (var when in choice.Args)
                 {
-                    var comparison = new A_Expr { Kind = A_Expr_Kind.AexprNullif, Lexpr = compared, Rexpr = when.CaseWhen.Expr };
+                    var comparison = new A_Expr { Kind = A_Expr_Kind.AexprNullif, Lexpr = compared, Rexpr = when.CaseWhen.Expr, Location = when.CaseWhen.Location };
                     comparison.Name.Add(new Node { String = new() { Sval = "=" } });
                     CheckLabels(comparison);
                     ResolveOperator(comparison);
@@ -322,14 +346,14 @@ internal sealed class ExpressionResolver(
             case RangeVar relation when query is not null:
                 Resolve(relation);
                 return;
-            case SubLink when query is null:
-                Report(QueryInside, ExpressionMessages.PGDT2024(element.Id));
+            case SubLink inside when query is null:
+                Report(QueryInside, ExpressionMessages.PGDT2024(element.Id), inside.Location);
                 return;
             case TypeCast conversion when mustBeImmutable && _calls.VolatilityOf(conversion) is not (null or CatalogVolatility.Immutable):
-                Report(NotImmutable, ExpressionMessages.PGDT2025(PostgresSqlParser.Instance.Deparse(conversion)));
+                Report(NotImmutable, ExpressionMessages.PGDT2025(PostgresSqlParser.Instance.Deparse(conversion)), conversion.Location);
                 break;
             case SQLValueFunction value when mustBeImmutable:
-                Report(NotImmutable, ExpressionMessages.PGDT2025(PostgresSqlParser.Instance.Deparse(value)));
+                Report(NotImmutable, ExpressionMessages.PGDT2025(PostgresSqlParser.Instance.Deparse(value)), value.Location);
                 break;
             case TypeCast { Arg.AConst: { ValCase: A_Const.ValOneofCase.Sval } constant } cast when cast.TypeName.Names[^1].String.Sval == "regclass" && cast.TypeName.ArrayBounds.Count == 0:
                 ResolveRelation(constant);
@@ -340,6 +364,7 @@ internal sealed class ExpressionResolver(
             case TypeCast { Arg.AConst: { ValCase: A_Const.ValOneofCase.Sval } constant } cast when cast.TypeName.Names[^1].String.Sval == "regtype" && cast.TypeName.ArrayBounds.Count == 0:
                 if (TypeNames.Parse(constant.Sval.Sval) is { } written)
                 {
+                    written.Location = constant.Location;
                     Resolve(written);
                     constant.Sval.Sval = CallTypes.IsOwn(NameOf(written.Names)) ? SqlTree.NameOf(written) : constant.Sval.Sval;
                 }
@@ -386,7 +411,6 @@ internal sealed class ExpressionResolver(
 
     private void Resolve(TypeName type)
     {
-        _location = type.Location;
         var name = NameOf(type.Names);
         var answer = _catalog.ResolveType(name, _searchPath);
         _catalog.Use(answer);
@@ -411,19 +435,18 @@ internal sealed class ExpressionResolver(
         }
         else if (answer.IsAbsent)
         {
-            Report(UnknownType, ExpressionMessages.PGDT2010(name));
+            Report(UnknownType, ExpressionMessages.PGDT2010(name), type.Location);
         }
     }
 
     private void Resolve(FuncCall function, CatalogRoutineKind? kind = null)
     {
-        _location = function.Location;
         if (query is not null && function is { Funcname: [.., { String.Sval: "unnest" }], Args.Count: > 1 })
         {
             // Only after FROM: one call for each array, side by side.
             foreach (var argument in function.Args)
             {
-                Resolve(new FuncCall { Funcname = { function.Funcname }, Args = { argument } });
+                Resolve(new FuncCall { Funcname = { function.Funcname }, Args = { argument }, Location = function.Location });
             }
 
             return;
@@ -464,7 +487,7 @@ internal sealed class ExpressionResolver(
 
             if (query is null && answer.Items.All(item => item.Kind is CatalogRoutineKind.Aggregate or CatalogRoutineKind.Window))
             {
-                Report(AggregateInside, ExpressionMessages.PGDT2031(name));
+                Report(AggregateInside, ExpressionMessages.PGDT2031(name), function.Location);
             }
             else
             {
@@ -473,7 +496,7 @@ internal sealed class ExpressionResolver(
         }
         else if (answer.IsAbsent)
         {
-            Report(UnknownFunction, ExpressionMessages.PGDT2011(name, function.Args.Count));
+            Report(UnknownFunction, ExpressionMessages.PGDT2011(name, function.Args.Count), function.Location);
         }
         else
         {
@@ -517,7 +540,7 @@ internal sealed class ExpressionResolver(
         if (mustBeImmutable && answer is { IsFound: true, IsComplete: true } && !InlinedFunctions.Contains(name.Name)
             && (_calls.Choose(answer.Items, function.Args) is { } chosen ? [chosen] : answer.Items).All(routine => routine.Volatility != CatalogVolatility.Immutable && !IsReplaced(routine)))
         {
-            Report(NotImmutable, ExpressionMessages.PGDT2025(name));
+            Report(NotImmutable, ExpressionMessages.PGDT2025(name), function.Location);
         }
     }
 
@@ -535,7 +558,7 @@ internal sealed class ExpressionResolver(
         var candidates = _catalog.ResolveOperators(name, _searchPath).Items;
         if (pairs.Any(pair => _calls.VolatilityOf(candidates, pair.Left, Operands.TypeOf(expression, pair.Right, _calls)) is not (null or CatalogVolatility.Immutable)))
         {
-            Report(NotImmutable, ExpressionMessages.PGDT2025(PostgresSqlParser.Instance.Deparse(expression)));
+            Report(NotImmutable, ExpressionMessages.PGDT2025(PostgresSqlParser.Instance.Deparse(expression)), expression.Location);
         }
     }
 
@@ -608,7 +631,7 @@ internal sealed class ExpressionResolver(
             return;
         }
 
-        Report(HiddenOperator, ExpressionMessages.PGDT2030(names.First(CallTypes.IsOwn)));
+        Report(HiddenOperator, ExpressionMessages.PGDT2030(names.First(CallTypes.IsOwn)), expression.Location);
     }
 
     /// <summary>A text for an argument that is an enumeration.</summary>
@@ -639,13 +662,12 @@ internal sealed class ExpressionResolver(
         }
     }
 
-    private void CheckLabel(Node? value, QualifiedName? type)
+    private void CheckLabel(Node? value, QualifiedName? type, Func<int, SourceLocation?>? locate = null)
     {
         if (value?.AConst is { Isnull: false, Sval.Sval: { } label } && type is not null
             && _catalog.FindTypes(_calls.BaseOf(type)).Items is [{ Kind: CatalogTypeKind.Enum } found, ..] && _catalog.FindOwner(found.Name) is { } owner && owner.Id.Kind == EnumKind.KindId && !owner.Get(EnumKind.Labels).Contains(label))
         {
-            _location = value.AConst.Location;
-            Report(UnknownLabel, ExpressionMessages.PGDT2034(owner.Id, SqlLiteral.Quote(label)));
+            Report(UnknownLabel, ExpressionMessages.PGDT2034(owner.Id, SqlLiteral.Quote(label)), value.AConst.Location, locate);
         }
     }
 
@@ -687,7 +709,7 @@ internal sealed class ExpressionResolver(
         {
             if (!IsValue(column))
             {
-                Report(ColumnInDomain, ExpressionMessages.PGDT2033(NameOf(column.Fields.Where(field => field.String is not null))));
+                Report(ColumnInDomain, ExpressionMessages.PGDT2033(NameOf(column.Fields.Where(field => field.String is not null))), column.Location);
             }
 
             return;
@@ -715,7 +737,7 @@ internal sealed class ExpressionResolver(
         {
             if (found.Get(ColumnKind.Generated) is not null && element.Id.Kind == ColumnKind.KindId)
             {
-                Report(GeneratedFromGenerated, ExpressionMessages.PGDT2016(element.Id, found.Id));
+                Report(GeneratedFromGenerated, ExpressionMessages.PGDT2016(element.Id, found.Id), column.Location);
             }
             else if (!found.Id.Equals(element.Id))
             {
@@ -741,11 +763,11 @@ internal sealed class ExpressionResolver(
 
         if (table is null)
         {
-            Report(ColumnInDefault, ExpressionMessages.PGDT2015(name));
+            Report(ColumnInDefault, ExpressionMessages.PGDT2015(name), column.Location);
         }
         else
         {
-            Report(UnknownColumn, ExpressionMessages.PGDT2012(name, table));
+            Report(UnknownColumn, ExpressionMessages.PGDT2012(name, table), column.Location);
         }
     }
 
@@ -761,7 +783,7 @@ internal sealed class ExpressionResolver(
 
     private void ResolveCollation(CollateClause collate)
     {
-        if (FindCollation(NameOf(collate.Collname).ToString()) is var collation && collation is not { Parts: [CatalogPack.SystemSchema, "default"] })
+        if (FindCollation(NameOf(collate.Collname).ToString(), collate.Location) is var collation && collation is not { Parts: [CatalogPack.SystemSchema, "default"] })
         {
             Replace(collate.Collname, collation);
         }
@@ -786,7 +808,7 @@ internal sealed class ExpressionResolver(
         }
         else if (answer.IsAbsent)
         {
-            Report(UnknownRelation, ExpressionMessages.PGDT2014(name));
+            Report(UnknownRelation, ExpressionMessages.PGDT2014(name), constant.Location);
         }
     }
 
@@ -810,7 +832,8 @@ internal sealed class ExpressionResolver(
 
     private static bool IsValue(ColumnRef column) => column.Fields is [{ String.Sval: Value }];
 
-    private void Report(DiagnosticDescriptor descriptor, Core.Messages.Message message) => context.Diagnostics.Add(new(descriptor, body?.Locate(_location) ?? element.Origin, message));
+    private void Report(DiagnosticDescriptor descriptor, Core.Messages.Message message, int location, Func<int, SourceLocation?>? locate = null) =>
+        context.Diagnostics.Add(new(descriptor, (locate ?? _locate)?.Invoke(location) ?? element.Origin, message));
 
     private static QualifiedName NameOf(IEnumerable<Node> parts) => new([.. parts.Select(part => part.String.Sval)]);
 

@@ -1,0 +1,12 @@
+<Project>
+
+  <Import Project="../../Directory.Build.props" />
+
+  <!-- What runs inside Visual Studio runs on .NET Framework. -->
+  <PropertyGroup>
+    <TargetFramework>net472</TargetFramework>
+    <!-- These files have a target framework that the compiler of the analyzers does not know in full. -->
+    <EnforceCodeStyleInBuild>false</EnforceCodeStyleInBuild>
+  </PropertyGroup>
+
+</Project>

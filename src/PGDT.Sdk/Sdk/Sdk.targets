@@ -126,4 +126,8 @@
   <!-- The common targets call it, and each language has its own. There are no resources here. -->
   <Target Name="CreateManifestResourceNames" />
 
+  <!-- Visual Studio sets BuildingInsideVisualStudio, and other tools set it too: only Visual Studio has the other file. -->
+  <Import Project="VisualStudio/PGDT.VisualStudio.targets"
+          Condition="'$(BuildingInsideVisualStudio)' == 'true' and Exists('$(MSBuildExtensionsPath)/Microsoft/VisualStudio/Managed/Microsoft.Managed.DesignTime.targets')" />
+
 </Project>

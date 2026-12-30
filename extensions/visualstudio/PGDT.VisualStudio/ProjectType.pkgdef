@@ -1,0 +1,19 @@
+; The .pgproj project type (ADR 0023). The GUID is DefaultProjectTypeGuid in PGDT.Sdk: solution files have it.
+; The factory is the one of the Common Project System (package 3347BEE8-...), so there is no code of ours.
+[$RootKey$\Projects\{76A8F216-C60F-4B48-8E10-D46EE49D5A1C}]
+@="PgdtProjectFactory"
+"DisplayName"="#102"
+"ResourcePackage"="{0c4a5f0e-6b1d-4a57-9f3e-2f7a3f1d8c21}"
+"DisplayProjectFileExtensions"="#103"
+"Package"="{3347BEE8-D7A1-4082-95E4-38A439553CC2}"
+"DefaultProjectExtension"="pgproj"
+"PossibleProjectExtensions"="pgproj"
+"Language(VsTemplate)"="PGDT"
+"Capabilities"="AppDesigner;HandlesOwnReload;OpenProjectFile;PreserveFormatting;ProjectConfigurationsDeclaredDimensions;.NET"
+"NewProjectRequiresNewFolder(VsTemplate)"=dword:00000001
+"SupportsSolutionChangeWithoutReload"=dword:00000001
+"DisableAsynchronousSolutionLoad"=dword:00000000
+"PrefetchFactory"="{3998970A-AEE1-4216-A54F-0A99D20A1FAB}"
+
+[$RootKey$\Languages\File Extensions\.pgproj]
+@="{f6819a78-a205-47b5-be1c-675b3c7f0b8e}"

@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="PGDT.VisualStudio/PGDT.VisualStudio.csproj" />
+  <Project Path="PGDT.VisualStudio.IntegrationTests/PGDT.VisualStudio.IntegrationTests.csproj" />
+</Solution>
