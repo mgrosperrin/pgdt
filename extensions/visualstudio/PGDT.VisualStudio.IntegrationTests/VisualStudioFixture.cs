@@ -1,7 +1,10 @@
+using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Management;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Runtime.InteropServices.ComTypes;
+using System.Text.RegularExpressions;
 using EnvDTE80;
 
 [assembly: AssemblyFixture(typeof(PGDT.VisualStudio.IntegrationTests.VisualStudioFixture))]
@@ -17,6 +20,8 @@ public sealed class VisualStudioFixture : IDisposable
     private const string Experimental = "/rootsuffix Exp";
     private readonly Process _process;
     private bool _stuck;
+    private TimeoutException? _notReady;
+    private bool _isQuiet;
 
     public VisualStudioFixture()
     {
@@ -41,35 +46,77 @@ public sealed class VisualStudioFixture : IDisposable
               </packageSourceMapping>
             </configuration>
             """);
-        _process = Process.Start(Path.Combine(InstallationPath(), "Common7", "IDE", "devenv.exe"), Experimental + " /nosplash");
+        // With a solution, Visual Studio does not show the start window, which would be in front of all the others.
+        var solution = Path.Combine(Folder, "empty.slnx");
+        File.WriteAllText(solution, "<Solution />");
+        _process = Process.Start(Path.Combine(InstallationPath(), "Common7", "IDE", "devenv.exe"), $"\"{solution}\" {Experimental} /nosplash /log \"{ActivityLog}\"");
     }
+
+    /// <summary>The window of Visual Studio. It does not say it itself while it shows a dialog.</summary>
+    internal static IntPtr MainWindow { get; private set; }
+
+    /// <summary>What went wrong beside a test, in a thread of its own.</summary>
+    internal static ConcurrentQueue<string> Notes { get; } = new();
 
     /// <summary>A temporary folder for the solutions.</summary>
     public string Folder { get; }
 
+    private string ActivityLog => Path.Combine(Folder, "activity.xml");
+
     /// <summary>Does something in Visual Studio, which wants a thread of its kind (STA).</summary>
-    public void Run(Action<DTE2> act)
+    public void Run(Action<DTE2> act, [CallerMemberName] string name = "")
     {
+        if (_stuck)
+        {
+            throw new InvalidOperationException("Visual Studio does not answer since another test.");
+        }
+
         Exception? failure = null;
         var thread = new Thread(() =>
         {
+            DTE2? dte = null;
             try
             {
                 MessageFilter.Register();
-                act(Wait.For(() => Find((uint)_process.Id), "Visual Studio is ready: does it show a dialog?", TimeSpan.FromSeconds(90)));
+                dte = Start();
+                if (!_isQuiet)
+                {
+                    CloseNews(dte);
+                    MainWindow = dte.MainWindow.HWnd;
+                }
+
+                Screen.CloseStartWindow((uint)_process.Id);
+                act(dte);
             }
             catch (Exception e)
             {
+                Screen.Save("failed-" + name);
                 failure = e;
+                if (dte is not null)
+                {
+                    string[] seen = [e.Message, .. Notes.Select(note => "--- Beside: " + note), "--- Screen: " + string.Join(" | ", Screen.Texts())];
+                    failure = new InvalidOperationException(string.Join(Environment.NewLine, seen), e);
+                    // Behind a dialog, Visual Studio does not answer.
+                    Screen.CloseDialogs(_process.Id);
+                    try
+                    {
+                        failure = new InvalidOperationException(string.Join(Environment.NewLine, seen.Concat(WhatItSays(dte))), e);
+                    }
+                    catch (Exception) when (_stuck)
+                    {
+                        // Nobody waits for this any more, and Visual Studio is gone.
+                    }
+                }
             }
         });
         thread.SetApartmentState(ApartmentState.STA);
         thread.IsBackground = true;
         thread.Start();
-        if (!thread.Join(TimeSpan.FromMinutes(3)))
+        if (!thread.Join(TimeSpan.FromMinutes(5)))
         {
             _stuck = true;
-            throw new TimeoutException("Visual Studio does not answer. It probably shows a dialog that waits for a person.");
+            Screen.Save("stuck-" + name);
+            throw new TimeoutException("Visual Studio does not answer. It probably shows a dialog that waits for a person: " + string.Join(" | ", Screen.Texts()) + Environment.NewLine + Stacks(), failure);
         }
 
         if (failure is not null)
@@ -82,7 +129,7 @@ public sealed class VisualStudioFixture : IDisposable
     {
         try
         {
-            if (!_stuck)
+            if (!_stuck && _notReady is null)
             {
                 Run(dte =>
                 {
@@ -93,7 +140,7 @@ public sealed class VisualStudioFixture : IDisposable
         }
         finally
         {
-            if (!_process.WaitForExit(_stuck ? 0 : 20_000))
+            if (!_process.WaitForExit(_stuck || _notReady is not null ? 0 : 20_000))
             {
                 _process.Kill();
             }
@@ -109,6 +156,101 @@ public sealed class VisualStudioFixture : IDisposable
         }
     }
 
+    /// <summary>Waits until Visual Studio is ready. When it never is, the first test says why and the others do not wait.</summary>
+    private DTE2 Start()
+    {
+        if (_notReady is not null)
+        {
+            throw new InvalidOperationException("Visual Studio did not start: see the first test that failed.", _notReady);
+        }
+
+        try
+        {
+            return Wait.For(() => Find((uint)_process.Id), "Visual Studio is ready", TimeSpan.FromMinutes(2));
+        }
+        catch (TimeoutException exception)
+        {
+            var state = _process.HasExited ? $"it ended with the code {_process.ExitCode}" : "it runs";
+            _notReady = new TimeoutException($"{exception.Message}: {state}. Its windows: {string.Join(" | ", Screen.Texts())}. The instances that answer: {string.Join(", ", Instances())}", exception);
+            throw _notReady;
+        }
+    }
+
+    /// <summary>What Visual Studio waits for. A program for this processor reads it: this one is always for x64.</summary>
+    private string Stacks()
+    {
+        // Outside of the repository, which has its own versions of packages.
+        var program = Path.Combine(Folder, "stacks.cs");
+        File.Copy(Path.Combine(RepositoryRoot(), "extensions", "visualstudio", "stacks.cs"), program, overwrite: true);
+        using var stacks = Process.Start(new ProcessStartInfo("dotnet", $"run \"{program}\" -- {_process.Id}") { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true, WorkingDirectory = Folder });
+        var (output, error) = (stacks.StandardOutput.ReadToEndAsync(), stacks.StandardError.ReadToEndAsync());
+        if (!stacks.WaitForExit(120_000))
+        {
+            stacks.Kill();
+        }
+
+        return output.Result + error.Result;
+    }
+
+    /// <summary>A new version of Visual Studio shows its news a moment after its start, in front of what the test opens.</summary>
+    private void CloseNews(DTE2 dte)
+    {
+        _isQuiet = true;
+        try
+        {
+            Wait.For(() => dte.Windows.Cast<EnvDTE.Window>().FirstOrDefault(window => window.Caption == "What's new"), "the news").Close();
+        }
+        catch (TimeoutException)
+        {
+            // It has none.
+        }
+    }
+
+    /// <summary>The entries of the log of Visual Studio.</summary>
+    public IEnumerable<string> Logged()
+    {
+        // Visual Studio still writes it.
+        using var log = new StreamReader(new FileStream(ActivityLog, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete));
+        return Regex.Matches(log.ReadToEnd(), "<entry>.*?</entry>", RegexOptions.Singleline).Cast<Match>().Select(entry => entry.Value);
+    }
+
+    /// <summary>What a person would look at when something does not work: the Output window, and the errors of the log.</summary>
+    private List<string> WhatItSays(DTE2 dte)
+    {
+        var said = new List<string>();
+        foreach (EnvDTE.OutputWindowPane pane in dte.ToolWindows.OutputWindow.OutputWindowPanes)
+        {
+            try
+            {
+                var text = pane.TextDocument.StartPoint.CreateEditPoint().GetText(pane.TextDocument.EndPoint).Trim();
+                if (text != "")
+                {
+                    said.Add($"--- Output, {pane.Name}: {(text.Length > 1500 ? "..." + text.Substring(text.Length - 1500) : text)}");
+                }
+            }
+            catch (COMException)
+            {
+                // One that Visual Studio never showed.
+            }
+        }
+
+        try
+        {
+            said.AddRange(Logged()
+                .Where(entry => !entry.Contains("LocalFileSystemProvider") && entry.Contains("<type>Error") || (entry.Contains("<type>Warning") && entry.Contains("PGDT")))
+                .Select(entry => Regex.Replace(Regex.Replace(entry, "<record>.*?</record>|<[^>]+>", " "), "\\s+", " ")).Distinct()
+                .Select(entry => "--- Log: " + (entry.Length > 900 ? entry.Substring(0, 900) : entry)).Reverse().Take(12));
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            said.Add("--- The log cannot be read: " + exception.Message);
+        }
+
+        return said;
+    }
+
+    private static List<string> Instances() => [.. RunningObjects().Select(item => item.Name).Where(name => name.StartsWith("!VisualStudio.DTE", StringComparison.Ordinal))];
+
     private static string InstallationPath()
     {
         var start = new ProcessStartInfo(
@@ -119,7 +261,7 @@ public sealed class VisualStudioFixture : IDisposable
         return search.StandardOutput.ReadToEnd().Trim() is { Length: > 0 } path ? path : throw new InvalidOperationException("Visual Studio 2026 is needed.");
     }
 
-    private static string RepositoryRoot()
+    internal static string RepositoryRoot()
     {
         var folder = new DirectoryInfo(AppDomain.CurrentDomain.BaseDirectory);
         while (!File.Exists(Path.Combine(folder.FullName, "PGDT.slnx")))
@@ -138,7 +280,9 @@ public sealed class VisualStudioFixture : IDisposable
             .Select(devenv => (uint)devenv["ProcessId"]).FirstOrDefault();
     }
 
-    private static DTE2? Find(uint id)
+    private static DTE2? Find(uint id) => (DTE2?)RunningObjects().FirstOrDefault(item => item.Name == "!VisualStudio.DTE.18.0:" + id).Read?.Invoke();
+
+    private static IEnumerable<(string Name, Func<object> Read)> RunningObjects()
     {
         Marshal.ThrowExceptionForHR(GetRunningObjectTable(0, out var table));
         table.EnumRunning(out var names);
@@ -147,14 +291,15 @@ public sealed class VisualStudioFixture : IDisposable
         {
             Marshal.ThrowExceptionForHR(CreateBindCtx(0, out var context));
             name[0].GetDisplayName(context, null, out var display);
-            if (display == "!VisualStudio.DTE.18.0:" + id)
+            var one = name[0];
+            yield return (display, Read);
+
+            object Read()
             {
-                table.GetObject(name[0], out var dte);
-                return (DTE2)dte;
+                table.GetObject(one, out var found);
+                return found;
             }
         }
-
-        return null;
     }
 
     [DllImport("ole32.dll")]

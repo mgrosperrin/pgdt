@@ -36,6 +36,41 @@ public class DiagnosticsTests
     }
 
     [Fact]
+    public async Task A_client_can_choose_the_language_and_the_projects_in_its_options()
+    {
+        // Visual Studio opens the folder of the solution, and says itself which projects are in it.
+        await using var workspace = new TestWorkspace()
+            .Project("shop/shop.pgproj").File("shop/v.sql", "CREATE VIEW v AS SELECT * FROM missing;")
+            .Project("other/other.pgproj").File("other/v.sql", "CREATE VIEW v AS SELECT * FROM missing;");
+        var client = await workspace.ConnectAsync("en-US", options: new { locale = PseudoLocale.Culture.Name, folders = new[] { new { uri = FilePath.ToUri(workspace["shop"]), name = "shop" } } });
+
+        client.Diagnostics.Should().Contain("shop/v.sql").And.NotContain("other/v.sql");
+        ((string)client.RawDiagnostics("shop/v.sql").Single()!["message"]!).Should().StartWith("[");
+
+        await client.NotifyAsync("workspace/didChangeWorkspaceFolders", new { @event = new { added = new[] { new { uri = FilePath.ToUri(workspace["other"]), name = "other" } }, removed = Array.Empty<object>() } });
+        await client.SettleAsync();
+        client.Diagnostics.Should().Contain("other/v.sql");
+    }
+
+    [Fact]
+    public async Task A_client_can_give_projects_in_place_of_folders()
+    {
+        await using var workspace = new TestWorkspace()
+            .Project("shop/shop.pgproj").File("shop/v.sql", "CREATE VIEW v AS SELECT * FROM missing;")
+            .Project("shop/inside/inside.pgproj").File("shop/inside/w.sql", "CREATE VIEW w AS SELECT * FROM missing;");
+        object[] shop = [new { uri = FilePath.ToUri(workspace["shop/shop.pgproj"]), name = "shop" }], inside = [new { uri = FilePath.ToUri(workspace["shop/inside/inside.pgproj"]), name = "inside" }];
+        var client = await workspace.ConnectAsync("en-US", options: new { folders = shop });
+        (await Projects()).Should().Equal("shop");
+
+        await client.NotifyAsync("workspace/didChangeWorkspaceFolders", new { @event = new { added = inside, removed = shop } });
+        await client.SettleAsync();
+
+        (await Projects()).Should().Equal("inside");
+
+        async Task<IEnumerable<string>> Projects() => (await client.CallAsync("pgdt/projects"))!["projects"]!.AsArray().Select(project => (string)project!["name"]!);
+    }
+
+    [Fact]
     public async Task A_diagnostic_has_its_code_its_page_and_the_same_id_in_all_languages()
     {
         await using var workspace = new TestWorkspace().Project("p.pgproj").File("v.sql", "CREATE VIEW v AS SELECT * FROM missing;");

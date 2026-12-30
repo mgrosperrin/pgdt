@@ -1,6 +1,6 @@
 # Manual test of the Visual Studio extension
 
-For a person, before a release and after a change in the project system. It takes about 15 minutes. Write the version of Visual Studio, the processor (x64 or arm64), and the numbers of the steps that fail in the pull request.
+For a person, before a release and after a change in the project system. It takes about 25 minutes. Write the version of Visual Studio, the processor (x64 or arm64), and the numbers of the steps that fail in the pull request.
 
 Prepare: run `eng/build.ps1 local-feed`, then `extensions/visualstudio/deploy.ps1`, and start the experimental instance with the command that it writes. Create an empty folder with this `nuget.config`, and create the solution inside:
 
@@ -49,6 +49,21 @@ Prepare: run `eng/build.ps1 local-feed`, then `extensions/visualstudio/deploy.ps
 21. Select `reader` there, and press `Delete`. *It is gone from the project file.*
 22. Close the solution, and open it again. *Everything is there.* Build.
 
+## Editor
+
+23. In `Shop`, open `customer.sql`. *Key words, texts and comments have colors.*
+24. Add a view `names.sql`, and write `SELECT  FROM public.customer`. Put the cursor after `SELECT` and press `Ctrl+Space`. *The columns of the table come first.* Choose one.
+25. Point at `customer` in the view. *Its kind and its columns.* Press `F12`. *The table opens.*
+26. On the name of the table, press `Shift+F12`. *The view is in the list.*
+27. Press `Ctrl+R`, `Ctrl+R`, and write `client`. *Both scripts change, and the refactorlog of the project has the rename.* Press **Build**. *It succeeds.*
+28. In the view, write `client` without `public.`, in a project whose search path is empty, or `missing`. *A red line under the name while you type, and a light bulb (`Ctrl+.`) that proposes something.*
+29. Write `SELECT lower(` in the view. *The arguments of the function.*
+30. Fold a statement with the sign in the margin, then press `Ctrl+T` and write `client`. *The table is in the list.*
+31. Press `Ctrl+K`, `Ctrl+C`, then `Ctrl+K`, `Ctrl+U`. *The line becomes a comment, and comes back.*
+32. Open a `.sql` file of another folder. *No help and no error of PGDT.*
+33. **Tools**, **Options**, **PostgreSQL Data Tools**: choose **Everything the server does**. Then **Tools**, **PostgreSQL Data Tools**, **Restart the Language Server**. *The Output window, pane PGDT, says that the server started, and shows what it does.*
+34. End `pgdt-language-server.exe` in the Task Manager. *It comes back, and so does the help.* Close the solution. *The program is gone.*
+
 ## Look
 
-23. Change the theme to dark, then to light. *Icons and pages can be read.*
+35. Change the theme to dark, to light, then to a high contrast one. *Icons, pages and the colors of scripts can be read.*

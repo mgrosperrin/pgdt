@@ -14,6 +14,11 @@ internal sealed record Location(string Uri, Range Range);
 
 internal sealed record WorkspaceFolder(string Uri, string? Name = null);
 
+/// <summary>What a client says when its library does not let it choose the parameters of the protocol, as in Visual Studio.</summary>
+/// <param name="Locale">Goes before the one of the protocol.</param>
+/// <param name="Folders">Go before those of the protocol, when there are some.</param>
+internal sealed record InitializationOptions(string? Locale = null, WorkspaceFolder[]? Folders = null);
+
 internal sealed record InitializeParams
 {
     public string? RootUri { get; init; }
@@ -23,6 +28,8 @@ internal sealed record InitializeParams
     public string? Locale { get; init; }
 
     public JsonElement? Capabilities { get; init; }
+
+    public InitializationOptions? InitializationOptions { get; init; }
 }
 
 internal sealed record InitializeResult(ServerCapabilities Capabilities, ServerInfo ServerInfo);

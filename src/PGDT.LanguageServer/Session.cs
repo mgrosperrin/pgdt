@@ -119,8 +119,8 @@ internal sealed partial class Session : System.IAsyncDisposable
     [JsonRpcMethod("initialize", UseSingleObjectParameterDeserialization = true)]
     internal InitializeResult Initialize(InitializeParams parameters)
     {
-        _text = new(_catalog, FindCulture(parameters.Locale));
-        _folders = parameters.WorkspaceFolders ?? (parameters.RootUri is { } root ? [new(root)] : []);
+        _text = new(_catalog, FindCulture(parameters.InitializationOptions?.Locale ?? parameters.Locale));
+        _folders = parameters.InitializationOptions?.Folders ?? parameters.WorkspaceFolders ?? (parameters.RootUri is { } root ? [new(root)] : []);
         _canWatchFiles = parameters.Capabilities is { ValueKind: JsonValueKind.Object } capabilities
             && capabilities.TryGetProperty("workspace", out var workspace) && workspace.ValueKind == JsonValueKind.Object
             && workspace.TryGetProperty("didChangeWatchedFiles", out var watched) && watched.ValueKind == JsonValueKind.Object

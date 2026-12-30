@@ -274,8 +274,8 @@ One line per step; the agent of a step edits only its own row.
 | 23 | done | |
 | 24 | done | |
 | 25 | done | |
-| 26 | in review | [ADR 0023](../adr/0023-visual-studio-uses-the-common-project-system.md). The owner ran the [manual checklist](../agents/visual-studio-manual-test.md) on 2026-12-30 with Visual Studio 18.13.2 on x64: steps 1 (icons of the templates) and 13 (place of an error) failed, were repaired, and all 23 pass. Not tried: arm64, and the installation of the `.vsix` outside the experimental instance |
-| 27 | not started | |
+| 26 | done | [#76](https://github.com/mgrosperrin/pgdt/pull/76). [ADR 0023](../adr/0023-visual-studio-uses-the-common-project-system.md). The owner ran the [manual checklist](../agents/visual-studio-manual-test.md) on 2026-12-30 with Visual Studio 18.13.2 on x64: steps 1 (icons of the templates) and 13 (place of an error) failed, were repaired, and all 23 pass. Step 27 then tried arm64 and the installation of the `.vsix` in the normal instance |
+| 27 | done | The workflow "Visual Studio extension" tests it on x64 and arm64. The steps of the [manual checklist](../agents/visual-studio-manual-test.md) about the editor still wait for a person |
 | 28 | not started | |
 | 29 | done | |
 | 30 | done | |
