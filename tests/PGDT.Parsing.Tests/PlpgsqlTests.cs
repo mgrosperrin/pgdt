@@ -62,6 +62,7 @@ public class PlpgsqlTests
     [InlineData("", "a app.point;", "a.x := 1;")]
     [InlineData("a citext[]", "", "PERFORM 1;")]
     [InlineData("", "a app.d COLLATE \"C\";", "")]
+    [InlineData("", "a app.collate COLLATE \"C\"; b app.collate;", "")]
     [InlineData("", "a app.d;", "GET DIAGNOSTICS a = ROW_COUNT;")]
     [InlineData("INOUT a app.d", "", "GET DIAGNOSTICS a = ROW_COUNT;")]
     [InlineData("", "a app.d; b int;", "FOR a, b IN SELECT 'x', 1 LOOP END LOOP;")]
@@ -190,6 +191,26 @@ public class PlpgsqlTests
         // The body starts on the third line.
         statement.Script.Source.GetText(error.Span).Should().Be(text);
         statement.Script.Source.GetLinePosition(error.Span.Start).Should().Be(new LinePosition(2 + bodyLine, character));
+    }
+
+    // The next declaration is not a part of the type, nor read twice.
+    [Theory]
+    [InlineData("x app.d[; y app.d];")]
+    [InlineData("x app.d[y];")]
+    [InlineData("x app.d(; y app.d);")]
+    [InlineData("c CURSOR (x app.d[1, y app.d]) FOR SELECT 1;")]
+    [InlineData("c CURSOR (x app.d(1, y app.d; z app.d)) FOR SELECT 1;")]
+    [InlineData("x app.d[1")]
+    [InlineData("x int); y app.d; c CURSOR (z int) FOR SELECT 1; w int COLLATE \"C\";")]
+    [InlineData("x numeric(1; y app.d) COLLATE \"C\"; z app.d;")]
+    [InlineData("c CURSOR (x int; y app.d; z numeric(1, a app.d);")]
+    [InlineData("x app.d%; y int;")]
+    [InlineData("x app.d%y;")]
+    public void A_type_that_is_not_closed_is_an_error(string declarations)
+    {
+        var result = Parse($"CREATE FUNCTION f() RETURNS void LANGUAGE plpgsql AS $x$ DECLARE {declarations} BEGIN END $x$");
+
+        result.Error.Should().NotBeNull();
     }
 
     [Fact]

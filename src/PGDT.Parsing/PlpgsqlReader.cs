@@ -310,9 +310,15 @@ internal sealed partial class PlpgsqlReader
         // The parser cannot look a collation up, and the body does not depend on it.
         void RemoveCollation(int type, int known)
         {
-            var collate = Next(EndOfType(type));
+            if (type >= count)
+            {
+                return;
+            }
+
+            // The name of a type can end with this word.
+            var collate = Next(EndOfType(QualifiedName.LastToken(tokens, type)));
             var name = Next(collate);
-            if (type < count && tokens.IsWord(collate, "collate") && name < count && QualifiedName.IsNamePart(tokens[name].Kind))
+            if (tokens.IsWord(collate, "collate") && name < count && QualifiedName.IsNamePart(tokens[name].Kind))
             {
                 var last = QualifiedName.LastToken(tokens, name);
                 var span = SpanOf(collate, last);
@@ -336,7 +342,7 @@ internal sealed partial class PlpgsqlReader
         void ReadCursorParameters(int open)
         {
             var depth = 0;
-            for (var index = open; index < count; index = Next(index))
+            for (var index = open; index < count && !tokens.IsSymbol(index, ";"); index = Next(index))
             {
                 if (tokens.IsSymbol(index, ")") && --depth == 0)
                 {
@@ -367,6 +373,11 @@ internal sealed partial class PlpgsqlReader
             // The parser takes t%ROWTYPE and t.a%TYPE for scalars.
             var isRow = hasPercent && (tokens.IsWord(Next(Next(last)), "rowtype") || UsesFieldsOf(name));
             last = hasPercent ? Next(Next(last)) : last;
+            if (hasPercent && !tokens.IsWord(last, "type") && !tokens.IsWord(last, "rowtype"))
+            {
+                return;
+            }
+
             var hasModifier = !hasPercent && tokens.IsSymbol(Next(last), "(");
             last = hasModifier ? ClosingParenthesis(Next(last)) : last;
             var beforeArray = last;
@@ -404,8 +415,9 @@ internal sealed partial class PlpgsqlReader
             var depth = 0;
             for (var index = Next(last); index < count; index = Next(index))
             {
-                if (depth == 0 && (tokens.IsSymbol(index, ";") || tokens.IsSymbol(index, ":=") || tokens.IsSymbol(index, "=")
-                    || tokens.IsWord(index, "default") || tokens.IsWord(index, "not") || tokens.IsWord(index, "collate")))
+                if (tokens.IsSymbol(index, ";")
+                    || (depth == 0 && (tokens.IsSymbol(index, ":=") || tokens.IsSymbol(index, "=")
+                        || tokens.IsWord(index, "default") || tokens.IsWord(index, "not") || tokens.IsWord(index, "collate"))))
                 {
                     break;
                 }
@@ -419,28 +431,30 @@ internal sealed partial class PlpgsqlReader
 
         TextSpan SpanOf(int first, int last) => TextSpan.FromBounds(tokens[first].Span.Start, tokens[last].Span.End);
 
+        // Where the parenthesis is not closed, there is no type to replace: the parser refuses the declaration.
         int ClosingParenthesis(int open)
         {
             var index = open;
             while (index < count && !tokens.IsSymbol(index, ")"))
             {
-                index = Next(index);
+                index = tokens.IsSymbol(index, ";") ? count : Next(index);
             }
 
             return index;
         }
 
-        // Reads "[]", "[4]" as many times as there are, "ARRAY" and "ARRAY[4]".
+        // Reads "[]", "[4]" as many times as there are, "ARRAY" and "ARRAY[4]". Anything else is not a type either.
         int SkipArray(int last)
         {
             last = tokens.IsWord(Next(last), "array") ? Next(last) : last;
             while (tokens.IsSymbol(Next(last), "["))
             {
-                do
+                var size = Next(Next(last));
+                last = size < count && tokens[size].Kind == SqlTokenKind.NumericLiteral ? Next(size) : size;
+                if (last < count && !tokens.IsSymbol(last, "]"))
                 {
-                    last = Next(last);
+                    return count;
                 }
-                while (last < count && !tokens.IsSymbol(last, "]"));
             }
 
             return last;

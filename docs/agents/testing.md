@@ -90,6 +90,12 @@ When one fails, add the smallest script that shows it as a [convergence case](co
 
 A usual run always tries the same cases, so that a build does not fail by chance. `PGDT_FUZZ=100` tries a hundred times more, which differ each time, and `PGDT_FUZZ_SEED=<seed>` tries again the one that a failure names.
 
+An attempt that takes two minutes never ends: the whole process stops and says its seed. `dotnet test` then fails, but shows "Passed!" for the tests before it, and not the seed. Run the program itself, as `corpus.yml` does:
+
+```sh
+PGDT_FUZZ=100 dotnet run --project tests/PGDT.Convergence.Tests -c Release -- -class PGDT.Convergence.Tests.FuzzTests
+```
+
 ## Interrupted deployments
 
 `DeploymentExecutorTests` cuts the connection, or stops the publish, at each step of a deployment: the database is then as before, and the message says so. `SharedDatabaseTests` deploys a shell and its plugins in every order.

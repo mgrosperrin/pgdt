@@ -61,7 +61,7 @@ public sealed class FuzzTests
                 }
             }
         });
-        valid.Should().BePositive();
+        (valid > 0 || Fuzz.IsReplay).Should().BeTrue("the damage must leave some projects valid");
         TestContext.Current.TestOutputHelper?.WriteLine($"{valid} projects were still valid");
     }
 
@@ -90,6 +90,27 @@ public sealed class FuzzTests
 
             ProductAssemblies.Render(diagnostics.ToImmutable()).Should().NotBeNull();
         });
+    }
+
+    [Theory]
+    [InlineData("CREATE TABLE t (id int) INHERITS (t);")]
+    [InlineData("CREATE TABLE t (id int) INHERITS (b); CREATE TABLE b () INHERITS (t);")]
+    [InlineData("CREATE TABLE t (id int) INHERITS (b); CREATE TABLE b (id int) INHERITS (c); CREATE TABLE c (id int) INHERITS (t);")]
+    [InlineData("CREATE TABLE t (LIKE b); CREATE TABLE b (id int) INHERITS (t);")]
+    [InlineData("CREATE TABLE t PARTITION OF b DEFAULT PARTITION BY LIST (id); CREATE TABLE b PARTITION OF t DEFAULT PARTITION BY LIST (id);")]
+    public void A_table_cannot_have_its_own_columns(string script)
+    {
+        var result = ProjectCompilation.Create(ElementKinds.All, new()).WithAddedFile("a.sql", SourceText.From(script)).GetResult(TestContext.Current.CancellationToken);
+
+        result.Diagnostics.Should().Contain(diagnostic => diagnostic.Descriptor.Code == "PGDT2021");
+        foreach (var column in result.Model.Elements.SelectMany(table => table.Children))
+        {
+            var origins = new HashSet<ElementId>();
+            for (var origin = column.ImpliedBy; origin is not null; origin = result.Model.Find(origin)?.ImpliedBy)
+            {
+                origins.Add(origin).Should().BeTrue("a circle never ends");
+            }
+        }
     }
 
     [Theory]

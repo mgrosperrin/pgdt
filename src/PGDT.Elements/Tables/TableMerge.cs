@@ -61,6 +61,12 @@ internal sealed class TableMerge(ElementBuilder table, ExpansionContext context)
             return null;
         }
 
+        if (!found.Get(TableKind.ParentNames).IsEmpty)
+        {
+            // It waits for this table: PGDT2021 says so. No column can come from itself, even through others.
+            return null;
+        }
+
         var isPartitioned = found.Get(TableKind.PartitionStrategy) is not null;
         if (_isPartition && !isPartitioned)
         {

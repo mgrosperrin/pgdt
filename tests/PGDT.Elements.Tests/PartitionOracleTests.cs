@@ -93,6 +93,7 @@ public class PartitionOracleTests(PostgresFixture postgres)
         (Base + "CREATE TABLE s (b text DEFAULT 'z'); CREATE TABLE u () INHERITS (t, s)", "PGDT2055", PostgresErrorCodes.InvalidColumnDefinition),
         (Base + "CREATE TABLE u (CONSTRAINT c CHECK (a > 5)) INHERITS (t)", "PGDT2057", PostgresErrorCodes.DuplicateObject),
         ("CREATE TABLE t (x int CONSTRAINT c CHECK (x > 0)); CREATE TABLE s (x int CONSTRAINT c CHECK (x > 1)); CREATE TABLE u () INHERITS (t, s)", "PGDT2057", PostgresErrorCodes.DuplicateObject),
+        ("CREATE TABLE u (a int) INHERITS (u)", "PGDT2021", PostgresErrorCodes.UndefinedTable),
         (Base + "CREATE TABLE u () INHERITS (t, t)", "PGDT2066", PostgresErrorCodes.DuplicateTable),
         ("CREATE TABLE p (a int PRIMARY KEY) PARTITION BY RANGE (a); CREATE TABLE p1 PARTITION OF p (PRIMARY KEY (a)) DEFAULT", "PGDT1028", PostgresErrorCodes.InvalidTableDefinition),
         ("CREATE TABLE p (a int, b int GENERATED ALWAYS AS (a * 2) STORED) PARTITION BY RANGE (b)", "PGDT1046", PostgresErrorCodes.InvalidObjectDefinition),
