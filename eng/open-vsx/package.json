@@ -1,0 +1,9 @@
+{
+  "name": "pgdt-open-vsx",
+  "description": "The program that publishes the extension of VS Code in Open VSX, with a lock file: it runs beside the token of the publisher.",
+  "private": true,
+  "license": "MIT",
+  "devDependencies": {
+    "ovsx": "1.5.0"
+  }
+}

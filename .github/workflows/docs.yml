@@ -1,0 +1,64 @@
+name: Documentation
+
+on:
+  pull_request:
+    paths: ['docs/user/**', 'docs/site/**', 'eng/site.mjs', '.config/dotnet-tools.json', '.github/workflows/docs.yml']
+  push:
+    branches: [main]
+    paths: ['docs/user/**', 'docs/site/**', 'eng/site.mjs', '.config/dotnet-tools.json', '.github/workflows/docs.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: docs-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+
+jobs:
+  site:
+    name: Documentation site
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      publish: ${{ steps.what.outputs.publish }}
+    steps:
+      - uses: actions/checkout@v5
+      # Between two releases, the pages name a version that nobody can install. By hand, it is always published.
+      - id: what
+        run: |
+          if [ "$GITHUB_REF" != refs/heads/main ] || [ "$GITHUB_EVENT_NAME" = pull_request ]; then publish=false
+          elif [ "$GITHUB_EVENT_NAME" = workflow_dispatch ] || ! grep -q '<Version>.*-.*</Version>' Directory.Build.props; then publish=true
+          else publish=false; fi
+          echo "publish=$publish" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-dotnet@v5
+        with:
+          global-json-file: global.json
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - run: node eng/site.mjs
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: artifacts/site
+
+  # The owner turns GitHub Pages on, then sets the variable: see docs/agents/release.md.
+  deploy:
+    name: Publish the site
+    needs: site
+    if: ${{ needs.site.outputs.publish == 'true' && vars.PGDT_PAGES == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

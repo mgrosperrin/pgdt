@@ -40,4 +40,5 @@ Read `docs/plan/00-overview.md` before starting any numbered step `docs/plan/NN-
 - `docs/agents/extension-points.md`: how to add an element kind, a Diagnostic, an option or a Message.
 - `docs/agents/import.md`: how scripts are written from a Model, and how an update changes a project. Read it before changing `PGDT.Import`, and when an import test fails for a new element kind.
 - `docs/agents/ci-integrations.md`: the GitHub Actions (`actions/`) and the Azure Pipelines tasks (`integrations/`), how to test and bundle them. Read it before changing them, or a part of the command line that they use.
+- `docs/agents/release.md`: versions, what a release publishes and how to cut one. Read it before changing a version or `eng/release.sh`.
 - `docs/agents/localization.md`: how to write text that users see, and the pseudo-locale. Read it before adding a Message.

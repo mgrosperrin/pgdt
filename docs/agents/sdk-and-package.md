@@ -74,7 +74,7 @@ The target `PgdtResolveReferences` returns the packages that a project reference
    </configuration>
    ```
 
-3. Run `dotnet new install /path/to/pgdt/artifacts/local-feed/PGDT.Templates.0.1.0-dev.nupkg`, then `dotnet new pgdt-project -n Shop` and `dotnet build Shop`.
+3. Run `dotnet new install /path/to/pgdt/artifacts/local-feed/PGDT.Templates.<version>.nupkg`, then `dotnet new pgdt-project -n Shop` and `dotnet build Shop`.
 
 If a change has no effect, an MSBuild process still has the previous version: `dotnet build-server shutdown`, or set `MSBUILDDISABLENODEREUSE=1`. The tests do this, and use a NuGet cache of their own.
 

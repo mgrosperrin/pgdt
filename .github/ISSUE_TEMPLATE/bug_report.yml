@@ -18,6 +18,13 @@ body:
     validations:
       required: true
   - type: dropdown
+    id: component
+    attributes:
+      label: Where
+      options: [Build of a project, Command line, VS Code, Visual Studio, GitHub Actions, Azure Pipelines, Documentation]
+    validations:
+      required: true
+  - type: dropdown
     id: postgres
     attributes:
       label: PostgreSQL version

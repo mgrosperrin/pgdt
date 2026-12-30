@@ -1,0 +1,6 @@
+{
+  "$schema": "https://raw.githubusercontent.com/mgrosperrin/pgdt/main/docs/schemas/publish-profile.schema.json",
+  "connection": "SHOP_PRODUCTION",
+  "lockTimeout": 5,
+  "onUnverifiable": "fail"
+}

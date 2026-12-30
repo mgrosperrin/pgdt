@@ -1,12 +1,19 @@
 # Limitations
 
-What PGDT does not handle. This page grows with each feature.
+What PGDT does not handle, and what it cannot tell. The page of each object says more about its own syntax. PGDT is built to say what it does not know:
+
+| When | What PGDT does |
+|---|---|
+| A project has a statement that PGDT does not support | An error in the build: [PGDT1016](diagnostics/PGDT1016.md), or a code about the clause |
+| A database has an object that PGDT does not support | It says so ([PGDT0014](diagnostics/PGDT0014.md)) and never changes it |
+| PGDT cannot tell whether two expressions are the same | The difference is *unverifiable* ([PGDT5001](diagnostics/PGDT5001.md)): neither equal nor different |
+| A function in `plpgsql` is too complex to analyse | Nothing is reported about its body |
 
 ## Objects
 
 Projects can contain [schemas and extensions](objects/schemas-extensions.md), [types and domains](objects/types.md), [collations](objects/collations.md), [sequences](objects/sequences.md) and [tables](objects/tables.md) with their [constraints](objects/constraints.md), [indexes](objects/indexes.md) and [partitions](objects/partitioning.md), [views](objects/views.md), [extended statistics](objects/statistics.md), [functions and procedures](objects/routines.md), [aggregates](objects/aggregates.md), [triggers](objects/triggers.md) and [event triggers](objects/event-triggers.md), with their [owners, privileges and policies](objects/security.md).
 
-These objects are not supported yet. A statement about one of them in a project is an error ([PGDT1016](diagnostics/PGDT1016.md)). When a database has some, PGDT says so ([PGDT0014](diagnostics/PGDT0014.md)) and leaves them alone:
+These objects are not supported yet:
 
 - operators, operator classes and operator families, and casts;
 - foreign-data wrappers, servers, user mappings and foreign tables;
@@ -64,6 +71,12 @@ PGDT finds most errors of a project, but only PostgreSQL finds them all. A build
 - Creating an index again loses what [PGDT does not read](objects/indexes.md#not-supported-yet), such as `CLUSTER`.
 - With a type of an extension that has its own operators, such as `citext`, `IS DISTINCT FROM`, `NULLIF` and `CASE a WHEN b` have no place for the schema of an operator. PGDT refuses them with [PGDT2030](diagnostics/PGDT2030.md), which says how to write them.
 - Some functions of extensions look for others with the search path, and a deployment has an empty one: in an expression, `earth_distance` and `earth_box` of `earthdistance` can fail with PostgreSQL 15, and `unaccent('unaccent', text)` needs the schema in the name of its dictionary, such as `'public.unaccent'`.
+
+## Tools
+
+- The extension for Visual Studio does not exist yet. A `.pgproj` builds in Visual Studio with `dotnet build` in its terminal.
+- The [VS Code extension](ide/vscode.md) needs a trusted workspace on a disk: it does not run in a browser.
+- The texts are in English only.
 
 ## SQL syntax
 

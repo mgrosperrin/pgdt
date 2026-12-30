@@ -273,11 +273,11 @@ One line per step; the agent of a step edits only its own row.
 | 22 | in review | |
 | 23 | in review | |
 | 24 | in review | |
-| 25 | not started | |
+| 25 | in review | |
 | 26 | not started | |
 | 27 | not started | |
 | 28 | not started | |
 | 29 | in review | |
 | 30 | in review | |
-| 31 | not started | |
+| 31 | in review | the version is in the repository and not made from Git (ADR 0022) |
 | 32 | not started | |

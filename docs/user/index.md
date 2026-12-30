@@ -1,8 +1,11 @@
 # PGDT user documentation
 
-PGDT is in early development: no version is released yet. The pages below are added as each feature lands.
+PGDT is in early development: no version is released yet.
 
-- **[Getting started](getting-started.md)**: create a project, build it, and see what the package has
+- **[Getting started](getting-started.md)**: create a project, publish it to a database, and change it
+- **[Start from an existing database](guides/existing-database.md)**
+- **[Questions that people ask](faq.md)**
+- **[Samples](../../samples/README.md)**
 - **[Concepts](concepts.md)**: model, elements, diagnostics
 - **Guides**: tasks such as importing a database, publishing from CI, or sharing a package
   - [Writing definition scripts](guides/writing-definition-scripts.md)

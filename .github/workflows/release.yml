@@ -1,0 +1,237 @@
+# Makes everything that a release publishes, and looks at it. docs/agents/release.md says how to cut a release.
+# By hand, or without the variable PGDT_PUBLISH of the repository, it stops there: the result is in the artifact "release".
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  checks: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+env:
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+
+jobs:
+  build:
+    name: Build
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    outputs:
+      publish: ${{ steps.what.outputs.publish }}
+      final: ${{ steps.what.outputs.final }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      # A tag can be on any commit: only one of main whose tests passed becomes a release.
+      - name: Check the commit of the tag
+        if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git merge-base --is-ancestor "$GITHUB_SHA" origin/main || { echo "::error::This commit is not on main"; exit 1; }
+          gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/check-runs?check_name=CI" --jq '.check_runs[] | select(.app.slug == "github-actions") | .conclusion' | grep -qx success \
+            || { echo "::error::The CI did not pass on this commit"; exit 1; }
+      - uses: actions/setup-dotnet@v5
+        with:
+          global-json-file: global.json
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - id: what
+        env:
+          PUBLISH: ${{ vars.PGDT_PUBLISH }}
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = push ] && [ "$PUBLISH" = true ]; then echo publish=true; else echo publish=false; fi >> "$GITHUB_OUTPUT"
+          case "$GITHUB_REF_NAME" in *-*) echo final=false ;; *) echo final=true ;; esac >> "$GITHUB_OUTPUT"
+      - run: npm ci
+        working-directory: extensions/vscode
+      - run: npm ci
+        working-directory: integrations/azure-pipelines
+      - run: eng/release.sh
+        env:
+          TAG: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release
+          path: artifacts/release
+          compression-level: 0
+
+  smoke:
+    name: Try ${{ matrix.runtime }}
+    needs: build
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    strategy:
+      matrix:
+        include:
+          - { runtime: win-x64, os: windows-latest }
+          - { runtime: win-arm64, os: windows-11-arm }
+          - { runtime: linux-x64, os: ubuntu-latest }
+          - { runtime: linux-arm64, os: ubuntu-24.04-arm }
+          - { runtime: linux-musl-x64, os: ubuntu-latest }
+          - { runtime: osx-x64, os: macos-15-intel }
+          - { runtime: osx-arm64, os: macos-latest }
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v5
+        with:
+          name: release
+          path: release
+      - run: |
+          mkdir pgdt server
+          tar -xzf release/programs/pgdt-${{ matrix.runtime }}.tar.gz -C pgdt
+          tar -xzf release/programs/pgdt-language-server-${{ matrix.runtime }}.tar.gz -C server
+      - if: matrix.runtime != 'linux-musl-x64'
+        run: eng/smoke.sh pgdt/pgdt server/pgdt-language-server
+      - if: matrix.runtime == 'linux-musl-x64'
+        run: docker run --rm -v "$PWD:/work:ro" mcr.microsoft.com/dotnet/runtime-deps:11.0-alpine /work/eng/smoke.sh /work/pgdt/pgdt /work/server/pgdt-language-server
+
+  tool:
+    name: Try the .NET tool
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-dotnet@v5
+        with:
+          global-json-file: global.json
+      - uses: actions/download-artifact@v5
+        with:
+          name: release
+          path: release
+      - run: dotnet tool install PGDT.Tool --tool-path tool --prerelease --source release/nuget
+      - run: eng/smoke.sh tool/pgdt
+
+  # From here, nothing can be taken back. The environment "release" has the secrets and the people who approve.
+  publish:
+    name: Publish
+    needs: [build, smoke, tool]
+    if: needs.build.outputs.publish == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: release
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    env:
+      FINAL: ${{ needs.build.outputs.final }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      # Before the first thing that stays: a version of nuget.org cannot be published twice.
+      - name: Check that everything can be published
+        env:
+          NUGET_USER: ${{ vars.NUGET_USER }}
+          VSCE_PAT: ${{ secrets.VSCE_PAT }}
+          OVSX_PAT: ${{ secrets.OVSX_PAT }}
+          AZURE_DEVOPS_EXT_PAT: ${{ secrets.AZURE_DEVOPS_EXT_PAT }}
+        run: |
+          missing=()
+          for name in NUGET_USER $([ "$FINAL" = true ] && echo VSCE_PAT OVSX_PAT AZURE_DEVOPS_EXT_PAT); do [ -n "${!name}" ] || missing+=("$name"); done
+          if [ "$FINAL" = true ] && grep -qi '"publisher": *"publisher-to-choose"' extensions/vscode/package.json integrations/azure-pipelines/vss-extension.json; then missing+=("a publisher"); fi
+          [ ${#missing[@]} -eq 0 ] || { echo "::error::Missing: ${missing[*]}. See docs/agents/release.md"; exit 1; }
+      - uses: actions/setup-dotnet@v5
+        with:
+          global-json-file: global.json
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      # Without the secrets, and without the scripts of packages.
+      - run: npm ci --ignore-scripts
+        working-directory: extensions/vscode
+      - run: npm ci --ignore-scripts
+        working-directory: eng/open-vsx
+      - run: npm ci --ignore-scripts
+        working-directory: integrations/azure-pipelines
+      - uses: actions/download-artifact@v5
+        with:
+          name: release
+          path: artifacts/release
+      - name: Check what was built
+        run: |
+          mkdir assets && cp artifacts/release/{programs,vscode,azure-pipelines,sbom}/* artifacts/release/SHA256SUMS assets/
+          cd assets && sha256sum --check SHA256SUMS
+      - uses: actions/attest-build-provenance@v3
+        with:
+          subject-path: |
+            assets/*
+            artifacts/release/nuget/*.nupkg
+
+      # Everyone can still delete a draft: the steps that nobody can undo come after it.
+      - name: Draft the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" --clobber assets/*
+          else
+            gh release create "$GITHUB_REF_NAME" --draft --verify-tag --title "PGDT ${GITHUB_REF_NAME#v}" --notes-file artifacts/release/notes.md \
+              $([ "$FINAL" = true ] || echo --prerelease) assets/*
+          fi
+
+      - id: nuget
+        uses: NuGet/login@v1
+        with:
+          user: ${{ vars.NUGET_USER }}
+      - name: Publish the NuGet packages
+        env:
+          KEY: ${{ steps.nuget.outputs.NUGET_API_KEY }}
+        run: dotnet nuget push 'artifacts/release/nuget/*.nupkg' --source https://api.nuget.org/v3/index.json --api-key "$KEY" --skip-duplicate
+
+      # The marketplaces have no version such as 1.0.0-rc.1: only a final version goes there.
+      - name: Publish the extension of VS Code in its Marketplace
+        if: env.FINAL == 'true'
+        working-directory: extensions/vscode
+        env:
+          VSCE_PAT: ${{ secrets.VSCE_PAT }}
+        run: npx --no vsce -- publish --skip-duplicate --packagePath ../../artifacts/release/vscode/*.vsix
+      - name: Publish the extension of VS Code in Open VSX
+        if: env.FINAL == 'true'
+        working-directory: eng/open-vsx
+        env:
+          OVSX_PAT: ${{ secrets.OVSX_PAT }}
+        run: npx --no ovsx -- publish --skip-duplicate --packagePath ../../artifacts/release/vscode/*.vsix
+      # tfx refuses a version that is already there, and this job can run again.
+      - name: Publish the extension of Azure DevOps
+        if: env.FINAL == 'true'
+        working-directory: integrations/azure-pipelines
+        env:
+          TOKEN: ${{ secrets.AZURE_DEVOPS_EXT_PAT }}
+        run: |
+          publisher="$(node -p 'require("./vss-extension.json").publisher')"
+          if npx --no tfx -- extension show --publisher "$publisher" --extension-id pgdt --auth-type pat --token "$TOKEN" --json 2> /dev/null | grep -qE "\"version\": *\"${GITHUB_REF_NAME#v}\""; then
+            echo "This version is already there"
+          else
+            npx --no tfx -- extension publish --vsix ../../artifacts/release/azure-pipelines/*.vsix --no-prompt --auth-type pat --token "$TOKEN"
+          fi
+
+      - name: Publish the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release edit "$GITHUB_REF_NAME" --draft=false
+      # "uses: mgrosperrin/pgdt/actions/build@v1" follows this tag, which only goes forward.
+      - name: Move the tag of the major version
+        if: env.FINAL == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          major="${GITHUB_REF_NAME%%.*}"
+          last="$(gh api --paginate "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/$major." --jq '.[].ref | ltrimstr("refs/tags/") | select(contains("-") | not)' | sort -V | tail -1)"
+          if [ "$last" != "$GITHUB_REF_NAME" ]; then echo "$major stays on $last"; exit 0; fi
+          gh api -X PATCH "repos/$GITHUB_REPOSITORY/git/refs/tags/$major" -f sha="$GITHUB_SHA" -F force=true \
+            || gh api -X POST "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$major" -f sha="$GITHUB_SHA"

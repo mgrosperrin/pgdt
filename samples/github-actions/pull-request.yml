@@ -1,0 +1,22 @@
+name: Database
+on: pull_request
+permissions:
+  contents: read
+  pull-requests: write
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 11.0.x
+      - id: build
+        uses: mgrosperrin/pgdt/actions/build@v1
+        with:
+          project: Shop/Shop.pgproj
+      - uses: mgrosperrin/pgdt/actions/report@v1
+        with:
+          package: ${{ steps.build.outputs.package }}
+          connection: ${{ secrets.TEST_CONNECTION }}
+          comment: true

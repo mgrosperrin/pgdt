@@ -1,0 +1,13 @@
+{
+  "formatVersion": 1,
+  "operations": [
+    {
+      "id": "019b8f3e-6c1a-7d52-9a53-0f0a7c1b2d3e",
+      "time": "2026-05-04T09:30:00Z",
+      "operation": "rename",
+      "kind": "table",
+      "from": "hr.staff",
+      "to": "hr.employees"
+    }
+  ]
+}

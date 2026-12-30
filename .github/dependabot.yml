@@ -33,6 +33,11 @@ updates:
         patterns: ['*']
 
   - package-ecosystem: npm
+    directory: /eng/open-vsx
+    schedule:
+      interval: monthly
+
+  - package-ecosystem: npm
     directory: /extensions/vscode
     schedule:
       interval: monthly
