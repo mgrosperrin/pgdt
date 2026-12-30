@@ -16,7 +16,7 @@
 
   <ItemGroup Label="MSBuild tasks">
     <!-- The oldest MSBuild that can load the tasks: Visual Studio 2022 17.14. -->
-    <PackageVersion Include="Microsoft.Build.Utilities.Core" Version="17.14.28" />
+    <PackageVersion Include="Microsoft.Build.Utilities.Core" Version="18.13.1" />
   </ItemGroup>
 
   <ItemGroup Label="Product">
