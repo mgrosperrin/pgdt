@@ -1,0 +1,66 @@
+{
+  "manifestVersion": 1,
+  "id": "pgdt",
+  "publisher": "PUBLISHER-TO-CHOOSE",
+  "version": "",
+  "name": "PostgreSQL Data Tools",
+  "description": "Build a PostgreSQL database project, see what a deployment would change, and deploy it.",
+  "public": false,
+  "targets": [{ "id": "Microsoft.VisualStudio.Services" }],
+  "categories": ["Azure Pipelines"],
+  "tags": ["PostgreSQL", "database", "deployment", "schema", "migration"],
+  "icons": { "default": "icon.png" },
+  "content": { "details": { "path": "overview.md" }, "license": { "path": "LICENSE" } },
+  "links": {
+    "getstarted": { "uri": "https://github.com/mgrosperrin/pgdt/blob/main/docs/user/guides/ci-azure-pipelines.md" },
+    "support": { "uri": "https://github.com/mgrosperrin/pgdt/issues" }
+  },
+  "repository": { "type": "git", "uri": "https://github.com/mgrosperrin/pgdt" },
+  "files": [],
+  "contributions": [
+    {
+      "id": "postgresql-connection",
+      "type": "ms.vss-endpoint.service-endpoint-type",
+      "targets": ["ms.vss-endpoint.endpoint-types"],
+      "properties": {
+        "name": "PgdtPostgreSql",
+        "displayName": "PostgreSQL (PGDT)",
+        "helpMarkDown": "[How to use it](https://github.com/mgrosperrin/pgdt/blob/main/docs/user/guides/ci-azure-pipelines.md)",
+        "url": { "displayName": "Server URL", "value": "https://www.postgresql.org/", "isVisible": "false" },
+        "inputDescriptors": [
+          { "id": "host", "name": "Server", "description": "Such as db.example.com.", "inputMode": "textbox", "validation": { "isRequired": true, "dataType": "string" } },
+          { "id": "port", "name": "Port", "description": "5432 without another one.", "inputMode": "textbox", "validation": { "isRequired": false, "dataType": "number" } },
+          { "id": "database", "name": "Database", "description": "", "inputMode": "textbox", "validation": { "isRequired": true, "dataType": "string" } },
+          {
+            "id": "sslMode",
+            "name": "SSL mode",
+            "description": "VerifyFull is the only one that checks that the server is the right one.",
+            "inputMode": "combo",
+            "values": {
+              "inputId": "sslMode",
+              "defaultValue": "VerifyFull",
+              "isLimitedToPossibleValues": true,
+              "possibleValues": [
+                { "value": "VerifyFull", "displayValue": "VerifyFull" },
+                { "value": "VerifyCA", "displayValue": "VerifyCA" },
+                { "value": "Require", "displayValue": "Require" },
+                { "value": "Prefer", "displayValue": "Prefer" },
+                { "value": "Disable", "displayValue": "Disable" }
+              ]
+            },
+            "validation": { "isRequired": false, "dataType": "string" }
+          }
+        ],
+        "authenticationSchemes": [
+          {
+            "type": "ms.vss-endpoint.endpoint-auth-scheme-basic",
+            "inputDescriptors": [
+              { "id": "username", "name": "User", "description": "The role that deploys.", "inputMode": "textbox", "validation": { "isRequired": true, "dataType": "string" } },
+              { "id": "password", "name": "Password", "description": "", "inputMode": "passwordbox", "isConfidential": true, "validation": { "isRequired": true, "dataType": "string" } }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

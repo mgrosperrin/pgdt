@@ -1,0 +1,17 @@
+# Checks the project, and says what it would change in the test database.
+trigger: none
+pool:
+  vmImage: ubuntu-latest
+steps:
+  - task: UseDotNet@2
+    inputs:
+      version: 11.0.x
+  - task: PgdtBuild@1
+    name: build
+    inputs:
+      project: Shop/Shop.pgproj
+  - task: PgdtReport@1
+    inputs:
+      package: $(build.package)
+      connection: service
+      serviceConnection: shop-test

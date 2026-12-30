@@ -1,9 +1,9 @@
-# Tests the actions of this repository, then uses them as a workflow does, with pgdt as it is here.
-name: Actions
+# Tests the GitHub Actions and the Azure Pipelines tasks, then uses the actions as a workflow does, with pgdt as it is here.
+name: CI integrations
 
 on:
   pull_request:
-    paths: ['actions/**', 'integrations/shared/**', 'src/**', 'Directory.*', 'global.json', '.github/workflows/actions.yml']
+    paths: ['actions/**', 'integrations/**', 'src/**', 'Directory.*', 'global.json', '.github/workflows/actions.yml']
   workflow_dispatch:
 
 permissions:
@@ -40,6 +40,28 @@ jobs:
             echo "::error::actions/dist is old. Run: cd actions && npm ci && npm run bundle"
             exit 1
           fi
+
+  azure-pipelines:
+    name: Azure Pipelines extension
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: integrations/azure-pipelines
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: integrations/azure-pipelines/package-lock.json
+      - run: npm ci
+      - run: npm test
+      - run: npm run package
+      - uses: actions/upload-artifact@v4
+        with:
+          name: azure-pipelines-extension
+          path: integrations/azure-pipelines/*.vsix
 
   end-to-end:
     name: Use the actions

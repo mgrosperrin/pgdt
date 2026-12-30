@@ -70,3 +70,9 @@ Two things are not caught, so look for them in review and in the English text of
 `action.yml` has no way to translate a description: they stay in English, and the guide says so. What the actions write themselves is in `actions/src/messages.json` and `integrations/shared/messages.json`: `text`, and a `comment` for the translator where a word must stay. A name between braces is a value. A test refuses a sentence in the sources, and a message that nothing uses.
 
 The output of `pgdt` goes to the log as it is. The actions choose no language: a user sets `PGDT_UI_LANGUAGE`.
+
+## Azure Pipelines
+
+`bundle.mjs` writes `task.json` and `Strings/resources.resjson/en-US/resources.resjson` from `tasks/*.json` and the two `messages.json`. A translation is a `resources.resjson` in the folder of its language, with the same keys. Azure DevOps chooses the one of the user for the labels, and the task library the one of the agent for the messages. Not tried yet, because there is no translation: check the labels in a real organization with the first one.
+
+The messages of `task.json` have `%s` and no names: a translation must keep the values in the order of the English text.

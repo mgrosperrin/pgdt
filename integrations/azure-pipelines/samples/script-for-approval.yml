@@ -1,0 +1,19 @@
+# Keeps the SQL script, for a team that runs it by hand.
+trigger: none
+pool:
+  vmImage: ubuntu-latest
+steps:
+  - task: UseDotNet@2
+    inputs:
+      version: 11.0.x
+  - task: PgdtBuild@1
+    name: build
+    inputs:
+      project: Shop/Shop.pgproj
+  - task: PgdtScript@1
+    inputs:
+      package: $(build.package)
+      connection: entra
+      azureSubscription: shop-azure
+      connectionString: Host=shop.postgres.database.azure.com;Database=shop;Username=shop-deployer
+      artifact: pgdt-script

@@ -1,0 +1,161 @@
+{
+  "id": "982efeec-2c51-4911-8a74-2cd32287ebd0",
+  "name": "PgdtPublish",
+  "friendlyName": "PGDT: publish",
+  "description": "Gives a PostgreSQL database the structure of a package",
+  "instanceNameFormat": "Publish $(package)",
+  "inputs": [
+    {
+      "name": "package",
+      "type": "filePath",
+      "label": "Package",
+      "required": true,
+      "helpMarkDown": "The package to deploy (.pgpac), or a project (.pgproj)."
+    },
+    {
+      "name": "connection",
+      "type": "pickList",
+      "label": "Connection",
+      "required": true,
+      "defaultValue": "service",
+      "options": {
+        "service": "Service connection",
+        "string": "Connection string",
+        "entra": "Microsoft Entra ID"
+      },
+      "helpMarkDown": "A connection of the type PostgreSQL has the server and the password. A connection string goes in a secret variable. With Microsoft Entra ID, nobody keeps a password."
+    },
+    {
+      "name": "serviceConnection",
+      "type": "connectedService:PgdtPostgreSql",
+      "label": "Service connection",
+      "required": true,
+      "helpMarkDown": "A service connection of the type PostgreSQL (PGDT).",
+      "visibleRule": "connection = service"
+    },
+    {
+      "name": "azureSubscription",
+      "type": "connectedService:AzureRM",
+      "label": "Azure connection",
+      "required": true,
+      "helpMarkDown": "A service connection of the type Azure Resource Manager. Its identity needs a role in the database, and no right in Azure.",
+      "visibleRule": "connection = entra"
+    },
+    {
+      "name": "connectionString",
+      "type": "string",
+      "label": "Connection string",
+      "required": true,
+      "helpMarkDown": "Such as Host=db.example.com;Database=shop;Username=deployer. Never write a password here: use a secret variable, such as $(ShopConnection).",
+      "visibleRule": "connection != service"
+    },
+    {
+      "name": "profile",
+      "type": "string",
+      "label": "Publish profile",
+      "required": false,
+      "helpMarkDown": "A JSON file with options and variables. The other inputs win over it."
+    },
+    {
+      "name": "variables",
+      "type": "multiLine",
+      "label": "Variables",
+      "required": false,
+      "helpMarkDown": "Values for the pre- and post-deployment scripts, one name=value on each line.",
+      "properties": {
+        "resizable": "true",
+        "rows": "3"
+      }
+    },
+    {
+      "name": "include",
+      "type": "multiLine",
+      "label": "Differences to include",
+      "required": false,
+      "helpMarkDown": "The ids of the only differences to deploy, one on each line.",
+      "properties": {
+        "resizable": "true",
+        "rows": "3"
+      }
+    },
+    {
+      "name": "exclude",
+      "type": "multiLine",
+      "label": "Differences to exclude",
+      "required": false,
+      "helpMarkDown": "The ids of the differences to leave out, one on each line.",
+      "properties": {
+        "resizable": "true",
+        "rows": "3"
+      }
+    },
+    {
+      "name": "selectionFile",
+      "type": "string",
+      "label": "Selection file",
+      "required": false,
+      "helpMarkDown": "A JSON file with the ids of the differences to include and to exclude."
+    },
+    {
+      "name": "allowDataLoss",
+      "type": "boolean",
+      "label": "Accept to destroy data",
+      "required": false,
+      "defaultValue": "false",
+      "helpMarkDown": "Otherwise, a deployment that would destroy data changes nothing."
+    },
+    {
+      "name": "options",
+      "type": "multiLine",
+      "label": "Other options",
+      "required": false,
+      "helpMarkDown": "Options of the command, one on each line, such as --ignore-owner.",
+      "properties": {
+        "resizable": "true",
+        "rows": "3"
+      }
+    },
+    {
+      "name": "dryRun",
+      "type": "boolean",
+      "label": "Only try",
+      "required": false,
+      "defaultValue": "false",
+      "helpMarkDown": "Runs everything, then cancels it."
+    },
+    {
+      "name": "lockTimeout",
+      "type": "string",
+      "label": "Wait for a lock",
+      "required": false,
+      "helpMarkDown": "How many seconds a statement can wait for a lock."
+    },
+    {
+      "name": "statementTimeout",
+      "type": "string",
+      "label": "Time of a statement",
+      "required": false,
+      "helpMarkDown": "How many seconds a statement can run."
+    },
+    {
+      "name": "commandTimeout",
+      "type": "string",
+      "label": "Time to wait",
+      "required": false,
+      "helpMarkDown": "How many seconds pgdt waits for a statement."
+    },
+    {
+      "name": "version",
+      "type": "string",
+      "label": "Version of pgdt",
+      "required": false,
+      "helpMarkDown": "Such as 1.2.0. Empty: the one that is there, or else the one of this task."
+    }
+  ],
+  "outputVariables": [
+    {
+      "name": "outcome",
+      "description": "published, tried, nothingToDo, blocked or failed."
+    }
+  ]
+}

@@ -25,7 +25,7 @@ Migration scripts say how a database changed, not what it should be. With PGDT t
 | Visual Studio 2026 extension | planned |
 | VS Code extension | planned |
 | [GitHub Actions](docs/user/guides/ci-github-actions.md) | available |
-| Azure Pipelines tasks | planned |
+| [Azure Pipelines tasks](docs/user/guides/ci-azure-pipelines.md) | available |
 
 PostgreSQL 15 to 19 will be supported.
 
