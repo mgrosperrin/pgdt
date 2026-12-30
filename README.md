@@ -22,7 +22,7 @@ Migration scripts say how a database changed, not what it should be. With PGDT t
 | Deployment of a part of the differences | available |
 | Packages shared through NuGet, for an application shell and its plugins | available |
 | [Import of an existing database into a project](docs/user/guides/importing.md), and update of a project from a database | available |
-| [Visual Studio 2026 extension](docs/user/ide/visual-studio.md) | projects, templates and builds; editor help and comparison are planned |
+| [Visual Studio 2026 extension](docs/user/ide/visual-studio.md) | available |
 | [VS Code extension](docs/user/ide/vscode.md) | available |
 | [GitHub Actions](docs/user/guides/ci-github-actions.md) | available |
 | [Azure Pipelines tasks](docs/user/guides/ci-azure-pipelines.md) | available |
@@ -38,6 +38,7 @@ Nothing is published yet. This is what each release will have:
 | Create and build projects | `dotnet new install PGDT.Templates`, with the .NET 11 SDK. `PGDT.Sdk` comes with the project |
 | Compare and deploy | `dotnet tool install --global PGDT.Tool`, or [a program without .NET](docs/user/guides/installing.md#without-net) |
 | Edit in VS Code | The extension [PGDT](docs/user/ide/vscode.md), in the Marketplace and in Open VSX |
+| Edit in Visual Studio 2026 | The extension [PGDT](docs/user/ide/visual-studio.md), in the Marketplace |
 | Build and deploy with GitHub | [`mgrosperrin/pgdt/actions/...@v1`](docs/user/guides/ci-github-actions.md) |
 | Build and deploy with Azure DevOps | The extension of the [Azure Pipelines tasks](docs/user/guides/ci-azure-pipelines.md) |
 
@@ -45,10 +46,9 @@ To try PGDT before, [build it](CONTRIBUTING.md).
 
 ## Roadmap
 
-1. The extension for Visual Studio 2026.
-2. The first release.
-3. [What projects cannot contain yet](docs/user/limitations.md#objects), such as operators, foreign tables and publications, and the syntax that is new in PostgreSQL 19.
-4. Translations.
+1. The first release.
+2. [What projects cannot contain yet](docs/user/limitations.md#objects), such as operators, foreign tables and publications, and the syntax that is new in PostgreSQL 19.
+3. Translations.
 
 ## Learn more
 

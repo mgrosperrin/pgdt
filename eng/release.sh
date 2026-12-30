@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Usage: eng/release.sh [<runtime identifier>...]   (without one, all of them)
 # Makes everything that a release publishes in artifacts/release, and looks at what is in it. It publishes nothing.
+# The extension of Visual Studio needs Windows: eng/release-visual-studio.sh makes it afterwards.
 # Before it: npm ci in extensions/vscode and integrations/azure-pipelines. TAG is the tag of the release, such as v1.2.0.
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
