@@ -34,5 +34,6 @@ public interface ISqlParser
     /// expression, a type name, or a part of a query that is SQL on its own.
     /// </summary>
     /// <exception cref="ArgumentException">The node cannot be written as SQL on its own.</exception>
+    /// <exception cref="TooComplexStatementException">The node has too many levels.</exception>
     string Deparse(IMessage node);
 }

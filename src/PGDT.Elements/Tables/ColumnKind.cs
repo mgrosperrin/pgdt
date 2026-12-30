@@ -538,9 +538,9 @@ public sealed class ColumnKind : IElementKind, IStatementBinder, IReferenceResol
         }
 
         // The length counts for nothing in the casts.
-        var types = previous.Children.Where(child => child.Id.Kind == KindId).ToDictionary(column => column.Id, column => TypeOf(column, context.Target));
-        return SqlTree.Parse(expression)?.Columns().Select(column => table.Children.FirstOrDefault(child => child.Id.Equals(IdOf(table.Id.Name, column.Name)))).OfType<Element>()
-            .Any(column => types.TryGetValue(column.Id, out var type) && type != TypeOf(column, context.Source)) == true;
+        return SqlTree.Parse(expression)?.Columns().Select(column => IdOf(table.Id.Name, column.Name)).Distinct().Any(id =>
+            table.Children.FirstOrDefault(child => child.Id.Equals(id)) is { } column && previous.Children.FirstOrDefault(child => child.Id.Equals(id)) is { } old
+            && TypeOf(old, context.Target) != TypeOf(column, context.Source)) == true;
 
         static string TypeOf(Element column, Model model)
         {

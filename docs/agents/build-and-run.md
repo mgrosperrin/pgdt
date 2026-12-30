@@ -42,7 +42,8 @@
 | `dist.yml` | Only by hand or from a release: the .NET tool and the programs without .NET, tried on each platform. It publishes nothing |
 | `docs.yml` | The documentation site. It publishes the one of a released version, or of `main` when someone runs it by hand, if the variable `PGDT_PAGES` is `true` |
 | `release.yml` | Every artifact of a release: see [release](release.md) |
-| `codeql.yml` | Code scanning, skipped while the repository is private |
+| `corpus.yml` | Every month, or by hand: the [real databases](testing.md#real-databases) on each version of PostgreSQL, in three cultures, and many more [fuzz](testing.md#fuzz) cases |
+| `codeql.yml` | Code scanning |
 
 ## Documentation site
 

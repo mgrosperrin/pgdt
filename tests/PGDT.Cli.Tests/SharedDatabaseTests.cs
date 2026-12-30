@@ -1,4 +1,5 @@
 using System.Text.Json;
+using PGDT.Core.Modeling;
 using PGDT.Package;
 
 namespace PGDT.Cli.Tests;
@@ -152,6 +153,89 @@ public sealed class SharedDatabaseTests(PostgresFixture postgres) : IDisposable
             problems.Should().NotContain("error").And.NotContain("PGDT4016").And.NotContain("PGDT4017");
             return text;
         }
+    }
+
+    [Theory, PostgresVersionData, IntegrationTest]
+    public async Task Every_order_gives_the_same_database(int version)
+    {
+        const string shell = """
+            CREATE SCHEMA shell;
+            CREATE TABLE shell.users (id integer PRIMARY KEY, name text NOT NULL, note text);
+            CREATE FUNCTION shell.name_of(person integer) RETURNS text LANGUAGE sql STABLE AS 'SELECT name FROM shell.users WHERE id = person';
+            """;
+        string[] names = ["Billing", "Planning", "Stock"];
+        var states = new HashSet<string>();
+        foreach (var order in Orders(names))
+        {
+            await using var database = await postgres.CreateDatabaseAsync(version, cancellationToken: Token);
+            BuildAll(0, 0, 0, 0);
+            Deploy(["Shell", .. order]);
+            await database.ExecuteAsync("INSERT INTO shell.users VALUES (1, 'Ann', 'kept')", Token);
+            foreach (var name in names)
+            {
+                await database.ExecuteAsync($"INSERT INTO {name}.items (owner, value) VALUES (1, 12)", Token);
+            }
+
+            // Each package gets a new version, alone, and all of them are deployed again.
+            BuildAll(1, 0, 0, 0);
+            Deploy(["Shell", .. order.Reverse()]);
+            BuildAll(1, 1, 0, 0);
+            Deploy([order[1], "Shell", order[2], order[0]]);
+            BuildAll(1, 1, 1, 0);
+            Deploy([.. order, "Shell"]);
+            BuildAll(1, 1, 1, 1);
+            Deploy([order[2], order[0], "Shell", order[1]]);
+
+            // A plugin goes away. The others and the shell stay as they are.
+            Build("Nothing", "");
+            var (code, _, error) = Run("publish", "--source=Nothing.pgpac", "--target", database.ConnectionString, "--drop-objects-not-in-source", "--include-schemas=planning", "--block-on-possible-data-loss=false");
+            code.Should().Be(ExitCode.Success, error);
+            IsDeployed(["Shell", "Billing", "Stock"]);
+            (await database.ScalarAsync<string>("SELECT concat_ws(',', u.name, u.note, b.value, s.value, to_regnamespace('planning')) FROM shell.users u JOIN billing.items b ON b.owner = u.id JOIN stock.items s ON s.owner = u.id", Token)).Should().Be("Ann,kept,12,12");
+            Run("extract", "--connection", database.ConnectionString, "--output-file=state.pgpac").Code.Should().Be(ExitCode.Success);
+            await using var state = File.OpenRead(Path.Combine(_directory, "state.pgpac"));
+            using var package = PackageReader.Open(state);
+            states.Add(System.Text.Encoding.UTF8.GetString(ModelJson.Serialize(package.ReadModel())));
+
+            void Deploy(string[] all)
+            {
+                foreach (var name in all)
+                {
+                    var (result, _, problems) = Run("publish", $"--source={name}.pgpac", "--target", database.ConnectionString);
+                    (result, problems).Should().Be((ExitCode.Success, ""), "{0} must follow {1}", name, string.Join(", ", all));
+                }
+
+                IsDeployed(all);
+            }
+
+            void IsDeployed(string[] all)
+            {
+                foreach (var name in all)
+                {
+                    Run("compare", $"--source={name}.pgpac", "--target", database.ConnectionString, "--include-schemas", name.ToLowerInvariant(), "--fail-on-diff").Should().Match<(ExitCode Code, string Output, string Error)>(run => run.Code == ExitCode.Success);
+                }
+            }
+        }
+
+        states.Should().ContainSingle("the order does not matter");
+
+        void BuildAll(params int[] versions)
+        {
+            Offer("Shell", versions[0] == 0 ? shell : shell.Replace("note text", "note text DEFAULT '-', email text", StringComparison.Ordinal) + "CREATE INDEX users_email ON shell.users (email); CREATE VIEW shell.people AS SELECT id, name FROM shell.users;", version: $"{versions[0] + 1}.0.0");
+            foreach (var (name, change) in names.Zip(versions[1..]))
+            {
+                var schema = name.ToLowerInvariant();
+                var (column, view) = change == 0 ? ("value integer NOT NULL", "value") : ("value bigint NOT NULL, added date DEFAULT current_date", "value, added");
+                Build(name, $"""
+                    CREATE SCHEMA {schema};
+                    CREATE TABLE {schema}.items (id integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY, owner integer NOT NULL REFERENCES shell.users, {column});
+                    CREATE VIEW {schema}.named AS SELECT id, shell.name_of(owner) AS name, {view} FROM {schema}.items;
+                    """, "Shell");
+            }
+        }
+
+        static IEnumerable<string[]> Orders(string[] names) =>
+            names.Length < 2 ? [names] : names.SelectMany(first => Orders([.. names.Where(name => name != first)]).Select(rest => (string[])[first, .. rest]));
     }
 
     [Theory, PostgresVersionData, IntegrationTest]

@@ -224,6 +224,20 @@ public class ParseScriptTests
     }
 
     [Fact]
+    public void Deparse_says_when_a_tree_is_too_deep()
+    {
+        var root = new Node { AConst = new() { Boolval = new() { Boolval = true } } };
+        for (var depth = 0; depth < 20_000; depth++)
+        {
+            root = new() { BoolExpr = new() { Boolop = BoolExprType.NotExpr, Args = { root } } };
+        }
+
+        var deparse = () => Sql.Deparse(new SelectStmt { TargetList = { new Node { ResTarget = new() { Val = root } } }, LimitOption = LimitOption.Default, Op = SetOperation.SetopNone });
+
+        deparse.Should().Throw<TooComplexStatementException>();
+    }
+
+    [Fact]
     public void Deparse_refuses_a_body_it_would_write_wrong()
     {
         var deparse = () => Sql.Deparse(Parse("CREATE FUNCTION f() RETURNS text LANGUAGE x AS 'a$'").Statements[0].Statement);

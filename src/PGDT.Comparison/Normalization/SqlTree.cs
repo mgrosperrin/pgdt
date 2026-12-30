@@ -1,4 +1,5 @@
 using System.Collections;
+using System.Collections.Concurrent;
 using System.Collections.Frozen;
 using System.Collections.Immutable;
 using System.Globalization;
@@ -9,7 +10,6 @@ using Google.Protobuf;
 using PGDT.Catalogs;
 using PGDT.Core.Modeling;
 using PGDT.Parsing;
-using PGDT.Text;
 using PgSqlParser;
 
 namespace PGDT.Comparison.Normalization;
@@ -118,10 +118,35 @@ public sealed partial record SqlTree(string Label, string? Value, ImmutableArray
     /// <summary>For tests and debugging.</summary>
     public override string ToString() => Label + (Value is null ? "" : $":{Value}") + (Children.IsEmpty ? "" : $"({string.Join(", ", Children)})");
 
+    private static readonly ConcurrentDictionary<string, IMessage?> Casts = new(StringComparer.Ordinal);
+
     /// <summary>The parse tree of an expression or a query, or <see langword="null"/> when the parser cannot read it.</summary>
     public static IMessage? ParseNode(string sql)
     {
         ArgumentNullException.ThrowIfNull(sql);
+        if (sql.StartsWith("NULL::", StringComparison.Ordinal))
+        {
+            // The name of a type. A project has thousands of columns and a few types, and the parser takes longer than
+            // all the rest. The callers can change what they get.
+            if (!Casts.TryGetValue(sql, out var cast))
+            {
+                // A language server lives for days, and sees each letter that someone types.
+                if (Casts.Count >= 10_000)
+                {
+                    Casts.Clear();
+                }
+
+                Casts[sql] = cast = Read(sql);
+            }
+
+            return cast is TypeCast known ? known.Clone() : cast is null ? null : Read(sql);
+        }
+
+        return Read(sql);
+    }
+
+    private static IMessage? Read(string sql)
+    {
         if (One(sql) is SelectStmt query)
         {
             return query;
@@ -134,9 +159,7 @@ public sealed partial record SqlTree(string Label, string? Value, ImmutableArray
         static IMessage? Single(string query) =>
             One(query) is SelectStmt { TargetList: [{ ResTarget: { Val: { } value, Name: "" } }], FromClause.Count: 0 } ? value.Unwrap() : null;
 
-        static IMessage? One(string text) => PostgresSqlParser.Instance.ParseScript(SourceText.From(text)) is { Errors.Count: 0, Statements: [var statement] }
-            ? statement.Statement
-            : null;
+        static IMessage? One(string text) => PostgresSqlParser.ParseStatement(text);
     }
 
     private static SqlTree Convert(IMessage node)
@@ -294,7 +317,8 @@ public sealed partial record SqlTree(string Label, string? Value, ImmutableArray
         {
             return Sort(JsonNode.Parse(json, documentOptions: new() { AllowDuplicateProperties = false }))?.ToJsonString() ?? "null";
         }
-        catch (JsonException)
+        // The second one for half of a character, such as "\ud800".
+        catch (Exception exception) when (exception is JsonException or InvalidOperationException)
         {
             return json;
         }

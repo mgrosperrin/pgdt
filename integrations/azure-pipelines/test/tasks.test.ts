@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process';
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -22,6 +22,8 @@ const names = readdirSync('tasks').map(file => file.replace('.json', ''));
 class Job {
   readonly folder = mkdtempSync(join(tmpdir(), 'pgdt task é '));
   readonly environment: Record<string, string> = {};
+  /** The words of the task become [words], so that a test sees those that are not in task.json. */
+  marksWords = false;
 
   constructor() {
     onTestFinished(() => rmSync(this.folder, { recursive: true, force: true }));
@@ -55,7 +57,16 @@ ${script}
     }
 
     const values = { ...Object.fromEntries(known.map(input => [input.name, input.defaultValue ?? ''])), ...inputs };
-    const child = spawn(process.execPath, [resolve('dist', name, 'index.js')], {
+    let folder = resolve('dist', name);
+    if (this.marksWords) {
+      cpSync(folder, folder = join(this.folder, name), { recursive: true });
+      for (const file of readdirSync(join(folder, 'Strings', 'resources.resjson'), { recursive: true, encoding: 'utf8' }).filter(file => file.endsWith('.resjson'))) {
+        const path = join(folder, 'Strings', 'resources.resjson', file);
+        writeFileSync(path, JSON.stringify(Object.fromEntries(Object.entries(read<Record<string, string>>(path)).map(([key, words]) => [key, `[${words}]`]))));
+      }
+    }
+
+    const child = spawn(process.execPath, [join(folder, 'index.js')], {
       cwd: join(this.folder, 'temp'),
       env: {
         ...this.environment,
@@ -307,4 +318,32 @@ test.each(readdirSync('samples'))('the sample %s uses inputs that exist', file =
     const input = /^\s+(\w+): /.exec(line)?.[1];
     expect(known === undefined || input === undefined || input === 'name' || known.has(input), line).toBe(true);
   }
+});
+
+const json = (value: object, more = '') => `if (option('--output-file')) fs.writeFileSync(option('--output-file'), ''); console.log(${JSON.stringify(JSON.stringify(value))}); ${more}`;
+const plan = { package: 'Shop.pgpac', connection: 'string', connectionString: 'Host=db;Password=secret' };
+const changes = (steps: number) => ({ summary: { steps, create: steps, alter: 0, replace: 0, rename: 0, drop: 0, dataLoss: 0 } });
+test.each([
+  ['PgdtPublish', json({ outcome: 'published', steps: 1 }), plan],
+  ['PgdtPublish', json({ outcome: 'nothingToDo', steps: 0 }), plan],
+  ['PgdtPublish', json({ outcome: 'blocked' }, 'process.exitCode = 3;'), plan],
+  ['PgdtPublish', json({ outcome: 'failed' }, 'process.exitCode = 4;'), plan],
+  ['PgdtPublish', json({}, 'process.exitCode = 9;'), plan],
+  ['PgdtPublish', '', { ...plan, variables: 'wrong' }],
+  ['PgdtPublish', '', { ...plan, connectionString: 'wrong' }],
+  ['PgdtPublish', '', { ...plan, connection: 'service', serviceConnection: 'none' }],
+  ['PgdtReport', json(changes(2)), { ...plan, failOnChanges: 'true' }],
+  ['PgdtReport', json(changes(0)), plan],
+  ['PgdtScript', json({ steps: 1, script: 'BEGIN;' }), { ...plan, outputFile: 'deploy.sql' }],
+  ['PgdtInstall', '', { version: 'wrong' }],
+] as [string, string, Record<string, string>][])('every word can be translated: %s, %s', async (name, program, inputs) => {
+  const job = new Job().program('pgdt', program);
+  job.marksWords = true;
+
+  const { log } = await job.run(name, inputs);
+
+  expect(log).toContain('[');
+  // Without the orders for the agent, which have the words of an error after them.
+  const others = log.replaceAll(/^##vso\[task\.(complete|logissue)[^\]]*\]/gm, '').replaceAll(/^##vso.*$/gm, '').replaceAll(/\[[^\]]*\]/g, '').split('\n').filter(line => /\p{L}/u.test(line));
+  expect(others).toEqual([]);
 });

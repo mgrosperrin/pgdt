@@ -265,19 +265,19 @@ One line per step; the agent of a step edits only its own row.
 | 14 | done | #51, branch `main-31xa5k-step14b` |
 | 15 | done | branch `main-31xa5k-step15` |
 | 16 | done | #50 |
-| 17 | in review | collations, aggregates, event triggers and extended statistics; the other families are deferred, see `docs/user/limitations.md` |
+| 17 | done | collations, aggregates, event triggers and extended statistics; the other families are deferred, see `docs/user/limitations.md` |
 | 18 | done | #47 |
-| 19 | in review | |
+| 19 | done | |
 | 20 | done | #48 |
-| 21 | in review | |
-| 22 | in review | |
-| 23 | in review | |
-| 24 | in review | |
-| 25 | in review | |
+| 21 | done | |
+| 22 | done | |
+| 23 | done | |
+| 24 | done | |
+| 25 | done | |
 | 26 | not started | |
 | 27 | not started | |
 | 28 | not started | |
-| 29 | in review | |
-| 30 | in review | |
-| 31 | in review | the version is in the repository and not made from Git (ADR 0022) |
-| 32 | not started | |
+| 29 | done | |
+| 30 | done | |
+| 31 | done | the version is in the repository and not made from Git (ADR 0022) |
+| 32 | done | |

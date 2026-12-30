@@ -53,7 +53,7 @@ public static class DeploymentExecutor
         ArgumentNullException.ThrowIfNull(progress);
         ArgumentNullException.ThrowIfNull(diagnostics);
         var timeout = options.Get(DeploymentOptions.CommandTimeout);
-        var (isOpen, isCommitting, committed) = (false, false, 0);
+        var (isOpen, isOpening, isCommitting, committed) = (false, false, false, 0);
         if (isTrial)
         {
             await ExecuteAsync("BEGIN");
@@ -74,7 +74,7 @@ public static class DeploymentExecutor
             {
                 foreach (var statement in step.Statements.Where(statement => !isTrial || !statement.IsTransactionControl))
                 {
-                    isCommitting = isOpen && statement.IsTransactionControl;
+                    (isOpening, isCommitting) = (!isOpen && statement.IsTransactionControl, isOpen && statement.IsTransactionControl);
                     await ExecuteAsync(InOnePiece(statement.Sql));
                     if (statement.IsTransactionControl)
                     {
@@ -96,7 +96,7 @@ public static class DeploymentExecutor
             {
                 // The server can have committed before the connection broke.
                 var result = isCommitting && exception is not PostgresException ? DeploymentMessages.ResultUnknown()
-                    : !isOpen && step.Number > 0 ? DeploymentMessages.ResultOutside()
+                    : !isOpen && !isOpening && step.Number > 0 ? DeploymentMessages.ResultOutside()
                     : committed == 0 ? DeploymentMessages.ResultNothing()
                     : DeploymentMessages.ResultPartial(committed);
                 var name = step.Number == 0 ? DeploymentMessages.FailedPreparation(step.Description) : DeploymentMessages.FailedStep(step.Number, script.Count, step.Description);

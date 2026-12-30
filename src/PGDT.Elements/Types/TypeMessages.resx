@@ -188,6 +188,10 @@
     <value>range type</value>
     <comment>A kind of database object. Shown in sentences and lists.</comment>
   </data>
+  <data name="range.noValue" xml:space="preserve">
+    <value>The option {option} needs a value.</value>
+    <comment>Follows: The range type x cannot be created. option: a word of the script.</comment>
+  </data>
   <data name="range.noSubtype" xml:space="preserve">
     <value>The option SUBTYPE is missing.</value>
     <comment>Follows: The range type x cannot be created. SUBTYPE is never translated.</comment>

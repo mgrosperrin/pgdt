@@ -192,6 +192,57 @@ public class PackageTests
         ReasonOf(bytes).Should().Contain("damaged");
     }
 
+    [Fact]
+    public void A_package_that_someone_damaged_is_read_or_refused()
+    {
+        string[] pieces = ["", "{", "}", "[", "]", ",", ":", "null", "-1", "1e999", "\"\"", "\"a\"", "\\ud800", "[null]", "{}", "\0", "é", "..", "/", "99999999999999999999"];
+        var original = PackageWriter.Write(Everything());
+        var (names, read) = (Entries(original), 0);
+        Fuzz.Run(3000, random =>
+        {
+            var bytes = original.ToArray();
+            if (random.Next(3) == 0)
+            {
+                // Anywhere in the file, such as in the directory of the archive.
+                for (var change = random.Next(1, 6); change > 0; change--)
+                {
+                    bytes[random.Next(bytes.Length)] = (byte)random.Next(256);
+                }
+
+                bytes = random.Next(4) == 0 ? bytes[..random.Next(bytes.Length)] : bytes;
+            }
+            else
+            {
+                var name = names[random.Next(names.Count)];
+                var seed = random.Next();
+                bytes = Edit(bytes, name, text => Fuzz.Damage(new Random(seed), text, pieces));
+            }
+
+            try
+            {
+                using var reader = Open(bytes);
+                reader.ReadModel();
+                reader.ReadReferences();
+                reader.ReadScripts();
+                reader.ReadPreDeploymentScripts();
+                reader.ReadPostDeploymentScripts();
+                reader.ReadRefactorlog(new());
+                Interlocked.Increment(ref read);
+            }
+            catch (InvalidPackageException exception)
+            {
+                ProductAssemblies.Render(exception.Reason).Should().NotBeEmpty();
+            }
+        });
+        read.Should().BePositive();
+
+        static List<string> Entries(byte[] package)
+        {
+            using var archive = new ZipArchive(new MemoryStream(package));
+            return [.. archive.Entries.Select(entry => entry.FullName)];
+        }
+    }
+
     /// <summary>A content that has each member of the format at least once.</summary>
     private static PackageContent Everything()
     {

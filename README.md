@@ -4,7 +4,7 @@
 
 Describe a PostgreSQL database as a project of SQL scripts, validate it when you build, and deploy only the differences.
 
-> **Status: early development.** Nothing is released yet. The table shows what works in this repository and what is planned.
+> **Status: ready for a first release.** Nothing is published yet. The table shows what works in this repository and what is planned.
 
 ## Why
 
@@ -27,7 +27,7 @@ Migration scripts say how a database changed, not what it should be. With PGDT t
 | [GitHub Actions](docs/user/guides/ci-github-actions.md) | available |
 | [Azure Pipelines tasks](docs/user/guides/ci-azure-pipelines.md) | available |
 
-PostgreSQL 15 to 19 are supported.
+PostgreSQL 15 to 19 are supported. PGDT is tried on [the databases of 21 real applications](docs/user/compatibility.md), such as GitLab, Odoo and Nextcloud.
 
 ## Install
 
@@ -46,7 +46,7 @@ To try PGDT before, [build it](CONTRIBUTING.md).
 ## Roadmap
 
 1. The extension for Visual Studio 2026.
-2. Tests on a large set of real schemas, on interrupted deployments and on speed, then the first release.
+2. The first release.
 3. [What projects cannot contain yet](docs/user/limitations.md#objects), such as operators, foreign tables and publications, and the syntax that is new in PostgreSQL 19.
 4. Translations.
 

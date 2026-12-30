@@ -285,7 +285,7 @@ internal sealed partial class CommandLineTool
 
             problems.Add(new(UnusableSelection, null, CliMessages.PGDT0028(path, CliMessages.SelectionContent())));
         }
-        catch (JsonException)
+        catch (Exception exception) when (exception is JsonException or InvalidOperationException)
         {
             problems.Add(new(UnusableSelection, null, CliMessages.PGDT0028(path, CliMessages.SelectionContent())));
         }

@@ -140,6 +140,8 @@ public sealed class NormalizerTests(PostgresFixture postgres)
     [Theory, UnitTest]
     [InlineData("v = 'x' AND n > 1", "((v)::text = 'x'::text) AND (n > 1)")]
     [InlineData("v IN ('x', 'y')", "(v)::text = ANY ((ARRAY['x'::character varying, 'y'::character varying])::text[])")]
+    [InlineData("v IN ('x', 'y')", "(v)::text = ANY (ARRAY[('x'::character varying)::text, ('y'::character varying)::text])")]
+    [InlineData("(v)::text <> ALL ((ARRAY['x'::character varying, 'y'::character varying])::text[])", "(v)::text <> ALL (ARRAY[('x'::character varying)::text, ('y'::character varying)::text])")]
     [InlineData("m > 5", "m > (5)::numeric")]
     [InlineData("n > 1.5", "(n)::numeric > 1.5")]
     [InlineData("d > 0.5", "d > (0.5)::double precision")]

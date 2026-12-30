@@ -63,6 +63,11 @@ public sealed record PublishProfile(OptionSet Options, ImmutableSortedDictionary
             diagnostics.Add(NotUsable(path, exception.LineNumber is { } line ? DeploymentMessages.ProfileNotJson((int)line + 1) : DeploymentMessages.ProfileTwice()));
         }
 
+        catch (InvalidOperationException)
+        {
+            diagnostics.Add(NotUsable(path, DeploymentMessages.ProfileText()));
+        }
+
         return null;
     }
 

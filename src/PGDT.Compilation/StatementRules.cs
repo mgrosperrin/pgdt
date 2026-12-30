@@ -26,6 +26,10 @@ internal static class StatementRules
         };
     });
 
+    /// <summary>The Diagnostic for a statement that the parser could read, and that it cannot write again.</summary>
+    public static Diagnostic RejectAsTooComplex(ParsedStatement statement, string path) =>
+        new(CompilationDiagnostics.TooComplex, Locate(statement, path), CompilationMessages.PGDT1003());
+
     /// <summary>The Diagnostic for a statement that no element kind may ever read, or <see langword="null"/>.</summary>
     public static Diagnostic? CheckStatement(ParsedStatement statement, string path)
     {

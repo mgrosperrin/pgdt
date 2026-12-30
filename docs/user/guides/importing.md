@@ -43,7 +43,7 @@ A project does not care: move the files as you like later.
 PGDT reads the scripts again after it wrote them, and compares them with the database. It says what is missing in warnings and in `import-report.md`:
 
 - the objects that PGDT does not manage yet ([PGDT0014](../diagnostics/PGDT0014.md)), except for [a few things](../limitations.md#reading-a-database);
-- what the scripts do not say as the database does ([PGDT0032](../diagnostics/PGDT0032.md)). This should not happen.
+- what the scripts do not say as the database does ([PGDT0032](../diagnostics/PGDT0032.md)), such as a constraint that was never validated.
 
 When the scripts have errors, the exit code is 1. The files are there, and the errors say what to correct.
 

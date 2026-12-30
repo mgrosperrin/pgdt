@@ -41,6 +41,22 @@ public class ConvergenceTests(PostgresFixture postgres, ConvergenceReport report
     }
 
     [Theory, IntegrationTest]
+    [MemberData(nameof(ConvergenceCase.All), MemberType = typeof(ConvergenceCase))]
+    public async Task What_comes_from_a_database_can_be_published(string name, int version)
+    {
+        var token = TestContext.Current.CancellationToken;
+        await using var database = await postgres.CreateDatabaseAsync(version, cancellationToken: token);
+        await ConvergenceHarness.PublishAsync(ConvergenceHarness.Compile(ConvergenceCase.Read(name), version).Model, database);
+        var extracted = await ConvergenceHarness.ReadAsync(database);
+        await using var copy = await postgres.CreateDatabaseAsync(version, cancellationToken: token);
+
+        await ConvergenceHarness.PublishAsync(extracted, copy);
+
+        (await ConvergenceHarness.CompareAsync(extracted, copy)).Differences.Should().BeEmpty();
+        (await ConvergenceHarness.PublishAsync(extracted, copy)).Should().EndWith("-- Steps: 0\n");
+    }
+
+    [Theory, IntegrationTest]
     [MemberData(nameof(ConvergenceCase.AllMutations), MemberType = typeof(ConvergenceCase))]
     public async Task A_change_of_a_project_can_be_published(string name, int version)
     {

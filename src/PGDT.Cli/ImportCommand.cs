@@ -6,6 +6,7 @@ using PGDT.Catalogs;
 using PGDT.Comparison;
 using PGDT.Compilation;
 using PGDT.Core.Diagnostics;
+using PGDT.Core.Kinds;
 using PGDT.Core.Messages;
 using PGDT.Core.Modeling;
 using PGDT.Core.Options;
@@ -209,8 +210,16 @@ internal sealed partial class CommandLineTool
         }
 
         var options = ImportIgnores.Where(item => item.Definition.IgnoredProperties.Any(ignored.Contains)).Aggregate(OptionSet.Default, (all, item) => all.With(item.Definition, true));
-        problems.AddRange(ModelComparer.Compare(ElementKinds.All, snapshot.Model, project.Model, options, isSourceDatabase: true).Differences.Select(difference => new Diagnostic(NotImported, null, CliMessages.PGDT0032(difference.Id))));
+        problems.AddRange(ModelComparer.Compare(ElementKinds.All, snapshot.Model, project.Model, options, isSourceDatabase: true).Differences
+            .SelectMany(item => WhatDiffers(item.Difference)).Select(element => new Diagnostic(NotImported, null, CliMessages.PGDT0032(element))));
         return ExitCode.Success;
+    }
+
+    /// <summary>The elements themselves: a table whose constraint differs has nothing wrong of its own.</summary>
+    private static IEnumerable<ElementId> WhatDiffers(Difference difference)
+    {
+        var children = difference.Children.SelectMany(WhatDiffers);
+        return difference.Kind == DifferenceKind.Alter && difference.Properties.IsEmpty && !difference.Children.IsEmpty ? children : children.Prepend(difference.Id);
     }
 
     private string ReportOf(string database, Model model, ImmutableArray<Diagnostic> problems, CultureInfo culture)

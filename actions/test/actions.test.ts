@@ -374,3 +374,33 @@ describe('the sources', () => {
     expect(JSON.parse(readFileSync('package.json', 'utf8'))).toMatchObject({ version });
   });
 });
+
+const json = (value: object, more = '') => `if (option('--output-file')) fs.writeFileSync(option('--output-file'), ''); console.log(${JSON.stringify(JSON.stringify(value))}); ${more}`;
+const changes = (steps: number) => ({ summary: { steps, create: steps, alter: 0, replace: 0, rename: 0, drop: 0, dataLoss: 0 } });
+test.each([
+  ['publish', json({ outcome: 'published', steps: 1 }), plan],
+  ['publish', json({ outcome: 'published', steps: 1 }), { ...plan, 'dry-run': 'true' }],
+  ['publish', json({ outcome: 'nothingToDo', steps: 0 }), plan],
+  ['publish', json({ outcome: 'blocked' }, 'process.exitCode = 3;'), plan],
+  ['publish', json({ outcome: 'failed' }, 'process.exitCode = 4;'), plan],
+  ['publish', json({}, 'process.exitCode = 9;'), plan],
+  ['publish', '', { ...plan, variables: 'wrong' }],
+  ['publish', '', { ...plan, connection: 'wrong' }],
+  ['publish', '', { ...plan, auth: 'wrong' }],
+  ['report', json(changes(2)), { ...plan, 'fail-on-changes': 'true' }],
+  ['report', json(changes(0)), { ...plan, comment: 'true' }],
+  ['script', json({ steps: 1, script: 'BEGIN;' }), { ...plan, 'output-file': 'deploy.sql' }],
+  ['setup-pgdt', '', { version: 'wrong' }],
+] as [string, string, Record<string, string>][])('every word can be translated: %s, %s', async (action, program, inputs) => {
+  const job = new Job().program('pgdt', program);
+  job.marksWords = true;
+  writeFileSync(join(job.folder, 'event.json'), '{}');
+  job.environment.GITHUB_EVENT_PATH = join(job.folder, 'event.json');
+
+  const { log, summary } = await job.run(action, inputs);
+
+  expect(log).toContain('[');
+  // Without the orders for GitHub.
+  const others = `${shown(log)}\n${summary}`.replaceAll(/\[[^\]]*\]/g, '').replaceAll(/^::stop-commands::.*$|^::[\w-]+::/gm, '').split('\n').filter(line => /\p{L}/u.test(line));
+  expect(others).toEqual([]);
+});

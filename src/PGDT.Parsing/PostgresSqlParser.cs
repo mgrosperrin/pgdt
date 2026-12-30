@@ -57,6 +57,16 @@ public sealed class PostgresSqlParser : ISqlParser
         return script;
     }
 
+    /// <summary>
+    /// The only statement of a text, or <see langword="null"/> when it is not valid or has another number of them. For
+    /// a fragment whose places do not matter: it does not split the text into tokens, which takes as long as to parse it.
+    /// </summary>
+    public static IMessage? ParseStatement(string text)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        return Parse(text).TryGetValue(out var tree, out _) && tree.Stmts is [var statement] ? statement.Stmt.Unwrap() ?? statement.Stmt : null;
+    }
+
     /// <inheritdoc />
     public TokenList Scan(SourceText text)
     {
@@ -148,10 +158,10 @@ public sealed class PostgresSqlParser : ISqlParser
             return SqlSyntaxErrorKind.NulCharacter;
         }
 
-        return message.StartsWith("memory exhausted", StringComparison.Ordinal)
-            || message.StartsWith("stack depth limit", StringComparison.Ordinal)
-            || message.StartsWith("parse tree is nested", StringComparison.Ordinal)
-                ? SqlSyntaxErrorKind.TooComplex
-                : SqlSyntaxErrorKind.Syntax;
+        return IsTooComplex(message) ? SqlSyntaxErrorKind.TooComplex : SqlSyntaxErrorKind.Syntax;
     }
+
+    internal static bool IsTooComplex(string message) => message.StartsWith("memory exhausted", StringComparison.Ordinal)
+        || message.StartsWith("stack depth limit", StringComparison.Ordinal)
+        || message.StartsWith("parse tree is nested", StringComparison.Ordinal);
 }

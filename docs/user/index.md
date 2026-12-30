@@ -50,4 +50,5 @@ PGDT is in early development: no version is released yet.
 - **IDEs**: Visual Studio and VS Code
   - [What the editor shows](ide/editor.md)
   - [VS Code](ide/vscode.md)
+- **[Compatibility](compatibility.md)**: versions, systems, and the real databases that PGDT is tried on
 - **[Limitations](limitations.md)**: what PGDT does not handle

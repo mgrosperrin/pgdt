@@ -17,7 +17,7 @@ This amends the contract of [ADR 0006](0006-element-kind-contract-and-vertical-s
 | New | Why |
 |---|---|
 | `Operation.Settings` | A text with `customer` instead of `app.customer` can only be created with the search path of the project |
-| `Operation.SettingsWhenEarly` | Two functions that call each other have no right order: the first one is created with `check_function_bodies = off`. Any other function is checked by PostgreSQL |
+| `Operation.SettingsWhenEarly` | Two functions that call each other have no right order: the first one is created with `check_function_bodies = off`. Any other function of a project is checked by PostgreSQL. A body that comes from a database, with `pgdt extract`, is not: it was right there, but nothing says what it needs, and `pg_dump` does the same |
 | `GetReattached(…, isBeside, …)`, `PropertyDifference.Leaves` and `Operation.Leaves` | A function whose result changes is dropped and created again. The default value of a column that calls it goes before and comes back after, so the table keeps its rows. For a type ([ADR 0015](0015-types-are-replaced-side-by-side.md)), the old version is still there: `isBeside` tells the two apart |
 | `ExpansionContext.FindAll` | The columns of a view that reads a function come from this function, and several have its name |
 | `ISignatureResolver.RenameInSignature` | The id of a function has the types of its arguments. When a type has another name, so has the function |

@@ -108,6 +108,10 @@ public static class DatabaseReader
 
         // The oid of pg_namespace, the same everywhere.
         private const uint SchemaCatalog = 2615;
+        private const uint RelationCatalog = 1259;
+        private const uint ConstraintCatalog = 2606;
+        private const uint TriggerCatalog = 2620;
+        private const uint PolicyCatalog = 3256;
 
         private readonly Dictionary<CatalogAddress, CatalogAddress> _owners = [];
         private readonly ModelBuilder _builder = new();
@@ -229,7 +233,7 @@ public static class DatabaseReader
                 var (from, to) = (Find(dependent, context), Find(dependsOn, context));
                 if (from is not null && to is not null && !context.IsPartOf(from, to))
                 {
-                    _builder.Add(new(from.Id, to.Id, type == 'a' ? DependencyKind.Automatic : DependencyKind.Normal));
+                    _builder.Add(new(from.Id, to.Id, type == 'a' ? DependencyKind.Automatic : DependencyKind.Normal, IsBreakable(dependent, dependsOn, type)));
                 }
                 else if (from is null && (dependsOn.ClassId == SchemaCatalog ? read.Contains(dependsOn.ObjectId) : type == 'a' && IsElement(dependsOn)))
                 {
@@ -240,6 +244,15 @@ public static class DatabaseReader
 
             await ReportAsync(unread);
             return _builder.Build();
+
+            // What a deployment adds at the end: a policy, a foreign key, a trigger with a referenced table, and the column that owns a sequence.
+            static bool IsBreakable(CatalogAddress dependent, CatalogAddress dependsOn, char type) => dependent.ClassId switch
+            {
+                PolicyCatalog => true,
+                ConstraintCatalog or TriggerCatalog => dependsOn.ClassId is RelationCatalog or ConstraintCatalog,
+                RelationCatalog => type == 'a' && dependsOn is { ClassId: RelationCatalog, SubId: > 0 },
+                _ => false,
+            };
 
             bool IsElement(CatalogAddress address) => (context.Find(address) ?? context.Find(address with { SubId = 0 })) is not null;
         }

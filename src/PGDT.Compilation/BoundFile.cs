@@ -37,9 +37,17 @@ internal sealed class BoundFile(string path, SourceText text, CompilationSetting
             var binders = settings.Kinds.FindBinders(statement, out var unsupported);
             diagnostics.AddRange(unsupported.Select(shape => StatementRules.Reject(statement, shape, path)));
             var context = new BindingContext(path, text, settings.Options, settings.Services);
-            foreach (var binder in binders)
+            try
             {
-                binder.Bind(statement, context);
+                foreach (var binder in binders)
+                {
+                    binder.Bind(statement, context);
+                }
+            }
+            catch (TooComplexStatementException)
+            {
+                diagnostics.Add(StatementRules.RejectAsTooComplex(statement, path));
+                continue;
             }
 
             elements.AddRange(context.Elements);

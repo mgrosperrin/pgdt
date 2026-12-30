@@ -77,6 +77,12 @@ internal static class RoutineDefinition
     /// </summary>
     public static readonly ElementProperty<ImmutableArray<string>> BodySearchPath = ElementProperty.TextList("bodySearchPath", RoutineMessages.RoutinePropertySettings(), PropertyComparison.NotCompared);
 
+    /// <summary>
+    /// Whether the text of the body comes from a database and not from scripts. It was right there, but nobody knows what it
+    /// names: PostgreSQL does not say it.
+    /// </summary>
+    public static readonly ElementProperty<bool> IsBodyUnread = ElementProperty.Flag("bodyUnread", RoutineMessages.RoutinePropertyBody(), PropertyComparison.NotCompared);
+
     /// <summary>What the types of the variables of a body in PL/pgSQL mean in the project.</summary>
     public static readonly ElementProperty<ImmutableArray<ElementId>> DeclaredTypes = ElementProperty.ReferenceList("declaredTypes", RoutineMessages.RoutinePropertyBody(), PropertyComparison.NotCompared);
 
@@ -96,7 +102,7 @@ internal static class RoutineDefinition
     public static ImmutableArray<ElementProperty> Properties { get; } =
     [
         Arguments, Returns, ReturnsSet, Language, Body, Library, SqlBody, Volatility, IsStrict, IsSecurityDefiner, IsLeakproof, IsWindow, Parallel,
-        Cost, Rows, Support, Transforms, Settings, BodyPosition, BodySearchPath, ResolvedBody, RowColumns, DeclaredTypes,
+        Cost, Rows, Support, Transforms, Settings, BodyPosition, BodySearchPath, IsBodyUnread, ResolvedBody, RowColumns, DeclaredTypes,
     ];
 
     /// <summary>Whether a kind is a function, a procedure or an aggregate.</summary>

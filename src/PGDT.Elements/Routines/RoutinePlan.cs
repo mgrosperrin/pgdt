@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using PGDT.Core.Kinds;
 using PGDT.Core.Modeling;
 
@@ -38,14 +39,18 @@ internal static class RoutinePlan
         }
     }
 
+    private static readonly ImmutableArray<(string Name, string Value)> Unchecked = [("check_function_bodies", "off")];
+
     /// <summary>
     /// PostgreSQL reads the text of the body when it creates the function, and must find what it names. It also accepts any
     /// text without a look, which only happens when nothing else works: a mistake would then come out at the first call.
     /// </summary>
     private static Operation WithSettings(Operation operation, Element routine) => routine.Get(RoutineDefinition.Body) is null ? operation : operation with
     {
-        Settings = routine.Get(RoutineDefinition.BodySearchPath) is { IsEmpty: false } path ? [("search_path", string.Join(", ", path.Select(SqlIdentifier.Quote)))] : [],
-        SettingsWhenEarly = [("check_function_bodies", "off")],
+        // Without scripts, neither the right order nor the search path of the text is known.
+        Settings = routine.Get(RoutineDefinition.IsBodyUnread) ? Unchecked
+            : routine.Get(RoutineDefinition.BodySearchPath) is { IsEmpty: false } path ? [("search_path", string.Join(", ", path.Select(SqlIdentifier.Quote)))] : [],
+        SettingsWhenEarly = Unchecked,
     };
 
     /// <summary>Whether <c>ALTER FUNCTION</c> cannot make the change.</summary>
