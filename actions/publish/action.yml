@@ -1,0 +1,55 @@
+name: Publish to PostgreSQL
+description: Gives a PostgreSQL database the structure of a PGDT package
+author: PostgreSQL Data Tools
+branding:
+  icon: database
+  color: blue
+inputs:
+  package:
+    description: The package to deploy (.pgpac), or a project (.pgproj).
+    required: true
+  connection:
+    description: >-
+      The database, such as Host=db.example.com;Database=shop;Username=deployer. Put it in a secret. Without it: the
+      target of the profile, or the server of the variable PGHOST.
+  password:
+    description: The password of the user. Put it in a secret.
+  auth:
+    description: How to connect - password, or entra for Microsoft Entra ID.
+    default: password
+  azure-client-id:
+    description: With auth entra, the application (client) that trusts this workflow. The job needs the permission id-token - write.
+  azure-tenant-id:
+    description: With auth entra, the tenant of the application.
+  profile:
+    description: A publish profile, a JSON file with options and variables. The other inputs win over it.
+  variables:
+    description: Values for the pre- and post-deployment scripts, one name=value on each line.
+  include:
+    description: The ids of the only differences to deploy, one on each line.
+  exclude:
+    description: The ids of the differences to leave out, one on each line.
+  selection-file:
+    description: A JSON file with the ids of the differences to include and to exclude.
+  allow-data-loss:
+    description: Whether the deployment can destroy data - true or false.
+    default: 'false'
+  options:
+    description: Other options of the command, one on each line, such as --ignore-owner.
+  dry-run:
+    description: Whether to run everything and then cancel it - true or false.
+    default: 'false'
+  lock-timeout:
+    description: How many seconds a statement can wait for a lock.
+  statement-timeout:
+    description: How many seconds a statement can run.
+  command-timeout:
+    description: How many seconds pgdt waits for a statement.
+  version:
+    description: The version of pgdt to install, such as 1.2.0. Without it, the one that is there, or else the one of this action.
+outputs:
+  outcome:
+    description: published, tried (with dry-run), nothingToDo, blocked or failed.
+runs:
+  using: node24
+  main: main.js

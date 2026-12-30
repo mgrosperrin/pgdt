@@ -1,0 +1,26 @@
+{
+  "name": "pgdt-actions",
+  "version": "0.1.0-dev",
+  "private": true,
+  "description": "GitHub Actions that build a PGDT project and deploy it to PostgreSQL",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=22.12"
+  },
+  "scripts": {
+    "check": "tsc --noEmit",
+    "bundle": "node bundle.mjs",
+    "test": "npm run check && npm run bundle && vitest run"
+  },
+  "devDependencies": {
+    "@actions/artifact": "6.3.1",
+    "@actions/core": "3.0.1",
+    "@actions/tool-cache": "4.0.0",
+    "@types/node": "24.19.5",
+    "esbuild": "0.28.2",
+    "typescript": "7.1.2",
+    "vitest": "5.1.2",
+    "yaml": "2.9.1"
+  }
+}

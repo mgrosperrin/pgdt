@@ -64,3 +64,9 @@ Two things are not caught, so look for them in review and in the English text of
 - Descriptions of commands and options, progress and errors are Messages. Names of commands and options, their values, JSON fields and exit codes are not: write them in a Message as they are, and say in its comment not to translate them.
 - In JSON, a Message is `messageId`, `arguments` and `message`. In SARIF, it is `message.id`, `message.arguments` and `message.text`, and the rule has the English text in `messageStrings`, with `{0}` for the first argument.
 - `HelpTests` compares the help in English and in the pseudo-locale: the first column must be the same.
+
+## GitHub Actions
+
+`action.yml` has no way to translate a description: they stay in English, and the guide says so. What the actions write themselves is in `actions/src/messages.json` and `integrations/shared/messages.json`: `text`, and a `comment` for the translator where a word must stay. A name between braces is a value. A test refuses a sentence in the sources, and a message that nothing uses.
+
+The output of `pgdt` goes to the log as it is. The actions choose no language: a user sets `PGDT_UI_LANGUAGE`.

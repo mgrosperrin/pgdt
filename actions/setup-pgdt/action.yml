@@ -1,0 +1,17 @@
+name: Set up pgdt
+description: Installs pgdt, the command line of PostgreSQL Data Tools, and adds it to the path
+author: PostgreSQL Data Tools
+branding:
+  icon: download-cloud
+  color: blue
+inputs:
+  version:
+    description: The version to install, such as 1.2.0. Without it, the one of this action.
+  download-url:
+    description: The folder of the releases, for a machine that cannot reach github.com. It has one folder for each version, such as v1.2.0.
+outputs:
+  path:
+    description: The path of pgdt.
+runs:
+  using: node24
+  main: main.js

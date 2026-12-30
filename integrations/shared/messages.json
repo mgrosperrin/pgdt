@@ -1,0 +1,36 @@
+{
+  "tool.found": { "text": "Uses pgdt from {path}.", "comment": "path: a file." },
+  "tool.cached": { "text": "Uses pgdt {version}, which this machine already has." },
+  "tool.download": { "text": "Downloads pgdt {version} for {platform}.", "comment": "platform: such as linux-x64." },
+  "tool.dotnet": { "text": "The release has no program for this machine: installs the .NET tool PGDT.Tool {version}.", "comment": "Do not translate PGDT.Tool." },
+  "tool.checksum": { "text": "The file {file} is not the one of the release: its checksum is wrong. Nothing was installed." },
+  "tool.missing": { "text": "pgdt {version} cannot be installed. {reason} Check the input {input}.", "comment": "reason: what the download said." },
+
+  "input.missing": { "text": "The input {input} is empty." },
+  "input.version": { "text": "The input {input} cannot be \"{value}\". Write a full version, such as 1.2.0." },
+  "input.boolean": { "text": "The input {input} cannot be \"{value}\". Write true or false.", "comment": "true and false: do not translate." },
+  "input.variable": { "text": "Line {line} of the input {input} is not name=value.", "comment": "name=value: do not translate." },
+  "input.option": { "text": "Line {line} of the input {input} is not an option such as --ignore-owner." },
+  "input.connection": { "text": "The connection string cannot be read near keyword {position}. Write keyword=value, separated by semicolons.", "comment": "The connection string is a secret, so it is not shown." },
+  "input.otherPassword": { "text": "The connection string has another password than the one of the user, near keyword {position}. Other programs of the machine could see it: put it in a service file, or write a semicolon before the password of the user." },
+
+  "exit.project": { "text": "The project has errors." },
+  "exit.dataLoss": { "text": "The deployment would destroy data, so it changed nothing. To accept it, set the input {input}." },
+  "exit.failed": { "text": "pgdt could not do its work. The lines above say why." },
+  "exit.unknown": { "text": "pgdt stopped with the code {code}." },
+
+  "build.failed": { "text": "The build failed." },
+  "build.package": { "text": "Package: {path}", "comment": "path: a file." },
+
+  "report.changes": { "text": "The database does not have the structure of the package. To change: {count}.", "comment": "count: a number of objects." },
+  "report.none": { "text": "The database already has the structure of the package." },
+  "report.failOnChanges": { "text": "The database does not have the structure of the package." },
+  "script.written": { "text": "Script: {path}", "comment": "path: a file." },
+
+  "publish.title": { "text": "Deployment" },
+  "publish.published": { "text": "The database now has the structure of the package. Steps: {count}." },
+  "publish.tried": { "text": "The deployment can run. Nothing was changed. Steps: {count}." },
+  "publish.nothingToDo": { "text": "The database already had the structure of the package." },
+  "publish.blocked": { "text": "The deployment would destroy data. Nothing was changed." },
+  "publish.failed": { "text": "The deployment failed. The log says what happened, and what stays applied." }
+}
