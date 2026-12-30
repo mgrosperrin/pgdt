@@ -9,7 +9,7 @@ export const keyOf = ({ path }: { path: string }, platform: string = process.pla
 export const isSkipped = (relativePath: string): boolean => relativePath.split('/').slice(0, -1).some(folder => folder.startsWith('.') || ['bin', 'obj', 'artifacts', 'node_modules'].includes(folder.toLowerCase()));
 
 /** How a project file names another file. It is a complete path on another drive. */
-export const includeOf = (project: string, target: string, { dirname, relative }: Pick<path.PlatformPath, 'dirname' | 'relative'> = path): string => relative(dirname(project), target).replaceAll('\\', '/');
+export const includeOf = (project: string, target: string, { dirname, relative }: Pick<typeof path, 'dirname' | 'relative'> = path): string => relative(dirname(project), target).replaceAll('\\', '/');
 
 const folderOf = (file: string) => file.slice(0, file.lastIndexOf('/') + 1);
 

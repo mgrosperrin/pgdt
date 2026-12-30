@@ -6,8 +6,8 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-dotnet@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: 11.0.x
       - uses: mgrosperrin/pgdt/actions/build@v1
@@ -18,7 +18,7 @@ jobs:
     needs: build
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/download-artifact@v5
+      - uses: actions/download-artifact@v8
         with:
           name: pgdt-package
       - uses: mgrosperrin/pgdt/actions/report@v1
@@ -32,7 +32,7 @@ jobs:
     environment: production
     concurrency: production-database
     steps:
-      - uses: actions/download-artifact@v5
+      - uses: actions/download-artifact@v8
         with:
           name: pgdt-package
       - uses: mgrosperrin/pgdt/actions/publish@v1

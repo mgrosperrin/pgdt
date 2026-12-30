@@ -27,7 +27,7 @@ jobs:
     outputs:
       publish: ${{ steps.what.outputs.publish }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       # Between two releases, the pages name a version that nobody can install. By hand, it is always published.
       - id: what
         run: |
@@ -35,14 +35,14 @@ jobs:
           elif [ "$GITHUB_EVENT_NAME" = workflow_dispatch ] || ! grep -q '<Version>.*-.*</Version>' Directory.Build.props; then publish=true
           else publish=false; fi
           echo "publish=$publish" >> "$GITHUB_OUTPUT"
-      - uses: actions/setup-dotnet@v5
+      - uses: actions/setup-dotnet@v6
         with:
           global-json-file: global.json
-      - uses: actions/setup-node@v5
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
       - run: node eng/site.mjs
-      - uses: actions/upload-pages-artifact@v4
+      - uses: actions/upload-pages-artifact@v5
         with:
           path: artifacts/site
 
@@ -61,4 +61,4 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - id: deployment
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5

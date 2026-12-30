@@ -11,12 +11,12 @@
 
   <ItemGroup Label="Source generator">
     <!-- At most the version of the compiler in the SDK of global.json, which loads the generator. -->
-    <PackageVersion Include="Microsoft.CodeAnalysis.CSharp" Version="5.6.0" />
+    <PackageVersion Include="Microsoft.CodeAnalysis.CSharp" Version="5.12.0" />
   </ItemGroup>
 
   <ItemGroup Label="MSBuild tasks">
-    <!-- The oldest MSBuild that can load the tasks: Visual Studio 2022 17.14. -->
-    <PackageVersion Include="Microsoft.Build.Utilities.Core" Version="17.14.28" />
+    <!-- Only to compile: the tasks run with the MSBuild that loads them, which can be older. Use nothing newer than MSBuild 17.14. -->
+    <PackageVersion Include="Microsoft.Build.Utilities.Core" Version="18.13.1" />
   </ItemGroup>
 
   <ItemGroup Label="Product">
