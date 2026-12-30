@@ -140,8 +140,7 @@ jobs:
           OVSX_PAT: ${{ secrets.OVSX_PAT }}
         run: |
           missing=()
-          for name in NUGET_USER $([ "$FINAL" = true ] && echo OVSX_PAT); do [ -n "${!name}" ] || missing+=("$name"); done
-          if [ "$FINAL" = true ] && grep -qi '"publisher": *"publisher-to-choose"' extensions/vscode/package.json integrations/azure-pipelines/vss-extension.json; then missing+=("a publisher"); fi
+          for name in NUGET_USER OVSX_PAT; do [ -n "${!name}" ] || missing+=("$name"); done
           [ ${#missing[@]} -eq 0 ] || { echo "::error::Missing: ${missing[*]}. See docs/agents/release.md"; exit 1; }
       - uses: actions/setup-dotnet@v6
         with:
@@ -156,8 +155,8 @@ jobs:
         working-directory: eng/open-vsx
       - run: npm ci --ignore-scripts
         working-directory: integrations/azure-pipelines
+      # For a prerelease too, which does not go there: it is the rehearsal of the final one.
       - name: Check that the marketplaces accept this workflow
-        if: env.FINAL == 'true'
         env:
           OVSX_PAT: ${{ secrets.OVSX_PAT }}
         run: |

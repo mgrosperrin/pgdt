@@ -5,7 +5,7 @@ import * as vscode from 'vscode';
 import type { activate } from '../../src/extension.ts';
 import { answer, file, find, read, shown, write } from './help.ts';
 
-const extension = vscode.extensions.getExtension<Awaited<ReturnType<typeof activate>>>('publisher-to-choose.pgdt')!;
+const extension = vscode.extensions.getExtension<Awaited<ReturnType<typeof activate>>>('mgrosperrin.pgdt')!;
 const password = process.env.PGDT_POSTGRES!;
 
 // Each test continues the one before: the database gets its structure from the project, then the project from the database.

@@ -74,7 +74,7 @@ cd extensions/vscode && PGDT_POSTGRES=secret xvfb-run -a npm run test:integratio
 
 ## Package
 
-`npm run package -- linux-x64` makes `pgdt-linux-x64.vsix`, with the server and the `pgdt` of `artifacts/dist`. Without a target, it makes the seven. The publisher is a placeholder: the owner chooses it (section 10 of the [plan](../plan/00-overview.md)).
+`npm run package -- linux-x64` makes `pgdt-linux-x64.vsix`, with the server and the `pgdt` of `artifacts/dist`. Without a target, it makes the seven.
 
 ## Add a command
 
