@@ -31,6 +31,9 @@ public sealed class CompilationResult
     /// <summary>Whether the project cannot be deployed.</summary>
     public bool HasErrors => Diagnostics.Any(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error);
 
+    /// <summary>What PostgreSQL and the extensions of the project have.</summary>
+    public ICatalog Catalog => Resolved.Provided.Services.Get<ICatalog>();
+
     internal ResolvedElements Resolved { get; }
 }
 

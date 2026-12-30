@@ -87,4 +87,72 @@
   <data name="project.internal" xml:space="preserve">
     <value>PGDT could not read the project because of an error in PGDT itself ({type}). Please report it, with the log of the language server.</value>
   </data>
+  <data name="rename.name" xml:space="preserve">
+    <value>Write one name, as in a script. A name with capitals, spaces or signs needs quotes: {example}.</value>
+    <comment>example: SQL, not translated.</comment>
+  </data>
+  <data name="rename.nothing" xml:space="preserve">
+    <value>There is nothing to rename here.</value>
+  </data>
+  <data name="rename.logUnreadable" xml:space="preserve">
+    <value>PGDT cannot read the refactorlog {path}. Correct it first.</value>
+  </data>
+  <data name="rename.logNotListed" xml:space="preserve">
+    <value>The file {path} exists, but the project does not have it. Add it to the project, or remove it.</value>
+  </data>
+  <data name="rename.noNewFile" xml:space="preserve">
+    <value>This editor cannot create files, and the project has no refactorlog. Create {path} first.</value>
+  </data>
+  <data name="rename.review" xml:space="preserve">
+    <value>PGDT renamed {from}. Look at the places that still have the old name, and that PGDT cannot check: {count}. The output of the language server lists them.</value>
+    <comment>count: a number.</comment>
+  </data>
+  <data name="rename.place" xml:space="preserve">
+    <value>{place}: the old name is in this text</value>
+    <comment>A line of a list. place: path(line,column).</comment>
+  </data>
+  <data name="action.role" xml:space="preserve">
+    <value>Declare the role {role} in the project</value>
+    <comment>A command.</comment>
+  </data>
+  <data name="action.extensionReference" xml:space="preserve">
+    <value>Add a reference to the extension {extension} to the project</value>
+    <comment>A command.</comment>
+  </data>
+  <data name="action.extension" xml:space="preserve">
+    <value>Add the extension {extension}, which has it</value>
+    <comment>A command. it: the function or the type that the script uses.</comment>
+  </data>
+  <data name="action.noPack" xml:space="preserve">
+    <value>PGDT has no catalog pack for {extension}. Make one from a database that has the extension: {command}</value>
+    <comment>command: not translated.</comment>
+  </data>
+  <data name="action.qualify" xml:space="preserve">
+    <value>Write {name}</value>
+    <comment>A command. name: the complete name of an object.</comment>
+  </data>
+  <data name="action.create" xml:space="preserve">
+    <value>Create the schema {name}</value>
+    <comment>A command.</comment>
+  </data>
+  <data name="action.createTable" xml:space="preserve">
+    <value>Create the table {name}</value>
+    <comment>A command.</comment>
+  </data>
+  <data name="action.createView" xml:space="preserve">
+    <value>Create the view {name}</value>
+    <comment>A command.</comment>
+  </data>
+  <data name="action.createFunction" xml:space="preserve">
+    <value>Create the function {name}</value>
+    <comment>A command.</comment>
+  </data>
+  <data name="action.removeSchema" xml:space="preserve">
+    <value>Remove the schema {schema}, which PostgreSQL finds alone</value>
+    <comment>A command. The schema goes from the text, not from the database.</comment>
+  </data>
+  <data name="action.identity" xml:space="preserve">
+    <value>Use an identity column instead of serial</value>
+    <comment>A command.</comment>
+  </data>
 </root>

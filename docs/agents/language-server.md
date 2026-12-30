@@ -42,6 +42,27 @@ The compiler gives the place of each definition, and one place for each dependen
 4. Text is a Message, rendered with `_text`. Ids, such as kinds and states, are never translated.
 5. Test it with `TestWorkspace` and `TestClient`.
 
+## Help while the user writes
+
+The text of someone who writes is most often wrong, so the compiler has nothing to say about its statement. `Editing/` works on tokens instead, with the last `ProjectSnapshot` that is ready: `Workspace.LatestAsync` never waits for a compilation.
+
+- `Cursor` finds the statement around the place, also inside a body or after a quote that is not closed.
+- `QueryScope` finds the tables that the place can use: `FROM`, `WITH`, subqueries, and aliases by level of parentheses.
+- `Completer` turns the words before the place into flags of `Expected` (relation, column, type, role…), then flags into proposals. To support a new place, add its words to `Completer`, and a line to `CompletionTests`.
+- `SignatureFinder` finds the call around the place.
+
+A proposal replaces the word at the place and nothing else; `RandomTests` checks it with random texts.
+
+## Changes of files
+
+The server never writes a file. Rename and code actions give a `WorkspaceEdit` with `documentChanges`, and the version of each open document, so that an editor refuses a change that comes too late.
+
+- **Rename** is `RenameEngine`, as in the command line, with the refactorlog in the same edit. The new name is read as SQL. What only a person can decide goes to `window/showMessage` and `pgdt/renamePlaces`, never to the edit.
+- **Code actions** are in `ActionFinder`. A Diagnostic is about the element that a statement defines, not about the exact word, so `PlacesOf` looks for the name of its first argument in the statement. To add an action: a case in `Repair`, a Message, a line in `ActionTests` and in the table of `docs/user/ide/editor.md`.
+- `ProjectFile` adds an item to the text of a project file, and keeps all the rest.
+- The client sends the open project files and refactorlogs too (`didOpen`, `didChange`), not only the scripts: the server computes an edit from what it knows, and a file with changes that nobody saved would be spoiled.
+- An editor that does not announce `resourceOperations: create` gets no action that needs a new file.
+
 ## The protocol of PGDT
 
 These methods are for the project explorers of the two extensions. `experimental.pgdtProtocolVersion` in the capabilities, and `protocolVersion` in `pgdt/projects`, say the version: **1**. It changes when an existing client would break. New fields can come without that, so a client ignores those that it does not know.
@@ -60,6 +81,7 @@ A value that people read comes as `{ "id": "table", "label": "table" }`: the id 
 |---|---|
 | `pgdt/projectChanged` | A project, as in `pgdt/projects`: it is new, or its state changed |
 | `pgdt/projectRemoved` | `project` |
+| `pgdt/renamePlaces` | `element` (its old id) and `places` (locations): where the old name still is after a rename |
 
 An element has `id`, `name`, `kind`, `location` and `children`. A reference has `kind` (`extension`, `package`), `name`, `version`, and for a package `mode` (`external`, `merge`), `source` (`project`, `nuget`, `file`), `nuGetId` and `projectUri`.
 
@@ -73,7 +95,7 @@ A request about a project that is not there, or that cannot be read, fails with 
 
 ## Speed
 
-Targets: an empty workspace starts in less than 1 s; a project of 2,000 files and more than 10,000 elements loads in less than 10 s; Diagnostics come less than 300 ms after a key. Measured on 4 virtual processors at 2.1 GHz: **0.25 s, 4.3 s and about 250 ms**, 50 of which are the wait for another key. The first changes after the start take up to 450 ms, until the runtime has optimised the code. `SpeedTests` prints the numbers, with higher limits because tests share the machine. The time is mostly that of the compiler: see [what makes it incremental](compiler.md#what-makes-it-incremental).
+Targets: an empty workspace starts in less than 1 s; a project of 2,000 files and more than 10,000 elements loads in less than 10 s; Diagnostics come less than 300 ms after a key. Measured on 4 virtual processors at 2.1 GHz: **0.25 s, 4.3 s and about 250 ms**, 50 of which are the wait for another key. The first changes after the start take up to 450 ms, until the runtime has optimised the code. Proposals come in less than 150 ms in the same project. `SpeedTests` prints the numbers, with higher limits because tests share the machine. The time is mostly that of the compiler: see [what makes it incremental](compiler.md#what-makes-it-incremental).
 
 ## Tests
 

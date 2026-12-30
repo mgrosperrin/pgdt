@@ -41,3 +41,6 @@ internal sealed record ElementScript(string Script);
 internal sealed record PackageDocumentParams(string Uri);
 
 internal sealed record PackageDocument(string Text);
+
+/// <summary>Where the old name of something still is, after a rename that could not check these places.</summary>
+internal sealed record RenamePlaces(string Element, Location[] Places);

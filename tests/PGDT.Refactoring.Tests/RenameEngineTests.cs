@@ -51,6 +51,14 @@ public class RenameEngineTests
     }
 
     [Fact, UnitTest]
+    public void The_column_of_a_view_follows_the_function_that_gives_its_name()
+    {
+        var result = Check("function:public.f(integer)", "function:public.g(integer)", "CREATE FUNCTION «f»g»(k int) RETURNS int LANGUAGE sql RETURN $1;",
+            "CREATE VIEW v AS SELECT «f»g»(1);", "CREATE VIEW w AS SELECT v.«f»g» FROM v;");
+        result.Renames.Select(rename => $"{rename.From} > {rename.To.Name}").Should().Equal("function:public.f(integer) > public.g", "column:public.v.f > public.v.g", "column:public.w.f > public.w.g");
+    }
+
+    [Fact, UnitTest]
     public void The_columns_of_new_and_old_are_shown()
     {
         const string Functions = """

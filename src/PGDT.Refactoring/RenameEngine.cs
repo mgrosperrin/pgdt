@@ -372,8 +372,8 @@ public sealed partial class RenameEngine
         var missing = Generated(expected, current, path => _scripts[path].Source.Text, _ => []).ToLookup(item => item.Key, item => item.Id);
         foreach (var added in Generated(current, expected, TextNow, edits).GroupBy(item => item.Key, item => item.Id))
         {
-            // The column of a view has the name of the one that it reads, unless the query gives it another one.
-            var copies = missing[added.Key].SelectMany(old => added.Where(@new => _changes.Any(change => change.From.Kind == old.Kind && change.From.Name.Name == old.Name.Name && change.To.Name.Name == @new.Name.Name)
+            // The column of a view has the name of the one that it reads, or of the function that it calls, unless the query gives it another one.
+            var copies = missing[added.Key].SelectMany(old => added.Where(@new => _changes.Any(change => change.From.Name.Name == old.Name.Name && change.To.Name.Name == @new.Name.Name)
                 && old.Name.Qualifier!.Equals(@new.Name.Qualifier)).Select(@new => (old, @new))).ToList();
             foreach (var (from, to) in copies.Count > 0 ? copies : missing[added.Key].Where(id => IsNamedAfter(expected, id)).Zip(added))
             {

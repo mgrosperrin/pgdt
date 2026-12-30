@@ -30,6 +30,9 @@ internal sealed class TestWorkspace : IProjectEvaluator, IAsyncDisposable
     /// <summary>When set, the next evaluations wait for it.</summary>
     public Task Gate { get; set; } = Task.CompletedTask;
 
+    /// <summary>Whether the projects have the refactorlogs of their folders.</summary>
+    public bool HasLogs { get; set; } = true;
+
     /// <summary>The path of a file, as the system writes it: with <c>\</c> on Windows.</summary>
     public string this[string path] => Path.GetFullPath(path, Directory);
 
@@ -50,6 +53,13 @@ internal sealed class TestWorkspace : IProjectEvaluator, IAsyncDisposable
     {
         _projects[this[path]] = (null, 18, references);
         return File(path, "<Project />");
+    }
+
+    /// <summary>Declares roles in the only project.</summary>
+    public TestWorkspace Roles(params string[] names)
+    {
+        var (path, content) = _projects.Single();
+        return Project(Path.GetRelativePath(Directory, path), [.. content.References, .. names.Select(name => $"role:{name}")]);
     }
 
     /// <summary>Makes MSBuild refuse a project.</summary>
@@ -79,9 +89,11 @@ internal sealed class TestWorkspace : IProjectEvaluator, IAsyncDisposable
             ["version"] = "1.0.0",
             ["properties"] = new JsonObject { ["postgresVersion"] = content.Version },
             ["items"] = new JsonArray([.. System.IO.Directory.GetFiles(folder, "*.sql", SearchOption.AllDirectories).Order(StringComparer.Ordinal)
-                .Select(file => new JsonObject { ["kind"] = "build", ["path"] = Path.GetRelativePath(folder, file).Replace('\\', '/') })]),
+                .Select(file => new JsonObject { ["kind"] = Path.GetFileName(Path.GetDirectoryName(file)) == "after" ? "postDeploy" : "build", ["path"] = Path.GetRelativePath(folder, file).Replace('\\', '/') })
+                .Concat(System.IO.Directory.GetFiles(folder, "*.refactorlog.json").Where(_ => HasLogs).Select(file => new JsonObject { ["kind"] = "refactorlog", ["path"] = Path.GetFileName(file) }))]),
             ["references"] = new JsonArray([.. content.References.Select(reference => reference.StartsWith("extension:", StringComparison.Ordinal)
                 ? new JsonObject { ["kind"] = "extension", ["name"] = reference["extension:".Length..] }
+                : reference.StartsWith("role:", StringComparison.Ordinal) ? new JsonObject { ["kind"] = "role", ["name"] = reference["role:".Length..] }
                 : new JsonObject { ["kind"] = "package", ["path"] = this[reference.Split(':')[0]], ["mode"] = reference.EndsWith(":merge", StringComparison.Ordinal) ? "merge" : "external" })]),
         };
         var path = Path.Combine(folder, "obj", $"{name}.json");

@@ -45,7 +45,7 @@
     <comment>Follows: PGDT cannot rename x.</comment>
   </data>
   <data name="rename.searchPath" xml:space="preserve">
-    <value>The project looks for names in the schema {schema}. Change DefaultSchema or SearchPath in the project file, change the scripts, and use --no-propagate.</value>
+    <value>The project looks for names in the schema {schema}. Change DefaultSchema or SearchPath in the project file, change the scripts, and record the rename with "pgdt refactor rename --no-propagate".</value>
     <comment>Follows: PGDT cannot rename x. schema: a name. The other names are properties and an option.</comment>
   </data>
   <data name="rename.noSchema" xml:space="preserve">
@@ -61,7 +61,7 @@
     <comment>Follows: PGDT cannot rename x. element: a name.</comment>
   </data>
   <data name="rename.noEdit" xml:space="preserve">
-    <value>No change of the scripts gives the same structure with the new name. Change them yourself, and use --no-propagate.</value>
+    <value>No change of the scripts gives the same structure with the new name. Change them yourself, and record the rename with "pgdt refactor rename --no-propagate".</value>
     <comment>Follows: PGDT cannot rename x. The last word is an option.</comment>
   </data>
 </root>
