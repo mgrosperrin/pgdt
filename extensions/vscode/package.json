@@ -539,5 +539,10 @@
     "vscode-languageclient": "12.0.0",
     "vscode-oniguruma": "2.0.1",
     "vscode-textmate": "9.4.1"
+  },
+  "overrides": {
+    "glob": "^15.0.20",
+    "minimatch": "^11.0.31",
+    "css-select": "^7.0.0"
   }
 }

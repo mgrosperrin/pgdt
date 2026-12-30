@@ -4,6 +4,7 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { isDeepStrictEqual } from 'node:util';
 
 /** The texts of a manifest that people read and that are not a %key%, and the keys without a text or without a use. */
 export function check(manifest, texts) {
@@ -39,7 +40,8 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const folder = mkdtempSync(join(tmpdir(), 'pgdt-l10n-'));
   try {
     execFileSync(process.execPath, ['node_modules/@vscode/l10n-dev/dist/cli.js', 'export', '--outDir', folder, 'src'], { stdio: 'ignore' });
-    if (readFileSync(join(folder, 'bundle.l10n.json'), 'utf8') !== readFileSync('l10n/bundle.l10n.json', 'utf8')) {
+    // The order of the texts is the one in which the tool found the files.
+    if (!isDeepStrictEqual(read(join(folder, 'bundle.l10n.json')), read('l10n/bundle.l10n.json'))) {
       problems.push('l10n/bundle.l10n.json is old: run "npm run l10n"');
     }
   } finally {

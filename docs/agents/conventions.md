@@ -48,3 +48,5 @@ The Message of a Diagnostic has the code as ID. Other Message IDs are dotted, in
 Add a version in `Directory.Packages.props`, then a `PackageReference` without a version. Read the licence first, including build-time conditions: `Verify` was dropped because its MIT package makes every build declare a paid sponsorship or a dated exemption.
 
 A new `package.json` also needs its entry in `.github/dependabot.yml`. A dependency kept at an older version on purpose needs an `ignore` there, with the reason.
+
+When a security alert names a package that a tool of ours brings, first update the tool. When its newest version still asks for the vulnerable one, force the corrected one with `overrides` in our `package.json`, and run what uses the tool. Dependabot does not update `overrides`: remove each one as soon as `npm audit` says nothing without it.
