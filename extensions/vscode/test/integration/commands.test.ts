@@ -49,7 +49,7 @@ suite('Commands', () => {
     await vscode.commands.executeCommand('pgdt.copyScript', table);
     assert.match(await vscode.env.clipboard.readText(), /^CREATE TABLE "app"\."orders"/);
     await vscode.commands.executeCommand('pgdt.goToDefinition', table);
-    assert.equal(vscode.window.activeTextEditor?.document.uri.path, file('Shop/orders.sql').path);
+    assert.equal(vscode.window.activeTextEditor?.document.uri.toString(), file('Shop/orders.sql').toString());
   });
 
   test('Add Item creates a script that compiles', async () => {
@@ -59,7 +59,7 @@ suite('Commands', () => {
     await vscode.commands.executeCommand('pgdt.addItem');
 
     assert.match(await read('Shop/Order lines.sql'), /^CREATE TABLE app\."Order lines" \(/);
-    assert.equal(vscode.window.activeTextEditor?.document.uri.path, file('Shop/Order lines.sql').path);
+    assert.equal(vscode.window.activeTextEditor?.document.uri.toString(), file('Shop/Order lines.sql').toString());
     await find(async () => /Order lines/.test(JSON.stringify(await extension.exports.server.model(file('Shop/Shop.pgproj').toString()))));
     assert.deepEqual(vscode.languages.getDiagnostics(file('Shop/Order lines.sql')), []);
   });

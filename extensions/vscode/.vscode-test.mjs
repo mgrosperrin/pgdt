@@ -1,7 +1,7 @@
 // The tests in a real VS Code, with the real language server. Before them: eng/build.sh local-feed && eng/build.sh dist <runtime identifier>
 //   PGDT_VSCODE     a VS Code that is there, instead of a download
 //   PGDT_EXTENSIONS a folder of installed extensions, to test an installed .vsix and not the sources
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { defineConfig } from '@vscode/test-cli';
@@ -12,7 +12,8 @@ const files = installed ? ['smoke'] : ['smoke', 'commands'];
 await build({ entryPoints: files.map(name => `test/integration/${name}.test.ts`), outdir: 'dist/test', outExtension: { '.js': '.cjs' }, bundle: true, platform: 'node', format: 'cjs', external: ['vscode', 'mocha'] });
 
 // A folder with a project, and with a script of someone else.
-const folder = mkdtempSync(join(tmpdir(), 'pgdt vscode é '));
+// The machines of GitHub have the short name of a folder in TEMP, such as RUNNER~1. The language server answers with the long one.
+const folder = mkdtempSync(join(realpathSync.native(tmpdir()), 'pgdt vscode é '));
 const { sdkVersion } = JSON.parse((await import('node:fs')).readFileSync('dist/templates.json', 'utf8'));
 const write = (path, text) => {
   mkdirSync(join(folder, 'workspace', path, '..'), { recursive: true });
