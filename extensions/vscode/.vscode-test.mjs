@@ -25,7 +25,7 @@ write('Shop/orders.sql', 'CREATE TABLE app.orders (\n    id bigint NOT NULL,\n  
 write('other/queries.sql', 'SELECT * FROM orders;\n');
 
 export default defineConfig({
-  files: 'dist/test/*.test.cjs',
+  files: files.map(name => `dist/test/${name}.test.cjs`),
   extensionDevelopmentPath: [...(installed ? [] : [resolve('.')]), resolve('test/integration/other-extension')],
   workspaceFolder: join(folder, 'workspace'),
   launchArgs: ['--user-data-dir', join(folder, 'user'), '--disable-workspace-trust', ...(installed ? ['--extensions-dir', resolve(installed)] : ['--extensions-dir', join(folder, 'extensions')])],
