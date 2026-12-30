@@ -137,12 +137,10 @@ jobs:
       - name: Check that everything can be published
         env:
           NUGET_USER: ${{ vars.NUGET_USER }}
-          VSCE_PAT: ${{ secrets.VSCE_PAT }}
           OVSX_PAT: ${{ secrets.OVSX_PAT }}
-          AZURE_DEVOPS_EXT_PAT: ${{ secrets.AZURE_DEVOPS_EXT_PAT }}
         run: |
           missing=()
-          for name in NUGET_USER $([ "$FINAL" = true ] && echo VSCE_PAT OVSX_PAT AZURE_DEVOPS_EXT_PAT); do [ -n "${!name}" ] || missing+=("$name"); done
+          for name in NUGET_USER $([ "$FINAL" = true ] && echo OVSX_PAT); do [ -n "${!name}" ] || missing+=("$name"); done
           if [ "$FINAL" = true ] && grep -qi '"publisher": *"publisher-to-choose"' extensions/vscode/package.json integrations/azure-pipelines/vss-extension.json; then missing+=("a publisher"); fi
           [ ${#missing[@]} -eq 0 ] || { echo "::error::Missing: ${missing[*]}. See docs/agents/release.md"; exit 1; }
       - uses: actions/setup-dotnet@v6
@@ -158,6 +156,16 @@ jobs:
         working-directory: eng/open-vsx
       - run: npm ci --ignore-scripts
         working-directory: integrations/azure-pipelines
+      - name: Check that the marketplaces accept this workflow
+        if: env.FINAL == 'true'
+        env:
+          OVSX_PAT: ${{ secrets.OVSX_PAT }}
+        run: |
+          code="$(node -p 'require("./extensions/vscode/package.json").publisher')"
+          azure="$(node -p 'require("./integrations/azure-pipelines/vss-extension.json").publisher')"
+          for publisher in "$code" "$azure"; do node eng/marketplace-credential.mjs "$publisher" > /dev/null; done
+          cd eng/open-vsx
+          npx --no ovsx -- verify-pat "$code" || { npx --no ovsx -- create-namespace "$code" && npx --no ovsx -- verify-pat "$code"; }
       - uses: actions/download-artifact@v8
         with:
           name: release
@@ -197,9 +205,7 @@ jobs:
       - name: Publish the extension of VS Code in its Marketplace
         if: env.FINAL == 'true'
         working-directory: extensions/vscode
-        env:
-          VSCE_PAT: ${{ secrets.VSCE_PAT }}
-        run: npx --no vsce -- publish --skip-duplicate --packagePath ../../artifacts/release/vscode/*.vsix
+        run: npx --no vsce -- publish --oidc --skip-duplicate --packagePath ../../artifacts/release/vscode/*.vsix
       - name: Publish the extension of VS Code in Open VSX
         if: env.FINAL == 'true'
         working-directory: eng/open-vsx
@@ -210,10 +216,10 @@ jobs:
       - name: Publish the extension of Azure DevOps
         if: env.FINAL == 'true'
         working-directory: integrations/azure-pipelines
-        env:
-          TOKEN: ${{ secrets.AZURE_DEVOPS_EXT_PAT }}
         run: |
           publisher="$(node -p 'require("./vss-extension.json").publisher')"
+          TOKEN="$(node ../../eng/marketplace-credential.mjs "$publisher")"
+          echo "::add-mask::$TOKEN"
           if npx --no tfx -- extension show --publisher "$publisher" --extension-id pgdt --auth-type pat --token "$TOKEN" --json 2> /dev/null | grep -qE "\"version\": *\"${GITHUB_REF_NAME#v}\""; then
             echo "This version is already there"
           else
