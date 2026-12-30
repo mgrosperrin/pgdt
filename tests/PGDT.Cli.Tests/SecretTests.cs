@@ -51,7 +51,11 @@ public sealed class SecretTests(PostgresFixture postgres) : IDisposable
                 }
 
                 RunWith("script", "--source=shop.pgpac", "--target", other, "--var", "Key=x", "--output-file=deploy.sql").Should().Be(ExitCode.Success, _said.ToString());
-                RunWith("update-project", $"--project={folder}/{folder}.pgproj", "--source", one, "--yes").Should().Be(ExitCode.Success, _said.ToString());
+                File.WriteAllText(Path.Combine(_directory, $"{folder}.sql"), "CREATE SCHEMA app;");
+                File.WriteAllText(Path.Combine(_directory, $"{folder}.json"), $$"""
+                    { "schemaVersion": 1, "projectDirectory": ".", "output": "old.pgpac", "name": "Old", "version": "1.0.0", "items": [ { "kind": "build", "path": "{{folder}}.sql" } ] }
+                    """);
+                RunWith("update-project", $"--project={folder}.json", "--source", one, "--ignore-owner", "--ignore-privileges", "--yes").Should().Be(ExitCode.Success, _said.ToString());
 
                 // The server repeats the variable in its error, at the last step.
                 var before = _said.Length;

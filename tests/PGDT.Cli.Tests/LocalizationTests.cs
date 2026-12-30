@@ -49,9 +49,13 @@ public sealed partial class LocalizationTests(PostgresFixture postgres) : IDispo
             COMMENT ON TABLE app.orders IS 'Orders'; ALTER TYPE app.state ADD VALUE 'closed' BEFORE 'paid';
             """, TestContext.Current.CancellationToken);
         await empty.ExecuteAsync("INSERT INTO app.customers VALUES (1, 'someone-with-a-long-name@example.com', 'x'); CREATE TABLE app.more ()", TestContext.Current.CancellationToken);
-        Read("update-project", "--project=Shop/Shop.pgproj", "--source", source, "--yes");
+        File.WriteAllText(Path.Combine(_directory, "old.sql"), "CREATE SCHEMA app; CREATE TABLE app.gone (id int);");
+        File.WriteAllText(Path.Combine(_directory, "old.json"), """
+            { "schemaVersion": 1, "projectDirectory": ".", "output": "old.pgpac", "name": "Old", "version": "1.0.0", "items": [ { "kind": "build", "path": "old.sql" } ] }
+            """);
+        Read("update-project", "--project=old.json", "--source", source, "--yes").Should().Be(ExitCode.ProjectErrors);
+        Read("update-project", "--project=old.json", "--source", source, "--ignore-owner", "--ignore-privileges", "--yes").Should().Be(ExitCode.Success);
         Read("import", "--connection", source, "--output-directory", "Again");
-        Read("update-project", "--project=Again/Again.pgproj", "--source", target, "--yes").Should().Be(ExitCode.Success);
         Read("extract", "--connection", source, "--output-file", "new.pgpac");
         Read("compare", "--source=new.pgpac", "--target", target);
         Read("report", "--source=new.pgpac", "--target", target, "--drop-objects-not-in-source");
