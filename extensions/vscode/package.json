@@ -86,6 +86,12 @@
           "scope": "machine",
           "default": "",
           "markdownDescription": "%setting.server.path%"
+        },
+        "pgdt.cli.path": {
+          "type": "string",
+          "scope": "machine",
+          "default": "",
+          "markdownDescription": "%setting.cli.path%"
         }
       }
     },
@@ -107,6 +113,10 @@
         {
           "id": "pgdt.files",
           "name": "%view.files%"
+        },
+        {
+          "id": "pgdt.connections",
+          "name": "%view.connections%"
         }
       ]
     },
@@ -115,6 +125,10 @@
         "view": "pgdt.projects",
         "contents": "%welcome%",
         "when": "!pgdt.hasProjects"
+      },
+      {
+        "view": "pgdt.connections",
+        "contents": "%welcome.connections%"
       }
     ],
     "commands": [
@@ -197,6 +211,45 @@
         "command": "pgdt.revealFile",
         "title": "%command.revealFile%",
         "category": "PGDT"
+      },
+      {
+        "command": "pgdt.compare",
+        "title": "%command.compare%",
+        "category": "PGDT",
+        "icon": "$(compare-changes)"
+      },
+      {
+        "command": "pgdt.openCompare",
+        "title": "%command.openCompare%",
+        "category": "PGDT"
+      },
+      {
+        "command": "pgdt.publish",
+        "title": "%command.publish%",
+        "category": "PGDT",
+        "icon": "$(cloud-upload)"
+      },
+      {
+        "command": "pgdt.import",
+        "title": "%command.import%",
+        "category": "PGDT",
+        "icon": "$(cloud-download)"
+      },
+      {
+        "command": "pgdt.addConnection",
+        "title": "%command.addConnection%",
+        "category": "PGDT",
+        "icon": "$(add)"
+      },
+      {
+        "command": "pgdt.editConnection",
+        "title": "%command.editConnection%",
+        "category": "PGDT"
+      },
+      {
+        "command": "pgdt.deleteConnection",
+        "title": "%command.deleteConnection%",
+        "category": "PGDT"
       }
     ],
     "menus": {
@@ -212,6 +265,14 @@
         {
           "command": "pgdt.revealFile",
           "when": "false"
+        },
+        {
+          "command": "pgdt.editConnection",
+          "when": "false"
+        },
+        {
+          "command": "pgdt.deleteConnection",
+          "when": "false"
         }
       ],
       "view/title": [
@@ -224,6 +285,11 @@
           "command": "pgdt.refresh",
           "when": "view =~ /^pgdt\\./",
           "group": "navigation@2"
+        },
+        {
+          "command": "pgdt.addConnection",
+          "when": "view == pgdt.connections",
+          "group": "navigation@1"
         }
       ],
       "view/item/context": [
@@ -271,12 +337,49 @@
           "command": "pgdt.revealFile",
           "when": "viewItem =~ /^(element|project)$/",
           "group": "1_open@3"
+        },
+        {
+          "command": "pgdt.compare",
+          "when": "viewItem =~ /^(project|connection)$/",
+          "group": "3_database@1"
+        },
+        {
+          "command": "pgdt.publish",
+          "when": "viewItem =~ /^(project|connection)$/",
+          "group": "3_database@2"
+        },
+        {
+          "command": "pgdt.import",
+          "when": "viewItem == connection",
+          "group": "3_database@3"
+        },
+        {
+          "command": "pgdt.editConnection",
+          "when": "viewItem == connection",
+          "group": "4_change@1"
+        },
+        {
+          "command": "pgdt.deleteConnection",
+          "when": "viewItem == connection",
+          "group": "4_change@2"
         }
       ],
       "explorer/context": [
         {
           "command": "pgdt.openPackage",
           "when": "resourceExtname == .pgpac"
+        },
+        {
+          "command": "pgdt.compare",
+          "when": "resourceExtname == .pgpac"
+        },
+        {
+          "command": "pgdt.publish",
+          "when": "resourceExtname == .pgpac"
+        },
+        {
+          "command": "pgdt.openCompare",
+          "when": "resourceFilename =~ /\\.pgcompare\\.json$/"
         }
       ]
     },
@@ -408,6 +511,16 @@
           }
         ]
       }
+    ],
+    "jsonValidation": [
+      {
+        "fileMatch": "*.publish.json",
+        "url": "./dist/publish-profile.schema.json"
+      },
+      {
+        "fileMatch": "*.refactorlog.json",
+        "url": "./dist/refactorlog.schema.json"
+      }
     ]
   },
   "devDependencies": {
@@ -420,6 +533,7 @@
     "@vscode/vsce": "4.1.1",
     "esbuild": "0.28.2",
     "fflate": "0.8.4",
+    "happy-dom": "21.0.4",
     "typescript": "7.1.2",
     "vitest": "5.1.2",
     "vscode-languageclient": "12.0.0",

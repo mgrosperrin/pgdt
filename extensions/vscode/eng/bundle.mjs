@@ -1,5 +1,5 @@
 // Writes dist/: the program, the templates of src/PGDT.Templates and the licenses of the packages.
-import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
@@ -14,6 +14,10 @@ const { metafile } = await build({
   entryPoints: ['src/extension.ts'], outfile: 'dist/extension.cjs', bundle: true, platform: 'node', format: 'cjs', target: 'node22',
   external: ['vscode'], minify: true, legalComments: 'none', metafile: true,
 });
+await build({ entryPoints: ['webview/compare.ts'], outfile: 'dist/compare.js', bundle: true, format: 'iife', target: 'chrome138', minify: true, legalComments: 'none' });
+for (const name of ['publish-profile', 'refactorlog']) {
+  copyFileSync(join(repository, `docs/schemas/${name}.schema.json`), `dist/${name}.schema.json`);
+}
 
 const packages = [...new Set(Object.keys(metafile.inputs).map(path => /^node_modules\/((?:@[^/]+\/)?[^/]+)/.exec(path)?.[1]).filter(name => name))].sort();
 writeFileSync('THIRD-PARTY-NOTICES.txt', packages.map(name => {

@@ -280,7 +280,7 @@ export class Commands {
   }
 
   /** The project that a command is about: the one of the node, of the open file, the only one, or the one that the user picks. */
-  private async projectOf(place: Place): Promise<vscode.Uri | undefined> {
+  async projectOf(place: Place): Promise<vscode.Uri | undefined> {
     const projects = [...this.documents.projects.values()];
     const known = place instanceof vscode.Uri ? this.documents.projectOf(place)
       : place === undefined ? this.documents.projectOf(vscode.window.activeTextEditor?.document.uri)

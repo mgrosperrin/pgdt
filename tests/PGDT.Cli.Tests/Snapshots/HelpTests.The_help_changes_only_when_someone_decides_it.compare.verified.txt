@@ -7,6 +7,7 @@ Options:
   --target <side>                             The current structure: a .pgpac file, a .pgproj file or a connection string.
   --output-file <path>                        Writes the result to this file and not to the screen.
   --fail-on-diff                              The exit code is 2 when there are differences.
+  --with-scripts                              With json, also writes how each object that differs is defined on both sides.
   --auth password|entra                       How to connect: with a password, or entra for a token of Microsoft Entra ID. Without it: password.
   --password-stdin                            Reads the password of each database from the standard input, one line for each, the source first.
   --drop-privileges-not-in-source[=true|false]Take back the privileges (GRANT) that the project does not say.

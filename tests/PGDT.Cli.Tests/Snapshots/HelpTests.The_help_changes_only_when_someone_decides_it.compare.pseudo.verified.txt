@@ -7,6 +7,7 @@
   --target <side>                             [Théé çûûrrééñt štrûûçtûûréé: àà .pgpààç fîîléé, àà .pgprôôj fîîléé ôôr àà çôôññééçtîîôôñ štrîîñg.]
   --output-file <path>                        [Wrîîtééš théé rééšûûlt tôô thîîš fîîléé ààñd ñôôt tôô théé šçrééééñ.]
   --fail-on-diff                              [Théé ééxîît çôôdéé îîš 2 whééñ thééréé ààréé dîîfféérééñçééš.]
+  --with-scripts                              [Wîîth jšôôñ, ààlšôô wrîîtééš hôôw ééààçh ôôbjééçt thààt dîîfféérš îîš dééfîîñééd ôôñ bôôth šîîdééš.]
   --auth password|entra                       [Hôôw tôô çôôññééçt: wîîth àà pààššwôôrd, ôôr ééñtràà fôôr àà tôôkééñ ôôf Mîîçrôôšôôft Éñtràà ÎD. Wîîthôôûût îît: pààššwôôrd.]
   --password-stdin                            [Rééààdš théé pààššwôôrd ôôf ééààçh dààtààbààšéé frôôm théé štààñdààrd îîñpûût, ôôñéé lîîñéé fôôr ééààçh, théé šôôûûrçéé fîîršt.]
   --drop-privileges-not-in-source[=true|false][Tààkéé bààçk théé prîîvîîléégééš (GRÀÑT) thààt théé prôôjééçt dôôééš ñôôt šààý.]

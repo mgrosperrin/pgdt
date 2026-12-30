@@ -29,6 +29,9 @@ public sealed class ComparisonReport(IMessageCatalog catalog, CultureInfo cultur
 {
     private readonly ReportRenderer _renderer = new(catalog, culture);
 
+    /// <summary>How to write the script of an element of the source, and of the target. Without it, the report for programs has no scripts.</summary>
+    public (Func<Element, string> Source, Func<Element, string> Target)? Scripts { get; init; }
+
     private Message[] Sides => [ComparisonMessages.ReportSource(source.Description), ComparisonMessages.ReportTarget(target.Description)];
 
     /// <summary>For a terminal: one line for each Difference, and its details below.</summary>
@@ -57,7 +60,7 @@ public sealed class ComparisonReport(IMessageCatalog catalog, CultureInfo cultur
         writer.WriteStartArray("differences");
         foreach (var difference in comparison.Differences)
         {
-            Write(writer, difference);
+            Write(writer, difference, Scripts);
         }
 
         writer.WriteEndArray();
@@ -147,7 +150,7 @@ public sealed class ComparisonReport(IMessageCatalog catalog, CultureInfo cultur
         : (property.Source ?? property.Target) is PropertyValue.Flag ? "false"
         : null;
 
-    private void Write(Utf8JsonWriter writer, ReportedDifference item)
+    private void Write(Utf8JsonWriter writer, ReportedDifference item, (Func<Element, string> Source, Func<Element, string> Target)? scripts = null)
     {
         var difference = item.Difference;
         writer.WriteStartObject();
@@ -193,6 +196,14 @@ public sealed class ComparisonReport(IMessageCatalog catalog, CultureInfo cultur
         }
 
         writer.WriteEndArray();
+        if (scripts is { } write)
+        {
+            writer.WriteStartObject("scripts");
+            writer.WriteString("before", difference.Target is { } before ? write.Target(before) : null);
+            writer.WriteString("after", difference.Source is { } after ? write.Source(after) : null);
+            writer.WriteEndObject();
+        }
+
         writer.WriteEndObject();
     }
 

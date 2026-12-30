@@ -46,6 +46,15 @@ jobs:
       - run: npm test
       - run: ../../eng/build.sh local-feed && ../../eng/build.sh dist ${{ matrix.runtime }}
       - run: npm run package -- ${{ matrix.target }}
+      # The runners of Windows and macOS have no Linux containers.
+      - name: Start PostgreSQL
+        if: runner.os == 'Linux'
+        run: |
+          password=$(openssl rand -hex 16)
+          echo "::add-mask::$password"
+          echo "PGDT_POSTGRES=$password" >> "$GITHUB_ENV"
+          docker run -d --name store -e POSTGRES_PASSWORD="$password" -e POSTGRES_DB=store -p 127.0.0.1:55433:5432 postgres:17-alpine
+          timeout 60 sh -c 'until docker exec store pg_isready -h 127.0.0.1 -d store; do sleep 1; done'
       - name: Test in VS Code
         run: ${{ runner.os == 'Linux' && 'xvfb-run -a' || '' }} npm run test:integration
       - name: Install the package in a clean profile, and test it

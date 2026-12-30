@@ -2,26 +2,9 @@ import assert from 'node:assert/strict';
 import * as vscode from 'vscode';
 import type { activate } from '../../src/extension.ts';
 import type { Node } from '../../src/explorer.ts';
-import { file, find, read, write } from './help.ts';
+import { answer, file, find, read, write } from './help.ts';
 
 const extension = vscode.extensions.getExtension<Awaited<ReturnType<typeof activate>>>('publisher-to-choose.pgdt')!;
-
-/** Answers the questions of a command, in their order: a text, or what to look for in a list. */
-function answer(...answers: (string | vscode.Uri)[]): void {
-  const next = () => answers.shift() ?? assert.fail('one question too many');
-  Object.assign(vscode.window, {
-    showInputBox: async (options: vscode.InputBoxOptions) => {
-      const text = next() as string;
-      assert.equal(await options.validateInput?.(text), undefined);
-      return text;
-    },
-    showQuickPick: async (items: (string | vscode.QuickPickItem)[]) => {
-      const text = next() as string;
-      return items.find(item => (typeof item === 'string' ? item : item.label) === text) ?? assert.fail(`no ${text} in ${JSON.stringify(items)}`);
-    },
-    showOpenDialog: async () => [next()],
-  });
-}
 
 suite('Commands', () => {
   const { showInputBox, showQuickPick, showOpenDialog } = vscode.window;

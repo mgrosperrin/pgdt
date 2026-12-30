@@ -3,6 +3,7 @@ using PGDT.Comparison;
 using PGDT.Core.Diagnostics;
 using PGDT.Core.Options;
 using PGDT.Elements;
+using PGDT.Import;
 
 namespace PGDT.Cli;
 
@@ -13,6 +14,7 @@ internal sealed partial class CommandLineTool
     private static readonly CommandOption Target = new("--target", "<side>", CliMessages.HelpOptionTarget());
     private static readonly CommandOption Report = new("--output-file", "<path>", CliMessages.HelpOptionReport()) { HasResult = true };
     private static readonly CommandOption FailOnDifferences = new("--fail-on-diff", null, CliMessages.HelpOptionFailOnDiff());
+    private static readonly CommandOption WithScripts = new("--with-scripts", null, CliMessages.HelpOptionWithScripts());
     private static readonly CommandOption PasswordsFromInput = new("--password-stdin", null, CliMessages.HelpOptionPasswordsStdin());
 
     private static readonly OptionRegistry AllOptions = new(LoadAssemblies());
@@ -56,7 +58,12 @@ internal sealed partial class CommandLineTool
 
         var comparison = sides.Compare(options);
         problems.AddRange(comparison.Diagnostics);
-        var report = new ComparisonReport(_catalog, culture, sides.Source.Side, sides.Target.Side, comparison);
+        var report = new ComparisonReport(_catalog, culture, sides.Source.Side, sides.Target.Side, comparison)
+        {
+            Scripts = values.ContainsKey(WithScripts)
+                ? (ProjectWriter.ScriptsOf(sides.Source.Model, sides.Source.Side.PostgresVersion), ProjectWriter.ScriptsOf(sides.Target.Model, sides.Target.Side.PostgresVersion))
+                : null,
+        };
         (result.Text, result.Markdown, result.Json) = (report.ToText, report.ToMarkdown, report.WriteJson);
         return values.ContainsKey(FailOnDifferences) && !comparison.Differences.IsEmpty ? ExitCode.DifferencesFound : ExitCode.Success;
     }
