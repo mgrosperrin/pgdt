@@ -15,8 +15,6 @@ public static class TestCategories
     /// <summary>Needs a PostgreSQL container.</summary>
     public const string Integration = "Integration";
 
-    /// <summary>Runs over a large body of real-world SQL.</summary>
-    public const string Corpus = "Corpus";
 
     /// <summary>Builds projects with the packages of this repository, in other processes. No Docker, but slow.</summary>
     public const string Build = "Build";
@@ -77,13 +75,4 @@ public sealed class IntegrationTestAttribute : Attribute, ITraitAttribute
     /// <inheritdoc />
     public IReadOnlyCollection<KeyValuePair<string, string>> GetTraits() =>
         [new(TestCategories.TraitName, TestCategories.Integration)];
-}
-
-/// <summary>Marks a test over real-world SQL (<c>Category=Corpus</c>).</summary>
-[AttributeUsage(AttributeTargets.Class | AttributeTargets.Method)]
-public sealed class CorpusTestAttribute : Attribute, ITraitAttribute
-{
-    /// <inheritdoc />
-    public IReadOnlyCollection<KeyValuePair<string, string>> GetTraits() =>
-        [new(TestCategories.TraitName, TestCategories.Corpus)];
 }

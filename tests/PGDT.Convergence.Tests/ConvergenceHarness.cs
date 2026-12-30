@@ -115,6 +115,17 @@ public static class ConvergenceHarness
         return deployment.Script!.ToString();
     }
 
+    /// <summary>What <c>pgdt extract</c> puts in a Package, once it is written and read again.</summary>
+    public static async Task<Model> ReadAsync(PostgresDatabase database)
+    {
+        ArgumentNullException.ThrowIfNull(database);
+        var problems = new DiagnosticBag();
+        await using var connection = DatabaseConnection.Create(database.ConnectionString, null, _ => null, problems);
+        var snapshot = await DatabaseReader.ReadAsync(connection!, ElementKinds.All, DatabaseReadOptions.All, problems, TestContext.Current.CancellationToken);
+        ProductAssemblies.Render(problems.ToImmutable()).Should().BeEmpty();
+        return ModelJson.Deserialize(ModelJson.Serialize(snapshot!.Model));
+    }
+
     /// <summary>Compares a project and a database in both directions.</summary>
     public static async Task<ConvergenceResult> CompareAsync(Model project, PostgresDatabase database)
     {

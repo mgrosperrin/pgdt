@@ -74,7 +74,7 @@ When a function is dropped and created again, PGDT finds what uses it. Views, ch
 
 PostgreSQL does not look into the bodies between quotes to know what a function uses. PGDT does it for `sql`, to create the functions in the right order.
 
-**Functions that call each other** have no right order. PGDT then creates the first one with `check_function_bodies = off`: PostgreSQL accepts it without a look. The build has already looked.
+**Functions that call each other** have no right order. PGDT then creates the first one with `check_function_bodies = off`: PostgreSQL accepts it without a look. The build has already looked. It does the same for a package of `pgdt extract`, whose functions come from a database and were never built.
 
 A function that is dropped and created again keeps its [owner and its privileges](security.md), unless the project says something else.
 

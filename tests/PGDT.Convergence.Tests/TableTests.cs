@@ -124,6 +124,26 @@ public class TableTests(PostgresFixture postgres)
         (await database.ScalarAsync<long>("SELECT count(*) FROM information_schema.columns WHERE table_name = 't'", TestContext.Current.CancellationToken)).Should().Be(1);
     }
 
+    [Theory, PostgresVersionData]
+    public async Task A_copy_of_a_constraint_that_was_never_checked_is_checked(int version)
+    {
+        var token = TestContext.Current.CancellationToken;
+        await using var database = await postgres.CreateDatabaseAsync(version, cancellationToken: token);
+        await database.ExecuteAsync("""
+            CREATE TABLE t (a int PRIMARY KEY, b int); INSERT INTO t VALUES (-1, 5); CREATE DOMAIN d AS int;
+            ALTER TABLE t ADD CONSTRAINT positive CHECK (a > 0) NOT VALID, ADD CONSTRAINT other FOREIGN KEY (b) REFERENCES t NOT VALID;
+            ALTER DOMAIN d ADD CONSTRAINT small CHECK (VALUE < 9) NOT VALID;
+            """, token);
+        var extracted = await ConvergenceHarness.ReadAsync(database);
+        await using var copy = await postgres.CreateDatabaseAsync(version, cancellationToken: token);
+
+        await ConvergenceHarness.PublishAsync(extracted, copy);
+
+        (await copy.ScalarAsync<long>("SELECT count(*) FROM pg_constraint WHERE convalidated AND conname IN ('positive', 'other', 'small')", token)).Should().Be(3);
+        (await ConvergenceHarness.PublishAsync(extracted, copy)).Should().EndWith("-- Steps: 0\n");
+        (await ConvergenceHarness.PublishAsync(extracted, database)).Should().EndWith("-- Steps: 0\n");
+    }
+
     private static Task<string> PublishAsync(PostgresDatabase database, int version, string script) =>
         ConvergenceHarness.PublishAsync(ConvergenceHarness.Compile(new ConvergenceCase("x", [KeyValuePair.Create("a.sql", Text.SourceText.From(script))]), version).Model, database);
 }

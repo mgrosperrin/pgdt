@@ -1,4 +1,5 @@
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, test } from 'vitest';
 import { check } from '../../eng/check-l10n.mjs';
 
@@ -17,6 +18,21 @@ describe('the texts of the manifest', () => {
   ])('refuse %s', (_, wrong, problem) => {
     expect(check(wrong, {})).toEqual([problem]);
   });
+});
+
+test('no sentence is in the sources, outside l10n.t', () => {
+  const files = ['src', 'webview'].flatMap(folder => readdirSync(folder, { recursive: true, encoding: 'utf8' }).filter(file => file.endsWith('.ts')).map(file => join(folder, file)));
+  const found = files.flatMap(file => {
+    const source = readFileSync(file, 'utf8').replaceAll(/^\s*(\/\/|\/?\*).*$/gm, '');
+    return [...source.matchAll(/'([^'\n]*)'|"([^"\n]*)"|`([^`]*)`/g)]
+      .filter(match => !/l10n\.t\(\s*(\{\s*message:\s*)?$/.test(source.slice(0, match.index)))
+      .map(match => (match[1] ?? match[2] ?? match[3]!).replaceAll(/\$\{[^}]*\}/g, ''))
+      .filter(value => /\p{L}{2,}[,.:]? \p{L}{2,}/u.test(value));
+  });
+
+  // A name of a product, a connection string, a page and selectors of a style sheet.
+  expect(files.length).toBeGreaterThan(15);
+  expect(found.filter(value => !/^(Microsoft Entra ID|Host=;.*|<!DOCTYPE html>[^]*|secondary choice|button\.group, button\.item)$/.test(value))).toEqual([]);
 });
 
 describe('the problem matcher', () => {

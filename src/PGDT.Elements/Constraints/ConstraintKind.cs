@@ -226,6 +226,13 @@ public sealed class ConstraintKind : IStatementBinder, INameGenerator, IReferenc
     {
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(target);
+        ArgumentNullException.ThrowIfNull(context);
+        if (ReferenceEquals(definition, IsNotValidated) && source.Get(IsNotValidated) && !context.IsTargetProject)
+        {
+            // The Target checked every row: it has all that the Source has, and a deployment creates it so. A project cannot say NOT VALID.
+            return ComparisonResult.Equal;
+        }
+
         if (!ReferenceEquals(definition, Expression) || source.Get(Expression) is not { } wanted || target.Get(Expression) is not { } current)
         {
             return IndexComparison.Compare(definition, source, target, context);

@@ -154,6 +154,9 @@
   <data name="profile.notObject" xml:space="preserve">
     <value>It must be a JSON object.</value>
   </data>
+  <data name="profile.text" xml:space="preserve">
+    <value>A text has an escape that is not a character, such as \ud800 alone.</value>
+  </data>
   <data name="profile.twice" xml:space="preserve">
     <value>A name is there twice.</value>
   </data>

@@ -52,6 +52,17 @@ public sealed class ImportCommandTests(PostgresFixture postgres) : IDisposable
     }
 
     [Theory, PostgresVersionData(Minimum = 18), IntegrationTest]
+    public async Task A_constraint_that_was_never_validated_is_named(int version)
+    {
+        await using var database = await CreateAsync(version, Shop + "ALTER TABLE app.customers ADD CONSTRAINT short CHECK (length(email) < 100) NOT VALID;");
+
+        var (code, _, error) = Run("import", "--connection", database.ConnectionString, "--output-directory", "Shop");
+
+        code.Should().Be(ExitCode.Success);
+        error.Should().Contain("warning PGDT0032: The imported project does not say the same as the database about app.customers.short.").And.Subject.Split("PGDT0032").Should().HaveCount(2);
+    }
+
+    [Theory, PostgresVersionData(Minimum = 18), IntegrationTest]
     public async Task Options_choose_names_places_and_what_to_leave_out(int version)
     {
         await using var database = await CreateAsync(version, Shop + """

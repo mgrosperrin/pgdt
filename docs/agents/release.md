@@ -22,6 +22,21 @@ eng/release.sh linux-x64
 
 Without a platform, it makes them all. `eng/check-release.mjs` opens each artifact: versions, licenses, notices, programs that must be there, and files that must not.
 
+## Go or no go
+
+Before 1.0, and before each release that changes the compiler, the comparison or the planner:
+
+- [ ] **CI**, **CI integrations**, **VS Code extension** and **CodeQL** are green on `main`.
+- [ ] **Corpus**, run by hand on `main`, is green: [no false difference on a real database](../user/compatibility.md), no failure of the fuzz tests.
+- [ ] **Distribution**, run by hand, is green on every platform.
+- [ ] `dotnet list PGDT.slnx package --vulnerable --include-transitive` finds nothing (each build checks it too), nor does `npm audit --omit=dev` in the four folders that have a `package-lock.json`. That is not enough: a bundle has a copy of libraries that npm sees as development ones. Compare the other alerts of `npm audit` with `dist/licenses.txt` of the actions and of the tasks. In the actions, `@actions/artifact` brings `archiver`, `glob` and `minimatch` 9, which have an alert about patterns: the actions upload one file and give no pattern, so nothing can reach it. Update them when `@actions/artifact` does. The rest is in tools that only read files of this repository.
+- [ ] No open issue says that a deployment lost data or made something wrong.
+- [ ] `docs/user/limitations.md` says all that is known not to work.
+- [ ] Someone deployed to a copy of a real database, read the script first, and agreed with it.
+- [ ] The [list of the owner](#what-only-the-owner-can-do) is done.
+
+The owner decides.
+
 ## Cut a release
 
 1. On a branch: `node eng/set-version.mjs 1.2.0`, then `(cd actions && npm ci && npm run bundle)`.

@@ -40,4 +40,5 @@ All notable changes to this project are documented here. The format follows [Kee
 - VS Code extension: problems, completion and rename in the scripts of a project, an explorer of what it has, templates, references and builds. A build writes the complete paths of scripts, and `-p:GenerateFullPaths=false` those from the project.
 - In VS Code: connections, schema compare with a choice of the changes, publication after a report, scripts, import of a database, and help in publish profiles. `pgdt compare --with-scripts` writes how each object is defined on both sides.
 - A tutorial, a guide to start from an existing database, answers to common questions, and samples: a small project, several schemas, pgvector. The documentation is also a site.
+- Tests on the databases of 21 real applications, on each version of PostgreSQL: see [Compatibility](docs/user/compatibility.md).
 - A release from one tag: packages, programs, extensions, SBOM, checksums and attestations, with a dry run.

@@ -11,7 +11,7 @@ Code: `src/PGDT.Elements/Constraints`. For users: [constraints.md](../../user/ob
 - **Which key it uses** is decided as in `transformFkeyCheckAttrs`: the primary key first when no column is written, otherwise a key with the same columns in any order, not deferrable.
 - **The dependency of a check on its columns is `Automatic`**, as the one of a key: PostgreSQL drops the constraint with any of its columns. The planner then has no step for it (see [deployment.md](../deployment.md#the-planner)).
 - **A constraint that is only in the Target is dropped**, whatever `dropObjectsNotInSource` says: this option is about whole elements.
-- **`NOT VALID` is not something that a script can want.** `IsNotValidated` comes from the reader only. The plan validates a check in `Late`, and a foreign key in `References`.
+- **`NOT VALID` is not something that a script can want.** `IsNotValidated` comes from the reader only. The plan validates a check in `Late`, and a foreign key in `References`. When only the Source has it, after `pgdt extract` for example, there is no difference: a deployment always creates a constraint that is checked.
 - **A check that uses a column whose type changes is made again**, even when its text did not change: the server would read the stored condition with the new type, which it can refuse, or which keeps the casts of the old one.
 - **A foreign key to something that is not read is not read either**, with PGDT0018: a project could not say it, so a deployment would drop it.
 - **Keys that `LIKE` copies are not compared with the written ones** (PGDT1031): PostgreSQL makes them on their own. They have the origin of the table.

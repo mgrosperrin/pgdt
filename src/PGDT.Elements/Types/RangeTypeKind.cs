@@ -112,6 +112,12 @@ public sealed class RangeTypeKind : IElementKind, IStatementBinder, IReferenceRe
         var options = StatementOptions.Read(create.Params, statement, context);
         foreach (var (name, option) in options.OrderBy(item => item.Value.Location))
         {
+            if (option.Arg is null)
+            {
+                context.Diagnostics.Add(new(WrongClause, context.Locate(statement.GetTokenSpan(option.Location) ?? statement.Span), TypeMessages.PGDT1043(range.Id, TypeMessages.RangeNoValue(name))));
+                continue;
+            }
+
             switch (name)
             {
                 case "subtype":

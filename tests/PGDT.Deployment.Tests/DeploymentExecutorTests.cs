@@ -220,6 +220,61 @@ public sealed class DeploymentExecutorTests(PostgresFixture postgres)
         (await TablesAsync(database)).Should().Be("a");
     }
 
+    /// <summary>At each step, the connection breaks or someone stops the deployment.</summary>
+    [Theory, PostgresVersionData]
+    public async Task What_stops_a_deployment_never_leaves_a_part_of_it(int version)
+    {
+        await using var database = await postgres.CreateDatabaseAsync(version, cancellationToken: Token);
+        await database.ExecuteAsync("CREATE TABLE t (id int, name text); INSERT INTO t VALUES (1, 'kept')", Token);
+        ImmutableArray<Operation> operations =
+        [
+            Make("CREATE TABLE a (id int)"), Make("ALTER TABLE t DROP COLUMN name"), Make("INSERT INTO a SELECT generate_series(1, 1000)"),
+            Make("CREATE INDEX i ON a (id)"), Make("CREATE VIEW v AS SELECT id FROM a"),
+        ];
+        var plan = Plan(OptionSet.Default, operations);
+        for (var number = 1; number <= operations.Length; number++)
+        {
+            foreach (var isBroken in new[] { true, false })
+            {
+                using var stop = CancellationTokenSource.CreateLinkedTokenSource(Token);
+                var diagnostics = new DiagnosticBag();
+                var script = DeploymentScript.Create(plan, new ScriptContent("1.0.0", new("Shop", 18, "1.0.0"), new("db", 18)), ProductAssemblies.Messages, diagnostics)!;
+                await using var target = DatabaseConnection.Create(database.ConnectionString, null, _ => null, diagnostics)!;
+                await using var connection = await target.OpenAsync(diagnostics, Token);
+                await using var other = await database.OpenConnectionAsync(Token);
+
+                var succeeded = await DeploymentExecutor.RunAsync(target, connection!, script, OptionSet.Default, isTrial: false, Interrupt, diagnostics, stop.Token);
+
+                succeeded.Should().BeFalse();
+                ProductAssemblies.Render(diagnostics.ToImmutable()).Should().Contain($"PGDT4010: Step {number} of 5").And.Contain("Nothing was changed.");
+                (await TablesAsync(database)).Should().Be("t");
+                (await database.ScalarAsync<string>("SELECT name FROM t", Token)).Should().Be("kept");
+                (await database.ScalarAsync<long>("SELECT count(*) FROM pg_locks WHERE relation = 't'::regclass AND pid <> pg_backend_pid()", Token)).Should().Be(0);
+
+                void Interrupt(DeploymentProgress progress)
+                {
+                    if (progress.Step.Number != number)
+                    {
+                        return;
+                    }
+
+                    if (!isBroken)
+                    {
+                        stop.Cancel();
+                        return;
+                    }
+
+                    using var command = new Npgsql.NpgsqlCommand($"SELECT pg_terminate_backend({connection!.ProcessID}, 5000)", other);
+                    command.ExecuteScalar().Should().Be(true);
+                }
+            }
+        }
+
+        // The same deployment then runs as if nothing had happened.
+        (await RunAsync(database, OptionSet.Default, operations, [])).Code.Should().Be("");
+        (await TablesAsync(database)).Should().Be("a,t");
+    }
+
     [Theory, PostgresVersionData]
     public async Task Values_of_variables_are_not_shown(int version)
     {

@@ -18,7 +18,7 @@ public class TestCategoriesTests
         [Fact, UnitTest]
         public void One() { }
 
-        [Fact, UnitTest, CorpusTest]
+        [Fact, UnitTest, BuildTest]
         public void Two() { }
 
         [Fact]

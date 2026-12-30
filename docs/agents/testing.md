@@ -9,17 +9,16 @@
 | SDK | `Build` | A project of a user is built, by `dotnet` and by the MSBuild of Visual Studio, with the packages of this repository |
 | Oracle | `Integration` | The analyzer reports an error exactly where a real PostgreSQL does: no false error, few misses |
 | Convergence | `Integration` | A database made from a project, or published from it, is not different from it, whatever the version ([comparison.md](comparison.md#convergence)) |
-| Corpus | `Corpus` | Real-world schemas go through without a crash or a false error |
+| Corpus | `eng/corpus.mjs` | The databases of 21 real applications go through every command without a false error or a false difference ([below](#real-databases)) |
+| Fuzz | in the others | Damaged scripts, files and packages give a Diagnostic, never a crash ([below](#fuzz)) |
 | LSP and extensions | `Unit` | Protocol exchanges and extension behaviour |
 | Visual Studio | manual | A checklist run by the owner |
-
-Unit and snapshot tests, and the integration tests of the kit itself, exist today; each step adds the layers it needs. No CI job runs `Corpus` yet: the step that adds the first corpus test adds the job.
 
 ## Add a test project
 
 Name it `tests/PGDT.<Area>.Tests` and add it to `PGDT.slnx`; a test fails when a project of `src`, `tests` or `tools` is missing there. The project file stays almost empty: `Directory.Build.targets` recognises the `.Tests` suffix and adds xUnit, AwesomeAssertions, `PGDT.TestKit` and the shared files of `tests/Shared`.
 
-**Every test needs one category**: `[UnitTest]`, `[BuildTest]`, `[IntegrationTest]` or `[CorpusTest]`, on the class or on the method. CI selects tests by category, so a test without one would silently never run; `Every_test_has_exactly_one_category`, compiled into every test project, fails in that case.
+**Every test needs one category**: `[UnitTest]`, `[BuildTest]` or `[IntegrationTest]`, on the class or on the method. CI selects tests by category, so a test without one would silently never run; `Every_test_has_exactly_one_category`, compiled into every test project, fails in that case.
 
 ## Use a real PostgreSQL
 
@@ -63,3 +62,38 @@ The official images exist for 15 to 19. If a tag is missing for a future version
 On a mismatch the test writes a `.received.` file, ignored by Git, and shows the first line that differs. To accept the new text, run the test with `PGDT_ACCEPT_SNAPSHOTS=1` and review the Git diff. Never set that variable in CI.
 
 A theory shares one snapshot between its cases, which proves that they give the same output. Pass a `variant` when they must differ.
+
+## Real databases
+
+`eng/corpus.mjs` tries PGDT on the databases of the applications of `tests/corpus/corpus.json`. It needs Docker.
+
+```
+node eng/corpus.mjs schemas            # starts each application on PostgreSQL 15 and dumps its database: 20 minutes
+eng/build.sh local-feed                # PGDT as it is here
+node eng/corpus.mjs check --postgres 18 gitea kong
+node eng/corpus.mjs cultures kong      # the same files in the United States, in France and in Turkey
+node eng/corpus.mjs table              # writes the table of docs/user/compatibility.md
+```
+
+- `check` imports, builds, compares, publishes to an empty database, damages it, repairs it, and makes a copy with `extract`. Each comparison must be empty. Only constraints that the application added with `NOT VALID` can differ from a project.
+- A step that takes more than a minute, or more than 1.5 GB of memory in one process, is a failure. GitLab has 22,000 elements: it is the benchmark of the whole tool.
+- `artifacts/corpus/<application>-<version>/` has the project and the answer of each command, and `<application>-<version>.json` the times.
+- The workflow **Corpus** does all this every month, and fails when the page in the repository does not say the same.
+
+**To add an application**, give its image with a digest, its environment and its license in `corpus.json`. `{host}`, `{user}`, `{password}` and `{database}` are replaced. The dumps stay out of the repository: their licenses are not ours.
+
+When one fails, add the smallest script that shows it as a [convergence case](comparison.md#convergence), then correct it.
+
+## Fuzz
+
+`Fuzz.Run` runs an attempt many times with random numbers: `FuzzTests` damages the scripts and the files of the convergence cases, and `PackageTests` damages packages. What comes out must be a Diagnostic. An exception is a bug, and so is a query that takes the whole stack.
+
+A usual run always tries the same cases, so that a build does not fail by chance. `PGDT_FUZZ=100` tries a hundred times more, which differ each time, and `PGDT_FUZZ_SEED=<seed>` tries again the one that a failure names.
+
+## Interrupted deployments
+
+`DeploymentExecutorTests` cuts the connection, or stops the publish, at each step of a deployment: the database is then as before, and the message says so. `SharedDatabaseTests` deploys a shell and its plugins in every order.
+
+## Secrets and languages
+
+`SecretTests` runs the commands that connect to a database, and looks for the password in all that is said and written, scripts included, whether they succeed or not. It does the same with the value of a variable, which only a script has. The tests of the actions and of the Azure Pipelines tasks do it for their inputs. `LocalizationTests`, for the command line and for the language server, look for text that is the same in the pseudo-locale, and `SentenceTests` for sentences in the sources. The tests of the actions and of the tasks put marks around their messages (`marksWords`), and look for words outside. When you add a command or a request, add it there.

@@ -151,7 +151,7 @@ public sealed class PackageReader : IDisposable
             return read();
         }
         catch (Exception exception) when (exception is InvalidDataException or JsonException or FormatException or KeyNotFoundException
-            or InvalidOperationException or ArgumentException or OverflowException or EndOfStreamException)
+            or InvalidOperationException or ArgumentException or OverflowException or EndOfStreamException or NotSupportedException)
         {
             throw new InvalidPackageException(PackageMessages.PackageDamaged(), exception);
         }

@@ -58,7 +58,10 @@ internal static class Deparser
     }
 
     private static string Call(IMessage node) => Parser.DeparseNode(node).TryGetValue(out var sql, out var error) ? sql
-        : throw new ArgumentException($"{node.Descriptor.Name} cannot be written as SQL: {error.Message}", nameof(node));
+        // The library cannot read a tree that is too deep: on Windows, it can give some that it does not take back.
+        : error.Message is { } message && (PostgresSqlParser.IsTooComplex(message) || message.StartsWith("could not parse protobuf", StringComparison.Ordinal))
+            ? throw new TooComplexStatementException($"{node.Descriptor.Name} is too deep to be written as SQL: {error.Message}")
+            : throw new ArgumentException($"{node.Descriptor.Name} cannot be written as SQL: {error.Message}", nameof(node));
 
     /// <summary><c>bpchar</c> has any length, and the library writes <c>char</c>, which has one character.</summary>
     private static bool IsPlainCharacter(IMessage node) => node is TypeName { Typmods.Count: 0, Names: [{ String.Sval: "pg_catalog" }, { String.Sval: "bpchar" }] };

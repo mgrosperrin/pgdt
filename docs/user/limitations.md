@@ -1,6 +1,6 @@
 # Limitations
 
-What PGDT does not handle, and what it cannot tell. The page of each object says more about its own syntax. PGDT is built to say what it does not know:
+What PGDT does not handle, and what it cannot tell. [Compatibility](compatibility.md) says what it runs on, and the real databases that it is tried on. The page of each object says more about its own syntax. PGDT is built to say what it does not know:
 
 | When | What PGDT does |
 |---|---|
@@ -62,6 +62,8 @@ PGDT finds most errors of a project, but only PostgreSQL finds them all. A build
 - The rows of a table never move by themselves into its new partitions: see [changes of partitions](objects/partitioning.md#changes).
 - PostgreSQL refuses to change the type of a column when another table has a column with the rows of this table as its type.
 - New values of an enumeration stay when the rest of the deployment fails: see [new values of an enumeration](objects/types.md#new-values-of-an-enumeration).
+- A package of `pgdt extract` does not say what the body of a function needs. When a materialized view or an index calls such a function, the deployment to an empty database can fail, and changes nothing: [import](guides/importing.md) the database and publish the project.
+- For a column that gets a shorter type, such as `varchar(20)` instead of `text`, PGDT only looks whether the column has a value, not whether each value fits. This takes no time on a large table, but [you decide](guides/deploying.md#data-that-would-be-destroyed), even when all of them do fit.
 - Nothing stops two publishes to the same database at the same moment.
 - When the source is a database, the roles that own its objects, or that can use them, must exist in the target.
 - A role that is not the owner of an object can only give or take the privileges that it has with `WITH GRANT OPTION`. Deploy with a member of the owners.

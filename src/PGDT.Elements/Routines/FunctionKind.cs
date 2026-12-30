@@ -56,7 +56,7 @@ public sealed class FunctionKind() : RoutineKind(KindId), ICatalogReader
         routine.Comment = row.IsDBNull(26) ? null : row.GetString(26);
         if (row.IsDBNull(14))
         {
-            routine.Set(RoutineDefinition.Body, RoutineBody.WithLineFeeds(row.GetString(12)));
+            routine.Set(RoutineDefinition.Body, RoutineBody.WithLineFeeds(row.GetString(12))).Set(RoutineDefinition.IsBodyUnread, true);
         }
         else
         {

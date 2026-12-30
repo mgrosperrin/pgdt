@@ -276,6 +276,14 @@ internal sealed class AddedCasts(ExpressionTypes types)
                     : With(tree, child => Convert(child, null));
             }
 
+            // PostgreSQL reads its own (ARRAY['a'::varchar])::text[] as ARRAY[('a'::varchar)::text].
+            if (converted is null && items is [{ Label: SqlTree.Cast, Children: [{ Label: SqlTree.Cast }, { Value: { } outer }] }, ..]
+                && items.All(item => item.Label == SqlTree.Cast && item.Children[1].Value == outer && item.Children[0].Label == SqlTree.Cast && item.Children[0].Children[1].Value == items[0].Children[0].Children[1].Value))
+            {
+                (list, converted, items) = (items[0], outer, [.. items.Select(item => item.Children[0])]);
+                values = values with { Children = [values.Children[0] with { Children = items }] };
+            }
+
             // A conversion that PostgreSQL would not make by itself can change the values: ARRAY[1.5]::integer[].
             if (converted is not null && CommonType(items) is { } given && given != converted && !IsImplicit(given, converted))
             {

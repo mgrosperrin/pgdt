@@ -131,7 +131,8 @@ public static partial class ConstantComparer
             using var second = JsonDocument.Parse(right, new() { AllowDuplicateProperties = false });
             return JsonElement.DeepEquals(first.RootElement, second.RootElement) ? null : false;
         }
-        catch (JsonException)
+        // The type json takes "\ud800", which is half of a character and which .NET does not read.
+        catch (Exception exception) when (exception is JsonException or InvalidOperationException)
         {
             return null;
         }

@@ -1,15 +1,19 @@
 import { type ChildProcess, spawn } from 'node:child_process';
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, join, resolve } from 'node:path';
 import { onTestFinished } from 'vitest';
 import { parse } from 'yaml';
+import shared from '../../integrations/shared/messages.json' with { type: 'json' };
+import own from '../src/messages.json' with { type: 'json' };
 
 /** One job of a workflow, with a runner that does what the one of GitHub does. */
 export class Job {
   readonly folder = mkdtempSync(join(tmpdir(), 'pgdt action é '));
   readonly environment: Record<string, string> = {};
   readonly #tools = join(this.folder, 'tools');
+  /** The words of the action become [words], so that a test sees those that are not in messages.json. */
+  marksWords = false;
 
   constructor() {
     onTestFinished(() => rmSync(this.folder, { recursive: true, force: true }));
@@ -58,7 +62,19 @@ ${script}
       writeFileSync(join(this.folder, file), '');
     }
 
-    const child: ChildProcess = spawn(process.execPath, [resolve(action, definition.runs.main)], {
+    let main = resolve(action, definition.runs.main);
+    if (this.marksWords) {
+      // As esbuild writes them.
+      const quote = (text: string) => text.includes('"') ? `'${text}'` : `"${text}"`;
+      const marked = Object.values({ ...shared, ...own }).reduce((code, { text }) => code.replaceAll(`text:${quote(text)}`, () => `text:${quote(`[${text}]`)}`), readFileSync('dist/index.js', 'utf8'));
+      const copy = join(this.folder, 'marked');
+      ['dist', action].forEach(name => mkdirSync(join(copy, name), { recursive: true }));
+      writeFileSync(join(copy, 'package.json'), '{ "type": "module" }');
+      writeFileSync(join(copy, 'dist', 'index.js'), marked);
+      copyFileSync(main, main = join(copy, action, 'index.js'));
+    }
+
+    const child: ChildProcess = spawn(process.execPath, [main], {
       cwd: this.folder,
       env: {
         ...this.environment,

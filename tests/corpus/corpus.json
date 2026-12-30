@@ -1,0 +1,271 @@
+{
+  "gitlab": {
+    "about": "GitLab, forge",
+    "license": "MIT",
+    "sql": "https://gitlab.com/gitlab-org/gitlab-foss/-/raw/v18.5.0/db/structure.sql"
+  },
+  "keycloak": {
+    "about": "Keycloak, identities",
+    "license": "Apache-2.0",
+    "image": "keycloak/keycloak:26.4@sha256:9409c59bdfb65dbffa20b11e6f18b8abb9281d480c7ca402f51ed3d5977e6007",
+    "command": [
+      "start-dev"
+    ],
+    "env": {
+      "KC_DB": "postgres",
+      "KC_DB_URL": "jdbc:postgresql://{host}/{database}",
+      "KC_DB_USERNAME": "{user}",
+      "KC_DB_PASSWORD": "{password}"
+    }
+  },
+  "gitea": {
+    "about": "Gitea, forge",
+    "license": "MIT",
+    "image": "gitea/gitea:1.25@sha256:f846d26a4fc389c5806a580a765e00bfdd1fd181e6f2060da98ea2669d914472",
+    "env": {
+      "GITEA__database__DB_TYPE": "postgres",
+      "GITEA__database__HOST": "{host}:5432",
+      "GITEA__database__NAME": "{database}",
+      "GITEA__database__USER": "{user}",
+      "GITEA__database__PASSWD": "{password}",
+      "GITEA__security__INSTALL_LOCK": "true"
+    }
+  },
+  "metabase": {
+    "about": "Metabase, analytics",
+    "license": "AGPL-3.0",
+    "image": "metabase/metabase:v0.57.1@sha256:150723d8ba44f13a869f800f1212cc74f1d9e4a1358993a328ccee867881fb1f",
+    "env": {
+      "MB_DB_TYPE": "postgres",
+      "MB_DB_DBNAME": "{database}",
+      "MB_DB_HOST": "{host}",
+      "MB_DB_PORT": "5432",
+      "MB_DB_USER": "{user}",
+      "MB_DB_PASS": "{password}"
+    }
+  },
+  "kong": {
+    "about": "Kong, API gateway",
+    "license": "Apache-2.0",
+    "image": "kong:3.9@sha256:f39e2df1b00f104c8c430f423e6753b669a901da7bb420803524dafdf6594683",
+    "command": [
+      "kong",
+      "migrations",
+      "bootstrap"
+    ],
+    "env": {
+      "KONG_DATABASE": "postgres",
+      "KONG_PG_HOST": "{host}",
+      "KONG_PG_USER": "{user}",
+      "KONG_PG_PASSWORD": "{password}",
+      "KONG_PG_DATABASE": "{database}"
+    }
+  },
+  "airflow": {
+    "about": "Apache Airflow, workflows",
+    "license": "Apache-2.0",
+    "image": "apache/airflow:3.1.0@sha256:e81cb98fe4e5f60fadde8cc6a1c926a363720339062cd53db04b6442950ab9ee",
+    "command": [
+      "db",
+      "migrate"
+    ],
+    "env": {
+      "AIRFLOW__DATABASE__SQL_ALCHEMY_CONN": "postgresql+psycopg2://{user}:{password}@{host}/{database}"
+    }
+  },
+  "miniflux": {
+    "about": "Miniflux, feed reader",
+    "license": "Apache-2.0",
+    "image": "miniflux/miniflux:latest@sha256:7dee4a95e5b8a954f95568d5ac9dac4571e7ff41a4432cbe9d59d5f8e4b0a58a",
+    "env": {
+      "DATABASE_URL": "postgres://{user}:{password}@{host}/{database}?sslmode=disable",
+      "RUN_MIGRATIONS": "1"
+    }
+  },
+  "listmonk": {
+    "about": "listmonk, newsletters",
+    "license": "AGPL-3.0",
+    "image": "listmonk/listmonk:latest@sha256:f535d59e14991337a9f2d570273685378ae86b0d7698c3e00da444e3bc205286",
+    "command": [
+      "./listmonk",
+      "--install",
+      "--idempotent",
+      "--yes",
+      "--config",
+      ""
+    ],
+    "env": {
+      "LISTMONK_app__address": "0.0.0.0:9000",
+      "LISTMONK_db__host": "{host}",
+      "LISTMONK_db__port": "5432",
+      "LISTMONK_db__user": "{user}",
+      "LISTMONK_db__password": "{password}",
+      "LISTMONK_db__database": "{database}",
+      "LISTMONK_db__ssl_mode": "disable"
+    }
+  },
+  "wikijs": {
+    "about": "Wiki.js, wiki",
+    "license": "AGPL-3.0",
+    "image": "requarks/wiki:2@sha256:46ac4884805b0ebb2101659024890f9a280a9d65bc35767585f859698a5f01ad",
+    "env": {
+      "DB_TYPE": "postgres",
+      "DB_HOST": "{host}",
+      "DB_PORT": "5432",
+      "DB_USER": "{user}",
+      "DB_PASS": "{password}",
+      "DB_NAME": "{database}"
+    }
+  },
+  "vaultwarden": {
+    "about": "Vaultwarden, passwords",
+    "license": "AGPL-3.0",
+    "image": "vaultwarden/server:latest@sha256:56a42f2a8c00a9cdc4ba9e4bcbbe752799d2fa602544b380aa487ca1013ff950",
+    "env": {
+      "DATABASE_URL": "postgresql://{user}:{password}@{host}/{database}",
+      "I_REALLY_WANT_VOLATILE_STORAGE": "true"
+    }
+  },
+  "umami": {
+    "about": "Umami, analytics",
+    "license": "MIT",
+    "image": "umamisoftware/umami:postgresql-latest@sha256:d7cede5d0b2385330c6dbd8951b8dff0230b8788aac40e21cf2c41903ee745cd",
+    "env": {
+      "DATABASE_URL": "postgresql://{user}:{password}@{host}:5432/{database}",
+      "APP_SECRET": "corpus"
+    }
+  },
+  "hasura": {
+    "about": "Hasura, GraphQL",
+    "license": "Apache-2.0",
+    "image": "hasura/graphql-engine:v2.48.0@sha256:f1e1fa68e8924ed6a63b3c18c2b230c92fb0982f128829e711a3986070718b34",
+    "env": {
+      "HASURA_GRAPHQL_DATABASE_URL": "postgres://{user}:{password}@{host}:5432/{database}"
+    }
+  },
+  "semaphore": {
+    "about": "Semaphore, automation",
+    "license": "MIT",
+    "image": "semaphoreui/semaphore:latest@sha256:354676eb4ccf7e0cf136a68bbe59d1bce1dce63d286af84cb212177eecb6e33e",
+    "env": {
+      "SEMAPHORE_DB_DIALECT": "postgres",
+      "SEMAPHORE_DB_HOST": "{host}",
+      "SEMAPHORE_DB_PORT": "5432",
+      "SEMAPHORE_DB_USER": "{user}",
+      "SEMAPHORE_DB_PASS": "{password}",
+      "SEMAPHORE_DB": "{database}",
+      "SEMAPHORE_DB_OPTIONS": "{\"sslmode\":\"disable\"}",
+      "SEMAPHORE_ADMIN": "admin",
+      "SEMAPHORE_ADMIN_PASSWORD": "corpus",
+      "SEMAPHORE_ADMIN_NAME": "admin",
+      "SEMAPHORE_ADMIN_EMAIL": "admin@example.com",
+      "SEMAPHORE_ACCESS_KEY_ENCRYPTION": "Y29ycHVzY29ycHVzY29ycHVzY29ycHVzY29ycHVzMDE="
+    }
+  },
+  "mattermost": {
+    "about": "Mattermost, messages",
+    "license": "AGPL-3.0 and Apache-2.0",
+    "image": "mattermost/mattermost-team-edition:11.0@sha256:46cc3e9f3f0ba5c3d92fb0fc3e42b0037d287cdaf34dc977888aada9a11092ab",
+    "env": {
+      "MM_SQLSETTINGS_DRIVERNAME": "postgres",
+      "MM_SQLSETTINGS_DATASOURCE": "postgres://{user}:{password}@{host}:5432/{database}?sslmode=disable"
+    }
+  },
+  "grafana": {
+    "about": "Grafana, dashboards",
+    "license": "AGPL-3.0",
+    "image": "grafana/grafana:12.2.0@sha256:74144189b38447facf737dfd0f3906e42e0776212bf575dc3334c3609183adf7",
+    "env": {
+      "GF_DATABASE_TYPE": "postgres",
+      "GF_DATABASE_HOST": "{host}:5432",
+      "GF_DATABASE_NAME": "{database}",
+      "GF_DATABASE_USER": "{user}",
+      "GF_DATABASE_PASSWORD": "{password}"
+    }
+  },
+  "temporal": {
+    "about": "Temporal, workflows",
+    "license": "MIT",
+    "image": "temporalio/auto-setup:1.29@sha256:f14912b699cf73015ad5c4fc18d522d4b014db90e794039214dfb7c022c2644f",
+    "env": {
+      "DB": "postgres12",
+      "DB_PORT": "5432",
+      "POSTGRES_USER": "{user}",
+      "POSTGRES_PWD": "{password}",
+      "POSTGRES_SEEDS": "{host}",
+      "DBNAME": "{database}",
+      "VISIBILITY_DBNAME": "{database}_visibility"
+    }
+  },
+  "zabbix": {
+    "about": "Zabbix, monitoring",
+    "license": "AGPL-3.0",
+    "image": "zabbix/zabbix-server-pgsql:alpine-7.4-latest@sha256:edd47d35d48e477df86ede104d58a1eba5107f406d8fedb00aeee8a84fe23635",
+    "env": {
+      "DB_SERVER_HOST": "{host}",
+      "POSTGRES_USER": "{user}",
+      "POSTGRES_PASSWORD": "{password}",
+      "POSTGRES_DB": "{database}"
+    }
+  },
+  "directus": {
+    "about": "Directus, content",
+    "license": "BUSL-1.1",
+    "image": "directus/directus:11@sha256:eb326f679ae847c0a776f93b972761dc2ebe84980e0b9d274a6bc31cd62809f7",
+    "env": {
+      "SECRET": "corpus",
+      "DB_CLIENT": "pg",
+      "DB_HOST": "{host}",
+      "DB_PORT": "5432",
+      "DB_USER": "{user}",
+      "DB_PASSWORD": "{password}",
+      "DB_DATABASE": "{database}",
+      "ADMIN_EMAIL": "admin@example.com",
+      "ADMIN_PASSWORD": "corpus"
+    }
+  },
+  "n8n": {
+    "about": "n8n, automation",
+    "license": "Sustainable Use License",
+    "image": "n8nio/n8n:latest@sha256:159f0a34add1ebc16dfc788997f2c2d7efafc505527ce735564245520df7d7b4",
+    "env": {
+      "DB_TYPE": "postgresdb",
+      "DB_POSTGRESDB_HOST": "{host}",
+      "DB_POSTGRESDB_USER": "{user}",
+      "DB_POSTGRESDB_PASSWORD": "{password}",
+      "DB_POSTGRESDB_DATABASE": "{database}",
+      "N8N_LISTEN_ADDRESS": "0.0.0.0"
+    }
+  },
+  "nextcloud": {
+    "about": "Nextcloud, files",
+    "license": "AGPL-3.0",
+    "image": "nextcloud:32-apache@sha256:cdb59160fc9a7f78d08decb16df8c59515ffbaa9e3f502a6d5a14b3f4c1b9291",
+    "env": {
+      "POSTGRES_HOST": "{host}",
+      "POSTGRES_USER": "{user}",
+      "POSTGRES_PASSWORD": "{password}",
+      "POSTGRES_DB": "{database}",
+      "NEXTCLOUD_ADMIN_USER": "admin",
+      "NEXTCLOUD_ADMIN_PASSWORD": "corpus-Corpus-1"
+    }
+  },
+  "odoo": {
+    "about": "Odoo, ERP",
+    "license": "LGPL-3.0",
+    "image": "odoo:19@sha256:ecba90513ed3f4e79e062abd52ce049391a958c2a243084ef12aec2a1d2876e2",
+    "command": [
+      "odoo",
+      "-d",
+      "{database}",
+      "-i",
+      "sale_management,account,stock,project,hr",
+      "--stop-after-init"
+    ],
+    "env": {
+      "HOST": "{host}",
+      "USER": "{user}",
+      "PASSWORD": "{password}"
+    }
+  }
+}

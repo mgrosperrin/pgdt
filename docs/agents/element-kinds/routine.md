@@ -18,6 +18,7 @@ Code: `src/PGDT.Elements/Routines`. For users: [routines.md](../../user/objects/
 | `Body` | The text between quotes, with `\n` at the end of lines | Yes |
 | `SqlBody` | `RETURN` or `BEGIN ATOMIC`, resolved | By its meaning (`RoutineComparison`) |
 | `ResolvedBody` | What a text in `sql` means, only when it is certain. Renames use it | No |
+| `IsBodyUnread` | The body comes from a database: `extract` does not analyse it, so its order and its search path are unknown, and it is created with `check_function_bodies = off` | No |
 | `BodySearchPath` | The search path of the project, only when the text needs it (`NamesWithoutSchema`) | No |
 | `RowColumns` | The columns of `NEW` and `OLD` in a body in `plpgsql`, with their place ([trigger.md](trigger.md)) | No |
 | `BodyPosition` | Where the text starts, counted from the name of the function, so that a change above the function does not change the element | No |
