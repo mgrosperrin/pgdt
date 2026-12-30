@@ -50,17 +50,16 @@ A version such as `1.2.0-rc.1` goes to nuget.org and to a GitHub prerelease. The
 
 ## When something is wrong
 
-- **A step of the publication failed.** Correct the cause and run the failed job again: what is already published is skipped. The GitHub release stays a draft until the end. A missing secret or publisher stops the job before it publishes anything.
-- **A bad version is published.** Nobody can replace it. Publish a corrected one, then unlist the bad one: **Unlist** on nuget.org (the package stays for those who have it), and `vsce unpublish publisher.pgdt@1.2.0`. Move `v1` back with `git tag --force v1 v1.1.0 && git push --force origin v1`.
+- **A step of the publication failed.** Correct the cause and run the failed job again: what is already published is skipped. The GitHub release stays a draft until the end. A missing secret, publisher or Trusted Publishing policy stops the job before it publishes anything.
+- **A bad version is published.** Nobody can replace it. Publish a corrected one, then unlist the bad one: **Unlist** on nuget.org (the package stays for those who have it), and on the [page of the publisher](https://marketplace.visualstudio.com/manage/publishers/), **More Actions**, **Reports**, **Manage**, **Delete this version**. Move `v1` back with `git tag --force v1 v1.1.0 && git push --force origin v1`.
 - **It leaks a secret.** Revoke the secret first.
 
 ## What only the owner can do
 
 - [ ] nuget.org: an account, and a [trusted publishing](https://learn.microsoft.com/nuget/nuget-org/trusted-publishing) policy for this repository, the workflow `release.yml` and the environment `release`. There is no key to keep. Ask for the prefix `PGDT.`.
-- [ ] Visual Studio Code Marketplace: a publisher, its name in `extensions/vscode/package.json`, and a token in the secret `VSCE_PAT`.
-- [ ] Open VSX: a namespace with the same name, and a token in `OVSX_PAT`.
-- [ ] Azure DevOps Marketplace: a publisher, its name in `integrations/azure-pipelines/vss-extension.json`, and a token in `AZURE_DEVOPS_EXT_PAT`.
-- [ ] GitHub: the environment `release`, with people who approve and only tags `v*`; the secrets above in this environment; the variables `NUGET_USER` and, last, `PGDT_PUBLISH`.
+- [ ] Visual Studio Marketplace, for VS Code and Azure DevOps: a publisher, its name in `extensions/vscode/package.json` and in `integrations/azure-pipelines/vss-extension.json`, and a [Trusted Publishing](https://code.visualstudio.com/api/working-with-extensions/publishing-extension) policy of this publisher for this repository, the workflow `release.yml` and the environment `release`. There is no token to keep: Azure DevOps retires the tokens that the Marketplace accepts on 27 January 2027.
+- [ ] Open VSX: an account that signed the publisher agreement, and a token in the secret `OVSX_PAT`. The workflow makes the namespace, with the name of the publisher. Open VSX has trusted publishing too, but only for an extension that is already there: after the first release, it can replace the token.
+- [ ] GitHub: the environment `release`, with people who approve and only tags `v*`; the secret above in this environment; the variables `NUGET_USER` and, last, `PGDT_PUBLISH`.
 - [ ] GitHub: private vulnerability reporting, in **Settings**, **Advanced Security**. `SECURITY.md` needs it. Secret scanning and push protection are in the same page.
 - [ ] GitHub Pages: in **Settings**, **Pages**, the source **GitHub Actions**, then the variable `PGDT_PAGES` with the value `true`.
 - [ ] Optional: a repository for the [GitHub Marketplace](ci-integrations.md), and certificates to sign packages.
