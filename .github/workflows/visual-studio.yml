@@ -1,0 +1,63 @@
+# Builds the Visual Studio extension and tests it in the experimental instance of Visual Studio.
+name: Visual Studio extension
+
+on:
+  pull_request:
+    paths: ['extensions/visualstudio/**', 'extensions/vscode/syntaxes/**', 'extensions/vscode/language-configuration.json', 'src/**', 'eng/build.*', 'Directory.*', 'global.json', 'THIRD-PARTY-NOTICES.md', '.github/workflows/visual-studio.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: visual-studio-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+
+jobs:
+  test:
+    name: Test in Visual Studio (${{ matrix.runtime }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { runtime: win-x64, os: windows-2025-vs2026 }
+          - { runtime: win-arm64, os: windows-11-vs2026-arm }
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+      - run: eng/build.ps1 local-feed
+      - run: extensions/visualstudio/deploy.ps1
+      # This machine lives for one job. Windows asks its first user about privacy there, and keeps the keyboard until an answer.
+      - name: Close the first page of Windows
+        run: Get-Process WWAHost -ErrorAction SilentlyContinue | Stop-Process -Force
+      - name: Test
+        run: extensions/visualstudio/test.ps1 -NoDeploy
+      - name: Install the extension in the normal instance
+        run: |
+          $vsix = Get-ChildItem artifacts/bin/PGDT.VisualStudio -Recurse -Filter *.vsix | Select-Object -First 1
+          tar -tvf $vsix.FullName | Select-String -NotMatch 'ItemTemplates'
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -version '[18.0,19.0)' -latest -property installationPath
+          # MSBuild stays for a while after a build, and the installer wants it closed.
+          $install = Start-Process "$vs\Common7\IDE\VSIXInstaller.exe" -ArgumentList '/quiet', '/shutdownprocesses', '/logFile:pgdt-install.log', "`"$($vsix.FullName)`"" -Wait -PassThru
+          if ($install.ExitCode) { Get-Content "$env:TEMP\pgdt-install.log" | Select-Object -Last 40; exit $install.ExitCode }
+      - name: Show the screen
+        if: ${{ !cancelled() }}
+        run: extensions/visualstudio/screenshot.ps1 artifacts/visual-studio
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: visual-studio-${{ matrix.runtime }}
+          path: |
+            artifacts/visual-studio
+            artifacts/bin/PGDT.VisualStudio/**/*.vsix

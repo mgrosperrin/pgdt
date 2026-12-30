@@ -87,18 +87,24 @@ internal sealed class Workspace : IAsyncDisposable
         }
     }
 
-    /// <summary>Opens the projects of a folder and of the folders in it.</summary>
+    /// <summary>Opens the projects of a folder and of the folders in it, or one project.</summary>
     public void AddFolder(string folder)
     {
-        foreach (var path in FindProjects(folder))
+        foreach (var path in IsProject(folder) ? [folder] : FindProjects(folder))
         {
             AddProject(path);
         }
     }
 
-    /// <summary>Forgets the projects of a folder.</summary>
+    /// <summary>Forgets the projects of a folder, or one project.</summary>
     public void RemoveFolder(string folder)
     {
+        if (IsProject(folder))
+        {
+            RemoveProject(folder);
+            return;
+        }
+
         var prefix = folder.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
         foreach (var project in Projects.Where(project => FilePath.Comparer.Equals(project.Path[..Math.Min(prefix.Length, project.Path.Length)], prefix)))
         {
@@ -368,6 +374,8 @@ internal sealed class Workspace : IAsyncDisposable
         await IdleAsync().ConfigureAwait(false);
         _stopping.Dispose();
     }
+
+    private static bool IsProject(string path) => path.EndsWith(".pgproj", StringComparison.OrdinalIgnoreCase);
 
     private static IEnumerable<string> FindProjects(string folder)
     {

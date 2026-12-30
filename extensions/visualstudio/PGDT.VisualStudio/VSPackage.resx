@@ -29,4 +29,11 @@
   <data name="114" xml:space="preserve">
     <value>Types</value>
   </data>
+  <data name="120" xml:space="preserve">
+    <value>PostgreSQL Data Tools</value>
+    <comment>120 and 121: a page of Tools, Options, and its group.</comment>
+  </data>
+  <data name="121" xml:space="preserve">
+    <value>Language Server</value>
+  </data>
 </root>

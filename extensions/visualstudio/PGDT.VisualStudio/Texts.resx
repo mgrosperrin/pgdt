@@ -29,4 +29,56 @@
     <value>{0} ({1})</value>
     <comment>0: the name of a package. 1: how the project uses it, External or Merge.</comment>
   </data>
+  <data name="LanguageServer" xml:space="preserve">
+    <value>PostgreSQL Language Server</value>
+    <comment>The program that finds problems and gives proposals while a person writes.</comment>
+  </data>
+  <data name="ServerPath" xml:space="preserve">
+    <value>Path of the language server</value>
+    <comment>An option.</comment>
+  </data>
+  <data name="ServerPathDescription" xml:space="preserve">
+    <value>The program to use in place of the one of the extension. Leave it empty to use the one of the extension. Restart the language server after a change.</value>
+    <comment>The description of an option.</comment>
+  </data>
+  <data name="ServerLog" xml:space="preserve">
+    <value>Details in the Output window</value>
+    <comment>An option.</comment>
+  </data>
+  <data name="ServerLogDescription" xml:space="preserve">
+    <value>What the pane PGDT of the Output window shows. Restart the language server after a change.</value>
+    <comment>The description of an option. PGDT is a name.</comment>
+  </data>
+  <data name="ServerLogLevel_Messages" xml:space="preserve">
+    <value>Messages</value>
+    <comment>A value of the option Details in the Output window.</comment>
+  </data>
+  <data name="ServerLogLevel_Everything" xml:space="preserve">
+    <value>Everything the server does</value>
+    <comment>A value of the option Details in the Output window.</comment>
+  </data>
+  <data name="NoProgram" xml:space="preserve">
+    <value>There is no program {0}.</value>
+    <comment>0: a path.</comment>
+  </data>
+  <data name="ServerStarted" xml:space="preserve">
+    <value>The language server started: {0}</value>
+    <comment>0: the path of a program.</comment>
+  </data>
+  <data name="ServerStopped" xml:space="preserve">
+    <value>The language server stopped, with the code {0}.</value>
+    <comment>0: a number, 0 when all is well.</comment>
+  </data>
+  <data name="ServerCannotStart" xml:space="preserve">
+    <value>The language server of PGDT cannot start. The pane PGDT of the Output window says why.</value>
+    <comment>A notification. PGDT is a name.</comment>
+  </data>
+  <data name="OtherServerVersion" xml:space="preserve">
+    <value>The language server and the extension do not have the same version. Update the extension, or empty the option Path of the language server.</value>
+    <comment>A line of the Output window.</comment>
+  </data>
+  <data name="SaveFirst" xml:space="preserve">
+    <value>PGDT has to change files that have unsaved changes: {0}. Save them, then rename again.</value>
+    <comment>0: names of files.</comment>
+  </data>
 </root>

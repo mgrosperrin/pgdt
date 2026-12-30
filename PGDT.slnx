@@ -38,6 +38,7 @@
     <Project Path="tests/PGDT.TestKit/PGDT.TestKit.csproj" />
     <Project Path="tests/PGDT.TestKit.Tests/PGDT.TestKit.Tests.csproj" />
     <Project Path="tests/PGDT.Text.Tests/PGDT.Text.Tests.csproj" />
+    <Project Path="tests/PGDT.VisualStudio.Tests/PGDT.VisualStudio.Tests.csproj" />
   </Folder>
   <Folder Name="/tools/">
     <Project Path="tools/PGDT.CatalogGen/PGDT.CatalogGen.csproj" />

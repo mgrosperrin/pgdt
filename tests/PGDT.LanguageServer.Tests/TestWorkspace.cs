@@ -103,11 +103,11 @@ internal sealed class TestWorkspace : IProjectEvaluator, IAsyncDisposable
     }
 
     /// <summary>Starts a client that opens the workspace.</summary>
-    public async Task<TestClient> ConnectAsync(string? locale = null, JsonNode? capabilities = null)
+    public async Task<TestClient> ConnectAsync(string? locale = null, JsonNode? capabilities = null, object? options = null)
     {
         var client = new TestClient(this);
         _clients.Add(client);
-        client.Capabilities = await client.CallAsync("initialize", new { processId = 1, locale, rootUri = (string?)null, capabilities = capabilities ?? new JsonObject(), workspaceFolders = new[] { new { uri = FilePath.ToUri(Directory), name = "test" } } });
+        client.Capabilities = await client.CallAsync("initialize", new { processId = 1, locale, rootUri = (string?)null, capabilities = capabilities ?? new JsonObject(), initializationOptions = options, workspaceFolders = new[] { new { uri = FilePath.ToUri(Directory), name = "test" } } });
         await client.NotifyAsync("initialized", new { });
         await client.SettleAsync();
         return client;

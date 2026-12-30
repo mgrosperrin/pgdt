@@ -17,3 +17,7 @@
 
 [$RootKey$\Languages\File Extensions\.pgproj]
 @="{f6819a78-a205-47b5-be1c-675b3c7f0b8e}"
+
+; Brackets and folding of the editor, as in VS Code. The name is the one of ScriptContentType.
+[$RootKey$\TextMate\LanguageConfiguration\ContentTypeMapping]
+"pgdt-sql"="$PackageFolder$\language-configuration.json"

@@ -1,0 +1,189 @@
+using EnvDTE;
+using EnvDTE80;
+using Process = System.Diagnostics.Process;
+using Thread = System.Threading.Thread;
+
+namespace PGDT.VisualStudio.IntegrationTests;
+
+/// <summary>What the language server gives to a person who writes a script.</summary>
+public sealed class EditorTests(VisualStudioFixture visualStudio) : VisualStudioTests(visualStudio)
+{
+    private static readonly TimeSpan Start = TimeSpan.FromSeconds(60);
+
+    [Fact]
+    public void Errors_follow_what_a_person_writes() => VisualStudio.Run(dte =>
+    {
+        var project = NewProject(dte, "Live");
+        dte.ToolWindows.ErrorList.Parent.Activate();
+        Write(project, "names.sql", "CREATE VIEW names AS\nSELECT *\nFROM missing;");
+
+        var script = Open(dte, project, "names.sql");
+        var error = Wait.For(() => ErrorItems(dte).FirstOrDefault(), "the server finds the error", Start);
+        (System.IO.Path.GetFileName(error.FileName), error.Line, error.Column).Should().Be(("names.sql", 3, 6));
+        Screen.Save("error");
+
+        // The build finds it too: the list has it once.
+        Build(dte).Should().Be(1);
+        Thread.Sleep(2000);
+        ErrorItems(dte).Should().ContainSingle(Errors(dte));
+
+        script.MoveToLineAndOffset(3, 1);
+        script.EndOfLine(Extend: true);
+        script.Insert("FROM pg_class;");
+        Wait.Until(() => ErrorItems(dte).Count == 0, "the error goes away");
+        Screen.Save("no-error");
+    });
+
+    [Fact]
+    public void Names_lead_to_their_definition() => VisualStudio.Run(dte =>
+    {
+        var project = NewProject(dte, "Names");
+        Write(project, "customer.sql", "CREATE TABLE customer (id bigint PRIMARY KEY, name text);");
+        Write(project, "names.sql", "CREATE VIEW names AS\nSELECT name FROM customer;");
+        Ready(dte, project);
+
+        var script = Open(dte, project, "names.sql");
+        script.MoveToLineAndOffset(2, 20);
+        dte.ExecuteCommand("Edit.GoToDefinition");
+        Wait.Until(() => dte.ActiveDocument?.Name == "customer.sql", "the definition is open");
+        Screen.Save("definition");
+
+        script = Open(dte, project, "customer.sql");
+        script.MoveToLineAndOffset(1, 16);
+        dte.ExecuteCommand("Edit.FindAllReferences");
+        Thread.Sleep(3000);
+        Screen.Save("references");
+    });
+
+    [Fact]
+    public void Proposals_complete_a_name() => VisualStudio.Run(dte =>
+    {
+        var project = NewProject(dte, "Proposals");
+        Write(project, "customer.sql", "CREATE TABLE customer (id bigint PRIMARY KEY, name text);");
+        Write(project, "names.sql", "CREATE VIEW names AS\nSELECT 1 FROM ;\n\nCREATE VIEW others AS\nSELECT 2 FROM ;");
+        Ready(dte, project);
+
+        var script = Open(dte, project, "names.sql");
+        script.MoveToLineAndOffset(2, 15);
+        Screen.Type(dte, "custo");
+        Thread.Sleep(3000);
+        Screen.Save("completion");
+        Screen.Type(dte, "{TAB}");
+        Wait.Until(() => Text(dte).Contains("1 FROM customer;"), "the name is complete while a person types");
+
+        script.MoveToLineAndOffset(5, 15);
+        script.Insert("custom");
+        Screen.Type(dte, "^ ");
+        Wait.Until(() => Text(dte).Contains("2 FROM customer;"), "Ctrl+Space completes the name");
+    });
+
+    [Fact]
+    public void The_editor_knows_comments() => VisualStudio.Run(dte =>
+    {
+        var project = NewProject(dte, "Comments");
+        Write(project, "a.sql", "CREATE TABLE a (id int);");
+        var script = Open(dte, project, "a.sql");
+        script.SelectAll();
+
+        Execute(dte, "Edit.CommentSelection");
+
+        Text(dte).Should().StartWith("-- CREATE");
+        script.SelectAll();
+        Execute(dte, "Edit.UncommentSelection");
+        Text(dte).Should().StartWith("CREATE");
+    });
+
+    [Fact]
+    public void The_server_stops_with_the_solution() => VisualStudio.Run(dte =>
+    {
+        var project = NewProject(dte, "Stops");
+        Write(project, "a.sql", "CREATE TABLE a (id int);");
+        Ready(dte, project);
+        var first = Servers().Should().ContainSingle().Subject;
+
+        Execute(dte, "PGDT.RestartLanguageServer");
+        Wait.Until(() => Servers() is { Count: 1 } servers && servers[0] != first, "another server runs", Start);
+
+        dte.Solution.Close(false);
+        Wait.Until(() => Servers().Count == 0, "the server stops");
+    });
+
+    [Fact]
+    public void The_server_comes_back_when_it_falls() => VisualStudio.Run(dte =>
+    {
+        var project = NewProject(dte, "Falls");
+        Write(project, "a.sql", "CREATE TABLE a (id int);");
+        Ready(dte, project);
+        var first = Servers().Should().ContainSingle().Subject;
+
+        Process.GetProcessById(first).Kill();
+
+        Wait.Until(() => Servers() is { Count: 1 } servers && servers[0] != first, "another server runs", Start);
+        Write(project, "b.sql", "CREATE VIEW b AS SELECT * FROM nothing;");
+        Open(dte, project, "b.sql");
+        Wait.Until(() => ErrorItems(dte).Any(error => error.FileName.EndsWith("b.sql", StringComparison.Ordinal)), "the new server knows the project", Start);
+
+        dte.Solution.Close(false);
+        Wait.Until(() => ErrorItems(dte).Count == 0, "the errors go away with the solution");
+    });
+
+    [Fact]
+    public void A_script_that_is_open_before_its_project_gets_its_help() => VisualStudio.Run(dte =>
+    {
+        var project = NewProject(dte, "Early");
+        dte.ExecuteCommand("File.SaveAll");
+        var solution = (string)dte.Solution.Properties.Item("Path").Value;
+        dte.Solution.Close(true);
+        var file = System.IO.Path.Combine(System.IO.Path.GetDirectoryName(solution), "Early", "a.sql");
+        File.WriteAllText(file, "CREATE VIEW a AS SELECT * FROM missing;\n");
+        var link = System.IO.Path.Combine(VisualStudio.Folder, "link.sql");
+        File.WriteAllText(link, "CREATE VIEW link AS SELECT * FROM missing;\n");
+        var projectFile = System.IO.Path.Combine(System.IO.Path.GetDirectoryName(solution), "Early", "Early.pgproj");
+        File.WriteAllText(projectFile, File.ReadAllText(projectFile).Replace("</Project>", "<ItemGroup><Build Include=\"../../link.sql\" /></ItemGroup></Project>"));
+
+        OpenText(dte, file);
+        dte.Solution.Open(solution);
+        OpenText(dte, link);
+
+        dte.ToolWindows.ErrorList.Parent.Activate();
+        Wait.Until(() => ErrorItems(dte).Any(error => error.FileName.EndsWith("a.sql", StringComparison.Ordinal)), "the script has its error", Start);
+        Wait.Until(() => ErrorItems(dte).Any(error => error.FileName.EndsWith("link.sql", StringComparison.Ordinal)), "the link has its error", Start);
+
+        dte.Solution.Close(false);
+        Thread.Sleep(5000);
+        VisualStudio.Logged().Should().NotContain(entry => entry.Contains("ObjectDisposedException"), "the editor stays in good health");
+    });
+
+    [Fact]
+    public void Scripts_of_nobody_have_no_server() => VisualStudio.Run(dte =>
+    {
+        dte.Solution.Close(false);
+        Wait.Until(() => Servers().Count == 0, "no server runs");
+        var file = System.IO.Path.Combine(VisualStudio.Folder, "other.sql");
+        File.WriteAllText(file, "SELECT TOP 1 * FROM missing;\n");
+
+        OpenText(dte, file);
+        Thread.Sleep(5000);
+
+        Screen.Save("other");
+        Servers().Should().BeEmpty();
+        dte.ActiveDocument.Close(vsSaveChanges.vsSaveChangesNo);
+    });
+
+    /// <summary>Waits until the server has read the project: a wrong script gets its error.</summary>
+    private static void Ready(DTE2 dte, Project project)
+    {
+        dte.ToolWindows.ErrorList.Parent.Activate();
+        Write(project, "ready.sql", "CREATE VIEW ready AS SELECT * FROM missing;");
+        Open(dte, project, "ready.sql");
+        Wait.Until(() => ErrorItems(dte).Any(error => error.FileName.EndsWith("ready.sql", StringComparison.Ordinal)), "the server reads the project", Start);
+    }
+
+    private static string Text(DTE2 dte)
+    {
+        var document = (TextDocument)dte.ActiveDocument.Object("TextDocument");
+        return document.StartPoint.CreateEditPoint().GetText(document.EndPoint);
+    }
+
+    private static List<int> Servers() => Process.GetProcessesByName("pgdt-language-server").Select(server => server.Id).ToList();
+}

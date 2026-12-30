@@ -1,6 +1,6 @@
 # Visual Studio
 
-The extension **PostgreSQL Data Tools (PGDT)** opens database projects in Visual Studio 2026, builds them, and shows their errors. It is in development: it is not in the Marketplace yet, and it does not have completion or comparisons.
+The extension **PostgreSQL Data Tools (PGDT)** opens database projects in Visual Studio 2026, helps you write their scripts, and builds them. It is in development: it is not in the Marketplace yet, and it does not have comparisons.
 
 ## Install
 
@@ -23,9 +23,23 @@ The project has every `.sql` file of its folder. A file that you add, rename, mo
 
 To make a script run before or after a deployment, select it, and choose **Pre-deployment script** or **Post-deployment script** as its **Build action** in the Properties window. See [concepts](../concepts.md).
 
+While you type, the editor shows errors, proposes names, and leads to definitions: see [what the editor shows](editor.md). The usual commands of Visual Studio do it:
+
+| To | Use |
+|---|---|
+| Complete a name | `Ctrl+Space` |
+| Go to a definition | `F12` |
+| Find all references | `Shift+F12` |
+| Rename an object | `Ctrl+R`, `Ctrl+R`. Save the project file first: Visual Studio refuses the rename when it has changes that are not saved |
+| See the quick fixes | `Ctrl+.` |
+| Find an object of a project | `Ctrl+T` |
+| Comment lines | `Ctrl+K`, `Ctrl+C` |
+
+Only the scripts of an open database project have this. Other `.sql` files stay with the editor that you use for them, such as the one of SQL Server.
+
 ## Build
 
-**Build**, **Rebuild** and **Clean** do the same as `dotnet build`, and write the package in `bin`. A build does nothing when nothing changed. The Error List has the [Diagnostics](../diagnostics/index.md): double-click one to go to its place in the script.
+**Build**, **Rebuild** and **Clean** do the same as `dotnet build`, and write the package in `bin`. A build does nothing when nothing changed. The Error List has the [Diagnostics](../diagnostics/index.md): double-click one to go to its place in the script. An error that the editor already shows is there once, not twice.
 
 ## Properties
 
@@ -47,3 +61,18 @@ They are the [properties of the project file](../reference/project-file.md), whi
 | An extension of PostgreSQL, a role, a `.pgpac` file | Double-click the project, and [write the item](../guides/packages-and-references.md) | **Database References** |
 
 **Database References** appears with its first reference. Select a reference to change it in the Properties window: **Mode** says whether its elements are expected in the database (External) or become part of the project (Merge). **Delete** removes the reference.
+
+## Options
+
+**Tools**, **Options**, **PostgreSQL Data Tools**, **Language Server**. Restart the language server after a change.
+
+| Option | |
+|---|---|
+| Path of the language server | Another program than the one of the extension, for someone who works on PGDT |
+| Details in the Output window | **Messages** for what you should read, **Everything the server does** to look for a problem |
+
+## When something is wrong
+
+- **No help in a script**: the script must be in a project of the open solution. Then look at the Output window, **Show output from: PGDT**.
+- **The help stopped**: **Tools**, **PostgreSQL Data Tools**, **Restart the Language Server**. It also starts again when it stops alone, unless this happens too often.
+- **To report a problem**, choose **Everything the server does** in the options, do the same again, and add the text of the Output window. It has the paths of your files, and never the text of your scripts.

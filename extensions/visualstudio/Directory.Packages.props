@@ -10,6 +10,7 @@
   <ItemGroup>
     <PackageVersion Include="Microsoft.VSSDK.BuildTools" Version="18.13.1091" />
     <PackageVersion Include="Microsoft.VisualStudio.SDK" Version="18.13.1091" />
+    <PackageVersion Include="Microsoft.VisualStudio.LanguageServer.Client" Version="18.13.35" />
     <!-- The last public version. Visual Studio 2026 still has these assemblies as version 17.0.0.0. -->
     <PackageVersion Include="Microsoft.VisualStudio.ProjectSystem.SDK" Version="17.9.380" />
     <!-- Only to exclude the one of Visual Studio 2022, which the previous package brings: its types are elsewhere now. -->

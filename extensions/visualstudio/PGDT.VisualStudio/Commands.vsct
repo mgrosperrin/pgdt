@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The commands. A translation is a file Commands.<language>.vsct with other texts in Strings. -->
+<CommandTable xmlns="http://schemas.microsoft.com/VisualStudio/2005-10-18/CommandTable">
+  <Extern href="vsshlids.h" />
+  <!-- A canonical name starts with a point. Without it, Visual Studio puts the menu before the name and takes the other points out. -->
+  <Commands package="Package">
+    <Menus>
+      <Menu guid="Commands" id="ToolsMenu" type="Menu" priority="0x0600">
+        <Parent guid="guidSHLMainMenu" id="IDG_VS_TOOLS_EXT_TOOLS" />
+        <Strings>
+          <ButtonText>PostgreSQL Data Tools</ButtonText>
+          <CommandName>PGDT</CommandName>
+        </Strings>
+      </Menu>
+    </Menus>
+    <Groups>
+      <Group guid="Commands" id="ServerGroup" priority="0x0900">
+        <Parent guid="Commands" id="ToolsMenu" />
+      </Group>
+    </Groups>
+    <Buttons>
+      <Button guid="Commands" id="RestartServer" priority="0x0100" type="Button">
+        <Parent guid="Commands" id="ServerGroup" />
+        <Strings>
+          <ButtonText>Restart the Language Server</ButtonText>
+          <CanonicalName>.PGDT.RestartLanguageServer</CanonicalName>
+          <LocCanonicalName>.PGDT.RestartLanguageServer</LocCanonicalName>
+        </Strings>
+      </Button>
+    </Buttons>
+  </Commands>
+  <Symbols>
+    <GuidSymbol name="Package" value="{0c4a5f0e-6b1d-4a57-9f3e-2f7a3f1d8c21}" />
+    <!-- PgdtPackage.cs has the same. -->
+    <GuidSymbol name="Commands" value="{6d6f3b8a-2c55-4f1b-9d0a-7f6f5a3c9b12}">
+      <IDSymbol name="ToolsMenu" value="0x0010" />
+      <IDSymbol name="ServerGroup" value="0x0020" />
+      <IDSymbol name="RestartServer" value="0x0100" />
+    </GuidSymbol>
+  </Symbols>
+</CommandTable>

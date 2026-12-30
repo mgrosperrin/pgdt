@@ -112,3 +112,8 @@ Not needed, so not built.
 
 - **The integration tests drive the experimental instance from outside**, and do not use `Microsoft.VisualStudio.Extensibility.Testing`. They work with a locked session, need no other extension in the instance nor another feed, and test what a person can do.
 - Extensions, roles and Package files have a node of our own, **Database References**. NuGet packages and projects stay in Dependencies, with a property Mode of ours.
+
+## Changed by step 27
+
+- **The integration tests run in CI too**, on the machines of GitHub that have Visual Studio 2026, for x64 and arm64. So arm64 is verified.
+- The language client is `Microsoft.VisualStudio.LanguageServer.Client`, in process, as question 2 expected.

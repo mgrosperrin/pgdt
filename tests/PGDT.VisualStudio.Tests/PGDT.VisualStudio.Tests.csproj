@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The parts of the Visual Studio extension that need no Visual Studio: the extension itself only builds on Windows. -->
+  <ItemGroup>
+    <Compile Include="../../extensions/visualstudio/PGDT.VisualStudio/Editor/Grammar.cs" Link="Extension/Grammar.cs" />
+    <Compile Include="../../extensions/visualstudio/PGDT.VisualStudio/Editor/LineComments.cs" Link="Extension/LineComments.cs" />
+    <Compile Include="../../extensions/visualstudio/PGDT.VisualStudio/Editor/LineStates.cs" Link="Extension/LineStates.cs" />
+    <Compile Include="../../extensions/visualstudio/PGDT.VisualStudio/Editor/ServerText.cs" Link="Extension/ServerText.cs" />
+    <EmbeddedResource Include="../../extensions/vscode/syntaxes/pgdt-sql.tmLanguage.json" LogicalName="pgdt-sql.tmLanguage.json" />
+  </ItemGroup>
+
+</Project>

@@ -21,7 +21,7 @@ internal static class Wait
 
                 last = null;
             }
-            catch (Exception e) when (e is System.Runtime.InteropServices.COMException or ArgumentException or InvalidCastException or NullReferenceException)
+            catch (Exception e) when (e is System.Runtime.InteropServices.COMException or ArgumentException or InvalidCastException or InvalidOperationException or NullReferenceException or System.Windows.Automation.ElementNotAvailableException)
             {
                 // The object went away while it was read.
                 last = e;

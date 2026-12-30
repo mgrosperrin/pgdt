@@ -14,6 +14,8 @@
 | `ElementText` | Elements written for people: descriptions and scripts |
 | `Protocol/` | The records of LSP (`Lsp.cs`) and of the methods of PGDT (`PgdtProtocol.cs`) |
 
+A client says the language and the folders when it connects: `locale` and `workspaceFolders`, as in the protocol. One that cannot, as Visual Studio, writes them in `initializationOptions` (`locale` and `folders`), which count first. A folder can be a `.pgproj` file: then it is this project only.
+
 ## From a change to the Diagnostics
 
 1. **Evaluate.** `dotnet msbuild -t:PgdtWriteBuildManifest` writes the [build manifest](compiler.md#the-build-manifest), and builds nothing. This happens when the project opens, when a `.pgproj`, `.props`, `.targets` or `global.json` changes, and when a script appears or disappears. NuGet restores first when one of these files is newer than its last restore.
