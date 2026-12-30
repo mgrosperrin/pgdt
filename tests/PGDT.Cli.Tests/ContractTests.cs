@@ -22,6 +22,7 @@ public sealed class ContractTests(PostgresFixture postgres) : IDisposable
         { "compare", "compare --source New.pgpac --target Old.pgpac" },
         { "script", "script --source New.pgpac --target Old.pgpac" },
         { "report", "report --source New.pgpac --target Old.pgpac" },
+        { "update-project", "update-project --project project.json --source New.pgpac --yes" },
         { "refactor-rename", "refactor rename --project project.json --element t --to u" },
         { "refactor-list", "refactor list --project project.json" },
         { "refactor-prune", "refactor prune --project project.json --all --yes" },
@@ -66,6 +67,10 @@ public sealed class ContractTests(PostgresFixture postgres) : IDisposable
 
         (await CheckAsync("catalog-extract", ["catalog", "extract", .. connection, "--extension=nothing", "--output-file=x.json"], ExitCode.ToolFailure, isWhole: false))
             .GetProperty("diagnostics")[0].GetProperty("code").GetString().Should().Be("PGDT0029");
+
+        var imported = await CheckAsync("import", ["import", .. connection, "--output-directory", "Imported"], ExitCode.Success);
+        imported.GetProperty("files")[0].GetProperty("path").GetString().Should().Be(imported.GetProperty("project").GetString()).And.Be("Imported/Imported.pgproj");
+        await CheckAsync("import", ["import", .. connection, "--output-directory", "Imported"], ExitCode.ToolFailure, isWhole: false);
 
         Outcome(await CheckAsync("publish", ["publish", .. target, "--drop-objects-not-in-source"], ExitCode.DataLossBlocked)).Should().Be("blocked 0");
         Outcome(await CheckAsync("publish", ["publish", .. target, "--dry-run"], ExitCode.Success)).Should().Be("tried 3");

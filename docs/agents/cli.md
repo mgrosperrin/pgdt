@@ -23,12 +23,3 @@ Static fields of the partial class that use one another must be in the same file
 ## Partial deployment
 
 `DifferenceSelection` (`PGDT.Comparison`) takes ids of top-level Differences and gives a comparison whose Source is the Target with these Differences only. The planner does not know about it. It adds what is needed, and leaves out what needs something excluded; `SelectionTests` and the convergence test `A_change_can_be_published_one_difference_at_a_time` check that the result can always run. A new element kind needs nothing special, unless it is implied by another one or renamed with it.
-
-## Reserved for step 19
-
-| Command | Options | JSON, besides the common fields |
-|---|---|---|
-| `import` | `--connection`, `--auth`, `--password-stdin`, `--output-directory`, `--name`, `--layout by-schema-kind` | `project` (path), `files` (list of `path`), `unsupported` (list of `element` and a message) |
-| `update-project` | `--project`, `--source`, `--include`, `--exclude`, `--selection-file`, `--auth`, `--password-stdin`, `--dry-run`, `--yes` | `files` (list of `path` and `change`: `create`, `alter`, `delete`), `selection`, `applied` (true or false) |
-
-Step 19 wrote `--output <dir>` for `import` before `--output` meant the format: it is `--output-directory`. Schemas: `import-result.schema.json` and `update-project-result.schema.json`.

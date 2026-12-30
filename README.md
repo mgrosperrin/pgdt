@@ -21,7 +21,7 @@ Migration scripts say how a database changed, not what it should be. With PGDT t
 | Command line for people and for programs (`json`, `sarif`), as a .NET tool or one program without .NET | available |
 | Deployment of a part of the differences | available |
 | Packages shared through NuGet, for an application shell and its plugins | available |
-| Import of an existing database into a project | planned |
+| [Import of an existing database into a project](docs/user/guides/importing.md), and update of a project from a database | available |
 | Visual Studio 2026 extension | planned |
 | VS Code extension | planned |
 | Azure Pipelines tasks and GitHub Actions | planned |

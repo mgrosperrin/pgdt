@@ -3,6 +3,7 @@
   <ItemGroup>
     <ProjectReference Include="../../src/PGDT.Package/PGDT.Package.csproj" />
     <ProjectReference Include="../../src/PGDT.Elements/PGDT.Elements.csproj" />
+    <ProjectReference Include="../../src/PGDT.Import/PGDT.Import.csproj" />
     <ProjectReference Include="../../src/PGDT.LanguageServer/PGDT.LanguageServer.csproj" />
     <ProjectReference Include="../../src/PGDT.Templates/PGDT.Templates.csproj" />
     <!-- Its build writes the NuGet package that the tests use. -->

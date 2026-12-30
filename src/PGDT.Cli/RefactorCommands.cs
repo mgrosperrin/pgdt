@@ -148,12 +148,12 @@ internal sealed partial class CommandLineTool
 
         IEnumerable<KeyValuePair<string, SourceText>> OtherScripts() =>
             project.PreDeploymentScripts.Concat(project.PostDeploymentScripts).Select(file => KeyValuePair.Create(file.Path, SourceText.FromBytes(file.Content.Span)));
+    }
 
-        static bool HasByteOrderMark(string path)
-        {
-            using var stream = File.OpenRead(path);
-            return stream.ReadByte() == 0xEF && stream.ReadByte() == 0xBB && stream.ReadByte() == 0xBF;
-        }
+    private static bool HasByteOrderMark(string path)
+    {
+        using var stream = File.OpenRead(path);
+        return stream.ReadByte() == 0xEF && stream.ReadByte() == 0xBB && stream.ReadByte() == 0xBF;
     }
 
     private ExitCode ListRenames(Invocation invocation, out ImmutableArray<Diagnostic> diagnostics)

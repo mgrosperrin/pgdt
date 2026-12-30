@@ -268,12 +268,14 @@ internal sealed class TablePlan(Difference difference, PlanningContext context)
     private string Definition(Element table)
     {
         var parent = table.Get(TableKind.PartitionOf);
+        var copies = !context.IsDefinition ? []
+            : table.Children.Where(child => child.Id.Kind == ColumnKind.KindId && child.ImpliedBy is not null && !child.Get(ColumnKind.IsLocal)).OrderBy(column => column.Get(ColumnKind.Position)).Select(column => ColumnPlan.DefinitionOfCopy(column, context)).OfType<string>();
         var columns = parent is not null ? []
             : table.Children.Where(child => child.Id.Kind == ColumnKind.KindId && (child.ImpliedBy is null || child.Get(ColumnKind.IsLocal)))
                 .OrderBy(column => column.Get(ColumnKind.Position)).Select(column => ColumnKind.Definition(column, context.PostgresVersion));
-        var constraints = table.Children.Where(child => child.Id.Kind == ConstraintKind.KindId && child.Get(ConstraintKind.Type) != ConstraintKind.ForeignKey)
-            .OrderBy(constraint => constraint.Get(ConstraintKind.Type) switch { ConstraintKind.PrimaryKey => 0, ConstraintKind.Unique => 1, ConstraintKind.Exclusion => 2, _ => 3 }).Select(ConstraintKind.Definition);
-        ImmutableArray<string> lines = [.. columns.Concat(constraints)];
+        var constraints = table.Children.Where(child => child.Id.Kind == ConstraintKind.KindId && (context.IsDefinition || child.Get(ConstraintKind.Type) != ConstraintKind.ForeignKey))
+            .OrderBy(constraint => constraint.Get(ConstraintKind.Type) switch { ConstraintKind.PrimaryKey => 0, ConstraintKind.Unique => 1, ConstraintKind.Exclusion => 2, ConstraintKind.Check => 3, _ => 4 }).Select(ConstraintKind.Definition);
+        ImmutableArray<string> lines = [.. copies.Concat(columns).Concat(constraints)];
         var body = lines.IsEmpty && parent is not null ? "" : $" ({string.Join(',', lines.Select(line => $"\n    {line}"))}\n)";
         return string.Concat(
             table.Get(TableKind.IsUnlogged) ? "CREATE UNLOGGED TABLE " : "CREATE TABLE ",

@@ -197,6 +197,12 @@ public interface IElementPlanner : IElementPart
     bool IsCreatedWithParent(Element child) => false;
 
     /// <summary>
+    /// For a kind of children: whether <c>CREATE</c> can also say it in the script of a project, where no order counts
+    /// (<see cref="PlanningContext.IsDefinition"/>). A foreign key can only wait for its table in a deployment.
+    /// </summary>
+    bool IsDefinedWithParent(Element child) => IsCreatedWithParent(child);
+
+    /// <summary>
     /// What the statement of the parent could not say about a child that it created, such as a comment. The facets of
     /// the child and its own children are planned separately.
     /// </summary>
@@ -267,6 +273,12 @@ public sealed class PlanningContext(ElementKindRegistry kinds, ComparisonContext
 
     /// <summary>The PostgreSQL major version of the Target.</summary>
     public int PostgresVersion { get; } = postgresVersion;
+
+    /// <summary>
+    /// Whether the statements are for the scripts of a project, and not for a database: <c>CREATE</c> says all that it can
+    /// (ADR 0009), and the tables can reference each other.
+    /// </summary>
+    public bool IsDefinition { get; init; }
 
     /// <summary>The options of the deployment.</summary>
     public OptionSet Options => comparison.Options;
@@ -347,7 +359,7 @@ public sealed class PlanningContext(ElementKindRegistry kinds, ComparisonContext
         return kinds.PartsOf(element.Id.Kind).Skip(1)
             .Where(facet => facet.Properties.Any(property => element.ValueOf(property) is not null) || (facet as IElementPlanner)?.CompletesEveryElement == true)
             .SelectMany(facet => PlannerOf(facet).Plan(creation, this))
-            .Concat(element.Children.SelectMany(child => PlannerOf(kinds.Get(child.Id.Kind)) is var planner && planner.IsCreatedWithParent(child)
+            .Concat(element.Children.SelectMany(child => PlannerOf(kinds.Get(child.Id.Kind)) is var planner && (IsDefinition ? planner.IsDefinedWithParent(child) : planner.IsCreatedWithParent(child))
                 ? [.. planner.PlanCreatedWithParent(child, this), .. PlanAdditions(child)]
                 : Plan(new(DifferenceKind.Create, child, null, [], []))));
     }

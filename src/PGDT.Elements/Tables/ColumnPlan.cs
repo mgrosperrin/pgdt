@@ -85,6 +85,23 @@ internal sealed class ColumnPlan(Difference difference, PlanningContext context)
         }
     }
 
+    /// <summary>What <c>CREATE TABLE</c> says about a column that the table gets from another one, or <see langword="null"/> when it says the same.</summary>
+    public static string? DefinitionOfCopy(Element column, PlanningContext context)
+    {
+        if (context.Source.Find(column.ImpliedBy!) is not { } origin)
+        {
+            return null;
+        }
+
+        var hasOtherDefault = !Equals(column.ValueOf(ColumnKind.Default), origin.ValueOf(ColumnKind.Default));
+        var isStricter = column.Get(ColumnKind.IsNotNull) && !origin.Get(ColumnKind.IsNotNull);
+        return !hasOtherDefault && !isStricter ? null : string.Concat(
+            SqlIdentifier.Quote(column.Id.Name.Name),
+            context.Source.ParentOf(column.Id)?.Get(TableKind.PartitionOf) is null ? $" {ColumnKind.TypeOf(column)}" : "",
+            hasOtherDefault ? $" DEFAULT {(column.Get(ColumnKind.Default) is { } value ? ColumnKind.DefaultOf(value) : "NULL")}" : "",
+            !isStricter ? "" : column.Get(ColumnKind.NotNullName) is { } name ? $" CONSTRAINT {SqlIdentifier.Quote(name)} NOT NULL" : " NOT NULL");
+    }
+
     /// <summary>What a table says about a column that it just got from another one, with the values of that one.</summary>
     public static IEnumerable<Operation> Override(Element column, PlanningContext context)
     {
@@ -94,7 +111,7 @@ internal sealed class ColumnPlan(Difference difference, PlanningContext context)
         }
 
         // Nobody wants to lose data that is not there yet.
-        ImmutableArray<ElementProperty> given = [ColumnKind.Default, ColumnKind.Storage, ColumnKind.Compression, ColumnKind.IsNotNull];
+        ImmutableArray<ElementProperty> given = context.IsDefinition ? [ColumnKind.Storage, ColumnKind.Compression] : [ColumnKind.Default, ColumnKind.Storage, ColumnKind.Compression, ColumnKind.IsNotNull];
         ImmutableArray<PropertyDifference> properties = [.. given.Concat([ColumnKind.Statistics, ElementProperty.Comment])
             .Select(property => new PropertyDifference(property, column.ValueOf(property), given.Contains(property) ? origin.ValueOf(property) : null)).Where(item => !Equals(item.Source, item.Target))];
         var before = column.ToBuilder();

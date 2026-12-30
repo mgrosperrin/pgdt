@@ -10,6 +10,7 @@ PGDT is in early development: no version is released yet. The pages below are ad
   - [Extensions and catalogs](guides/extensions-and-catalogs.md)
   - [Connect to a database](guides/connecting.md)
   - [Read a database](guides/extracting.md)
+  - [Import a database](guides/importing.md)
   - [Compare two structures](guides/comparing.md)
   - [Deploy to a database](guides/deploying.md)
   - [What PGDT checks in functions](guides/function-bodies.md)

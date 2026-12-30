@@ -267,7 +267,7 @@ One line per step; the agent of a step edits only its own row.
 | 16 | done | #50 |
 | 17 | in review | collations, aggregates, event triggers and extended statistics; the other families are deferred, see `docs/user/limitations.md` |
 | 18 | done | #47 |
-| 19 | not started | |
+| 19 | in review | |
 | 20 | done | #48 |
 | 21 | in review | |
 | 22 | in review | |

@@ -97,6 +97,8 @@ internal sealed partial class CommandLineTool
         [
             new("compile", CliMessages.HelpCommandCompile(), [Manifest], [Manifest], Compile),
             new("extract", CliMessages.HelpCommandExtract(), [Package, Connection, Authentication, PasswordFromInput, Schemas, ExcludedSchemas], [Package], Extract),
+            new("import", CliMessages.HelpCommandImport(), [Folder, Connection, Authentication, PasswordFromInput, ProjectName, Layout, Schemas, ExcludedSchemas, .. ImportFlags], [Folder], Import),
+            new("update-project", CliMessages.HelpCommandUpdateProject(), [Project, Source, Include, Exclude, SelectionFile, PreviewOnly, Yes, Authentication, PasswordFromInput, .. FlagsOf(OptionScope.Comparison)], [Project, Source], UpdateProject),
             new("compare", CliMessages.HelpCommandCompare(), [Source, Target, Report, FailOnDifferences, Authentication, PasswordsFromInput, .. FlagsOf(OptionScope.Comparison)], [Source, Target], Compare) { HasMarkdown = true },
             new("script", CliMessages.HelpCommandScript(), [ScriptOutput, .. DeploymentCommandOptions], [Source], Script),
             new("report", CliMessages.HelpCommandReport(), [Report, .. DeploymentCommandOptions], [Source], ReportDeployment) { HasMarkdown = true },
@@ -289,9 +291,9 @@ internal sealed partial class CommandLineTool
         var problems = new DiagnosticBag();
 
         // Reading everything is not what the user asked for.
-        if (new[] { Schemas, ExcludedSchemas }.FirstOrDefault(option => values.ContainsKey(option) && Names(values, option).IsEmpty) is { } empty)
+        if (FindEmptyNames(values) is { } wrong)
         {
-            diagnostics = [new(WrongArguments, null, CliMessages.PGDT0004(CliMessages.UsageValue(empty.Name, values[empty])))];
+            diagnostics = [wrong];
             return ExitCode.ToolFailure;
         }
 
@@ -333,9 +335,14 @@ internal sealed partial class CommandLineTool
             return database is null ? null : await DatabaseReader.ReadAsync(database, ElementKinds.All, options, problems, cancellationToken);
         }
 
-        static ImmutableArray<string> Names(IReadOnlyDictionary<CommandOption, string> values, CommandOption option) =>
-            [.. values.GetValueOrDefault(option, "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)];
     }
+
+    private static ImmutableArray<string> Names(IReadOnlyDictionary<CommandOption, string> values, CommandOption option) =>
+        [.. values.GetValueOrDefault(option, "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)];
+
+    private static Diagnostic? FindEmptyNames(IReadOnlyDictionary<CommandOption, string> values) =>
+        new[] { Schemas, ExcludedSchemas }.FirstOrDefault(option => values.ContainsKey(option) && Names(values, option).IsEmpty) is { } empty
+            ? new(WrongArguments, null, CliMessages.PGDT0004(CliMessages.UsageValue(empty.Name, values[empty]))) : null;
 
     private ExitCode WritePackage(Invocation invocation, PackageContent package, string path, ref ImmutableArray<Diagnostic> diagnostics)
     {

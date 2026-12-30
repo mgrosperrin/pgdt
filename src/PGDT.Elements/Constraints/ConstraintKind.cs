@@ -241,6 +241,9 @@ public sealed class ConstraintKind : IStatementBinder, INameGenerator, IReferenc
         return child.Get(Type) != ForeignKey;
     }
 
+    /// <inheritdoc />
+    public bool IsDefinedWithParent(Element child) => true;
+
     /// <summary>Two tables that reference each other cannot go before their foreign keys.</summary>
     public bool IsDroppedWithParent(Element child)
     {

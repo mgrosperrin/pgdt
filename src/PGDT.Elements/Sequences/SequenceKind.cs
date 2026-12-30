@@ -204,7 +204,7 @@ public sealed class SequenceKind : IStatementBinder, IReferenceResolver, ICatalo
         var options = OptionsOf(sequence);
         if (difference.Kind == DifferenceKind.Create)
         {
-            yield return new(id, OperationKind.Create, string.Join(' ', options.ToSql(hasType: true).Prepend($"CREATE SEQUENCE {name}")), SequenceMessages.PlanCreateSequence(id));
+            yield return new(id, OperationKind.Create, string.Join(' ', options.ToSql(hasType: true).Prepend($"CREATE SEQUENCE {name}")) + (context.IsDefinition && sequence.Get(OwnedBy) is { } owned ? $" OWNED BY {owned.Name.ToSql()}" : ""), SequenceMessages.PlanCreateSequence(id));
         }
 
         if (difference.Kind == DifferenceKind.Alter && Properties.Any(property => property != OwnedBy && difference.Find(property) is not null))
@@ -222,7 +222,7 @@ public sealed class SequenceKind : IStatementBinder, IReferenceResolver, ICatalo
             yield return new(id, OperationKind.Alter, $"ALTER SEQUENCE {difference.Target.Id.Name.ToSql()} OWNED BY NONE", SequenceMessages.PlanFreeSequence(id)) { Phase = OperationPhase.Early };
         }
 
-        if (sequence.Get(OwnedBy) is { } column && (difference.Kind == DifferenceKind.Create || difference.Find(OwnedBy) is not null))
+        if (!context.IsDefinition && sequence.Get(OwnedBy) is { } column && (difference.Kind == DifferenceKind.Create || difference.Find(OwnedBy) is not null))
         {
             // PostgreSQL refuses it when they do not have the same owner, and then changes both together.
             var table = column.Name.Qualifier!;
