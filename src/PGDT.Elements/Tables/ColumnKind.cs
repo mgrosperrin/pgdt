@@ -116,7 +116,7 @@ public sealed class ColumnKind : IElementKind, IStatementBinder, IReferenceResol
 
     /// <inheritdoc />
     public ImmutableArray<ElementProperty> Properties =>
-        [Position, Type, Collation, IsNotNull, NotNullName, NumberedNotNullName, Default, Generated, IsVirtual, Identity, IdentityOptions, Storage, Compression, Statistics, IsStatisticsAlone, IsLocal, SerialType, SerialColumn];
+        [Position, Type, Collation, IsNotNull, NotNullName, NumberedNotNullName, Default, Generated, IsVirtual, Identity, IdentityOptions, Storage, Compression, Statistics, IsStatisticsAlone, IsLocal, SerialType, SerialColumn, ScriptPlaces.Property];
 
     /// <inheritdoc />
     public string DocumentationPage => "objects/tables.md";
@@ -286,6 +286,7 @@ public sealed class ColumnKind : IElementKind, IStatementBinder, IReferenceResol
                 case ConstrType.ConstrDefault:
                     Claim("value", "DEFAULT", constraint);
                     column.Set(Default, PostgresSqlParser.Instance.Deparse(constraint.RawExpr.Unwrap()!));
+                    ScriptPlaces.Record(column, Default.Name, constraint.RawExpr.Unwrap(), statement);
                     break;
                 case ConstrType.ConstrGenerated:
                     Claim("value", "GENERATED", constraint);
@@ -296,6 +297,7 @@ public sealed class ColumnKind : IElementKind, IStatementBinder, IReferenceResol
                     }
 
                     column.Set(Generated, PostgresSqlParser.Instance.Deparse(constraint.RawExpr.Unwrap()!)).Set(IsVirtual, constraint.GeneratedKind == "v");
+                    ScriptPlaces.Record(column, Generated.Name, constraint.RawExpr.Unwrap(), statement);
                     break;
                 case ConstrType.ConstrIdentity:
                     Claim("value", "GENERATED", constraint);
@@ -392,6 +394,7 @@ public sealed class ColumnKind : IElementKind, IStatementBinder, IReferenceResol
             return;
         }
 
+        var places = ScriptPlaces.Take(element);
         var values = new ExpressionResolver(element, table: null, context);
         TypeNames.Resolve(element, Type, Collation, values);
 
@@ -414,12 +417,12 @@ public sealed class ColumnKind : IElementKind, IStatementBinder, IReferenceResol
         if (element.Get(Default) is { } value)
         {
             // It hides the default value of a domain.
-            element.Set(Default, IsNull(value) && !values.IsDomain(element.Get(Type)!) ? null : values.ResolveDefault(value, element.Get(Type)!));
+            element.Set(Default, IsNull(value) && !values.IsDomain(element.Get(Type)!) ? null : values.ResolveDefault(value, element.Get(Type)!, places.Of(Default.Name, () => SqlTree.ParseNode(value))));
         }
 
         if (element.Get(Generated) is { } expression)
         {
-            element.Set(Generated, new ExpressionResolver(element, table, context, mustBeImmutable: true).Resolve(expression));
+            element.Set(Generated, new ExpressionResolver(element, table, context, mustBeImmutable: true).Resolve(expression, places.Of(Generated.Name, () => SqlTree.ParseNode(expression))));
         }
     }
 

@@ -334,6 +334,36 @@ public partial class SdkTests(SdkFixture sdk)
     }
 
     [Fact]
+    public async Task Visual_studio_gets_what_a_project_can_do_and_the_command_line_does_not()
+    {
+        var program = await sdk.FindVisualStudioAsync();
+        Assert.SkipWhen(program is null, "Visual Studio does not have MSBuild.");
+        var workspace = new Workspace(sdk).Project("Shop.pgproj").File("a.sql", "CREATE SCHEMA a;");
+        await workspace.BuildAsync("Shop.pgproj");
+        string[] query = ["Shop.pgproj", "-getItem:ProjectCapability", "-getItem:PropertyPageSchema", "-nologo"];
+
+        var (_, commandLine) = await sdk.RunAsync(workspace.Directory, query, program!);
+        var (exitCode, output) = await sdk.RunAsync(workspace.Directory, [.. query, "-p:BuildingInsideVisualStudio=true"], program!);
+
+        Identities(commandLine, "ProjectCapability").Should().NotContain("PGDT");
+        exitCode.Should().Be(0, output);
+        var rules = Identities(output, "PropertyPageSchema");
+        Assert.SkipWhen(rules.Count == 0, "Visual Studio does not have the .NET project system.");
+        Identities(output, "ProjectCapability").Should().Contain(["PGDT", "ProjectPropertiesEditor", "ProjectReferences", "PackageReferences"])
+            .And.NotContain(["AssemblyReferences", "LaunchProfiles", "FolderPublish"]);
+        // Those of .NET are not ours to judge: some of them do not exist.
+        var shipped = Directory.GetFiles(Path.Combine(SdkFixture.RepositoryRoot(), "src", "PGDT.Sdk", "Sdk", "VisualStudio"), "*.xaml").Select(Path.GetFileName);
+        rules.Where(rule => rule.StartsWith(sdk.PackagesFolder, StringComparison.OrdinalIgnoreCase)).Should().OnlyContain(rule => File.Exists(rule))
+            .And.Subject.Select(Path.GetFileName).Should().BeEquivalentTo(shipped);
+
+        static List<string> Identities(string json, string type)
+        {
+            using var document = System.Text.Json.JsonDocument.Parse(json);
+            return [.. document.RootElement.GetProperty("Items").GetProperty(type).EnumerateArray().Select(item => item.GetProperty("Identity").GetString()!)];
+        }
+    }
+
+    [Fact]
     public void Every_error_of_the_tasks_has_a_page()
     {
         var root = SdkFixture.RepositoryRoot();

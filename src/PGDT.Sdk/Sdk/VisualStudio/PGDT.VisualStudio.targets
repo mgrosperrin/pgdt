@@ -1,0 +1,48 @@
+<Project>
+
+  <!--
+    What a project says to Visual Studio: what it can do, its kinds of files and its property pages (ADR 0023). Nothing here
+    changes a build. Sdk.targets imports this file last, and only in Visual Studio.
+  -->
+  <PropertyGroup>
+    <!-- Part of the .NET project system: file globs, the Dependencies node, NuGet and the dialog of references. -->
+    <PgdtManagedDesignTime>$(MSBuildExtensionsPath)\Microsoft\VisualStudio\Managed\Microsoft.Managed.DesignTime.targets</PgdtManagedDesignTime>
+    <TemplateLanguage>PGDT</TemplateLanguage>
+    <AddItemTemplatesGuid>$(DefaultProjectTypeGuid)</AddItemTemplatesGuid>
+
+    <!-- The rules hold text that people read. A translation is a folder with all of them, named as Visual Studio does (LangName). -->
+    <PgdtRules>$(MSBuildThisFileDirectory)$(LangName)\</PgdtRules>
+    <PgdtRules Condition="'$(LangName)' == '' or !Exists('$(PgdtRules)Items.xaml')">$(MSBuildThisFileDirectory)</PgdtRules>
+  </PropertyGroup>
+
+  <Import Project="$(PgdtManagedDesignTime)" />
+
+  <ItemGroup>
+    <ProjectCapability Include="PGDT;ProjectPropertiesEditor" />
+    <!-- A database project has no assembly to reference, start or publish. -->
+    <ProjectCapability Remove="AssemblyReferences;WinRTReferences;COMReferences;SharedProjectReferences;LaunchProfiles;Publish;FolderPublish;IntegratedConsoleDebugging;SupportsComputeRunCommand;NetSdkOCIImageBuild;SingleFileGenerators" />
+
+    <!-- The pages about assemblies. The page Package of .NET uses a property of Application, so it cannot stay without it. -->
+    <PgdtRemovedRule Include="ApplicationPropertyPage;BuildPropertyPage;CodeAnalysisPropertyPage;DebugPropertyPage;ExecutableDebugPropertyPage;PackagePropertyPage;ProjectDebugPropertyPage;ResourcesPropertyPage;SettingsPropertyPage" />
+    <PropertyPageSchema Remove="@(PgdtRemovedRule->'$(ManagedXamlResourcesDirectory)%(Identity).xaml')" />
+    <PgdtRemovedRule Remove="@(PgdtRemovedRule)" />
+
+    <PropertyPageSchema Include="$(PgdtRules)Items.xaml" Context="Project" />
+    <PropertyPageSchema Include="$(PgdtRules)Scripts.xaml" Context="File;BrowseObject" />
+    <PropertyPageSchema Include="$(PgdtRules)DatabasePage.xaml;$(PgdtRules)PackagePage.xaml" Context="Project" />
+    <PropertyPageSchema Include="$(PgdtRules)References.xaml" Context="Project;ProjectSubscriptionService;BrowseObject" />
+    <!-- After the four rules of .NET that it extends, and only where they are: to extend a rule that a context does not have breaks the project. -->
+    <PropertyPageSchema Include="$(PgdtRules)ReferenceModes.xaml" Context="BrowseObject" />
+  </ItemGroup>
+
+  <!-- The design-time build asks it for the arguments of a compiler of .NET. -->
+  <Target Name="CompileDesignTime" />
+
+  <!-- Replaces the one of .NET, which only knows references that end in an assembly: ours would have a warning. -->
+  <Target Name="ResolveProjectReferencesDesignTime2" DependsOnTargets="ResolveProjectReferences" Returns="@(PgdtResolvedProjectReference)">
+    <ItemGroup>
+      <PgdtResolvedProjectReference Include="@(ProjectReference)" Condition="Exists('%(FullPath)')" OriginalItemSpec="%(Identity)" />
+    </ItemGroup>
+  </Target>
+
+</Project>

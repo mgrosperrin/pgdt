@@ -2,6 +2,7 @@ using System.Collections.Immutable;
 using PGDT.Core.Kinds;
 using PGDT.Core.Modeling;
 using PGDT.Elements.Constraints;
+using PGDT.Elements.Expressions;
 using PGDT.Elements.Tables;
 using PGDT.Parsing;
 using PgSqlParser;
@@ -46,6 +47,7 @@ internal static class TriggerBinder
                 var table = NameOf(create.Relation);
                 var trigger = context.DefineChild(new ElementTarget(TableKind.RelationScope, table), TriggerKind.KindId, create.Trigname, statement.GetNameSpanAfter("TRIGGER"));
                 Read(trigger, table, create);
+                ScriptPlaces.Record(trigger, TriggerKind.Condition.Name, create.WhenClause?.Unwrap(), statement);
                 TriggerRules.CheckClauses(trigger, create, context);
                 break;
         }

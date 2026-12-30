@@ -1,6 +1,8 @@
 using PGDT.Core.Kinds;
 using PGDT.Core.Modeling;
+using PGDT.Elements.Expressions;
 using PGDT.Elements.Queries;
+using PgSqlParser;
 
 namespace PGDT.Elements.Security;
 
@@ -8,16 +10,17 @@ namespace PGDT.Elements.Security;
 internal static class PolicyResolver
 {
     /// <summary>Gives complete names to a condition, and records its dependencies.</summary>
-    public static void Resolve(ElementBuilder policy, ElementProperty<string?> condition, ResolutionContext context)
+    public static void Resolve(ElementBuilder policy, ElementProperty<string?> condition, ScriptPlaces places, ResolutionContext context)
     {
         var table = policy.Id.Name.Qualifier!;
-        if (PolicyCondition.Parse(policy.Get(condition), table) is not { } query)
+        var sql = policy.Get(condition);
+        if (PolicyCondition.Parse(sql, table) is not { } query)
         {
             return;
         }
 
         var found = new ResolutionContext(context.Symbols, context.Options, context.Parent, context.Services);
-        var analysis = QueryResolver.Resolve(query, policy, found);
+        var analysis = QueryResolver.Resolve(query, policy, found, places.Of(condition.Name, () => PolicyCondition.Parse(sql, table)?.WhereClause.Unwrap()));
         policy.Set(condition, PolicyCondition.ToSql(query));
         context.Diagnostics.AddRange(found.Diagnostics.ToImmutable());
 

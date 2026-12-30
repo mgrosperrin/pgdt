@@ -1,0 +1,20 @@
+<Project>
+
+  <Import Project="../../Directory.Packages.props" />
+
+  <!-- Visual Studio loads its own assemblies: what they need must not be raised to the versions of the rest of PGDT. -->
+  <PropertyGroup>
+    <CentralPackageTransitivePinningEnabled>false</CentralPackageTransitivePinningEnabled>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageVersion Include="Microsoft.VSSDK.BuildTools" Version="18.13.1091" />
+    <PackageVersion Include="Microsoft.VisualStudio.SDK" Version="18.13.1091" />
+    <!-- The last public version. Visual Studio 2026 still has these assemblies as version 17.0.0.0. -->
+    <PackageVersion Include="Microsoft.VisualStudio.ProjectSystem.SDK" Version="17.9.380" />
+    <!-- Only to exclude the one of Visual Studio 2022, which the previous package brings: its types are elsewhere now. -->
+    <PackageVersion Include="Microsoft.VisualStudio.ComponentModelHost" Version="17.14.106" />
+    <PackageVersion Include="Microsoft.VisualStudio.TemplateWizardInterface" Version="17.10.40170" />
+  </ItemGroup>
+
+</Project>

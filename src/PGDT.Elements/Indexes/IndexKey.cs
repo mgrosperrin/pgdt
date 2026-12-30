@@ -1,5 +1,8 @@
 using System.Collections.Immutable;
+using System.Globalization;
+using Google.Protobuf;
 using PGDT.Core.Modeling;
+using PGDT.Elements.Expressions;
 using PGDT.Elements.Tables;
 using PGDT.Parsing;
 using PgSqlParser;
@@ -38,20 +41,33 @@ internal sealed record IndexKey(ElementId? Column, string? Expression)
     /// <summary>The keys in the value of <see cref="IndexDefinition.Keys"/>.</summary>
     public static ImmutableArray<IndexKey> Read(ImmutableArray<PropertyValue> values) => [.. values.OfType<PropertyValue.Map>().Select(Read)];
 
+    /// <summary>Records the places of what the keys and the condition of an index use.</summary>
+    /// <param name="index">The index, or the constraint.</param>
+    /// <param name="keys">Its keys.</param>
+    /// <param name="condition">Its condition.</param>
+    /// <param name="statement">The statement that has them.</param>
+    public static void RecordPlaces(ElementBuilder index, IEnumerable<IndexElem> keys, Node? condition, ParsedStatement statement)
+    {
+        foreach (var (position, key) in keys.Index())
+        {
+            ScriptPlaces.Record(index, PartOf(position), WithoutCollation(key).Expression, statement);
+        }
+
+        ScriptPlaces.Record(index, IndexDefinition.Predicate.Name, condition?.Unwrap(), statement);
+    }
+
+    /// <summary>The name of a key among the places of the index.</summary>
+    public static string PartOf(int position) => position.ToString(CultureInfo.InvariantCulture);
+
     /// <summary>Reads a key of a script, or of what the server says.</summary>
     /// <param name="table">The table, as its columns are written.</param>
     /// <param name="element">The key.</param>
     /// <param name="exclusionOperator">For an exclusion constraint.</param>
     public static IndexKey Bind(QualifiedName table, IndexElem element, string? exclusionOperator = null)
     {
-        var (column, expression, collation) = (element.Name.Length > 0 ? element.Name : null, element.Expr?.Unwrap(), NameOf(element.Collation));
-
-        // (x COLLATE y) is x COLLATE y, and (x) is x.
-        while (expression is CollateClause collate)
-        {
-            collation ??= NameOf(collate.Collname);
-            expression = collate.Arg.Unwrap();
-        }
+        var (column, collation) = (element.Name.Length > 0 ? element.Name : null, NameOf(element.Collation));
+        var (expression, written) = WithoutCollation(element);
+        collation ??= written is null ? null : NameOf(written.Collname);
 
         if (expression is ColumnRef reference && reference.Fields.All(field => field.String is not null)
             && (reference.Fields.Count == 1 || (reference.Fields.Count == 2 && reference.Fields[0].String.Sval == table.Name)))
@@ -129,4 +145,17 @@ internal sealed record IndexKey(ElementId? Column, string? Expression)
     private static string OperatorToSql(string name) => name.LastIndexOf('.') is > 0 and var dot
         ? $"OPERATOR({QualifiedName.Parse(name[..dot]).ToSql()}.{name[(dot + 1)..]})"
         : name;
+
+    /// <summary>(x COLLATE y) is x COLLATE y, and (x) is x.</summary>
+    private static (IMessage? Expression, CollateClause? Collation) WithoutCollation(IndexElem element)
+    {
+        var (expression, first) = (element.Expr?.Unwrap(), default(CollateClause));
+        while (expression is CollateClause collate)
+        {
+            first ??= collate;
+            expression = collate.Arg.Unwrap();
+        }
+
+        return (expression, first);
+    }
 }

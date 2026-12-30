@@ -4,6 +4,7 @@ using PGDT.Core.Kinds;
 using PGDT.Core.Messages;
 using PGDT.Core.Modeling;
 using PGDT.Core.Options;
+using PGDT.Elements.Expressions;
 using PGDT.Elements.Tables;
 using PGDT.Elements.Views;
 using PGDT.Parsing;
@@ -53,7 +54,7 @@ public sealed class IndexKind : IStatementBinder, INameGenerator, IReferenceReso
     /// <inheritdoc />
     public ImmutableArray<ElementProperty> Properties =>
     [
-        IndexDefinition.Method, IndexDefinition.Keys, IndexDefinition.Included, IndexDefinition.Predicate, IndexDefinition.Storage, IndexDefinition.Tablespace, IndexDefinition.IsReplicaIdentity,
+        ScriptPlaces.Property, IndexDefinition.Method, IndexDefinition.Keys, IndexDefinition.Included, IndexDefinition.Predicate, IndexDefinition.Storage, IndexDefinition.Tablespace, IndexDefinition.IsReplicaIdentity,
         IsUnique, IsNullsNotDistinct, IsInvalid, IsOnly,
     ];
 
@@ -124,6 +125,7 @@ public sealed class IndexKind : IStatementBinder, INameGenerator, IReferenceReso
             isUnnamed ? tableSpan : statement.GetNameSpanAfter(create.Concurrent ? "CONCURRENTLY" : "INDEX"));
         index.IsNameGenerated = isUnnamed;
         Read(index, table, create);
+        IndexKey.RecordPlaces(index, create.IndexParams.Select(node => node.IndexElem), create.WhereClause, statement);
         index.Set(IsOnly, !create.Relation.Inh);
         IndexDefinition.Check(
             index.Get(IndexDefinition.Method)!, [.. create.IndexParams.Select(node => node.IndexElem)], create.IndexIncludingParams, create.Options, create.Unique, isExclusion: false,

@@ -57,11 +57,36 @@ public partial class TemplateTests(SdkFixture sdk, PostgresFixture postgres)
         };
         DotNetNewGenerator.Write(catalog.Replace(extension, translated), output, "1.2.3");
 
-        Snapshot.Text(string.Concat(Directory.GetFiles(output, "*", SearchOption.AllDirectories)
-            .Select(path => (Name: Path.GetRelativePath(output, path).Replace('\\', '/'), Path: path))
-            .OrderBy(file => file.Name, StringComparer.Ordinal)
-            .Select(file => $"=== {file.Name}\n{File.ReadAllText(file.Path)}")));
+        Snapshot.Text(AllFiles(output));
     }
+
+    [Fact, UnitTest]
+    public void Generated_templates_of_visual_studio_are_the_accepted_ones()
+    {
+        var output = sdk.CreateDirectory();
+        var catalog = TemplateCatalog.Read(Folder);
+
+        // No translation is shipped yet. This one shows where they go.
+        var extension = catalog.Single(template => template.Id == "extension");
+        var translated = extension with
+        {
+            Translations = ImmutableSortedDictionary<string, TemplateTexts>.Empty.Add("qps-ploc", new("[Éxtension]", null, ImmutableSortedDictionary<string, string>.Empty)),
+        };
+        VisualStudioGenerator.Write(catalog.Replace(extension, translated), output, "1.2.3", Path.Combine(output, "Hand.resx"), "{package}", "Extension.Assembly", "Wizard");
+
+        Snapshot.Text(AllFiles(output));
+    }
+
+    [Theory, UnitTest]
+    [InlineData("customer", "customer")]
+    [InlineData("customer_2", "customer_2")]
+    [InlineData("2026", "\"2026\"")]
+    [InlineData("order", "\"order\"")]
+    [InlineData("Customer", "\"Customer\"")]
+    [InlineData("a \"b\"", "\"a \"\"b\"\"\"")]
+    [InlineData("été", "\"été\"")]
+    [InlineData("", "\"\"")]
+    public void A_name_has_quotes_when_it_needs_them(string name, string expected) => SqlIdentifier.Quote(name).Should().Be(expected);
 
     [Theory, PostgresVersionData, IntegrationTest]
     public async Task The_words_that_need_quotes_are_known(int version)
@@ -72,7 +97,7 @@ public partial class TemplateTests(SdkFixture sdk, PostgresFixture postgres)
 
         var words = (string[])(await command.ExecuteScalarAsync(TestContext.Current.CancellationToken))!;
 
-        words.Should().BeSubsetOf(DotNetNewGenerator.ReservedWords.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+        words.Should().BeSubsetOf(SqlIdentifier.ReservedWords.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
     }
 
     [Fact, BuildTest]
@@ -122,6 +147,11 @@ public partial class TemplateTests(SdkFixture sdk, PostgresFixture postgres)
             exitCode.Should().Be(0, output);
         }
     }
+
+    private static string AllFiles(string folder) => string.Concat(Directory.GetFiles(folder, "*", SearchOption.AllDirectories)
+        .Select(path => (Name: Path.GetRelativePath(folder, path).Replace('\\', '/'), Path: path))
+        .OrderBy(file => file.Name, StringComparer.Ordinal)
+        .Select(file => $"=== {file.Name}\n{(Path.GetExtension(file.Path) == ".png" ? "(picture)\n" : File.ReadAllText(file.Path))}"));
 
     [GeneratedRegex(@"\{\{([A-Za-z]+)(?::identifier)?\}\}")]
     private static partial Regex Placeholder();

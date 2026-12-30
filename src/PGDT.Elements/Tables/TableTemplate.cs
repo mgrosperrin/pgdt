@@ -194,6 +194,7 @@ internal sealed record TableTemplate(int Position, TableTemplate.Part Parts, Qua
         var id = new ElementId(index.Id.Kind, table.Id.Name.Append(name));
         var copy = index.ToBuilder().WithId(id);
         copy.Origin = table.Origin;
+        ScriptPlaces.Forget(copy);
         copy.IsNameGenerated = true;
         copy.Comment = null;
         copy.Set(ConstraintKind.Columns, ConstraintKind.ColumnsOf(table.Id.Name, index.Get(ConstraintKind.Columns).Select(column => column.Name.Name)))

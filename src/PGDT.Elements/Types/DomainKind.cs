@@ -1,5 +1,6 @@
 using System.Collections.Immutable;
 using System.Globalization;
+using PGDT.Comparison.Normalization;
 using PGDT.Core.Diagnostics;
 using PGDT.Core.Kinds;
 using PGDT.Core.Messages;
@@ -44,7 +45,7 @@ public sealed class DomainKind : IElementKind, IStatementBinder, IReferenceResol
     public string NameScope => TypeNames.Scope;
 
     /// <inheritdoc />
-    public ImmutableArray<ElementProperty> Properties => [Type, Collation, IsNotNull, Default];
+    public ImmutableArray<ElementProperty> Properties => [Type, Collation, IsNotNull, Default, ScriptPlaces.Property];
 
     /// <inheritdoc />
     public bool IsUsedAsWhole => true;
@@ -104,6 +105,7 @@ public sealed class DomainKind : IElementKind, IStatementBinder, IReferenceResol
                     }
 
                     domain.Set(Default, PostgresSqlParser.Instance.Deparse(constraint.RawExpr.Unwrap()!));
+                    ScriptPlaces.Record(domain, Default.Name, constraint.RawExpr.Unwrap(), statement);
                     break;
                 case ConstrType.ConstrNotnull or ConstrType.ConstrNull:
                     var word = constraint.Contype == ConstrType.ConstrNull ? "NULL" : "NOT NULL";
@@ -142,6 +144,7 @@ public sealed class DomainKind : IElementKind, IStatementBinder, IReferenceResol
                     }
 
                     var check = context.DefineChild(domain, id, span).Set(DomainConstraintKind.Expression, PostgresSqlParser.Instance.Deparse(constraint.RawExpr.Unwrap()!));
+                    ScriptPlaces.Record(check, DomainConstraintKind.Expression.Name, constraint.RawExpr.Unwrap(), statement);
                     check.IsNameGenerated = isUnnamed;
                     break;
                 default:
@@ -175,12 +178,13 @@ public sealed class DomainKind : IElementKind, IStatementBinder, IReferenceResol
     {
         ArgumentNullException.ThrowIfNull(element);
         ArgumentNullException.ThrowIfNull(context);
+        var places = ScriptPlaces.Take(element);
         var values = new ExpressionResolver(element, table: null, context);
         TypeNames.Resolve(element, Type, Collation, values);
         var type = element.Get(Type)!;
         if (element.Get(Default) is { } value)
         {
-            element.Set(Default, ColumnKind.IsNull(value) && !values.IsDomain(type) ? null : values.ResolveDefault(value, type));
+            element.Set(Default, ColumnKind.IsNull(value) && !values.IsDomain(type) ? null : values.ResolveDefault(value, type, places.Of(Default.Name, () => SqlTree.ParseNode(value))));
             return;
         }
 

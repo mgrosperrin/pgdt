@@ -26,6 +26,7 @@
   <ItemGroup>
     <None Include="README.md" Pack="true" PackagePath="/" />
     <None Include="templates/**/*" />
+    <EmbeddedResource Include="icons/*.png" LogicalName="%(Filename)%(Extension)" />
   </ItemGroup>
 
   <Target Name="AddTemplates">

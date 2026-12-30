@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<PackageManifest Version="2.0.0" xmlns="http://schemas.microsoft.com/developer/vsx-schema/2011" xmlns:d="http://schemas.microsoft.com/developer/vsx-schema-design/2011">
+  <Metadata>
+    <Identity Id="PGDT.VisualStudio" Version="|%CurrentProject%;GetVsixVersion|" Language="en-US" Publisher="PGDT contributors" />
+    <DisplayName>PostgreSQL Data Tools (PGDT)</DisplayName>
+    <Description>Database projects for PostgreSQL: write the structure of a database as SQL scripts, and build it.</Description>
+    <MoreInfo>https://github.com/mgrosperrin/pgdt</MoreInfo>
+    <License>LICENSE.txt</License>
+    <Tags>PostgreSQL;database;SQL</Tags>
+  </Metadata>
+  <Installation>
+    <InstallationTarget Id="Microsoft.VisualStudio.Community" Version="[18.0,19.0)">
+      <ProductArchitecture>amd64</ProductArchitecture>
+    </InstallationTarget>
+    <InstallationTarget Id="Microsoft.VisualStudio.Community" Version="[18.0,19.0)">
+      <ProductArchitecture>arm64</ProductArchitecture>
+    </InstallationTarget>
+  </Installation>
+  <Prerequisites>
+    <Prerequisite Id="Microsoft.VisualStudio.Component.CoreEditor" Version="[18.0,19.0)" DisplayName="Visual Studio core editor" />
+    <!-- It has the .NET project system (ADR 0023). -->
+    <Prerequisite Id="Microsoft.VisualStudio.Component.ManagedDesktop.Core" Version="[18.0,19.0)" DisplayName=".NET desktop development tools" />
+  </Prerequisites>
+  <Assets>
+    <!-- Written by the build from the attributes of PgdtPackage. -->
+    <Asset Type="Microsoft.VisualStudio.VsPackage" d:Source="Project" d:ProjectName="%CurrentProject%" Path="|%CurrentProject%;PkgdefProjectOutputGroup|" />
+    <Asset Type="Microsoft.VisualStudio.VsPackage" Path="ProjectType.pkgdef" />
+    <Asset Type="Microsoft.VisualStudio.MefComponent" Path="PGDT.VisualStudio.dll" />
+    <Asset Type="Microsoft.VisualStudio.ProjectTemplate" Path="ProjectTemplates" />
+    <Asset Type="Microsoft.VisualStudio.ItemTemplate" Path="ItemTemplates" />
+    <!-- The templates name a class of it. -->
+    <Asset Type="Microsoft.VisualStudio.Assembly" Path="PGDT.VisualStudio.dll" AssemblyName="PGDT.VisualStudio" />
+  </Assets>
+</PackageManifest>

@@ -1,5 +1,6 @@
 using System.Collections.Immutable;
 using PGDT.Catalogs;
+using PGDT.Comparison.Normalization;
 using PGDT.Core.Diagnostics;
 using PGDT.Core.Kinds;
 using PGDT.Core.Messages;
@@ -30,6 +31,7 @@ internal sealed class IndexResolver(ElementBuilder element, ResolutionContext co
     private readonly OperatorClasses _operatorClasses = new(new ProjectCatalog(element, context), context.Options.SearchPath);
     private readonly ExpressionResolver _expressions = new(element, context.Parent!.Id, context, mustBeImmutable: true);
     private readonly ElementId _table = context.Parent!.Id;
+    private readonly ScriptPlaces _places = ScriptPlaces.Take(element);
 
     /// <summary>Does the work.</summary>
     public void Resolve()
@@ -43,7 +45,7 @@ internal sealed class IndexResolver(ElementBuilder element, ResolutionContext co
                 return;
             }
 
-            element.Set(IndexDefinition.Keys, [.. IndexKey.Read(element.Get(IndexDefinition.Keys)).Select(key => Resolve(key, method).ToValue())]);
+            element.Set(IndexDefinition.Keys, Resolve(element.Get(IndexDefinition.Keys), method));
         }
 
         // A key of a constraint has no operator class of its own.
@@ -59,7 +61,7 @@ internal sealed class IndexResolver(ElementBuilder element, ResolutionContext co
         if (element.Get(IndexDefinition.Predicate) is { } predicate)
         {
             // PostgreSQL forgets a condition that is always true.
-            element.Set(IndexDefinition.Predicate, ExpressionResolver.IsTrue(predicate) ? null : _expressions.Resolve(predicate));
+            element.Set(IndexDefinition.Predicate, ExpressionResolver.IsTrue(predicate) ? null : _expressions.Resolve(predicate, _places.Of(IndexDefinition.Predicate.Name, () => SqlTree.ParseNode(predicate))));
         }
 
         // Needs the columns of the keys.
@@ -67,7 +69,7 @@ internal sealed class IndexResolver(ElementBuilder element, ResolutionContext co
     }
 
     /// <summary>The key of a partitioned table, which has the rules of the key of an index.</summary>
-    public ImmutableArray<PropertyValue> Resolve(ImmutableArray<PropertyValue> keys, string method) => [.. IndexKey.Read(keys).Select(key => Resolve(key, method).ToValue())];
+    public ImmutableArray<PropertyValue> Resolve(ImmutableArray<PropertyValue> keys, string method) => [.. IndexKey.Read(keys).Select((key, position) => Resolve(key, position, method).ToValue())];
 
     /// <summary>The table names its index, which can be the one of a constraint.</summary>
     private void ResolveReplicaIdentity()
@@ -101,7 +103,7 @@ internal sealed class IndexResolver(ElementBuilder element, ResolutionContext co
             : QualifiedName.Parse(text) is { Parts.Length: 1 } name ? new QualifiedName(CatalogPack.SystemSchema, name.Name).ToString() : text;
     }
 
-    private IndexKey Resolve(IndexKey key, string method)
+    private IndexKey Resolve(IndexKey key, int position, string method)
     {
         // (a::int) is a when a is an integer, and (t) is the row of the table t when no column has this name.
         if (key.Expression is not null && _expressions.FindBareColumn(key.Expression) is { } bare)
@@ -116,9 +118,10 @@ internal sealed class IndexResolver(ElementBuilder element, ResolutionContext co
         key = key with { Operator = key.Operator is null ? null : ResolveOperator(key.Operator, key.Expression ?? SqlIdentifier.Quote(key.Column!.Name.Name)) };
         if (key.Column is null)
         {
+            var expression = key.Expression!;
             return ResolveOperatorClass(key, method, null) with
             {
-                Expression = _expressions.Resolve(key.Expression!),
+                Expression = _expressions.Resolve(expression, _places.Of(IndexKey.PartOf(position), () => SqlTree.ParseNode(expression))),
                 Collation = key.Collation is null ? null : _expressions.FindCollation(key.Collation).ToString(),
             };
         }

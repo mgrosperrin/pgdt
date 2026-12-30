@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Rule Name="PgdtDatabasePage" DisplayName="Database" PageTemplate="generic" Order="100"
+      Description="The PostgreSQL database that the project describes."
+      xmlns="http://schemas.microsoft.com/build/2009/properties">
+  <Rule.Categories>
+    <Category Name="General" DisplayName="General" />
+    <Category Name="Diagnostics" DisplayName="Diagnostics" />
+  </Rule.Categories>
+  <Rule.DataSource>
+    <DataSource Persistence="ProjectFile" SourceOfDefaultValue="AfterContext" HasConfigurationCondition="false" />
+  </Rule.DataSource>
+
+  <EnumProperty Name="PostgresVersion" DisplayName="PostgreSQL version" Description="The major version of the PostgreSQL servers to deploy to." Category="General">
+    <EnumValue Name="15" DisplayName="15" />
+    <EnumValue Name="16" DisplayName="16" />
+    <EnumValue Name="17" DisplayName="17" />
+    <EnumValue Name="18" DisplayName="18" />
+    <EnumValue Name="19" DisplayName="19" />
+  </EnumProperty>
+  <StringProperty Name="DefaultSchema" DisplayName="Default schema" Description="Where an element goes when its name has no schema." Category="General" />
+  <StringProperty Name="SearchPath" DisplayName="Search path" Description="The schemas where names without a schema are looked for, separated by semicolons. Empty: the default schema." Category="General" />
+  <StringProperty Name="PackageName" DisplayName="Package name" Description="The name of the package that a build makes. Empty: the name of the project." Category="General" />
+  <BoolProperty Name="CheckPlpgsqlBodies" DisplayName="Check PL/pgSQL bodies" Description="Look for the tables and columns that functions in PL/pgSQL use." Category="Diagnostics" />
+  <BoolProperty Name="TreatWarningsAsErrors" DisplayName="Treat warnings as errors" Description="A warning makes the build fail." Category="Diagnostics" />
+  <StringProperty Name="WarningsAsErrors" DisplayName="Warnings that are errors" Description="Codes such as PGDT2001, separated by semicolons." Category="Diagnostics" />
+  <StringProperty Name="NoWarn" DisplayName="Suppressed warnings" Description="Codes such as PGDT2001, separated by semicolons." Category="Diagnostics" />
+</Rule>

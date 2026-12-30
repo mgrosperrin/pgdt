@@ -52,7 +52,6 @@ internal sealed partial class QueryAnalysis
     private readonly Dictionary<object, ImmutableArray<VisibleItem>> _visible = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<object, int> _commonTables = new(ReferenceEqualityComparer.Instance);
     private int _count;
-    private int _location = -1;
     private bool _isBeforeGroups;
 
     private QueryAnalysis(QuerySource source, QueryParameters? parameters)
@@ -337,7 +336,11 @@ internal sealed partial class QueryAnalysis
     private static QueryOutput Final(QueryOutput output) => output.Columns.All(column => column.Type != Untyped) ? output
         : output with { Columns = [.. output.Columns.Select(column => column.Type == Untyped ? column with { Type = Text } : column)] };
 
-    private void Report(DiagnosticDescriptor descriptor, Message message) => _problems.Add((descriptor, message, _location));
+    /// <summary>Adds a problem.</summary>
+    /// <param name="descriptor">Its kind.</param>
+    /// <param name="message">What it says.</param>
+    /// <param name="location">The location of the node that it is about, or a negative number when it has none.</param>
+    private void Report(DiagnosticDescriptor descriptor, Message message, int location) => _problems.Add((descriptor, message, location));
 
     private QueryOutput Read(SelectStmt query, QueryScope? outer, ImmutableDictionary<string, CommonTable> tables)
     {
@@ -379,7 +382,7 @@ internal sealed partial class QueryAnalysis
             _commonTables[table.Node] = ++_count;
             if (!seen.Add(table.Node.Ctename))
             {
-                Report(QueryProblems.RepeatedTable, QueryMessages.PGDT2037(table.Node.Ctename));
+                Report(QueryProblems.RepeatedTable, QueryMessages.PGDT2037(table.Node.Ctename), table.Node.Location);
             }
         }
 
@@ -415,14 +418,14 @@ internal sealed partial class QueryAnalysis
         var query = table.Node.Ctequery.Unwrap();
         if (!CanRead(query) || (_parameters is null && query is not SelectStmt))
         {
-            Report(QueryProblems.NotQuery, QueryMessages.PGDT2044(table.Node.Ctename));
+            Report(QueryProblems.NotQuery, QueryMessages.PGDT2044(table.Node.Ctename), table.Node.Location);
             table.Output = QueryOutput.Unknown;
             return;
         }
 
         table.IsBeingRead = true;
         _recursive[query!] = table;
-        var output = WithAliases(Final(ReadStatement(query!, table.Scope!.Outer, table.Scope.Tables)), table.Node.Aliascolnames, table.Node.Ctename);
+        var output = WithAliases(Final(ReadStatement(query!, table.Scope!.Outer, table.Scope.Tables)), table.Node.Aliascolnames, table.Node.Ctename, table.Node.Location);
         if (table.Node.SearchClause is { } search)
         {
             output = output with { Columns = output.Columns.Add(new(search.SearchSeqColumn, null)) };
@@ -443,7 +446,7 @@ internal sealed partial class QueryAnalysis
         if (_recursive.TryGetValue(query, out var table) && table.Output is null)
         {
             // The first part decides the columns that the second one sees.
-            table.Output = WithAliases(Final(left), table.Node.Aliascolnames, table.Node.Ctename);
+            table.Output = WithAliases(Final(left), table.Node.Aliascolnames, table.Node.Ctename, table.Node.Location);
         }
 
         var right = Read(query.Rarg, scope.Outer, scope.Tables);
@@ -454,7 +457,7 @@ internal sealed partial class QueryAnalysis
 
         if (left.IsComplete && right.IsComplete && left.Columns.Length != right.Columns.Length)
         {
-            Report(QueryProblems.DifferentCounts, QueryMessages.PGDT2038(left.Columns.Length, right.Columns.Length));
+            Report(QueryProblems.DifferentCounts, QueryMessages.PGDT2038(left.Columns.Length, right.Columns.Length), -1);
             IsCertain = false;
             return left;
         }
@@ -476,7 +479,7 @@ internal sealed partial class QueryAnalysis
             }
             else if (output.IsComplete)
             {
-                Report(QueryProblems.NotInOutput, QueryMessages.PGDT2042(PostgresSqlParser.Instance.Deparse(sort.Node.Unwrap()!)));
+                Report(QueryProblems.NotInOutput, QueryMessages.PGDT2042(PostgresSqlParser.Instance.Deparse(sort.Node.Unwrap()!)), ScriptPlaces.LocationOf(sort.Node.Unwrap()));
             }
         }
 
@@ -508,7 +511,7 @@ internal sealed partial class QueryAnalysis
 
         if (rows.Exists(row => row.Count != rows[0].Count))
         {
-            Report(QueryProblems.DifferentCounts, QueryMessages.PGDT2038(rows[0].Count, rows.First(row => row.Count != rows[0].Count).Count));
+            Report(QueryProblems.DifferentCounts, QueryMessages.PGDT2038(rows[0].Count, rows.First(row => row.Count != rows[0].Count).Count), -1);
             IsCertain = false;
             return QueryOutput.Unknown;
         }
@@ -606,7 +609,7 @@ internal sealed partial class QueryAnalysis
         {
             if (output.IsComplete)
             {
-                Report(QueryProblems.NotInOutput, QueryMessages.PGDT2042(PostgresSqlParser.Instance.Deparse(node.AConst)));
+                Report(QueryProblems.NotInOutput, QueryMessages.PGDT2042(PostgresSqlParser.Instance.Deparse(node.AConst)), node.AConst.Location);
             }
         }
         else
@@ -817,9 +820,9 @@ internal sealed partial class QueryAnalysis
 
     private void AddItems(QueryScope scope, ImmutableArray<VisibleItem> items)
     {
-        foreach (var name in items.Where(item => item.Name is not null && scope.Items.Any(other => other.Name == item.Name && !AreTwoSchemas(other, item))).Select(item => item.Name!))
+        foreach (var repeated in items.Where(item => item.Name is not null && scope.Items.Any(other => other.Name == item.Name && !AreTwoSchemas(other, item))))
         {
-            Report(QueryProblems.RepeatedTable, QueryMessages.PGDT2037(name));
+            Report(QueryProblems.RepeatedTable, QueryMessages.PGDT2037(repeated.Name!), ScriptPlaces.LocationOf(repeated.Item.Node as IMessage));
         }
 
         scope.Items = scope.Items.AddRange(items);
@@ -890,7 +893,7 @@ internal sealed partial class QueryAnalysis
         return new(item, name, ColumnsOf(item));
     }
 
-    private QueryOutput WithAliases(QueryOutput output, RepeatedField<Node>? names, string? name)
+    private QueryOutput WithAliases(QueryOutput output, RepeatedField<Node>? names, string? name, int location = -1)
     {
         if (names is null or { Count: 0 })
         {
@@ -899,7 +902,7 @@ internal sealed partial class QueryAnalysis
 
         if (output.IsComplete && names.Count > output.Columns.Length)
         {
-            Report(QueryProblems.TooManyAliases, QueryMessages.PGDT2039(name!, output.Columns.Length, names.Count));
+            Report(QueryProblems.TooManyAliases, QueryMessages.PGDT2039(name!, output.Columns.Length, names.Count), location);
         }
 
         return output with
@@ -914,26 +917,25 @@ internal sealed partial class QueryAnalysis
 
     private VisibleItem ReadTable(RangeVar table, QueryScope scope)
     {
-        _location = table.Location;
         var alias = table.Alias?.Aliasname;
         if (table.Schemaname.Length == 0 && scope.Tables.TryGetValue(table.Relname, out var common))
         {
             Read(common);
             _commonTables[table] = _commonTables[common.Node];
             IsCertain &= common.Output is { IsComplete: true };
-            return Add(table, ++_count, WithAliases(common.Output ?? QueryOutput.Unknown, table.Alias?.Colnames, alias), alias ?? table.Relname);
+            return Add(table, ++_count, WithAliases(common.Output ?? QueryOutput.Unknown, table.Alias?.Colnames, alias, table.Location), alias ?? table.Relname);
         }
 
         var name = table.Schemaname.Length == 0 ? new QualifiedName(table.Relname) : new(table.Schemaname, table.Relname);
         var answer = _source.FindRelation(name);
         if (answer.IsAbsent)
         {
-            Report(ExpressionResolver.UnknownRelation, ExpressionMessages.PGDT2014(name));
+            Report(ExpressionResolver.UnknownRelation, ExpressionMessages.PGDT2014(name), table.Location);
         }
 
         var relation = answer.Items.FirstOrDefault();
         IsCertain &= relation is { Output.IsComplete: true };
-        var item = new RangeItem(++_count, table) { Relation = relation, Output = WithAliases(relation?.Output ?? QueryOutput.Unknown, table.Alias?.Colnames, alias) };
+        var item = new RangeItem(++_count, table) { Relation = relation, Output = WithAliases(relation?.Output ?? QueryOutput.Unknown, table.Alias?.Colnames, alias, table.Location) };
         _items[table] = item;
         return new(item, alias ?? table.Relname, ColumnsOf(item)) { FullName = alias is null ? relation?.Name : null };
     }
@@ -958,7 +960,7 @@ internal sealed partial class QueryAnalysis
 
             // unnest(a, b) is two functions side by side.
             ImmutableArray<Node> calls = part[0].FuncCall is { Funcname: [.., { String.Sval: "unnest" }], Args.Count: > 1 } several
-                ? [.. several.Args.Select(argument => new Node { FuncCall = new() { Funcname = { several.Funcname }, Args = { argument } } })] : [part[0]];
+                ? [.. several.Args.Select(argument => new Node { FuncCall = new() { Funcname = { several.Funcname }, Args = { argument }, Location = several.Location } })] : [part[0]];
             foreach (var call in calls)
             {
                 var isOnly = calls.Length == 1 && range.Functions.Count == 1;
@@ -1017,7 +1019,7 @@ internal sealed partial class QueryAnalysis
         }).ToList();
         if (candidates.IsFound && candidates.Items.All(routine => routine.Returns is { Name: "record" } && !routine.Arguments.Any(argument => argument.Mode is not (Catalogs.CatalogArgumentMode.In or Catalogs.CatalogArgumentMode.Variadic))))
         {
-            Report(QueryProblems.NoColumns, QueryMessages.PGDT2046(name));
+            Report(QueryProblems.NoColumns, QueryMessages.PGDT2046(name), function.Location);
         }
 
         var output = !candidates.IsFound ? QueryOutput.Unknown
@@ -1087,11 +1089,11 @@ internal sealed partial class QueryAnalysis
             VisibleColumn[] found = [.. columns.Where(column => column.Name == name)];
             if (found.Length > 1)
             {
-                Report(QueryProblems.Ambiguous, QueryMessages.PGDT2035(name));
+                Report(QueryProblems.Ambiguous, QueryMessages.PGDT2035(name), -1);
             }
             else if (found.Length == 0 && side.Where(item => item.AreColumnsVisible).All(item => item.Item.Output.IsComplete))
             {
-                Report(QueryProblems.UnknownColumn, QueryMessages.PGDT2036(name));
+                Report(QueryProblems.UnknownColumn, QueryMessages.PGDT2036(name), -1);
             }
 
             return found.FirstOrDefault();
@@ -1106,7 +1108,7 @@ internal sealed partial class QueryAnalysis
             var visible = scope.Items.Where(item => item.AreColumnsVisible).ToList();
             if (visible.Count == 0)
             {
-                Report(QueryProblems.NoTable, QueryMessages.PGDT2043());
+                Report(QueryProblems.NoTable, QueryMessages.PGDT2043(), star.Location);
             }
 
             return visible.TrueForAll(item => item.Item.Output.IsComplete) ? [.. visible.SelectMany(item => item.Columns.Select(column => (item, column)))] : null;
@@ -1115,7 +1117,7 @@ internal sealed partial class QueryAnalysis
         var name = new QualifiedName([.. star.Fields.SkipLast(1).Select(field => field.String.Sval)]);
         if (FindItem(name, scope) is not { } found)
         {
-            Report(QueryProblems.UnknownTable, QueryMessages.PGDT2045(name));
+            Report(QueryProblems.UnknownTable, QueryMessages.PGDT2045(name), star.Location);
             return null;
         }
 
@@ -1155,7 +1157,6 @@ internal sealed partial class QueryAnalysis
 
     private void Read(ColumnRef column, QueryScope scope)
     {
-        _location = column.Location;
         ImmutableArray<string> parts = [.. column.Fields.Where(field => field.String is not null).Select(field => field.String.Sval)];
         if (column.Fields[^1].NodeCase == Node.NodeOneofCase.AStar)
         {
@@ -1177,7 +1178,7 @@ internal sealed partial class QueryAnalysis
             }
             else if (isAmbiguous)
             {
-                Report(QueryProblems.Ambiguous, QueryMessages.PGDT2035(parts[0]));
+                Report(QueryProblems.Ambiguous, QueryMessages.PGDT2035(parts[0]), column.Location);
             }
             else if (!isFound && FindItem(new(parts[0]), scope) is { } table)
             {
@@ -1185,7 +1186,7 @@ internal sealed partial class QueryAnalysis
             }
             else if (!isFound)
             {
-                Report(QueryProblems.UnknownColumn, QueryMessages.PGDT2036(parts[0]));
+                Report(QueryProblems.UnknownColumn, QueryMessages.PGDT2036(parts[0]), column.Location);
             }
 
             return;
@@ -1194,7 +1195,7 @@ internal sealed partial class QueryAnalysis
         var qualifier = new QualifiedName([.. parts[..^1]]);
         if (FindItem(qualifier, scope) is not { } item)
         {
-            Report(QueryProblems.UnknownTable, QueryMessages.PGDT2045(qualifier));
+            Report(QueryProblems.UnknownTable, QueryMessages.PGDT2045(qualifier), column.Location);
             return;
         }
 
@@ -1205,7 +1206,7 @@ internal sealed partial class QueryAnalysis
         }
         else if (found.Length > 1)
         {
-            Report(QueryProblems.Ambiguous, QueryMessages.PGDT2035(new QualifiedName([.. parts]).ToString()));
+            Report(QueryProblems.Ambiguous, QueryMessages.PGDT2035(new QualifiedName([.. parts]).ToString()), column.Location);
         }
         else if (SystemColumns.TryGetValue(parts[^1], out var type) && item.Item.Relation is not null)
         {
@@ -1231,7 +1232,7 @@ internal sealed partial class QueryAnalysis
         }
         else
         {
-            Report(QueryProblems.UnknownColumn, QueryMessages.PGDT2036(new QualifiedName([.. parts]).ToString()));
+            Report(QueryProblems.UnknownColumn, QueryMessages.PGDT2036(new QualifiedName([.. parts]).ToString()), column.Location);
         }
     }
 
@@ -1258,7 +1259,7 @@ internal sealed partial class QueryAnalysis
         var here = scope.Items.Select(item => item.Item).ToHashSet();
         if (ColumnsIn(call).All(column => _uses.TryGetValue(column, out var use) && here.Contains(use.Item)))
         {
-            Report(QueryProblems.EarlyAggregate, QueryMessages.PGDT2041(call.Funcname[^1].String.Sval));
+            Report(QueryProblems.EarlyAggregate, QueryMessages.PGDT2041(call.Funcname[^1].String.Sval), call.Location);
         }
     }
 
@@ -1326,14 +1327,10 @@ internal sealed partial class QueryAnalysis
             case SelectStmt query:
                 Read(query, scope, scope.Tables);
                 return;
-            case FuncCall function:
-                _location = function.Location;
-                break;
             case ParamRef parameter when _parameters is not null:
-                _location = parameter.Location;
                 if (FindParameter(parameter.Number) is null)
                 {
-                    Report(QueryProblems.UnknownParameter, QueryMessages.PGDT2062(parameter.Number, _parameters.Count ?? _parameters.Columns.Length));
+                    Report(QueryProblems.UnknownParameter, QueryMessages.PGDT2062(parameter.Number, _parameters.Count ?? _parameters.Columns.Length), parameter.Location);
                 }
 
                 return;

@@ -39,7 +39,7 @@ internal static class Operands
 
         // Each column can have its own operator.
         { Kind: A_Expr_Kind.AexprOp, Lexpr.RowExpr: { } left, Rexpr.RowExpr: { } right } when left.Args.Count == right.Args.Count && expression.Name is [{ String: { Sval: "=" or "<>" } }] && HasOwn([expression.Lexpr!, expression.Rexpr!], calls) =>
-            Combine(expression.Name[0].String.Sval == "=", left.Args.Zip(right.Args, (first, second) => Compare(first, expression.Name[0].String.Sval, second))),
+            Combine(expression.Name[0].String.Sval == "=", left.Args.Zip(right.Args, (first, second) => Compare(first, expression.Name[0].String.Sval, second, expression.Location))),
         _ => null,
     };
 
@@ -70,7 +70,7 @@ internal static class Operands
         var (first, second) = (between.Rexpr.List.Items[0], between.Rexpr.List.Items[1]);
         return between.Kind is A_Expr_Kind.AexprBetweenSym or A_Expr_Kind.AexprNotBetweenSym ? Combine(!isInside, [Between(first, second), Between(second, first)]) : Between(first, second);
 
-        Node Between(Node low, Node high) => Combine(isInside, [Compare(between.Lexpr, lower, low), Compare(between.Lexpr, upper, high)]);
+        Node Between(Node low, Node high) => Combine(isInside, [Compare(between.Lexpr, lower, low, between.Location), Compare(between.Lexpr, upper, high, between.Location)]);
     }
 
     /// <summary>PostgreSQL makes an array of the values, if there are several, and compares each expression that uses a column on its own.</summary>
@@ -81,7 +81,7 @@ internal static class Operands
         ImmutableArray<Node> items = [.. expression.Rexpr.List.Items], values = [.. items.Where(item => !UsesColumn(item))];
         if (values.Length < 2 || expression.Lexpr.RowExpr is not null || calls.CommonType(values.Prepend(expression.Lexpr)) is not { } type)
         {
-            return Combine(!isEqual, items.Select(item => Compare(expression.Lexpr, symbol, item)));
+            return Combine(!isEqual, items.Select(item => Compare(expression.Lexpr, symbol, item, expression.Location)));
         }
 
         var array = new A_ArrayExpr();
@@ -91,9 +91,9 @@ internal static class Operands
             cast.TypeName.Names.AddRange(type.Parts.Select(ToNode));
             return new Node { TypeCast = cast };
         }));
-        var any = Compare(expression.Lexpr, symbol, new() { AArrayExpr = array });
+        var any = Compare(expression.Lexpr, symbol, new() { AArrayExpr = array }, expression.Location);
         any.AExpr.Kind = isEqual ? A_Expr_Kind.AexprOpAny : A_Expr_Kind.AexprOpAll;
-        return Combine(!isEqual, items.Where(UsesColumn).Select(item => Compare(expression.Lexpr, symbol, item)).Prepend(any));
+        return Combine(!isEqual, items.Where(UsesColumn).Select(item => Compare(expression.Lexpr, symbol, item, expression.Location)).Prepend(any));
     }
 
     private static bool HasOwn(IEnumerable<Node> nodes, CallTypes calls) =>
@@ -121,9 +121,9 @@ internal static class Operands
         return false;
     }
 
-    private static Node Compare(Node left, string symbol, Node right)
+    private static Node Compare(Node left, string symbol, Node right, int location)
     {
-        var comparison = new A_Expr { Kind = A_Expr_Kind.AexprOp, Lexpr = left, Rexpr = right };
+        var comparison = new A_Expr { Kind = A_Expr_Kind.AexprOp, Lexpr = left, Rexpr = right, Location = location };
         comparison.Name.Add(ToNode(symbol));
         return new() { AExpr = comparison };
     }

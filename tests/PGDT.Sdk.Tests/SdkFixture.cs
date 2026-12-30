@@ -89,7 +89,9 @@ public sealed class SdkFixture : IDisposable
             return null;
         }
 
-        var (_, found) = await RunAsync(CreateDirectory(), ["-latest", "-prerelease", "-products", "*", "-find", @"MSBuild\**\Bin\MSBuild.exe"], finder);
+        // Not every product: others, such as SQL Server Management Studio, have an MSBuild without the SDK of .NET.
+        string[] products = ["Community", "Professional", "Enterprise", "BuildTools"];
+        var (_, found) = await RunAsync(CreateDirectory(), ["-latest", "-prerelease", "-products", .. products.Select(product => "Microsoft.VisualStudio.Product." + product), "-find", @"MSBuild\**\Bin\MSBuild.exe"], finder);
         return found.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).FirstOrDefault();
     }
 

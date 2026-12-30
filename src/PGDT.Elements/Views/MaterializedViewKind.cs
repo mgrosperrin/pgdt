@@ -3,6 +3,7 @@ using PGDT.Core.Kinds;
 using PGDT.Core.Messages;
 using PGDT.Core.Modeling;
 using PGDT.Core.Options;
+using PGDT.Elements.Expressions;
 using PGDT.Elements.Indexes;
 using PGDT.Elements.Queries;
 using PGDT.Elements.Tables;
@@ -42,7 +43,7 @@ public sealed class MaterializedViewKind : IStatementBinder, ITemplateExpander, 
 
     /// <inheritdoc />
     public ImmutableArray<ElementProperty> Properties =>
-        [ViewDefinition.Query, ViewDefinition.ColumnNames, ViewDefinition.HasUnknownColumns, AccessMethod, IndexDefinition.Storage, IndexDefinition.Tablespace, HasNoData];
+        [ViewDefinition.Query, ViewDefinition.ColumnNames, ViewDefinition.HasUnknownColumns, ScriptPlaces.Property, AccessMethod, IndexDefinition.Storage, IndexDefinition.Tablespace, HasNoData];
 
     /// <inheritdoc />
     public string DocumentationPage => "objects/views.md";

@@ -33,7 +33,7 @@ public sealed class DomainConstraintKind : IElementKind, IStatementBinder, IName
     public ImmutableArray<string> ParentKinds => [DomainKind.KindId];
 
     /// <inheritdoc />
-    public ImmutableArray<ElementProperty> Properties => [Expression, IsNotValidated];
+    public ImmutableArray<ElementProperty> Properties => [Expression, IsNotValidated, ScriptPlaces.Property];
 
     /// <inheritdoc />
     public string DocumentationPage => TypeNames.DocumentationPage;
@@ -92,7 +92,9 @@ public sealed class DomainConstraintKind : IElementKind, IStatementBinder, IName
     {
         ArgumentNullException.ThrowIfNull(element);
         ArgumentNullException.ThrowIfNull(context);
-        element.Set(Expression, new ExpressionResolver(element, table: null, context, valueType: context.Parent!.Get(DomainKind.Type)).Resolve(element.Get(Expression)!));
+        var expression = element.Get(Expression)!;
+        element.Set(Expression, new ExpressionResolver(element, table: null, context, valueType: context.Parent!.Get(DomainKind.Type))
+            .Resolve(expression, ScriptPlaces.Take(element).Of(Expression.Name, () => SqlTree.ParseNode(expression))));
     }
 
     /// <summary>PostgreSQL adds casts to a condition.</summary>

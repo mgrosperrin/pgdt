@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using PGDT.Comparison.Normalization;
 using PGDT.Core.Diagnostics;
 using PGDT.Core.Kinds;
 using PGDT.Core.Messages;
@@ -52,7 +53,7 @@ public sealed class StatisticsKind : DefinedObjectKind, IReferenceResolver, IPro
     public override Message DisplayName => StatisticsMessages.StatisticsDisplayName();
 
     /// <inheritdoc />
-    public override ImmutableArray<ElementProperty> Properties => [Table, Kinds, Columns, Expressions, Target, WrittenTable];
+    public override ImmutableArray<ElementProperty> Properties => [Table, Kinds, Columns, Expressions, Target, WrittenTable, ScriptPlaces.Property];
 
     /// <inheritdoc />
     public override string DocumentationPage => "objects/statistics.md";
@@ -126,6 +127,11 @@ public sealed class StatisticsKind : DefinedObjectKind, IReferenceResolver, IPro
 
         var statistics = context.Define(new(KindId, context.QualifyNew(create.Defnames.Count > 1 ? create.Defnames[^2].String.Sval : null, create.Defnames[^1].String.Sval)), span);
         Read(statistics, relation.Schemaname.Length == 0 ? new(relation.Relname) : new(relation.Schemaname, relation.Relname), create);
+        foreach (var (position, expression) in create.Exprs.Select(node => node.StatsElem.Expr).OfType<Node>().Index())
+        {
+            ScriptPlaces.Record(statistics, IndexKey.PartOf(position), expression.Unwrap(), statement);
+        }
+
         if (create.StatTypes.Select(node => node.String.Sval).FirstOrDefault(kind => !AllKinds.Contains(kind)) is { } unknown)
         {
             Report(StatisticsMessages.ReasonStatisticsKind(unknown));
@@ -151,6 +157,7 @@ public sealed class StatisticsKind : DefinedObjectKind, IReferenceResolver, IPro
     {
         ArgumentNullException.ThrowIfNull(element);
         ArgumentNullException.ThrowIfNull(context);
+        var places = ScriptPlaces.Take(element);
         if (element.Get(WrittenTable) is not { } written)
         {
             return;
@@ -176,7 +183,7 @@ public sealed class StatisticsKind : DefinedObjectKind, IReferenceResolver, IPro
         var classes = new OperatorClasses(new ProjectCatalog(element, context), context.Options.SearchPath);
         List<ElementId> columns = [.. element.Get(Columns).Select(column => ColumnKind.IdOf(table.Name, column.Name.Name))];
         List<string> expressions = [];
-        foreach (var expression in element.Get(Expressions))
+        foreach (var (position, expression) in element.Get(Expressions).Index())
         {
             // (a) is the column a.
             if (resolver.FindBareColumn(expression) is { } bare)
@@ -185,7 +192,7 @@ public sealed class StatisticsKind : DefinedObjectKind, IReferenceResolver, IPro
             }
             else
             {
-                expressions.Add(resolver.Resolve(expression));
+                expressions.Add(resolver.Resolve(expression, places.Of(IndexKey.PartOf(position), () => SqlTree.ParseNode(expression))));
             }
         }
 

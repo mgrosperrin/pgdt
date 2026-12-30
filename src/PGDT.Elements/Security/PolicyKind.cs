@@ -3,6 +3,7 @@ using PGDT.Core.Diagnostics;
 using PGDT.Core.Kinds;
 using PGDT.Core.Messages;
 using PGDT.Core.Modeling;
+using PGDT.Elements.Expressions;
 using PGDT.Elements.Tables;
 using PGDT.Parsing;
 using PgSqlParser;
@@ -51,7 +52,7 @@ public sealed class PolicyKind : IElementKind, IStatementBinder, IReferenceResol
     public ImmutableArray<string> ParentKinds => [TableKind.KindId];
 
     /// <inheritdoc />
-    public ImmutableArray<ElementProperty> Properties => [Command, IsRestrictive, Roles, Using, Check];
+    public ImmutableArray<ElementProperty> Properties => [Command, IsRestrictive, Roles, Using, Check, ScriptPlaces.Property];
 
     /// <inheritdoc />
     public string DocumentationPage => "objects/security.md";
@@ -103,6 +104,8 @@ public sealed class PolicyKind : IElementKind, IStatementBinder, IReferenceResol
             .Set(Roles, roles.Contains(RoleNames.Public) ? [RoleNames.Public] : [.. roles])
             .Set(Using, create.Qual?.Unwrap() is { } condition ? PostgresSqlParser.Instance.Deparse(condition) : null)
             .Set(Check, create.WithCheck?.Unwrap() is { } check ? PostgresSqlParser.Instance.Deparse(check) : null);
+        ScriptPlaces.Record(policy, Using.Name, create.Qual?.Unwrap(), statement);
+        ScriptPlaces.Record(policy, Check.Name, create.WithCheck?.Unwrap(), statement);
         Refuse(create.CmdName == Insert && create.Qual is not null, "USING");
         Refuse(create.CmdName is Select or Delete && create.WithCheck is not null, "WITH CHECK");
 
@@ -120,8 +123,9 @@ public sealed class PolicyKind : IElementKind, IStatementBinder, IReferenceResol
     {
         ArgumentNullException.ThrowIfNull(element);
         ArgumentNullException.ThrowIfNull(context);
-        PolicyResolver.Resolve(element, Using, context);
-        PolicyResolver.Resolve(element, Check, context);
+        var places = ScriptPlaces.Take(element);
+        PolicyResolver.Resolve(element, Using, places, context);
+        PolicyResolver.Resolve(element, Check, places, context);
     }
 
     /// <summary>PostgreSQL accepts policies without <c>ENABLE ROW LEVEL SECURITY</c>, and does not use them.</summary>

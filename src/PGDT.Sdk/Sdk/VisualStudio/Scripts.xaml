@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What the Properties window shows for a file. -->
+<ProjectSchemaDefinitions xmlns="http://schemas.microsoft.com/build/2009/properties">
+
+  <Rule Name="Build" DisplayName="Definition script" PageTemplate="generic" Description="A script that defines elements of the database.">
+    <Rule.DataSource>
+      <DataSource Persistence="ProjectFile" ItemType="Build" HasConfigurationCondition="false" SourceOfDefaultValue="AfterContext" />
+    </Rule.DataSource>
+    <DynamicEnumProperty Name="{}{ItemType}" DisplayName="Build action" Description="What a build and a deployment do with the file." EnumProvider="ItemTypes" />
+    <StringProperty Name="FileNameAndExtension" DisplayName="File name" ReadOnly="true">
+      <StringProperty.DataSource>
+        <DataSource Persistence="Intrinsic" ItemType="Build" PersistedName="FileNameAndExtension" />
+      </StringProperty.DataSource>
+    </StringProperty>
+    <StringProperty Name="FullPath" DisplayName="Full path" ReadOnly="true">
+      <StringProperty.DataSource>
+        <DataSource Persistence="Intrinsic" ItemType="Build" PersistedName="FullPath" />
+      </StringProperty.DataSource>
+    </StringProperty>
+  </Rule>
+
+  <Rule Name="PreDeploy" DisplayName="Pre-deployment script" PageTemplate="generic" Description="A script that runs before a deployment.">
+    <Rule.DataSource>
+      <DataSource Persistence="ProjectFile" ItemType="PreDeploy" HasConfigurationCondition="false" SourceOfDefaultValue="AfterContext" />
+    </Rule.DataSource>
+    <DynamicEnumProperty Name="{}{ItemType}" DisplayName="Build action" Description="What a build and a deployment do with the file." EnumProvider="ItemTypes" />
+    <StringProperty Name="FileNameAndExtension" DisplayName="File name" ReadOnly="true">
+      <StringProperty.DataSource>
+        <DataSource Persistence="Intrinsic" ItemType="PreDeploy" PersistedName="FileNameAndExtension" />
+      </StringProperty.DataSource>
+    </StringProperty>
+    <StringProperty Name="FullPath" DisplayName="Full path" ReadOnly="true">
+      <StringProperty.DataSource>
+        <DataSource Persistence="Intrinsic" ItemType="PreDeploy" PersistedName="FullPath" />
+      </StringProperty.DataSource>
+    </StringProperty>
+  </Rule>
+
+  <Rule Name="PostDeploy" DisplayName="Post-deployment script" PageTemplate="generic" Description="A script that runs after a deployment.">
+    <Rule.DataSource>
+      <DataSource Persistence="ProjectFile" ItemType="PostDeploy" HasConfigurationCondition="false" SourceOfDefaultValue="AfterContext" />
+    </Rule.DataSource>
+    <DynamicEnumProperty Name="{}{ItemType}" DisplayName="Build action" Description="What a build and a deployment do with the file." EnumProvider="ItemTypes" />
+    <StringProperty Name="FileNameAndExtension" DisplayName="File name" ReadOnly="true">
+      <StringProperty.DataSource>
+        <DataSource Persistence="Intrinsic" ItemType="PostDeploy" PersistedName="FileNameAndExtension" />
+      </StringProperty.DataSource>
+    </StringProperty>
+    <StringProperty Name="FullPath" DisplayName="Full path" ReadOnly="true">
+      <StringProperty.DataSource>
+        <DataSource Persistence="Intrinsic" ItemType="PostDeploy" PersistedName="FullPath" />
+      </StringProperty.DataSource>
+    </StringProperty>
+  </Rule>
+
+  <Rule Name="Refactorlog" DisplayName="Refactorlog" PageTemplate="generic" Description="The names that elements had, so that a deployment renames them.">
+    <Rule.DataSource>
+      <DataSource Persistence="ProjectFile" ItemType="Refactorlog" HasConfigurationCondition="false" SourceOfDefaultValue="AfterContext" />
+    </Rule.DataSource>
+    <DynamicEnumProperty Name="{}{ItemType}" DisplayName="Build action" Description="What a build and a deployment do with the file." EnumProvider="ItemTypes" />
+    <StringProperty Name="FileNameAndExtension" DisplayName="File name" ReadOnly="true">
+      <StringProperty.DataSource>
+        <DataSource Persistence="Intrinsic" ItemType="Refactorlog" PersistedName="FileNameAndExtension" />
+      </StringProperty.DataSource>
+    </StringProperty>
+    <StringProperty Name="FullPath" DisplayName="Full path" ReadOnly="true">
+      <StringProperty.DataSource>
+        <DataSource Persistence="Intrinsic" ItemType="Refactorlog" PersistedName="FullPath" />
+      </StringProperty.DataSource>
+    </StringProperty>
+  </Rule>
+
+</ProjectSchemaDefinitions>

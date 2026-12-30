@@ -1,0 +1,842 @@
+=== Hand.qps-ploc.resx
+<root>
+  <data name="1012" xml:space="preserve">
+    <value>[Éxtension]</value>
+  </data>
+</root>
+=== Hand.resx
+<root>
+  <data name="1000" xml:space="preserve">
+    <value>PostgreSQL Aggregate</value>
+  </data>
+  <data name="1001" xml:space="preserve">
+    <value>A script that creates an aggregate and its function: it makes one value from many rows.</value>
+  </data>
+  <data name="1002" xml:space="preserve">
+    <value>PostgreSQL Collation</value>
+  </data>
+  <data name="1003" xml:space="preserve">
+    <value>A script that creates a collation, which says how texts are sorted and compared.</value>
+  </data>
+  <data name="1004" xml:space="preserve">
+    <value>PostgreSQL Composite Type</value>
+  </data>
+  <data name="1005" xml:space="preserve">
+    <value>A script that defines a type with several attributes.</value>
+  </data>
+  <data name="1006" xml:space="preserve">
+    <value>PostgreSQL Domain</value>
+  </data>
+  <data name="1007" xml:space="preserve">
+    <value>A script that defines a type with conditions on its values.</value>
+  </data>
+  <data name="1008" xml:space="preserve">
+    <value>PostgreSQL Enumeration</value>
+  </data>
+  <data name="1009" xml:space="preserve">
+    <value>A script that defines a type with a short list of values.</value>
+  </data>
+  <data name="1010" xml:space="preserve">
+    <value>PostgreSQL Event Trigger</value>
+  </data>
+  <data name="1011" xml:space="preserve">
+    <value>A script that defines an event trigger and its function: it runs when the structure of the database changes.</value>
+  </data>
+  <data name="1012" xml:space="preserve">
+    <value>PostgreSQL Extension</value>
+  </data>
+  <data name="1013" xml:space="preserve">
+    <value>A script that defines an extension. The project file must also reference it.</value>
+  </data>
+  <data name="1014" xml:space="preserve">
+    <value>PostgreSQL Function</value>
+  </data>
+  <data name="1015" xml:space="preserve">
+    <value>A script that defines a function in SQL. PGDT checks what it uses.</value>
+  </data>
+  <data name="1016" xml:space="preserve">
+    <value>PostgreSQL Index</value>
+  </data>
+  <data name="1017" xml:space="preserve">
+    <value>A script that defines an index on a column of a table.</value>
+  </data>
+  <data name="1018" xml:space="preserve">
+    <value>PostgreSQL Materialized View</value>
+  </data>
+  <data name="1019" xml:space="preserve">
+    <value>A script that defines a materialized view on a table.</value>
+  </data>
+  <data name="1020" xml:space="preserve">
+    <value>PostgreSQL Partitioned Table</value>
+  </data>
+  <data name="1021" xml:space="preserve">
+    <value>A script that defines a table partitioned by date, with its default partition.</value>
+  </data>
+  <data name="1022" xml:space="preserve">
+    <value>PostgreSQL Policy</value>
+  </data>
+  <data name="1023" xml:space="preserve">
+    <value>A script that turns on row level security for a table, with a policy that shows each role its own rows.</value>
+  </data>
+  <data name="1024" xml:space="preserve">
+    <value>PostgreSQL Procedure</value>
+  </data>
+  <data name="1025" xml:space="preserve">
+    <value>A script that defines a procedure in PL/pgSQL.</value>
+  </data>
+  <data name="1026" xml:space="preserve">
+    <value>PostgreSQL Database Project</value>
+  </data>
+  <data name="1027" xml:space="preserve">
+    <value>A project that describes a PostgreSQL database with SQL scripts, and builds it into a package.</value>
+  </data>
+  <data name="1028" xml:space="preserve">
+    <value>PostgreSQL Range Type</value>
+  </data>
+  <data name="1029" xml:space="preserve">
+    <value>A script that defines a type for all the values between two bounds.</value>
+  </data>
+  <data name="1030" xml:space="preserve">
+    <value>PostgreSQL Refactorlog</value>
+  </data>
+  <data name="1031" xml:space="preserve">
+    <value>A file that remembers the names that objects had, so that a deployment renames them.</value>
+  </data>
+  <data name="1032" xml:space="preserve">
+    <value>PostgreSQL Schema</value>
+  </data>
+  <data name="1033" xml:space="preserve">
+    <value>A script that defines a schema.</value>
+  </data>
+  <data name="1034" xml:space="preserve">
+    <value>PostgreSQL Sequence</value>
+  </data>
+  <data name="1035" xml:space="preserve">
+    <value>A script that defines a sequence.</value>
+  </data>
+  <data name="1036" xml:space="preserve">
+    <value>PostgreSQL Extended Statistics</value>
+  </data>
+  <data name="1037" xml:space="preserve">
+    <value>A script that tells PostgreSQL that two columns go together, so that it chooses better plans.</value>
+  </data>
+  <data name="1038" xml:space="preserve">
+    <value>PostgreSQL Table</value>
+  </data>
+  <data name="1039" xml:space="preserve">
+    <value>A script that defines a table with an identity column and a primary key.</value>
+  </data>
+  <data name="1040" xml:space="preserve">
+    <value>PostgreSQL Trigger</value>
+  </data>
+  <data name="1041" xml:space="preserve">
+    <value>A script that defines a trigger and its function: it runs before each row of a table changes.</value>
+  </data>
+  <data name="1042" xml:space="preserve">
+    <value>PostgreSQL View</value>
+  </data>
+  <data name="1043" xml:space="preserve">
+    <value>A script that defines a view on a table.</value>
+  </data>
+</root>
+=== ItemTemplates/Functions/Functions.vstdir
+<TemplateDir Version="1.0.0">
+  <LocalizedName Package="{package}" ID="113" />
+  <SortOrder>113</SortOrder>
+</TemplateDir>
+=== ItemTemplates/Functions/aggregate/File0.sql
+-- Multiplies the values of the rows. Rows without a value count for nothing.
+CREATE FUNCTION public.$pgdtidentifier$(state numeric, value numeric)
+RETURNS numeric
+LANGUAGE sql
+IMMUTABLE
+STRICT
+PARALLEL SAFE
+RETURN state * value;
+
+CREATE AGGREGATE public.$pgdtidentifier$(value numeric) (
+    SFUNC = public.$pgdtidentifier$,
+    STYPE = numeric,
+    INITCOND = '1',
+    COMBINEFUNC = public.$pgdtidentifier$,
+    PARALLEL = SAFE
+);
+=== ItemTemplates/Functions/aggregate/Icon.png
+(picture)
+=== ItemTemplates/Functions/aggregate/aggregate.vstemplate
+<VSTemplate Version="3.0.0" Type="Item" xmlns="http://schemas.microsoft.com/developer/vstemplate/2005">
+  <TemplateData>
+    <Name Package="{package}" ID="1000" />
+    <Description Package="{package}" ID="1001" />
+    <Icon>Icon.png</Icon>
+    <ProjectType>PGDT</ProjectType>
+    <SortOrder>1000</SortOrder>
+    <TemplateID>PGDT.Templates.aggregate</TemplateID>
+    <DefaultName>product.sql</DefaultName>
+    <NumberOfParentCategoriesToRollUp>1</NumberOfParentCategoriesToRollUp>
+  </TemplateData>
+  <TemplateContent>
+    <ProjectItem ReplaceParameters="true" TargetFileName="$pgdtname$.sql">File0.sql</ProjectItem>
+    <CustomParameters>
+      <CustomParameter Name="$pgdtextension$" Value=".sql" />
+    </CustomParameters>
+  </TemplateContent>
+  <WizardExtension>
+    <Assembly>Extension.Assembly</Assembly>
+    <FullClassName>Wizard</FullClassName>
+  </WizardExtension>
+</VSTemplate>
+=== ItemTemplates/Functions/event-trigger/File0.sql
+CREATE FUNCTION public.$pgdtidentifier$()
+RETURNS event_trigger
+LANGUAGE plpgsql
+AS $$
+BEGIN
+    -- TG_TAG is the command, such as CREATE TABLE.
+    RAISE LOG 'The structure of the database changes: %', tg_tag;
+END;
+$$;
+
+-- Only a superuser can create it. It also runs during a deployment.
+CREATE EVENT TRIGGER $pgdtidentifier$ ON ddl_command_end
+EXECUTE FUNCTION public.$pgdtidentifier$();
+=== ItemTemplates/Functions/event-trigger/Icon.png
+(picture)
+=== ItemTemplates/Functions/event-trigger/event-trigger.vstemplate
+<VSTemplate Version="3.0.0" Type="Item" xmlns="http://schemas.microsoft.com/developer/vstemplate/2005">
+  <TemplateData>
+    <Name Package="{package}" ID="1010" />
+    <Description Package="{package}" ID="1011" />
+    <Icon>Icon.png</Icon>
+    <ProjectType>PGDT</ProjectType>
+    <SortOrder>1010</SortOrder>
+    <TemplateID>PGDT.Templates.event-trigger</TemplateID>
+    <DefaultName>watch_changes.sql</DefaultName>
+    <NumberOfParentCategoriesToRollUp>1</NumberOfParentCategoriesToRollUp>
+  </TemplateData>
+  <TemplateContent>
+    <ProjectItem ReplaceParameters="true" TargetFileName="$pgdtname$.sql">File0.sql</ProjectItem>
+    <CustomParameters>
+      <CustomParameter Name="$pgdtextension$" Value=".sql" />
+    </CustomParameters>
+  </TemplateContent>
+  <WizardExtension>
+    <Assembly>Extension.Assembly</Assembly>
+    <FullClassName>Wizard</FullClassName>
+  </WizardExtension>
+</VSTemplate>
+=== ItemTemplates/Functions/function/File0.sql
+CREATE FUNCTION public.$pgdtidentifier$(first integer, second integer DEFAULT 1)
+RETURNS integer
+LANGUAGE sql
+IMMUTABLE
+RETURN first + second;
+=== ItemTemplates/Functions/function/Icon.png
+(picture)
+=== ItemTemplates/Functions/function/function.vstemplate
+<VSTemplate Version="3.0.0" Type="Item" xmlns="http://schemas.microsoft.com/developer/vstemplate/2005">
+  <TemplateData>
+    <Name Package="{package}" ID="1014" />
+    <Description Package="{package}" ID="1015" />
+    <Icon>Icon.png</Icon>
+    <ProjectType>PGDT</ProjectType>
+    <SortOrder>1014</SortOrder>
+    <TemplateID>PGDT.Templates.function</TemplateID>
+    <DefaultName>add_numbers.sql</DefaultName>
+    <NumberOfParentCategoriesToRollUp>1</NumberOfParentCategoriesToRollUp>
+  </TemplateData>
+  <TemplateContent>
+    <ProjectItem ReplaceParameters="true" TargetFileName="$pgdtname$.sql">File0.sql</ProjectItem>
+    <CustomParameters>
+      <CustomParameter Name="$pgdtextension$" Value=".sql" />
+    </CustomParameters>
+  </TemplateContent>
+  <WizardExtension>
+    <Assembly>Extension.Assembly</Assembly>
+    <FullClassName>Wizard</FullClassName>
+  </WizardExtension>
+</VSTemplate>
+=== ItemTemplates/Functions/procedure/File0.sql
+CREATE PROCEDURE public.$pgdtidentifier$(message text)
+LANGUAGE plpgsql
+AS $$
+BEGIN
+    RAISE NOTICE '%', message;
+END;
+$$;
+=== ItemTemplates/Functions/procedure/Icon.png
+(picture)
+=== ItemTemplates/Functions/procedure/procedure.vstemplate
+<VSTemplate Version="3.0.0" Type="Item" xmlns="http://schemas.microsoft.com/developer/vstemplate/2005">
+  <TemplateData>
+    <Name Package="{package}" ID="1024" />
+    <Description Package="{package}" ID="1025" />
+    <Icon>Icon.png</Icon>
+    <ProjectType>PGDT</ProjectType>
+    <SortOrder>1024</SortOrder>
+    <TemplateID>PGDT.Templates.procedure</TemplateID>
+    <DefaultName>refresh_data.sql</DefaultName>
+    <NumberOfParentCategoriesToRollUp>1</NumberOfParentCategoriesToRollUp>
+  </TemplateData>
+  <TemplateContent>
+    <ProjectItem ReplaceParameters="true" TargetFileName="$pgdtname$.sql">File0.sql</ProjectItem>
+    <CustomParameters>
+      <CustomParameter Name="$pgdtextension$" Value=".sql" />
+    </CustomParameters>
+  </TemplateContent>
+  <WizardExtension>
+    <Assembly>Extension.Assembly</Assembly>
+    <FullClassName>Wizard</FullClassName>
+  </WizardExtension>
+</VSTemplate>
+=== ItemTemplates/General/General.vstdir
+<TemplateDir Version="1.0.0">
+  <LocalizedName Package="{package}" ID="110" />
+  <SortOrder>110</SortOrder>
+</TemplateDir>
+=== ItemTemplates/General/extension/File0.sql
+-- The project file also needs: <ExtensionReference Include="$pgdtname$" />
+CREATE EXTENSION $pgdtidentifier$ SCHEMA public;
+=== ItemTemplates/General/extension/Icon.png
+(picture)
+=== ItemTemplates/General/extension/extension.vstemplate
+<VSTemplate Version="3.0.0" Type="Item" xmlns="http://schemas.microsoft.com/developer/vstemplate/2005">
+  <TemplateData>
+    <Name Package="{package}" ID="1012" />
+    <Description Package="{package}" ID="1013" />
+    <Icon>Icon.png</Icon>
+    <ProjectType>PGDT</ProjectType>
+    <SortOrder>1012</SortOrder>
+    <TemplateID>PGDT.Templates.extension</TemplateID>
+    <DefaultName>pg_trgm.sql</DefaultName>
+    <NumberOfParentCategoriesToRollUp>1</NumberOfParentCategoriesToRollUp>
+  </TemplateData>
+  <TemplateContent>
+    <ProjectItem ReplaceParameters="true" TargetFileName="$pgdtname$.sql">File0.sql</ProjectItem>
+    <CustomParameters>
+      <CustomParameter Name="$pgdtextension$" Value=".sql" />
+    </CustomParameters>
+  </TemplateContent>
+  <WizardExtension>
+    <Assembly>Extension.Assembly</Assembly>
+    <FullClassName>Wizard</FullClassName>
+  </WizardExtension>
+</VSTemplate>
+=== ItemTemplates/General/refactorlog/File0.refactorlog.json
+{
+  "formatVersion": 1,
+  "operations": []
+}
+=== ItemTemplates/General/refactorlog/Icon.png
+(picture)
+=== ItemTemplates/General/refactorlog/refactorlog.vstemplate
+<VSTemplate Version="3.0.0" Type="Item" xmlns="http://schemas.microsoft.com/developer/vstemplate/2005">
+  <TemplateData>
+    <Name Package="{package}" ID="1030" />
+    <Description Package="{package}" ID="1031" />
+    <Icon>Icon.png</Icon>
+    <ProjectType>PGDT</ProjectType>
+    <SortOrder>1030</SortOrder>
+    <TemplateID>PGDT.Templates.refactorlog</TemplateID>
+    <DefaultName>renames.refactorlog.json</DefaultName>
+    <NumberOfParentCategoriesToRollUp>1</NumberOfParentCategoriesToRollUp>
+  </TemplateData>
+  <TemplateContent>
+    <ProjectItem ReplaceParameters="true" TargetFileName="$pgdtname$.refactorlog.json">File0.refactorlog.json</ProjectItem>
+    <CustomParameters>
+      <CustomParameter Name="$pgdtextension$" Value=".refactorlog.json" />
+    </CustomParameters>
+  </TemplateContent>
+  <WizardExtension>
+    <Assembly>Extension.Assembly</Assembly>
+    <FullClassName>Wizard</FullClassName>
+  </WizardExtension>
+</VSTemplate>
+=== ItemTemplates/General/schema/File0.sql
+CREATE SCHEMA $pgdtidentifier$;
+=== ItemTemplates/General/schema/Icon.png
+(picture)
+=== ItemTemplates/General/schema/schema.vstemplate
+<VSTemplate Version="3.0.0" Type="Item" xmlns="http://schemas.microsoft.com/developer/vstemplate/2005">
+  <TemplateData>
+    <Name Package="{package}" ID="1032" />
+    <Description Package="{package}" ID="1033" />
+    <Icon>Icon.png</Icon>
+    <ProjectType>PGDT</ProjectType>
+    <SortOrder>1032</SortOrder>
+    <TemplateID>PGDT.Templates.schema</TemplateID>
+    <DefaultName>app.sql</DefaultName>
+    <NumberOfParentCategoriesToRollUp>1</NumberOfParentCategoriesToRollUp>
+  </TemplateData>
+  <TemplateContent>
+    <ProjectItem ReplaceParameters="true" TargetFileName="$pgdtname$.sql">File0.sql</ProjectItem>
+    <CustomParameters>
+      <CustomParameter Name="$pgdtextension$" Value=".sql" />
+    </CustomParameters>
+  </TemplateContent>
+  <WizardExtension>
+    <Assembly>Extension.Assembly</Assembly>
+    <FullClassName>Wizard</FullClassName>
+  </WizardExtension>
+</VSTemplate>
+=== ItemTemplates/Tables/Tables.vstdir
+<TemplateDir Version="1.0.0">
+  <LocalizedName Package="{package}" ID="111" />
+  <SortOrder>111</SortOrder>
+</TemplateDir>
+=== ItemTemplates/Tables/index/File0.sql
+CREATE INDEX $pgdtidentifier$ ON public.customer (id);
+=== ItemTemplates/Tables/index/Icon.png
+(picture)
+=== ItemTemplates/Tables/index/index.vstemplate
+<VSTemplate Version="3.0.0" Type="Item" xmlns="http://schemas.microsoft.com/developer/vstemplate/2005">
+  <TemplateData>
+    <Name Package="{package}" ID="1016" />
+    <Description Package="{package}" ID="1017" />
+    <Icon>Icon.png</Icon>
+    <ProjectType>PGDT</ProjectType>
+    <SortOrder>1016</SortOrder>
+    <TemplateID>PGDT.Templates.index</TemplateID>
+    <DefaultName>customer_id_idx.sql</DefaultName>
+    <NumberOfParentCategoriesToRollUp>1</NumberOfParentCategoriesToRollUp>
+  </TemplateData>
+  <TemplateContent>
+    <ProjectItem ReplaceParameters="true" TargetFileName="$pgdtname$.sql">File0.sql</ProjectItem>
+    <CustomParameters>
+      <CustomParameter Name="$pgdtextension$" Value=".sql" />
+    </CustomParameters>
+  </TemplateContent>
+  <WizardExtension>
+    <Assembly>Extension.Assembly</Assembly>
+    <FullClassName>Wizard</FullClassName>
+  </WizardExtension>
+</VSTemplate>
+=== ItemTemplates/Tables/partitioned-table/File0.sql
+CREATE TABLE public.$pgdtidentifier$ (
+    id bigint GENERATED ALWAYS AS IDENTITY,
+    created_at date NOT NULL,
+    CONSTRAINT "$pgdtname$_pkey" PRIMARY KEY (id, created_at)
+) PARTITION BY RANGE (created_at);
+
+CREATE TABLE public."$pgdtname$_default" PARTITION OF public.$pgdtidentifier$ DEFAULT;
+=== ItemTemplates/Tables/partitioned-table/Icon.png
+(picture)
+=== ItemTemplates/Tables/partitioned-table/partitioned-table.vstemplate
+<VSTemplate Version="3.0.0" Type="Item" xmlns="http://schemas.microsoft.com/developer/vstemplate/2005">
+  <TemplateData>
+    <Name Package="{package}" ID="1020" />
+    <Description Package="{package}" ID="1021" />
+    <Icon>Icon.png</Icon>
+    <ProjectType>PGDT</ProjectType>
+    <SortOrder>1020</SortOrder>
+    <TemplateID>PGDT.Templates.partitioned-table</TemplateID>
+    <DefaultName>event.sql</DefaultName>
+    <NumberOfParentCategoriesToRollUp>1</NumberOfParentCategoriesToRollUp>
+  </TemplateData>
+  <TemplateContent>
+    <ProjectItem ReplaceParameters="true" TargetFileName="$pgdtname$.sql">File0.sql</ProjectItem>
+    <CustomParameters>
+      <CustomParameter Name="$pgdtextension$" Value=".sql" />
+    </CustomParameters>
+  </TemplateContent>
+  <WizardExtension>
+    <Assembly>Extension.Assembly</Assembly>
+    <FullClassName>Wizard</FullClassName>
+  </WizardExtension>
+</VSTemplate>
+=== ItemTemplates/Tables/policy/File0.sql
+-- A role only sees and changes the rows that a policy accepts. The owner of the table still has all of them.
+ALTER TABLE public.customer ENABLE ROW LEVEL SECURITY;
+
+CREATE POLICY $pgdtidentifier$ ON public.customer
+USING (owner_name = current_user);
+=== ItemTemplates/Tables/policy/Icon.png
+(picture)
+=== ItemTemplates/Tables/policy/policy.vstemplate
+<VSTemplate Version="3.0.0" Type="Item" xmlns="http://schemas.microsoft.com/developer/vstemplate/2005">
+  <TemplateData>
+    <Name Package="{package}" ID="1022" />
+    <Description Package="{package}" ID="1023" />
+    <Icon>Icon.png</Icon>
+    <ProjectType>PGDT</ProjectType>
+    <SortOrder>1022</SortOrder>
+    <TemplateID>PGDT.Templates.policy</TemplateID>
+    <DefaultName>own_rows.sql</DefaultName>
+    <NumberOfParentCategoriesToRollUp>1</NumberOfParentCategoriesToRollUp>
+  </TemplateData>
+  <TemplateContent>
+    <ProjectItem ReplaceParameters="true" TargetFileName="$pgdtname$.sql">File0.sql</ProjectItem>
+    <CustomParameters>
+      <CustomParameter Name="$pgdtextension$" Value=".sql" />
+    </CustomParameters>
+  </TemplateContent>
+  <WizardExtension>
+    <Assembly>Extension.Assembly</Assembly>
+    <FullClassName>Wizard</FullClassName>
+  </WizardExtension>
+</VSTemplate>
+=== ItemTemplates/Tables/sequence/File0.sql
+CREATE SEQUENCE public.$pgdtidentifier$;
+=== ItemTemplates/Tables/sequence/Icon.png
+(picture)
+=== ItemTemplates/Tables/sequence/sequence.vstemplate
+<VSTemplate Version="3.0.0" Type="Item" xmlns="http://schemas.microsoft.com/developer/vstemplate/2005">
+  <TemplateData>
+    <Name Package="{package}" ID="1034" />
+    <Description Package="{package}" ID="1035" />
+    <Icon>Icon.png</Icon>
+    <ProjectType>PGDT</ProjectType>
+    <SortOrder>1034</SortOrder>
+    <TemplateID>PGDT.Templates.sequence</TemplateID>
+    <DefaultName>order_number.sql</DefaultName>
+    <NumberOfParentCategoriesToRollUp>1</NumberOfParentCategoriesToRollUp>
+  </TemplateData>
+  <TemplateContent>
+    <ProjectItem ReplaceParameters="true" TargetFileName="$pgdtname$.sql">File0.sql</ProjectItem>
+    <CustomParameters>
+      <CustomParameter Name="$pgdtextension$" Value=".sql" />
+    </CustomParameters>
+  </TemplateContent>
+  <WizardExtension>
+    <Assembly>Extension.Assembly</Assembly>
+    <FullClassName>Wizard</FullClassName>
+  </WizardExtension>
+</VSTemplate>
+=== ItemTemplates/Tables/statistics/File0.sql
+-- ANALYZE computes them.
+CREATE STATISTICS public.$pgdtidentifier$
+ON city, postal_code FROM public.customer;
+=== ItemTemplates/Tables/statistics/Icon.png
+(picture)
+=== ItemTemplates/Tables/statistics/statistics.vstemplate
+<VSTemplate Version="3.0.0" Type="Item" xmlns="http://schemas.microsoft.com/developer/vstemplate/2005">
+  <TemplateData>
+    <Name Package="{package}" ID="1036" />
+    <Description Package="{package}" ID="1037" />
+    <Icon>Icon.png</Icon>
+    <ProjectType>PGDT</ProjectType>
+    <SortOrder>1036</SortOrder>
+    <TemplateID>PGDT.Templates.statistics</TemplateID>
+    <DefaultName>customer_columns.sql</DefaultName>
+    <NumberOfParentCategoriesToRollUp>1</NumberOfParentCategoriesToRollUp>
+  </TemplateData>
+  <TemplateContent>
+    <ProjectItem ReplaceParameters="true" TargetFileName="$pgdtname$.sql">File0.sql</ProjectItem>
+    <CustomParameters>
+      <CustomParameter Name="$pgdtextension$" Value=".sql" />
+    </CustomParameters>
+  </TemplateContent>
+  <WizardExtension>
+    <Assembly>Extension.Assembly</Assembly>
+    <FullClassName>Wizard</FullClassName>
+  </WizardExtension>
+</VSTemplate>
+=== ItemTemplates/Tables/table/File0.sql
+CREATE TABLE public.$pgdtidentifier$ (
+    id bigint GENERATED ALWAYS AS IDENTITY,
+    CONSTRAINT "$pgdtname$_pkey" PRIMARY KEY (id)
+);
+=== ItemTemplates/Tables/table/Icon.png
+(picture)
+=== ItemTemplates/Tables/table/table.vstemplate
+<VSTemplate Version="3.0.0" Type="Item" xmlns="http://schemas.microsoft.com/developer/vstemplate/2005">
+  <TemplateData>
+    <Name Package="{package}" ID="1038" />
+    <Description Package="{package}" ID="1039" />
+    <Icon>Icon.png</Icon>
+    <ProjectType>PGDT</ProjectType>
+    <SortOrder>1038</SortOrder>
+    <TemplateID>PGDT.Templates.table</TemplateID>
+    <DefaultName>customer.sql</DefaultName>
+    <NumberOfParentCategoriesToRollUp>1</NumberOfParentCategoriesToRollUp>
+  </TemplateData>
+  <TemplateContent>
+    <ProjectItem ReplaceParameters="true" TargetFileName="$pgdtname$.sql">File0.sql</ProjectItem>
+    <CustomParameters>
+      <CustomParameter Name="$pgdtextension$" Value=".sql" />
+    </CustomParameters>
+  </TemplateContent>
+  <WizardExtension>
+    <Assembly>Extension.Assembly</Assembly>
+    <FullClassName>Wizard</FullClassName>
+  </WizardExtension>
+</VSTemplate>
+=== ItemTemplates/Tables/trigger/File0.sql
+CREATE FUNCTION public.$pgdtidentifier$()
+RETURNS trigger
+LANGUAGE plpgsql
+AS $$
+BEGIN
+    -- NEW is the row as it will be, and OLD the row as it was.
+    RETURN NEW;
+END;
+$$;
+
+CREATE TRIGGER $pgdtidentifier$ BEFORE UPDATE ON public.customer
+FOR EACH ROW EXECUTE FUNCTION public.$pgdtidentifier$();
+=== ItemTemplates/Tables/trigger/Icon.png
+(picture)
+=== ItemTemplates/Tables/trigger/trigger.vstemplate
+<VSTemplate Version="3.0.0" Type="Item" xmlns="http://schemas.microsoft.com/developer/vstemplate/2005">
+  <TemplateData>
+    <Name Package="{package}" ID="1040" />
+    <Description Package="{package}" ID="1041" />
+    <Icon>Icon.png</Icon>
+    <ProjectType>PGDT</ProjectType>
+    <SortOrder>1040</SortOrder>
+    <TemplateID>PGDT.Templates.trigger</TemplateID>
+    <DefaultName>set_updated_at.sql</DefaultName>
+    <NumberOfParentCategoriesToRollUp>1</NumberOfParentCategoriesToRollUp>
+  </TemplateData>
+  <TemplateContent>
+    <ProjectItem ReplaceParameters="true" TargetFileName="$pgdtname$.sql">File0.sql</ProjectItem>
+    <CustomParameters>
+      <CustomParameter Name="$pgdtextension$" Value=".sql" />
+    </CustomParameters>
+  </TemplateContent>
+  <WizardExtension>
+    <Assembly>Extension.Assembly</Assembly>
+    <FullClassName>Wizard</FullClassName>
+  </WizardExtension>
+</VSTemplate>
+=== ItemTemplates/Types/Types.vstdir
+<TemplateDir Version="1.0.0">
+  <LocalizedName Package="{package}" ID="114" />
+  <SortOrder>114</SortOrder>
+</TemplateDir>
+=== ItemTemplates/Types/collation/File0.sql
+-- Two texts that only have other capital letters or accents are equal for this collation.
+CREATE COLLATION public.$pgdtidentifier$ (PROVIDER = icu, LOCALE = 'und-u-ks-level1', DETERMINISTIC = false);
+=== ItemTemplates/Types/collation/Icon.png
+(picture)
+=== ItemTemplates/Types/collation/collation.vstemplate
+<VSTemplate Version="3.0.0" Type="Item" xmlns="http://schemas.microsoft.com/developer/vstemplate/2005">
+  <TemplateData>
+    <Name Package="{package}" ID="1002" />
+    <Description Package="{package}" ID="1003" />
+    <Icon>Icon.png</Icon>
+    <ProjectType>PGDT</ProjectType>
+    <SortOrder>1002</SortOrder>
+    <TemplateID>PGDT.Templates.collation</TemplateID>
+    <DefaultName>ignore_case.sql</DefaultName>
+    <NumberOfParentCategoriesToRollUp>1</NumberOfParentCategoriesToRollUp>
+  </TemplateData>
+  <TemplateContent>
+    <ProjectItem ReplaceParameters="true" TargetFileName="$pgdtname$.sql">File0.sql</ProjectItem>
+    <CustomParameters>
+      <CustomParameter Name="$pgdtextension$" Value=".sql" />
+    </CustomParameters>
+  </TemplateContent>
+  <WizardExtension>
+    <Assembly>Extension.Assembly</Assembly>
+    <FullClassName>Wizard</FullClassName>
+  </WizardExtension>
+</VSTemplate>
+=== ItemTemplates/Types/composite-type/File0.sql
+CREATE TYPE public.$pgdtidentifier$ AS (
+    street text,
+    postal_code text,
+    city text
+);
+=== ItemTemplates/Types/composite-type/Icon.png
+(picture)
+=== ItemTemplates/Types/composite-type/composite-type.vstemplate
+<VSTemplate Version="3.0.0" Type="Item" xmlns="http://schemas.microsoft.com/developer/vstemplate/2005">
+  <TemplateData>
+    <Name Package="{package}" ID="1004" />
+    <Description Package="{package}" ID="1005" />
+    <Icon>Icon.png</Icon>
+    <ProjectType>PGDT</ProjectType>
+    <SortOrder>1004</SortOrder>
+    <TemplateID>PGDT.Templates.composite-type</TemplateID>
+    <DefaultName>address.sql</DefaultName>
+    <NumberOfParentCategoriesToRollUp>1</NumberOfParentCategoriesToRollUp>
+  </TemplateData>
+  <TemplateContent>
+    <ProjectItem ReplaceParameters="true" TargetFileName="$pgdtname$.sql">File0.sql</ProjectItem>
+    <CustomParameters>
+      <CustomParameter Name="$pgdtextension$" Value=".sql" />
+    </CustomParameters>
+  </TemplateContent>
+  <WizardExtension>
+    <Assembly>Extension.Assembly</Assembly>
+    <FullClassName>Wizard</FullClassName>
+  </WizardExtension>
+</VSTemplate>
+=== ItemTemplates/Types/domain/File0.sql
+CREATE DOMAIN public.$pgdtidentifier$ AS text
+    CONSTRAINT format CHECK (VALUE LIKE '%_@_%');
+=== ItemTemplates/Types/domain/Icon.png
+(picture)
+=== ItemTemplates/Types/domain/domain.vstemplate
+<VSTemplate Version="3.0.0" Type="Item" xmlns="http://schemas.microsoft.com/developer/vstemplate/2005">
+  <TemplateData>
+    <Name Package="{package}" ID="1006" />
+    <Description Package="{package}" ID="1007" />
+    <Icon>Icon.png</Icon>
+    <ProjectType>PGDT</ProjectType>
+    <SortOrder>1006</SortOrder>
+    <TemplateID>PGDT.Templates.domain</TemplateID>
+    <DefaultName>email.sql</DefaultName>
+    <NumberOfParentCategoriesToRollUp>1</NumberOfParentCategoriesToRollUp>
+  </TemplateData>
+  <TemplateContent>
+    <ProjectItem ReplaceParameters="true" TargetFileName="$pgdtname$.sql">File0.sql</ProjectItem>
+    <CustomParameters>
+      <CustomParameter Name="$pgdtextension$" Value=".sql" />
+    </CustomParameters>
+  </TemplateContent>
+  <WizardExtension>
+    <Assembly>Extension.Assembly</Assembly>
+    <FullClassName>Wizard</FullClassName>
+  </WizardExtension>
+</VSTemplate>
+=== ItemTemplates/Types/enum/File0.sql
+CREATE TYPE public.$pgdtidentifier$ AS ENUM ('draft', 'sent', 'closed');
+=== ItemTemplates/Types/enum/Icon.png
+(picture)
+=== ItemTemplates/Types/enum/enum.vstemplate
+<VSTemplate Version="3.0.0" Type="Item" xmlns="http://schemas.microsoft.com/developer/vstemplate/2005">
+  <TemplateData>
+    <Name Package="{package}" ID="1008" />
+    <Description Package="{package}" ID="1009" />
+    <Icon>Icon.png</Icon>
+    <ProjectType>PGDT</ProjectType>
+    <SortOrder>1008</SortOrder>
+    <TemplateID>PGDT.Templates.enum</TemplateID>
+    <DefaultName>order_status.sql</DefaultName>
+    <NumberOfParentCategoriesToRollUp>1</NumberOfParentCategoriesToRollUp>
+  </TemplateData>
+  <TemplateContent>
+    <ProjectItem ReplaceParameters="true" TargetFileName="$pgdtname$.sql">File0.sql</ProjectItem>
+    <CustomParameters>
+      <CustomParameter Name="$pgdtextension$" Value=".sql" />
+    </CustomParameters>
+  </TemplateContent>
+  <WizardExtension>
+    <Assembly>Extension.Assembly</Assembly>
+    <FullClassName>Wizard</FullClassName>
+  </WizardExtension>
+</VSTemplate>
+=== ItemTemplates/Types/range-type/File0.sql
+CREATE TYPE public.$pgdtidentifier$ AS RANGE (SUBTYPE = numeric);
+=== ItemTemplates/Types/range-type/Icon.png
+(picture)
+=== ItemTemplates/Types/range-type/range-type.vstemplate
+<VSTemplate Version="3.0.0" Type="Item" xmlns="http://schemas.microsoft.com/developer/vstemplate/2005">
+  <TemplateData>
+    <Name Package="{package}" ID="1028" />
+    <Description Package="{package}" ID="1029" />
+    <Icon>Icon.png</Icon>
+    <ProjectType>PGDT</ProjectType>
+    <SortOrder>1028</SortOrder>
+    <TemplateID>PGDT.Templates.range-type</TemplateID>
+    <DefaultName>price_range.sql</DefaultName>
+    <NumberOfParentCategoriesToRollUp>1</NumberOfParentCategoriesToRollUp>
+  </TemplateData>
+  <TemplateContent>
+    <ProjectItem ReplaceParameters="true" TargetFileName="$pgdtname$.sql">File0.sql</ProjectItem>
+    <CustomParameters>
+      <CustomParameter Name="$pgdtextension$" Value=".sql" />
+    </CustomParameters>
+  </TemplateContent>
+  <WizardExtension>
+    <Assembly>Extension.Assembly</Assembly>
+    <FullClassName>Wizard</FullClassName>
+  </WizardExtension>
+</VSTemplate>
+=== ItemTemplates/Views/Views.vstdir
+<TemplateDir Version="1.0.0">
+  <LocalizedName Package="{package}" ID="112" />
+  <SortOrder>112</SortOrder>
+</TemplateDir>
+=== ItemTemplates/Views/materialized-view/File0.sql
+CREATE MATERIALIZED VIEW public.$pgdtidentifier$ AS
+SELECT id
+FROM public.customer;
+=== ItemTemplates/Views/materialized-view/Icon.png
+(picture)
+=== ItemTemplates/Views/materialized-view/materialized-view.vstemplate
+<VSTemplate Version="3.0.0" Type="Item" xmlns="http://schemas.microsoft.com/developer/vstemplate/2005">
+  <TemplateData>
+    <Name Package="{package}" ID="1018" />
+    <Description Package="{package}" ID="1019" />
+    <Icon>Icon.png</Icon>
+    <ProjectType>PGDT</ProjectType>
+    <SortOrder>1018</SortOrder>
+    <TemplateID>PGDT.Templates.materialized-view</TemplateID>
+    <DefaultName>customer_summary.sql</DefaultName>
+    <NumberOfParentCategoriesToRollUp>1</NumberOfParentCategoriesToRollUp>
+  </TemplateData>
+  <TemplateContent>
+    <ProjectItem ReplaceParameters="true" TargetFileName="$pgdtname$.sql">File0.sql</ProjectItem>
+    <CustomParameters>
+      <CustomParameter Name="$pgdtextension$" Value=".sql" />
+    </CustomParameters>
+  </TemplateContent>
+  <WizardExtension>
+    <Assembly>Extension.Assembly</Assembly>
+    <FullClassName>Wizard</FullClassName>
+  </WizardExtension>
+</VSTemplate>
+=== ItemTemplates/Views/view/File0.sql
+CREATE VIEW public.$pgdtidentifier$ AS
+SELECT id
+FROM public.customer;
+=== ItemTemplates/Views/view/Icon.png
+(picture)
+=== ItemTemplates/Views/view/view.vstemplate
+<VSTemplate Version="3.0.0" Type="Item" xmlns="http://schemas.microsoft.com/developer/vstemplate/2005">
+  <TemplateData>
+    <Name Package="{package}" ID="1042" />
+    <Description Package="{package}" ID="1043" />
+    <Icon>Icon.png</Icon>
+    <ProjectType>PGDT</ProjectType>
+    <SortOrder>1042</SortOrder>
+    <TemplateID>PGDT.Templates.view</TemplateID>
+    <DefaultName>customer_list.sql</DefaultName>
+    <NumberOfParentCategoriesToRollUp>1</NumberOfParentCategoriesToRollUp>
+  </TemplateData>
+  <TemplateContent>
+    <ProjectItem ReplaceParameters="true" TargetFileName="$pgdtname$.sql">File0.sql</ProjectItem>
+    <CustomParameters>
+      <CustomParameter Name="$pgdtextension$" Value=".sql" />
+    </CustomParameters>
+  </TemplateContent>
+  <WizardExtension>
+    <Assembly>Extension.Assembly</Assembly>
+    <FullClassName>Wizard</FullClassName>
+  </WizardExtension>
+</VSTemplate>
+=== ProjectTemplates/project/File0.pgproj
+<Project Sdk="PGDT.Sdk/1.2.3">
+
+  <PropertyGroup>
+    <PostgresVersion>18</PostgresVersion>
+  </PropertyGroup>
+
+</Project>
+=== ProjectTemplates/project/Icon.png
+(picture)
+=== ProjectTemplates/project/project.vstemplate
+<VSTemplate Version="3.0.0" Type="Project" xmlns="http://schemas.microsoft.com/developer/vstemplate/2005">
+  <TemplateData>
+    <Name Package="{package}" ID="1026" />
+    <Description Package="{package}" ID="1027" />
+    <Icon>Icon.png</Icon>
+    <ProjectType>PGDT</ProjectType>
+    <SortOrder>1026</SortOrder>
+    <TemplateID>PGDT.Templates.project</TemplateID>
+    <DefaultName>Database</DefaultName>
+    <LanguageTag>PostgreSQL</LanguageTag>
+    <PlatformTag>Windows</PlatformTag>
+    <PlatformTag>Linux</PlatformTag>
+    <PlatformTag>macOS</PlatformTag>
+    <ProjectTypeTag>Database</ProjectTypeTag>
+    <CreateNewFolder>true</CreateNewFolder>
+    <ProvideDefaultName>true</ProvideDefaultName>
+  </TemplateData>
+  <TemplateContent>
+    <Project File="File0.pgproj" ReplaceParameters="true" />
+  </TemplateContent>
+</VSTemplate>

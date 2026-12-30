@@ -68,7 +68,12 @@ Nothing is translated yet. Each surface has the mechanism of its platform; the E
 | Azure Pipelines and GitHub Actions: messages | `messages.json` of `integrations/shared` and of each | For Azure, the same `resources.resjson`. GitHub has nothing | Choose a language for GitHub: `PGDT_UI_LANGUAGE`, probably |
 | `action.yml` | Itself | Impossible: GitHub has no way | Nothing |
 | Builds with `PGDT.Sdk` | The Messages of .NET, in the language of `PreferredUILang` | The same | Ship the satellite assemblies in the package |
-| Visual Studio | Steps 26 to 28: `.resx` and `.vsct` | | With these steps |
+| Visual Studio: project type and groups of templates | `VSPackage.resx`, by number | `VSPackage.<language>.resx` | Look at it on the screen |
+| Visual Studio: templates | The catalog. The build adds its labels to `VSPackage.resx`, from number 1000, and `.vstemplate` files have the numbers | `template.<culture>.json` | Look at it on the screen |
+| Visual Studio: sources | `Texts.resx`, read by `Texts.cs` | `Texts.<language>.resx` | Look at it on the screen |
+| Visual Studio: property pages, properties of files and of references | The XAML rules of `src/PGDT.Sdk/Sdk/VisualStudio` | A folder with **all** the rules, named as `LangName`, which Visual Studio gives (`fr`) | Look at it on the screen |
+| Visual Studio: name and description of the extension | `source.extension.vsixmanifest` | An `extension.vsixlangpack` | Look at it on the screen |
+| Visual Studio: commands and windows | Steps 27 and 28: `.resx` and `.vsct` | | With these steps |
 | Documentation | `docs/user/` | English only (decision U8) | Nothing |
 
 ## Rules of each surface
@@ -90,3 +95,7 @@ Nothing is translated yet. Each surface has the mechanism of its platform; the E
 
 - `npm run check` fails on a text of `package.json` that is not a `%key%`, on a key that nothing uses, and on an old bundle.
 - The client gives its language to the server, whose labels and Diagnostics come in it.
+
+**Visual Studio**
+
+- `Texts.cs` reads the culture of the thread: Visual Studio gives its own language to it.

@@ -3,6 +3,7 @@ using System.Globalization;
 using PGDT.Core.Diagnostics;
 using PGDT.Core.Kinds;
 using PGDT.Core.Modeling;
+using PGDT.Elements.Expressions;
 using PGDT.Elements.Indexes;
 using PGDT.Parsing;
 using PgSqlParser;
@@ -111,6 +112,7 @@ internal sealed class ConstraintBinder(ElementBuilder table, ParsedStatement sta
                     .Set(ConstraintKind.Expression, PostgresSqlParser.Instance.Deparse(constraint.RawExpr.Unwrap()!))
                     .Set(ConstraintKind.IsNoInherit, constraint.IsNoInherit)
                     .Set(ConstraintKind.IsNotEnforced, !constraint.IsEnforced);
+                ScriptPlaces.Record(element, ConstraintKind.Expression.Name, constraint.RawExpr.Unwrap(), statement);
                 break;
             case ConstrType.ConstrForeign:
                 BindForeignKey(element, constraint, column is null ? Names(constraint.FkAttrs) : [column]);
@@ -120,6 +122,7 @@ internal sealed class ConstraintBinder(ElementBuilder table, ParsedStatement sta
                     .Set(IndexDefinition.Method, constraint.AccessMethod)
                     .Set(IndexDefinition.Keys, [.. ExclusionKeys(table.Id.Name, constraint).Select(key => key.ToValue())])
                     .Set(IndexDefinition.Predicate, constraint.WhereClause?.Unwrap() is { } where ? PostgresSqlParser.Instance.Deparse(where) : null);
+                IndexKey.RecordPlaces(element, constraint.Exclusions.Select(node => node.List.Items[0].IndexElem), constraint.WhereClause, statement);
                 IndexDefinition.Check(
                     constraint.AccessMethod, [.. constraint.Exclusions.Select(node => node.List.Items[0].IndexElem)], constraint.Including, constraint.Options, isUnique: false, isExclusion: true,
                     element, statement, context);

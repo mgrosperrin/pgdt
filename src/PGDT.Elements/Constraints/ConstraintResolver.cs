@@ -1,5 +1,6 @@
 using System.Collections.Immutable;
 using PGDT.Catalogs;
+using PGDT.Comparison.Normalization;
 using PGDT.Core.Diagnostics;
 using PGDT.Core.Kinds;
 using PGDT.Core.Modeling;
@@ -43,7 +44,8 @@ internal sealed class ConstraintResolver(ElementBuilder constraint, ResolutionCo
         CheckColumns(constraint.Get(ConstraintKind.Columns), _table.Id, DependencyKind.Automatic);
         if (constraint.Get(ConstraintKind.Expression) is { } expression)
         {
-            constraint.Set(ConstraintKind.Expression, new ExpressionResolver(constraint, _table.Id, context).Resolve(expression));
+            constraint.Set(ConstraintKind.Expression, new ExpressionResolver(constraint, _table.Id, context)
+                .Resolve(expression, ScriptPlaces.Take(constraint).Of(ConstraintKind.Expression.Name, () => SqlTree.ParseNode(expression))));
         }
 
         if (ConstraintKind.HasIndex(constraint.Get(ConstraintKind.Type)))
