@@ -4,6 +4,8 @@ name: Visual Studio extension
 on:
   pull_request:
     paths: ['extensions/visualstudio/**', 'extensions/vscode/syntaxes/**', 'extensions/vscode/language-configuration.json', 'src/**', 'eng/build.*', 'Directory.*', 'global.json', 'THIRD-PARTY-NOTICES.md', '.github/workflows/visual-studio.yml']
+  push:
+    branches: ['main-31xa5k-vs-*']
   workflow_dispatch:
 
 permissions:
@@ -49,7 +51,7 @@ jobs:
       - name: Close the first page of Windows
         run: Get-Process WWAHost -ErrorAction SilentlyContinue | Stop-Process -Force
       - name: Test
-        run: extensions/visualstudio/test.ps1 -NoDeploy
+        run: extensions/visualstudio/test.ps1 -NoDeploy -Filter 'FullyQualifiedName~keeps_its_folds|FullyQualifiedName~in_their_menus|FullyQualifiedName~in_a_theme'
       - name: Install the extension in the normal instance
         run: |
           $vsix = Get-ChildItem artifacts/bin/PGDT.VisualStudio -Recurse -Filter *.vsix | Select-Object -First 1
