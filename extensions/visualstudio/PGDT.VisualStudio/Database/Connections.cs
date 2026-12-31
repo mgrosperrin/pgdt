@@ -66,13 +66,15 @@ internal sealed class Connections(ITextStore settings, ITextStore safe)
     /// <summary>Keeps a password in the safe, or only until Visual Studio closes.</summary>
     public void SetPassword(string id, string password, bool isSaved)
     {
-        Forget(id);
         if (isSaved)
         {
+            // Windows can refuse it: the old one is still there then.
             safe.Set(id, password);
+            _passwords.Remove(id);
         }
         else
         {
+            safe.Remove(id);
             _passwords[id] = password;
         }
     }

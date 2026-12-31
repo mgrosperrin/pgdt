@@ -18,7 +18,7 @@ A client says the language and the folders when it connects: `locale` and `works
 
 ## From a change to the Diagnostics
 
-1. **Evaluate.** `dotnet msbuild -t:PgdtWriteBuildManifest` writes the [build manifest](compiler.md#the-build-manifest), and builds nothing. This happens when the project opens, when a `.pgproj`, `.props`, `.targets` or `global.json` changes, and when a script appears or disappears. NuGet restores first when one of these files is newer than its last restore.
+1. **Evaluate.** `dotnet msbuild -t:PgdtWriteBuildManifest` writes the [build manifest](compiler.md#the-build-manifest), and builds nothing. This happens when the project opens, when a `.pgproj`, `.props`, `.targets` or `global.json` changes, and when a script appears or disappears. NuGet restores first when one of these files is newer than its last restore. A restore runs alone: it also writes in the folders of the projects that this one references, and two at the same time fail about 1 time in 60 on a busy Windows machine.
 2. **Load.** `BuildManifest.Load` reads the scripts and the Packages. Another project of the workspace gives its Package from its live Model, so nothing has to be built or saved. Projects that use each other in a cycle fall back to the Packages of the disk.
 3. **Compile.** A change of text calls `ProjectCompilation.WithChangedFile` at once, and the result is computed 50 ms later, unless another change comes: then the work is cancelled.
 4. **Publish.** `Workspace.Compiled` tells the sessions, which send the files whose Diagnostics changed. When the Model changed, the projects that use this one load again.

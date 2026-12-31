@@ -47,6 +47,93 @@ public sealed class DatabaseTests(VisualStudioFixture visualStudio) : VisualStud
     });
 
     [Fact]
+    public void Commands_are_in_their_menus() => VisualStudio.Run(dte =>
+    {
+        NewProject(dte, "Menus");
+
+        Ui.Menu("Import a Database...", click: false, "File", "New");
+        Ui.Menu("Schema Compare", click: false, "Tools", "PostgreSQL Data Tools").Should().Contain(["Schema Compare", "Import a Database...", "Connections...", "Restart the Language Server"]);
+    });
+
+    [Theory]
+    [InlineData("Light")]
+    [InlineData("Dark")]
+    public void Windows_can_be_read_in_a_theme(string theme) => VisualStudio.Run(dte =>
+    {
+        var before = VisualStudio.Logged().Count();
+        Ui.Menu(theme, click: true, "Tools", "Theme");
+        var project = NewProject(dte, "Theme" + theme);
+        Write(project, "customer.sql", "CREATE TABLE customer (id bigint PRIMARY KEY, name text);");
+        Write(project, "gone.sql", "CREATE TABLE gone (id bigint PRIMARY KEY);");
+        Build(dte).Should().Be(0, Errors(dte));
+        File.Copy(Directory.GetFiles(System.IO.Path.GetDirectoryName(project.FullName), project.Name + ".pgpac", SearchOption.AllDirectories).First(file => file.Contains(@"\bin\")), Path(project, "new.pgpac"));
+        File.Delete(Path(project, "gone.sql"));
+        Write(project, "customer.sql", "CREATE TABLE customer (id bigint PRIMARY KEY);");
+        File.WriteAllText(Path(project, "Update.pgcompare.json"), $$"""{ "schemaVersion": 1, "source": { "type": "package", "path": "new.pgpac" }, "target": { "type": "project", "path": "{{project.Name}}.pgproj" } }""");
+        Open(dte, project, "customer.sql");
+        Select(dte, project.Name, "Update.pgcompare.json");
+        Execute(dte, "PGDT.OpenComparison");
+        var window = Ui.Window();
+        Wait.Until(() => window.Help("Source") == "new.pgpac", "the comparison is open");
+        window.Click("Compare");
+        Wait.Until(() => window.Lines("Tree").Count == 3, "the comparison shows a group with two tables", Long);
+        // The screen of a test machine is small.
+        dte.ToolWindows.ErrorList.Parent.Close();
+        Thread.Sleep(1000);
+        Screen.Save("theme-compare-" + theme);
+        var unreadable = window.Around("Tree").Unreadable("Change", "customer", "Create", "gone").Select(text => "Schema Compare, " + text).ToList();
+
+        // The files that change, then the script that is open gets its column.
+        Later(() => window.Click("Update"));
+        var dialog = Ui.Dialog($"Files of {project.Name}.pgproj to change: 2");
+        Look("files", $"Changed: {project.Name}/customer.sql", $"New: {project.Name}/public/Tables/gone.sql");
+        dialog.Click("Change");
+        Wait.Until(() => File.ReadAllText(Path(project, "customer.sql")).Contains("name"), "the project has the column", Long);
+        Open(dte, project, "customer.sql");
+        Wait.Until(() => Text(dte).Contains("name"), "the script has the column");
+        Thread.Sleep(2000);
+        unreadable.AddRange(VisualStudio.EditorErrors(before));
+
+        Later(() => Execute(dte, "PGDT.Connections"));
+        dialog = Ui.Dialog("Connections");
+        Later(() => dialog.Click("Add"));
+        dialog = Ui.Dialog("Connection");
+        Look("connection");
+        var saved = project.Name + " " + Guid.NewGuid();
+        foreach (var (control, value) in new[] { ("ConnectionName", saved), ("Password", "none") })
+        {
+            dialog.Write(control, value);
+        }
+
+        dialog.Toggle("SavePassword");
+        dialog.Click("Ok");
+        dialog = Ui.Dialog("Connections");
+        Wait.Until(() => dialog.Has("List"), "the list is there");
+        Look("connections", saved);
+        dialog.Click("CloseButton");
+
+        Later(() => Execute(dte, "PGDT.ImportDatabase"));
+        dialog = Ui.Dialog("Import a Database");
+        Look("import");
+        dialog.Click("CloseButton");
+
+        Select(dte, project.Name, "");
+        Later(() => Execute(dte, "PGDT.Publish"));
+        dialog = Ui.Dialog("Publish a Database");
+        Look("publish");
+        dialog.Click("CloseButton");
+
+        unreadable.Should().BeEmpty();
+
+        void Look(string name, params string[] seen)
+        {
+            Thread.Sleep(1000);
+            Screen.Save($"theme-{name}-{theme}");
+            unreadable.AddRange(dialog.Unreadable(seen).Select(text => name + ", " + text));
+        }
+    });
+
+    [Fact]
     public void A_project_is_published_then_compared_with_its_database() => WithDatabase((dte, connection, database) =>
     {
         var project = NewProject(dte, "Published");
@@ -97,10 +184,7 @@ public sealed class DatabaseTests(VisualStudioFixture visualStudio) : VisualStud
 
         dialog.Click("Run");
 
-        Wait.Until(() => dialog.Has("Result") && dialog.Text("Result").Contains("Imported"), "the dialog says what it did", Long);
-        Screen.Save("imported");
-        dialog.Click("CloseButton");
-        // Visual Studio only answers once the dialog is closed.
+        // With nothing more to say, the dialog closes. Visual Studio only answers then.
         Wait.Until(() => dte.Solution.Projects.Count == 1, "the project is open", Long);
         Tree(dte, "Imported").Should().NotBeEmpty();
     });

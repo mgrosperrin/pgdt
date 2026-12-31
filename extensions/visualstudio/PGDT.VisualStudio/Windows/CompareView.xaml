@@ -63,10 +63,12 @@
     <!-- A text box, to copy what it says. -->
     <TextBox x:Name="Error" DockPanel.Dock="Top" Text="{Binding Error, Mode=OneWay}" Visibility="{Binding HasError, Mode=OneWay, Converter={StaticResource Visible}}" IsReadOnly="True" TextWrapping="Wrap" MaxHeight="160" VerticalScrollBarVisibility="Auto" Margin="0,3" AutomationProperties.Name="{ui:Text Error}" AutomationProperties.LiveSetting="Assertive" />
     <TextBlock x:Name="Notes" DockPanel.Dock="Top" Text="{Binding Notes, Mode=OneWay}" TextWrapping="Wrap" Margin="0,3" AutomationProperties.LiveSetting="Polite" />
-    <TreeView x:Name="Tree" ItemsSource="{Binding Groups, Mode=OneWay}" Margin="0,4,0,0" AutomationProperties.Name="{ui:Text Differences}"
+    <!-- The colors of a list are those of Windows, and not of the theme, unless it says others. -->
+    <TreeView x:Name="Tree" ItemsSource="{Binding Groups, Mode=OneWay}" Margin="0,4,0,0" Background="Transparent" Foreground="{DynamicResource {x:Static platform:EnvironmentColors.ToolWindowTextBrushKey}}" AutomationProperties.Name="{ui:Text Differences}"
               VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling" MouseDoubleClick="OnDoubleClick" KeyDown="OnKey">
       <TreeView.ItemContainerStyle>
         <Style TargetType="TreeViewItem" BasedOn="{StaticResource {x:Type TreeViewItem}}">
+          <Setter Property="Foreground" Value="{DynamicResource {x:Static platform:EnvironmentColors.ToolWindowTextBrushKey}}" />
           <Setter Property="IsExpanded" Value="{Binding IsExpanded, Mode=TwoWay, FallbackValue=False}" />
           <Setter Property="AutomationProperties.Name" Value="{Binding AutomationName, Mode=OneWay}" />
         </Style>

@@ -85,7 +85,14 @@ public sealed class VisualStudioFixture : IDisposable
                     MainWindow = dte.MainWindow.HWnd;
                 }
 
-                Screen.CloseStartWindow((uint)_process.Id);
+                Wait.Until(
+                    () =>
+                    {
+                        // Another window can close while this reads it.
+                        Screen.CloseStartWindow((uint)_process.Id);
+                        return true;
+                    },
+                    "the start window is closed");
                 act(dte);
             }
             catch (Exception e)
@@ -213,6 +220,10 @@ public sealed class VisualStudioFixture : IDisposable
         using var log = new StreamReader(new FileStream(ActivityLog, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete));
         return Regex.Matches(log.ReadToEnd(), "<entry>.*?</entry>", RegexOptions.Singleline).Cast<Match>().Select(entry => entry.Value);
     }
+
+    /// <summary>The errors that the editor shows to a person, in a bar at the top.</summary>
+    /// <param name="before">How many entries the log had before the test: the other tests use the same instance.</param>
+    public List<string> EditorErrors(int before) => [.. Logged().Skip(before).Where(entry => entry.Contains("<type>Error") && entry.Contains("Editor Extension")).Select(entry => entry.Length > 1500 ? entry.Substring(0, 1500) : entry)];
 
     /// <summary>What a person would look at when something does not work: the Output window, and the errors of the log.</summary>
     private List<string> WhatItSays(DTE2 dte)

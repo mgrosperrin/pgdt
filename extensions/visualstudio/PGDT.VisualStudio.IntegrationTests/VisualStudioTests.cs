@@ -36,7 +36,22 @@ public abstract class VisualStudioTests(VisualStudioFixture visualStudio)
 
     protected static string Path(Project project, string file) => System.IO.Path.Combine(System.IO.Path.GetDirectoryName(project.FullName), file.Replace('/', '\\'));
 
-    protected static void Write(Project project, string file, string script) => File.WriteAllText(Path(project, file), script + "\n");
+    /// <summary>Writes a script, as another program would.</summary>
+    protected static void Write(Project project, string file, string script) => Wait.Until(
+        () =>
+        {
+            try
+            {
+                File.WriteAllText(Path(project, file), script + "\n");
+                return true;
+            }
+            catch (IOException)
+            {
+                // Visual Studio reads it at the same time, because it changed just before.
+                return false;
+            }
+        },
+        file + " can be written");
 
     /// <summary>Adds items to the file of a project, as another program would.</summary>
     protected static void EditProject(DTE2 dte, Project project, string items)

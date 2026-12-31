@@ -13,7 +13,7 @@
       <Button x:Name="Delete" Content="{ui:Text Delete}" Margin="6,0,0,0" Click="OnDelete" />
       <Button x:Name="CloseButton" DockPanel.Dock="Right" Content="{ui:Text Close}" IsCancel="True" />
     </DockPanel>
-    <ListBox x:Name="List" SelectionChanged="OnSelected" MouseDoubleClick="OnEdit" AutomationProperties.Name="{ui:Text ConnectionsTitle}">
+    <ListBox x:Name="List" Background="Transparent" Foreground="{DynamicResource {x:Static platform:ThemedDialogColors.WindowPanelTextBrushKey}}" SelectionChanged="OnSelected" MouseDoubleClick="OnEdit" AutomationProperties.Name="{ui:Text ConnectionsTitle}">
       <ListBox.ItemTemplate>
         <DataTemplate>
           <StackPanel Orientation="Horizontal">

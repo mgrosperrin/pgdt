@@ -9,7 +9,7 @@
         <Parent guid="guidSHLMainMenu" id="IDG_VS_TOOLS_EXT_TOOLS" />
         <Strings>
           <ButtonText>PostgreSQL Data Tools</ButtonText>
-          <CommandName>PGDT</CommandName>
+          <CommandName>PostgreSQL Data Tools</CommandName>
         </Strings>
       </Menu>
     </Menus>
@@ -107,7 +107,7 @@
   <CommandPlacements>
     <!-- File, New: an import makes a project. -->
     <CommandPlacement guid="Commands" id="Import" priority="0x0900">
-      <Parent guid="guidSHLMainMenu" id="IDG_VS_FILE_NEW_PROJ_CSCD" />
+      <Parent guid="guidSHLMainMenu" id="IDG_VS_FILE_NEWP_CASCADE" />
     </CommandPlacement>
   </CommandPlacements>
   <!-- PgdtPackage.cs says when each one is true. Nothing has to load for this. -->

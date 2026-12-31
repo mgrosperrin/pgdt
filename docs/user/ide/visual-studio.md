@@ -66,7 +66,7 @@ They are the [properties of the project file](../reference/project-file.md), whi
 
 **Tools**, **PostgreSQL Data Tools**, **Connections...** A connection has a name, a server, a database, a user, an SSL mode, and either a password or [Microsoft Entra ID](../reference/cli.md). You can also add one where you choose a database.
 
-Passwords go to the safe of Windows (Credential Manager), and never to a file, to an argument or to the output. Without the box **Keep it in the safe of Windows**, Visual Studio forgets the password when it closes. When you change the server or the user, the saved password goes away.
+Passwords go to the safe of Windows (Credential Manager, **Windows Credentials**, with a name that starts with `PGDT:`), and never to a file, to an argument or to the output. Without the box **Keep it in the safe of Windows**, Visual Studio forgets the password when it closes. When you change the server or the user, the saved password goes away.
 
 With Entra ID, sign in first, for example with `az login`.
 
@@ -104,7 +104,7 @@ The report is made again just before the deployment: when what to do has changed
 
 ## Import
 
-**File**, **New**, **Import a Database...** asks for a connection, a name, a folder and a layout, creates a [project](../reference/cli.md) there and opens it. `import-report.md` says what the project could not take.
+**File**, **New**, **Import a Database...** asks for a connection, a name, a folder and a layout, creates a [project](../reference/cli.md) there and opens it. The window closes, unless the project could not take everything: it says what, and so does `import-report.md`.
 
 ## Options
 
