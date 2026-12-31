@@ -177,7 +177,8 @@ internal static class Screen
             texts = [.. root.FindAll(TreeScope.Descendants, new AndCondition(new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Text), new PropertyCondition(AutomationElement.IsOffscreenProperty, false))).Cast<AutomationElement>()];
         }
 
-        texts.Select(text => text.Current.Name).Should().Contain(seen);
+        texts.Should().NotBeEmpty();
+        seen.Except(texts.Select(text => text.Current.Name)).Should().BeEmpty("the window shows them");
         List<string> unreadable = [];
         foreach (var text in texts.Where(text => !string.IsNullOrWhiteSpace(text.Current.Name) && IsEnabled(text)))
         {
