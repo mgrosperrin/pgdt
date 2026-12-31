@@ -215,7 +215,8 @@ public sealed class VisualStudioFixture : IDisposable
     }
 
     /// <summary>The errors that the editor shows to a person, in a bar at the top.</summary>
-    public List<string> EditorErrors() => [.. Logged().Where(entry => entry.Contains("<type>Error") && entry.Contains("Editor Extension")).Select(entry => entry.Length > 1500 ? entry.Substring(0, 1500) : entry)];
+    /// <param name="before">How many entries the log had before the test: the other tests use the same instance.</param>
+    public List<string> EditorErrors(int before) => [.. Logged().Skip(before).Where(entry => entry.Contains("<type>Error") && entry.Contains("Editor Extension")).Select(entry => entry.Length > 1500 ? entry.Substring(0, 1500) : entry)];
 
     /// <summary>What a person would look at when something does not work: the Output window, and the errors of the log.</summary>
     private List<string> WhatItSays(DTE2 dte)

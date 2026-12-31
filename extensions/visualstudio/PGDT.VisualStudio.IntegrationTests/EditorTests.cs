@@ -81,6 +81,7 @@ public sealed class EditorTests(VisualStudioFixture visualStudio) : VisualStudio
     public void A_script_that_changes_on_the_disk_keeps_its_folds() => VisualStudio.Run(dte =>
     {
         const string Table = "CREATE TABLE customer (\n    id bigint PRIMARY KEY,\n    name text\n);\n";
+        var before = VisualStudio.Logged().Count();
         var project = NewProject(dte, "Folds");
         Write(project, "customer.sql", Table + "\nCREATE VIEW names AS\nSELECT name\nFROM customer;");
         Ready(dte, project);
@@ -99,9 +100,18 @@ public sealed class EditorTests(VisualStudioFixture visualStudio) : VisualStudio
             Wait.Until(() => Text(dte).StartsWith(text.Substring(0, 6), StringComparison.Ordinal), "the editor has what the disk has");
         }
 
+        // Many changes in a row: Visual Studio still asks for the folds of an older text.
+        for (var turn = 0; turn < 20; turn++)
+        {
+            Write(project, "customer.sql", $"-- {turn}\n" + (turn % 2 == 0 ? "" : Table + Table.Replace("customer", "other")));
+            Thread.Sleep(turn * 40);
+        }
+
+        Write(project, "customer.sql", "-- Last\n" + Table + "\nCREATE VIEW names AS\nSELECT name\nFROM customer;");
+        Wait.Until(() => Text(dte).StartsWith("-- Last", StringComparison.Ordinal), "the editor has the last text");
         Fold();
         Screen.Save("fold");
-        VisualStudio.EditorErrors().Should().BeEmpty();
+        VisualStudio.EditorErrors(before).Should().BeEmpty();
 
         // From the first line of the table, the next one that a person sees is after the table.
         void Fold()

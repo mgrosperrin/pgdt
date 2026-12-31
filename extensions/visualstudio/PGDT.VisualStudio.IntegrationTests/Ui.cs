@@ -46,48 +46,51 @@ internal sealed class Ui(AutomationElement root)
     }
 
     /// <summary>Opens a menu of the main window, and gives what it has.</summary>
-    /// <param name="choice">A line of the last menu to click on, or nothing.</param>
+    /// <param name="line">What the last menu must have.</param>
+    /// <param name="click">Whether to click on that line.</param>
     /// <param name="path">The names of the menus, from the menu bar.</param>
-    public static List<string> Menu(string? choice, params string[] path)
+    public static List<string> Menu(string line, bool click, params string[] path)
     {
         var opened = new Stack<ExpandCollapsePattern>();
-        List<string> names = [];
+        var said = "";
         // A menu closes when something else takes the focus.
-        Wait.Until(
-            () =>
+        for (var turn = 0; turn < 5; turn++)
+        {
+            Screen.Front();
+            try
             {
-                Close();
                 foreach (var name in path)
                 {
                     var before = new HashSet<string>(Items().Select(Id));
-                    if (Items().FirstOrDefault(item => item.Current.Name == name) is not { } menu)
-                    {
-                        return false;
-                    }
-
-                    var pattern = (ExpandCollapsePattern)menu.GetCurrentPattern(ExpandCollapsePattern.Pattern);
+                    var pattern = (ExpandCollapsePattern)Items().First(item => item.Current.Name == name).GetCurrentPattern(ExpandCollapsePattern.Pattern);
                     pattern.Expand();
                     opened.Push(pattern);
                     Thread.Sleep(1000);
                     var items = Items().Where(item => !before.Contains(Id(item))).ToList();
-                    names = [.. items.Select(item => item.Current.Name)];
-                    if (name == path[path.Length - 1] && choice is not null)
+                    List<string> names = [.. items.Select(item => item.Current.Name)];
+                    said += $" {name}: {string.Join(", ", names)}.";
+                    if (name == path[path.Length - 1] && items.FirstOrDefault(item => item.Current.Name == line) is { } found)
                     {
-                        if (items.FirstOrDefault(item => item.Current.Name == choice) is not { } line)
+                        if (click)
                         {
-                            return false;
+                            ((InvokePattern)found.GetCurrentPattern(InvokePattern.Pattern)).Invoke();
                         }
 
-                        ((InvokePattern)line.GetCurrentPattern(InvokePattern.Pattern)).Invoke();
+                        return names;
                     }
                 }
+            }
+            catch (Exception exception) when (exception is InvalidOperationException or ElementNotAvailableException or System.Runtime.InteropServices.COMException)
+            {
+                said += " " + exception.Message;
+            }
+            finally
+            {
+                Close();
+            }
+        }
 
-                return names.Count > 0;
-            },
-            $"the menu {string.Join(", ", path)} is open" + (choice is null ? "" : " and has " + choice),
-            TimeSpan.FromSeconds(60));
-        Close();
-        return names;
+        throw new TimeoutException($"The menu {string.Join(", ", path)} has no {line}. It said:{said}");
 
         void Close()
         {
@@ -118,7 +121,8 @@ internal sealed class Ui(AutomationElement root)
     public Ui Around(string id) => new(TreeWalker.ControlViewWalker.GetParent(Control(id)));
 
     /// <summary>The texts that nobody can read, because their color is almost the one behind them.</summary>
-    public List<string> Unreadable() => Screen.Unreadable(root);
+    /// <param name="seen">Texts that the window must show, or the test would look at nothing.</param>
+    public List<string> Unreadable(params string[] seen) => Screen.Unreadable(root, seen);
 
     /// <summary>What a screen reader says for each line of the list of Differences.</summary>
     public List<string> Lines(string id) =>

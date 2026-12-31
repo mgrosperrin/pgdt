@@ -51,8 +51,8 @@ public sealed class DatabaseTests(VisualStudioFixture visualStudio) : VisualStud
     {
         NewProject(dte, "Menus");
 
-        Ui.Menu(null, "File", "New").Should().Contain("Import a Database...");
-        Ui.Menu(null, "Tools", "PostgreSQL Data Tools").Should().Contain(["Schema Compare", "Import a Database...", "Connections...", "Restart the Language Server"]);
+        Ui.Menu("Import a Database...", click: false, "File", "New");
+        Ui.Menu("Schema Compare", click: false, "Tools", "PostgreSQL Data Tools").Should().Contain(["Schema Compare", "Import a Database...", "Connections...", "Restart the Language Server"]);
     });
 
     [Theory]
@@ -60,7 +60,8 @@ public sealed class DatabaseTests(VisualStudioFixture visualStudio) : VisualStud
     [InlineData("Dark")]
     public void Windows_can_be_read_in_a_theme(string theme) => VisualStudio.Run(dte =>
     {
-        Ui.Menu(theme, "Tools", "Theme");
+        var before = VisualStudio.Logged().Count();
+        Ui.Menu(theme, click: true, "Tools", "Theme");
         var project = NewProject(dte, "Theme" + theme);
         Write(project, "customer.sql", "CREATE TABLE customer (id bigint PRIMARY KEY, name text);");
         Write(project, "gone.sql", "CREATE TABLE gone (id bigint PRIMARY KEY);");
@@ -76,27 +77,30 @@ public sealed class DatabaseTests(VisualStudioFixture visualStudio) : VisualStud
         Wait.Until(() => window.Help("Source") == "new.pgpac", "the comparison is open");
         window.Click("Compare");
         Wait.Until(() => window.Lines("Tree").Count == 3, "the comparison shows a group with two tables", Long);
+        // The screen of a test machine is small.
+        dte.ToolWindows.ErrorList.Parent.Close();
         Thread.Sleep(1000);
         Screen.Save("theme-compare-" + theme);
-        var unreadable = window.Around("Tree").Unreadable().Select(text => "Schema Compare, " + text).ToList();
+        var unreadable = window.Around("Tree").Unreadable("Change", "customer", "Create", "gone").Select(text => "Schema Compare, " + text).ToList();
 
         // The files that change, then the script that is open gets its column.
         Later(() => window.Click("Update"));
         var dialog = Ui.Dialog($"Files of {project.Name}.pgproj to change: 2");
-        Look("files");
+        Look("files", "Changed: customer.sql", "New: gone.sql");
         dialog.Click("Change");
         Wait.Until(() => File.ReadAllText(Path(project, "customer.sql")).Contains("name"), "the project has the column", Long);
         Open(dte, project, "customer.sql");
         Wait.Until(() => Text(dte).Contains("name"), "the script has the column");
         Thread.Sleep(2000);
-        unreadable.AddRange(VisualStudio.EditorErrors());
+        unreadable.AddRange(VisualStudio.EditorErrors(before));
 
         Later(() => Execute(dte, "PGDT.Connections"));
         dialog = Ui.Dialog("Connections");
         Later(() => dialog.Click("Add"));
         dialog = Ui.Dialog("Connection");
         Look("connection");
-        foreach (var (control, value) in new[] { ("ConnectionName", project.Name + " " + Guid.NewGuid()), ("Password", "none") })
+        var saved = project.Name + " " + Guid.NewGuid();
+        foreach (var (control, value) in new[] { ("ConnectionName", saved), ("Password", "none") })
         {
             dialog.Write(control, value);
         }
@@ -105,7 +109,7 @@ public sealed class DatabaseTests(VisualStudioFixture visualStudio) : VisualStud
         dialog.Click("Ok");
         dialog = Ui.Dialog("Connections");
         Wait.Until(() => dialog.Has("List"), "the list is there");
-        Look("connections");
+        Look("connections", saved);
         dialog.Click("CloseButton");
 
         Later(() => Execute(dte, "PGDT.ImportDatabase"));
@@ -121,11 +125,11 @@ public sealed class DatabaseTests(VisualStudioFixture visualStudio) : VisualStud
 
         unreadable.Should().BeEmpty();
 
-        void Look(string name)
+        void Look(string name, params string[] seen)
         {
             Thread.Sleep(1000);
             Screen.Save($"theme-{name}-{theme}");
-            unreadable.AddRange(dialog.Unreadable().Select(text => name + ", " + text));
+            unreadable.AddRange(dialog.Unreadable(seen).Select(text => name + ", " + text));
         }
     });
 

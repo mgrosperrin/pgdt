@@ -114,10 +114,38 @@ internal static class Screen
     private static extern uint GetWindowThreadProcessId(IntPtr window, IntPtr process);
 
     [DllImport("user32.dll")]
+    private static extern uint GetWindowThreadProcessId(IntPtr window, out uint process);
+
+    [DllImport("user32.dll")]
     private static extern bool AttachThreadInput(uint thread, uint other, bool attach);
 
     [DllImport("kernel32.dll")]
     private static extern uint GetCurrentThreadId();
+
+    /// <summary>Puts Visual Studio in front of the other programs, and the mouse where it opens no menu.</summary>
+    public static void Front()
+    {
+        var window = VisualStudioFixture.MainWindow;
+        _ = GetWindowThreadProcessId(window, out var process);
+        Wait.Until(
+            () =>
+            {
+                var front = GetForegroundWindow();
+                if (GetWindowThreadProcessId(front, out var other) is var thread && other == process)
+                {
+                    return true;
+                }
+
+                var mine = GetCurrentThreadId();
+                AttachThreadInput(mine, thread, true);
+                SetForegroundWindow(window);
+                AttachThreadInput(mine, thread, false);
+                return false;
+            },
+            "Visual Studio is in front");
+        var bounds = System.Windows.Forms.Screen.PrimaryScreen.Bounds;
+        System.Windows.Forms.Cursor.Position = new Point(bounds.Right - 1, bounds.Bottom / 2);
+    }
 
     /// <summary>The start window comes back when a solution closes. It is in front of the others, and they do not answer.</summary>
     public static void CloseStartWindow(uint process)
@@ -135,8 +163,11 @@ internal static class Screen
     }
 
     /// <summary>The texts of a window whose contrast is under 3, the least that the accessibility rules (WCAG) accept for any text. What is disabled can be pale.</summary>
-    public static List<string> Unreadable(AutomationElement root)
+    public static List<string> Unreadable(AutomationElement root, string[] seen)
     {
+        Front();
+        // The time to draw what was behind.
+        Thread.Sleep(1000);
         List<AutomationElement> texts;
         // The text of a button is not in the view that a screen reader has.
         using (new CacheRequest { TreeFilter = Automation.RawViewCondition }.Activate())
@@ -144,7 +175,7 @@ internal static class Screen
             texts = [.. root.FindAll(TreeScope.Descendants, new AndCondition(new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Text), new PropertyCondition(AutomationElement.IsOffscreenProperty, false))).Cast<AutomationElement>()];
         }
 
-        texts.Count.Should().BeGreaterThan(3, "the window has texts");
+        texts.Select(text => text.Current.Name).Should().Contain(seen);
         List<string> unreadable = [];
         foreach (var text in texts.Where(text => !string.IsNullOrWhiteSpace(text.Current.Name) && IsEnabled(text)))
         {
