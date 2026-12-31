@@ -104,6 +104,15 @@ internal static class Screen
     private static bool HasFocus(AutomationElement main) =>
         AutomationElement.FocusedElement is { } focused && focused.Current.ProcessId == main.Current.ProcessId && focused.Current.AutomationId == "WpfTextView";
 
+    private static readonly IntPtr AboveAll = new(-1);
+    private static readonly IntPtr NotAboveAll = new(-2);
+    // It keeps its place, its size, and does not take the focus.
+    private const uint OnlyOrder = 0x13;
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool SetWindowPos(IntPtr window, IntPtr after, int x, int y, int width, int height, uint flags);
+
     [DllImport("user32.dll")]
     private static extern IntPtr GetForegroundWindow();
 
@@ -168,8 +177,23 @@ internal static class Screen
     public static List<string> Unreadable(AutomationElement root, string[] seen)
     {
         Front();
-        // The time to draw what was behind.
-        Thread.Sleep(1000);
+        // The window of another program can still cover a part of it.
+        var window = root.Current.NativeWindowHandle is not 0 and var handle ? new IntPtr(handle) : VisualStudioFixture.MainWindow;
+        SetWindowPos(window, AboveAll, 0, 0, 0, 0, OnlyOrder).Should().BeTrue();
+        try
+        {
+            // The time to draw what was behind.
+            Thread.Sleep(1000);
+            return Read(root, seen);
+        }
+        finally
+        {
+            SetWindowPos(window, NotAboveAll, 0, 0, 0, 0, OnlyOrder);
+        }
+    }
+
+    private static List<string> Read(AutomationElement root, string[] seen)
+    {
         List<AutomationElement> texts;
         // The text of a button is not in the view that a screen reader has.
         using (new CacheRequest { TreeFilter = Automation.RawViewCondition }.Activate())
@@ -196,6 +220,7 @@ internal static class Screen
 
             var colors = Enumerable.Range(0, image.Width).SelectMany(x => Enumerable.Range(0, image.Height).Select(y => image.GetPixel(x, y))).GroupBy(color => color).OrderByDescending(group => group.Count()).Select(group => group.Key).ToList();
             var contrast = colors.Max(color => Contrast(color, colors[0]));
+            TestContext.Current.TestOutputHelper?.WriteLine($"{contrast:0.0} on {colors[0].Name}: {text.Current.Name} at {place}");
             if (contrast < 3)
             {
                 unreadable.Add($"{text.Current.Name}: {contrast:0.0} on {colors[0].Name}");
