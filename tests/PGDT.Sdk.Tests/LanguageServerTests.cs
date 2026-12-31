@@ -24,8 +24,9 @@ public class LanguageServerTests(SdkFixture sdk)
         await using var server = new Server(evaluator, _ => { });
 
         server.AddFolder(workspace.Directory);
-        var plugin = (await server.FindAsync(workspace["plugin/Plugin.pgproj"], Token))!;
+        var plugin = await server.FindAsync(workspace["plugin/Plugin.pgproj"], Token);
 
+        plugin.Should().NotBeNull(string.Join("; ", server.Projects.Select(project => $"{project.Name}: {project.Problem}")));
         plugin.Diagnostics.Should().BeEmpty();
         plugin.Compilation.Paths.Should().Equal("v.sql");
         plugin.Manifest.Options.PostgresVersion.Should().Be(17);
