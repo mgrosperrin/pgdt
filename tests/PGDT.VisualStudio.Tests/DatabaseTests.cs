@@ -326,6 +326,7 @@ public sealed partial class DatabaseTests(PostgresFixture postgres) : IDisposabl
         (await import.RunAsync()).Should().BeTrue(import.Error);
         File.Exists(import.Project).Should().BeTrue();
         import.Outcome.Should().StartWith("The project Copy has ");
+        import.IsComplete.Should().BeTrue(string.Join("; ", import.Unsupported));
         File.ReadAllText(Path.Combine(_workbench.Folder, "Copy", "app", "Tables", "orders.sql")).Should().Contain("CREATE TABLE app.orders");
 
         // The password went to pgdt, and nowhere else.

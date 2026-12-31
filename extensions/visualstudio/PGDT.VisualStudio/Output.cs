@@ -11,7 +11,7 @@ internal static class Output
     private static IVsOutputWindowPane? _pane;
 
     /// <summary>Writes a line, from any thread. Nobody waits for it.</summary>
-    public static void Write(string line) => WriteAsync(line).FileAndForget("pgdt/output");
+    public static void Write(string line) => AppendAsync(line).FileAndForget("pgdt/output");
 
     /// <summary>Shows the pane.</summary>
     public static async Task ShowAsync()
@@ -28,7 +28,8 @@ internal static class Output
         }
     }
 
-    private static async Task WriteAsync(string line)
+    /// <summary>Writes a line, and ends when it is there.</summary>
+    public static async Task AppendAsync(string line)
     {
         await ThreadHelper.JoinableTaskFactory.SwitchToMainThreadAsync();
         Pane()?.OutputStringThreadSafe(string.Format(CultureInfo.InvariantCulture, "{0:HH:mm:ss} {1}{2}", DateTime.Now, line, Environment.NewLine));

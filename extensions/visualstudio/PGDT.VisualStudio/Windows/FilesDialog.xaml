@@ -12,6 +12,6 @@
       <Button Content="{ui:Text Cancel}" Margin="6,0,0,0" IsCancel="True" IsDefault="True" />
     </StackPanel>
     <TextBlock x:Name="Deleted" DockPanel.Dock="Top" TextWrapping="Wrap" Margin="0,0,0,8" />
-    <ListBox x:Name="Files" AutomationProperties.Name="{ui:Text Files}" />
+    <ListBox x:Name="Files" Background="Transparent" Foreground="{DynamicResource {x:Static platform:ThemedDialogColors.WindowPanelTextBrushKey}}" AutomationProperties.Name="{ui:Text Files}" />
   </DockPanel>
 </platform:DialogWindow>

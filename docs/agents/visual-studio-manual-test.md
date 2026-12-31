@@ -61,7 +61,7 @@ Prepare: run `eng/build.ps1 local-feed`, then `extensions/visualstudio/deploy.ps
 30. Fold a statement with the sign in the margin, then press `Ctrl+T` and write `client`. *The table is in the list.*
 31. Press `Ctrl+K`, `Ctrl+C`, then `Ctrl+K`, `Ctrl+U`. *The line becomes a comment, and comes back.*
 32. Open a `.sql` file of another folder. *No help and no error of PGDT.*
-33. **Tools**, **Options**, **PostgreSQL Data Tools**: choose **Everything the server does**. Then **Tools**, **PostgreSQL Data Tools**, **Restart the Language Server**. *The Output window, pane PGDT, says that the server started, and shows what it does.*
+33. **Tools**, **Options**, **PostgreSQL Data Tools**: page **Language Server**: in **Details in the Output window**, choose **Everything the server does**. Then **Tools**, **PostgreSQL Data Tools**, **Restart the Language Server**. *The Output window, pane PGDT, says that the server stopped, then that it started, and shows what it does.*
 34. End `pgdt-language-server.exe` in the Task Manager. *It comes back, and so does the help.* Close the solution. *The program is gone.*
 
 ## Compare, publish, import
@@ -77,10 +77,10 @@ It needs a PostgreSQL, such as the one of this command: `docker run -d --name pg
 41. **Generate the Script**. *The script opens, with colors.*
 42. Exchange the source and the target, **Compare**, then **Update the Project...** *A list of files, then the column is back in the script.*
 43. **Save...** `Test.pgcompare.json` in the folder of the project. Right-click the file, **Open the Comparison**. *The same sides.*
-44. **File**, **New**, **Import a Database...** with `Test`, the name `Imported` and an empty folder. *The project opens in the solution, and builds.*
+44. **File**, **New**, **Import a Database...** with `Test`, the name `Imported` and an empty folder. *The window closes, and the project opens in the solution and builds.*
 45. Start a comparison and click **Cancel** at once. *It stops, without an error.*
 46. Use a comparison and the Publish dialog with the keyboard only: `Tab`, the arrows, `Space`, `Enter`, `Esc`. *You always see where you are.*
-47. Restart Visual Studio, and compare with `Test`. *No password is asked.* Look for `PGDT` in the Credential Manager of Windows, then delete the connection. *Its password is gone from there.*
+47. Restart Visual Studio, and compare with `Test`. *No password is asked.* Look for `PGDT:` in the Credential Manager of Windows, **Windows Credentials**, **Generic Credentials**, then delete the connection. *Its password is gone from there.*
 
 ## Look
 

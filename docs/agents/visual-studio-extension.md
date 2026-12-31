@@ -60,6 +60,7 @@ Visual Studio runs `PGDT.Sdk` in its own `MSBuild.exe`, on .NET Framework, with 
 | `ScriptContentType`, `OpenScripts` | Give the content type `pgdt-sql` to those scripts, and to no other `.sql` file: when Visual Studio opens one, and when a project opens or closes around it |
 | `LanguageServer` | Gives the server to Visual Studio, which starts it with the first script and stops it with the solution. Tells it the projects and the language of Visual Studio, and starts it again after a crash, 5 times at most |
 | `ServerMessages`, `ServerText` | Look at some messages between Visual Studio and the server |
+| `ScriptFolds` | The parts of a script that fold |
 | `PackageScripts` | Copies of the scripts of Packages, to read |
 | `Grammar`, `LineStates`, `ScriptClassifier` | The colors |
 | `ServerOptions` | The page of **Tools**, **Options** |
@@ -75,6 +76,7 @@ Visual Studio runs `PGDT.Sdk` in its own `MSBuild.exe`, on .NET Framework, with 
 - After a build, the Error List would have each error twice. A filter hides those of the build in the files that the server follows, or the one of the build would stay when a person repairs the script. When the server stops, the ones of the build come back. After a fall, Visual Studio keeps the errors of the server for ever, so the same filter hides what a server that stopped has said (`ForgetErrorsAsync`).
 - The server reads the project file and the refactorlog from the disk. A rename that changes one of them is refused while it has changes that nobody saved.
 - Visual Studio opens files only, and a script of a Package is in no file. A definition that is in a Package leads to a copy that cannot be changed, in the temporary folder.
+- Visual Studio folds a script with what the server says, but its code compares the old text and the new one when an open script changes on the disk, as after **Update the Project**. That fails, and a person sees an error. So Visual Studio gets no folds, and `ScriptFolds` has the answers of the server and shows them. Its spans follow the text.
 
 **The colors come from the grammar of VS Code** (`extensions/vscode`), which the build embeds. Visual Studio reads TextMate grammars for files that have no content type of their own, so ours are not in this case: `Grammar` interprets the few constructs that this grammar uses, and gives the scopes to the standard classifications of Visual Studio. The themes, high contrast too, then have their colors. A new construct in the grammar needs its support in `Grammar`, and the tests say so. Brackets and folding come from `language-configuration.json`, through `ProjectType.pkgdef`. Visual Studio takes the comments of this file for languages with a TextMate grammar only, so `CommentCommands` has them.
 
@@ -96,13 +98,13 @@ The extension runs its own `pgdt` with `--output json` and shows what it says, a
 
 **A model has the logic and a window has none.** The windows bind to properties such as `CanPublish`, and `tests/PGDT.VisualStudio.Tests` tests the models on any system, with the real `pgdt` and PostgreSQL. Add a rule to the model, not to the window.
 
-- **Secrets.** A password goes to `pgdt` through its standard input, never in an argument, a file or the Output window; a test looks for it. The connection string, which is an argument and is in the Output window, never has one. A password is in the Credential Manager, or in memory only.
+- **Secrets.** A password goes to `pgdt` through its standard input, never in an argument, a file or the Output window; a test looks for it. The connection string, which is an argument and is in the Output window, never has one. A password is in the Credential Manager, or in memory only. `PasswordSafe` calls Windows itself: `IVsCredentialStorageService` of Visual Studio keeps passwords somewhere else, where a person does not find them.
 - **What a person agreed with is what runs.** `PublishAsync` asks the report again, compares it with the one on the screen, and stops when it is not the same.
 - **Cancel** ends `pgdt` as `Ctrl+C` does, so that PostgreSQL stops too. Windows has no signal for a program without a window, so both editors set `PGDT_CANCEL_WITH_INPUT=1` and keep the standard input open: its end cancels the command (`StandardInput` in `PGDT.Cli`). This also ends `pgdt` when the editor falls. They only kill it after 20 seconds.
 - **A profile that cannot be used blocks the dialog.** A wrong value stays in the profile that `pgdt` gets, so that `pgdt` refuses it. Never replace it with the default value: a deployment would do something else than the file says.
 - **The script of a deployment is a file in the temporary folder**, because the editor only opens files. Those that nobody changed for a week go away.
 - **The logic also compiles for .NET 11**, for its tests, so use what both frameworks have.
-- **Windows.** Take colors and styles from the theme (`ThemedDialogStyleLoader`, `EnvironmentColors`, `ThemedDialogColors`), so that dark and high contrast themes work. Each control has an `x:Name`, which is its automation id for the tests, and a text or an `AutomationProperties.Name` for a screen reader. A text that changes alone needs `LiveSetting` and `LiveRegions.Follow`.
+- **Windows.** Take colors and styles from the theme (`ThemedDialogStyleLoader`, `EnvironmentColors`, `ThemedDialogColors`), so that dark and high contrast themes work. The style of the theme does not give its colors to the content of a `TreeView` or a `ListBox`: set their `Foreground` and `Background`. A test measures the contrast of every text of our windows, in the light and the dark theme. Each control has an `x:Name`, which is its automation id for the tests, and a text or an `AutomationProperties.Name` for a screen reader. A text that changes alone needs `LiveSetting` and `LiveRegions.Follow`.
 - XAML only compiles on Windows. The commands on a selected file depend on UI context rules in `PgdtPackage`, so that the extension does not have to be loaded to show them.
 
 ## Templates

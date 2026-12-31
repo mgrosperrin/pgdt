@@ -27,7 +27,8 @@ internal static class Wait
                 last = e;
             }
 
-            Thread.Sleep(200);
+            // Unlike a sleep, it lets the other threads of a test use the objects of this one.
+            Thread.CurrentThread.Join(200);
         }
 
         throw new TimeoutException("It did not happen: " + what, last);

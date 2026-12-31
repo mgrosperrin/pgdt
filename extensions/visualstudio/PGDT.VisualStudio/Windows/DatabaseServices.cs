@@ -4,7 +4,6 @@ using EnvDTE;
 using EnvDTE80;
 using Microsoft.VisualStudio.PlatformUI;
 using Microsoft.VisualStudio.Shell;
-using Microsoft.VisualStudio.Shell.Connected.CredentialStorage;
 using Microsoft.VisualStudio.Shell.Interop;
 using Microsoft.VisualStudio.Shell.Settings;
 using PGDT.VisualStudio.Database;
@@ -20,7 +19,7 @@ internal sealed class DatabaseServices : IWorkbench
     private DatabaseServices()
     {
         ThreadHelper.ThrowIfNotOnUIThread();
-        Pgdt = new(this, new(new Settings(), new Safe()));
+        Pgdt = new(this, new(new Settings(), new PasswordSafe()));
         DeleteOldScripts();
     }
 
@@ -284,19 +283,5 @@ internal sealed class DatabaseServices : IWorkbench
                 _store.DeleteProperty(Collection, key);
             }
         }
-    }
-
-    /// <summary>The safe of Visual Studio, which is the Credential Manager of Windows.</summary>
-    private sealed class Safe : ITextStore
-    {
-        private readonly IVsCredentialStorageService _service = (IVsCredentialStorageService)Package.GetGlobalService(typeof(SVsCredentialStorageService));
-
-        public string? Get(string key) => _service.Retrieve(KeyOf(key))?.TokenValue;
-
-        public void Set(string key, string value) => _service.Add(KeyOf(key), value);
-
-        public void Remove(string key) => _service.Remove(KeyOf(key));
-
-        private IVsCredentialKey KeyOf(string key) => _service.CreateCredentialKey("PGDT", key, "connection", "password");
     }
 }

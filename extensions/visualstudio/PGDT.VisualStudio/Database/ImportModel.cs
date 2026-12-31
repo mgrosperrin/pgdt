@@ -79,6 +79,9 @@ internal sealed class ImportModel(Pgdt pgdt) : Worker
 
     public IReadOnlyList<string> Unsupported { get; private set; } = [];
 
+    /// <summary>Whether the project has the whole database: there is nothing more to read.</summary>
+    public bool IsComplete => Project is not null && Unsupported.Count == 0;
+
     public async Task<bool> RunAsync()
     {
         if (!CanImport)

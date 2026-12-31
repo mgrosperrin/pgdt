@@ -17,6 +17,7 @@ namespace PGDT.VisualStudio.Editor;
 internal sealed class ServerMessages : ILanguageClientMiddleLayer2<JsonElement>
 {
     private const string Diagnostics = "textDocument/publishDiagnostics";
+    private const string Folds = "textDocument/foldingRange";
     private const string Log = "window/logMessage";
     private const string Rename = "textDocument/rename";
 
@@ -32,7 +33,7 @@ internal sealed class ServerMessages : ILanguageClientMiddleLayer2<JsonElement>
     /// <summary>What the Output window gets.</summary>
     public ServerLogLevel LogLevel { get; set; }
 
-    public bool CanHandle(string methodName) => methodName is Diagnostics or Log or Rename or "textDocument/definition" or "textDocument/references";
+    public bool CanHandle(string methodName) => methodName is Diagnostics or Folds or Log or Rename or "textDocument/definition" or "textDocument/references";
 
     /// <summary>Forgets what the last server said: the errors of a build are again the only ones.</summary>
     public void Restart() => _files.Clear();
@@ -83,6 +84,15 @@ internal sealed class ServerMessages : ILanguageClientMiddleLayer2<JsonElement>
 
     public async Task<JsonElement> HandleRequestAsync(string methodName, JsonElement methodParam, Func<JsonElement, Task<JsonElement>> sendRequest)
     {
+        if (methodName == Folds)
+        {
+            // Visual Studio gets none: ScriptFolds says why.
+            var path = ServerText.PathOf(methodParam.GetProperty("textDocument").GetProperty("uri").GetString()!);
+            var text = ScriptFolds.TextOf(path);
+            ScriptFolds.Set(path, text, await sendRequest(methodParam));
+            return JsonSerializer.SerializeToElement(Array.Empty<object>());
+        }
+
         var result = await sendRequest(methodParam);
         return result.ValueKind is JsonValueKind.Null or JsonValueKind.Undefined ? result
             : methodName == Rename ? await RefuseUnsavedAsync(result)

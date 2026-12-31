@@ -50,6 +50,12 @@ internal sealed partial class ImportDialog : DialogWindow
     {
         if (await _model.RunAsync())
         {
+            Output.Write(_model.Outcome!);
+            if (_model.IsComplete)
+            {
+                Close();
+            }
+
             await DatabaseServices.TryAsync(() => DatabaseServices.OpenProjectAsync(_model.Project!));
         }
     }

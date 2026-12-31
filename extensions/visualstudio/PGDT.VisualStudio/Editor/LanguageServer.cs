@@ -25,6 +25,8 @@ internal sealed class LanguageServer : ILanguageClient, ILanguageClientCustomMes
     private readonly Stopwatch _lastFall = new();
     private int _falls;
     private Process? _process;
+    // Ends when the output has said that the program stopped.
+    private AsyncManualResetEvent _stopped = new();
     private JsonRpc? _rpc;
     private bool _isReady;
 
@@ -80,7 +82,8 @@ internal sealed class LanguageServer : ILanguageClient, ILanguageClientCustomMes
                 Output.Write(safe);
             }
         };
-        process.Exited += (_, _) => OnExitedAsync(process).FileAndForget("pgdt/exited");
+        var stopped = _stopped = new();
+        process.Exited += (_, _) => OnExitedAsync(process, stopped).FileAndForget("pgdt/exited");
         process.Start();
         _process = process;
         process.BeginErrorReadLine();
@@ -125,8 +128,23 @@ internal sealed class LanguageServer : ILanguageClient, ILanguageClientCustomMes
     public async Task RestartAsync()
     {
         // It ends because we ask it.
+        var (hadServer, stopped) = (_process is not null, _stopped);
         _process = null;
         await StopAsync.InvokeAsync(this, EventArgs.Empty);
+        if (hadServer)
+        {
+            try
+            {
+                // Or the output would say that the new one started, then that the old one stopped: a person would think that none is left.
+                using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+                await stopped.WaitAsync(limit.Token);
+            }
+            catch (OperationCanceledException)
+            {
+                // It takes its time. The new one does not need it.
+            }
+        }
+
         await StartAsync.InvokeAsync(this, EventArgs.Empty);
     }
 
@@ -134,10 +152,11 @@ internal sealed class LanguageServer : ILanguageClient, ILanguageClientCustomMes
     private static object ToFolder(string project) => new { uri = new Uri(project).AbsoluteUri, name = Path.GetFileNameWithoutExtension(project) };
 
     /// <summary>Starts it again when it falls, but not for ever.</summary>
-    private async Task OnExitedAsync(Process process)
+    private async Task OnExitedAsync(Process process, AsyncManualResetEvent stopped)
     {
         var code = process.ExitCode;
-        Output.Write(Texts.ServerStopped(code));
+        await Output.AppendAsync(Texts.ServerStopped(code));
+        stopped.Set();
         process.Dispose();
         if (_process != process)
         {
