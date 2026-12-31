@@ -1,0 +1,29 @@
+name: Race
+on:
+  push:
+    branches: [main-31xa5k-race]
+permissions:
+  contents: read
+jobs:
+  race:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+      - run: dotnet build tests/PGDT.Sdk.Tests --configuration Release
+      - shell: pwsh
+        run: |
+          $failed = 0
+          $end = (Get-Date).AddMinutes(7)
+          for ($turn = 1; $turn -le 30 -and (Get-Date) -lt $end; $turn++) {
+            $said = dotnet test tests/PGDT.Sdk.Tests --configuration Release --no-build --filter "FullyQualifiedName~Projects_have_the_same_files" 2>&1
+            if ($LASTEXITCODE) { $failed++; $said | Select-String -Pattern 'NotBeNull|Expected|Exception|MSB|NU[0-9]' }
+          }
+          "RESULT: $failed failed of $($turn - 1)"
