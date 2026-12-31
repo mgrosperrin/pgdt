@@ -86,7 +86,7 @@ public sealed class DatabaseTests(VisualStudioFixture visualStudio) : VisualStud
         // The files that change, then the script that is open gets its column.
         Later(() => window.Click("Update"));
         var dialog = Ui.Dialog($"Files of {project.Name}.pgproj to change: 2");
-        Look("files", "Changed: customer.sql", "New: gone.sql");
+        Look("files", $"Changed: {project.Name}/customer.sql", $"New: {project.Name}/public/Tables/gone.sql");
         dialog.Click("Change");
         Wait.Until(() => File.ReadAllText(Path(project, "customer.sql")).Contains("name"), "the project has the column", Long);
         Open(dte, project, "customer.sql");

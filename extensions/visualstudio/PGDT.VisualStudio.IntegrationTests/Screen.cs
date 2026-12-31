@@ -136,6 +136,8 @@ internal static class Screen
                     return true;
                 }
 
+                // Windows only lets the program that has the last key of a person choose the window in front.
+                System.Windows.Forms.SendKeys.SendWait("{ESC}");
                 var mine = GetCurrentThreadId();
                 AttachThreadInput(mine, thread, true);
                 SetForegroundWindow(window);

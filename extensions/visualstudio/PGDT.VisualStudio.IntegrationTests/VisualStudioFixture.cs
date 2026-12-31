@@ -85,7 +85,14 @@ public sealed class VisualStudioFixture : IDisposable
                     MainWindow = dte.MainWindow.HWnd;
                 }
 
-                Screen.CloseStartWindow((uint)_process.Id);
+                Wait.Until(
+                    () =>
+                    {
+                        // Another window can close while this reads it.
+                        Screen.CloseStartWindow((uint)_process.Id);
+                        return true;
+                    },
+                    "the start window is closed");
                 act(dte);
             }
             catch (Exception e)
