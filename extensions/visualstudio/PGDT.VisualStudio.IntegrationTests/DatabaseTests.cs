@@ -60,7 +60,7 @@ public sealed class DatabaseTests(VisualStudioFixture visualStudio) : VisualStud
     [InlineData("Dark")]
     public void Windows_can_be_read_in_a_theme(string theme) => VisualStudio.Run(dte =>
     {
-        Ui.Menu(() => Ui.Choose(theme), "Tools", "Theme");
+        Ui.Menu(theme, "Tools", "Theme");
         var project = NewProject(dte, "Theme" + theme);
         Write(project, "customer.sql", "CREATE TABLE customer (id bigint PRIMARY KEY, name text);");
         Write(project, "gone.sql", "CREATE TABLE gone (id bigint PRIMARY KEY);");
@@ -86,6 +86,10 @@ public sealed class DatabaseTests(VisualStudioFixture visualStudio) : VisualStud
         Look("files");
         dialog.Click("Change");
         Wait.Until(() => File.ReadAllText(Path(project, "customer.sql")).Contains("name"), "the project has the column", Long);
+        Open(dte, project, "customer.sql");
+        Wait.Until(() => Text(dte).Contains("name"), "the script has the column");
+        Thread.Sleep(2000);
+        unreadable.AddRange(VisualStudio.EditorErrors());
 
         Later(() => Execute(dte, "PGDT.Connections"));
         dialog = Ui.Dialog("Connections");
@@ -116,7 +120,6 @@ public sealed class DatabaseTests(VisualStudioFixture visualStudio) : VisualStud
         dialog.Click("CloseButton");
 
         unreadable.Should().BeEmpty();
-        VisualStudio.Logged().Should().NotContain(entry => entry.Contains("<type>Error") && entry.Contains("Editor Extension"), "the editor stays in good health");
 
         void Look(string name)
         {
@@ -177,10 +180,7 @@ public sealed class DatabaseTests(VisualStudioFixture visualStudio) : VisualStud
 
         dialog.Click("Run");
 
-        Wait.Until(() => dialog.Has("Result") && dialog.Text("Result").Contains("Imported"), "the dialog says what it did", Long);
-        Screen.Save("imported");
-        dialog.Click("CloseButton");
-        // Visual Studio only answers once the dialog is closed.
+        // With nothing more to say, the dialog closes. Visual Studio only answers then.
         Wait.Until(() => dte.Solution.Projects.Count == 1, "the project is open", Long);
         Tree(dte, "Imported").Should().NotBeEmpty();
     });

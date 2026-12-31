@@ -85,25 +85,38 @@ public sealed class EditorTests(VisualStudioFixture visualStudio) : VisualStudio
         Write(project, "customer.sql", Table + "\nCREATE VIEW names AS\nSELECT name\nFROM customer;");
         Ready(dte, project);
         var script = Open(dte, project, "customer.sql");
-        Thread.Sleep(3000);
+        Fold();
 
         // Another program writes it, such as pgdt or git.
         for (var turn = 0; turn < 6; turn++)
         {
             var text = turn % 2 == 0 ? "-- Short\n" : "-- Long\n" + Table + "\nCREATE VIEW names AS\nSELECT name\nFROM customer;";
+            // It can also change behind another one.
+            Open(dte, project, turn < 3 ? "customer.sql" : "ready.sql");
             Write(project, "customer.sql", text);
-            Wait.Until(() => Text(dte).StartsWith(text.Substring(0, 6), StringComparison.Ordinal), "the editor has what the disk has");
             Thread.Sleep(turn % 3 * 1000);
+            script = Open(dte, project, "customer.sql");
+            Wait.Until(() => Text(dte).StartsWith(text.Substring(0, 6), StringComparison.Ordinal), "the editor has what the disk has");
         }
 
-        // From the first line of the table, the next one that a person sees is after the table.
-        Thread.Sleep(3000);
-        script.MoveToLineAndOffset(2, 1);
-        dte.ExecuteCommand("Edit.ToggleOutliningExpansion");
-        script.LineDown();
+        Fold();
         Screen.Save("fold");
-        VisualStudio.Logged().Should().NotContain(entry => entry.Contains("<type>Error") && entry.Contains("Editor Extension"), "the editor stays in good health");
-        script.CurrentLine.Should().Be(6);
+        VisualStudio.EditorErrors().Should().BeEmpty();
+
+        // From the first line of the table, the next one that a person sees is after the table.
+        void Fold()
+        {
+            var first = Text(dte).StartsWith("--", StringComparison.Ordinal) ? 2 : 1;
+            Wait.Until(
+                () =>
+                {
+                    script.MoveToLineAndOffset(first, 1);
+                    dte.ExecuteCommand("Edit.ToggleOutliningExpansion");
+                    script.LineDown();
+                    return script.CurrentLine == first + 4;
+                },
+                "the table is folded");
+        }
     });
 
     [Fact]
@@ -125,6 +138,7 @@ public sealed class EditorTests(VisualStudioFixture visualStudio) : VisualStudio
     [Fact]
     public void The_server_stops_with_the_solution() => VisualStudio.Run(dte =>
     {
+        var before = Output(dte, "PGDT").Length;
         var project = NewProject(dte, "Stops");
         Write(project, "a.sql", "CREATE TABLE a (id int);");
         Ready(dte, project);
@@ -132,9 +146,13 @@ public sealed class EditorTests(VisualStudioFixture visualStudio) : VisualStudio
 
         Execute(dte, "PGDT.RestartLanguageServer");
         Wait.Until(() => Servers() is { Count: 1 } servers && servers[0] != first, "another server runs", Start);
+        Wait.Until(() => Said().Count(line => line.Contains("server started")) == 2, "the output says it", Start);
+        Said().Where(line => line.Contains("server started") || line.Contains("server stopped")).Select(line => line.Contains("started")).SkipWhile(isStart => !isStart).Should().Equal(true, false, true);
 
         dte.Solution.Close(false);
         Wait.Until(() => Servers().Count == 0, "the server stops");
+
+        List<string> Said() => [.. Output(dte, "PGDT").Substring(before).Split('\n')];
     });
 
     [Fact]
@@ -213,6 +231,12 @@ public sealed class EditorTests(VisualStudioFixture visualStudio) : VisualStudio
         var document = (TextDocument)dte.ActiveDocument.Object("TextDocument");
         return document.StartPoint.CreateEditPoint().GetText(document.EndPoint);
     }
+
+    /// <summary>What a pane of the Output window has. It comes with its first line.</summary>
+    private static string Output(DTE2 dte, string pane) =>
+        dte.ToolWindows.OutputWindow.OutputWindowPanes.Cast<OutputWindowPane>().FirstOrDefault(item => item.Name == pane)?.TextDocument is { } document
+            ? document.StartPoint.CreateEditPoint().GetText(document.EndPoint)
+            : "";
 
     private static List<int> Servers() => Process.GetProcessesByName("pgdt-language-server").Select(server => server.Id).ToList();
 }

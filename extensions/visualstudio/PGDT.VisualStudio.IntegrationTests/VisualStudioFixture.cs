@@ -214,6 +214,9 @@ public sealed class VisualStudioFixture : IDisposable
         return Regex.Matches(log.ReadToEnd(), "<entry>.*?</entry>", RegexOptions.Singleline).Cast<Match>().Select(entry => entry.Value);
     }
 
+    /// <summary>The errors that the editor shows to a person, in a bar at the top.</summary>
+    public List<string> EditorErrors() => [.. Logged().Where(entry => entry.Contains("<type>Error") && entry.Contains("Editor Extension")).Select(entry => entry.Length > 1500 ? entry.Substring(0, 1500) : entry)];
+
     /// <summary>What a person would look at when something does not work: the Output window, and the errors of the log.</summary>
     private List<string> WhatItSays(DTE2 dte)
     {
