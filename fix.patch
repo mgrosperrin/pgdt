@@ -1,0 +1,120 @@
+diff --git a/src/PGDT.LanguageServer/ProjectEvaluator.cs b/src/PGDT.LanguageServer/ProjectEvaluator.cs
+index dbd2549..ff5a036 100644
+--- a/src/PGDT.LanguageServer/ProjectEvaluator.cs
++++ b/src/PGDT.LanguageServer/ProjectEvaluator.cs
+@@ -17,35 +17,92 @@ internal interface IProjectEvaluator
+ }
+ 
+ /// <summary>Asks MSBuild, so that conditions, imports and patterns mean the same as in a build. Nothing is compiled.</summary>
+-/// <param name="environment">What to change in the environment of MSBuild.</param>
+-internal sealed class MSBuildEvaluator(IReadOnlyDictionary<string, string>? environment = null) : IProjectEvaluator, IDisposable
++internal sealed class MSBuildEvaluator : IProjectEvaluator, IDisposable
+ {
+-    // Each one is a process.
+     private static readonly string[] SharedFiles = ["Directory.Packages.props", "Directory.Build.props", "Directory.Build.targets", "NuGet.config", "nuget.config"];
+ 
+     private readonly System.Collections.Concurrent.ConcurrentDictionary<string, DateTime> _restored = new(FilePath.Comparer);
+-    private readonly SemaphoreSlim _places = new(Math.Clamp(Environment.ProcessorCount / 2, 1, 4));
++    // How many run at the same time: each one is a process.
++    private readonly int _count = Math.Clamp(Environment.ProcessorCount / 2, 1, 4);
++    private readonly SemaphoreSlim _places;
++    private readonly SemaphoreSlim _restore = new(1);
++    private readonly IReadOnlyDictionary<string, string> _environment;
++
++    /// <param name="environment">What to change in the environment of MSBuild.</param>
++    public MSBuildEvaluator(IReadOnlyDictionary<string, string>? environment = null)
++    {
++        _environment = environment ?? new Dictionary<string, string>();
++        _places = new(_count);
++    }
+ 
+     public async Task<Evaluation> EvaluateAsync(string project, CancellationToken cancellationToken)
+     {
+-        await _places.WaitAsync(cancellationToken).ConfigureAwait(false);
++        if (IsRestored(project))
++        {
++            await _places.WaitAsync(cancellationToken).ConfigureAwait(false);
++            try
++            {
++                if (await RunAsync(project, withRestore: false, cancellationToken).ConfigureAwait(false) is { ManifestPath: not null } result)
++                {
++                    return result;
++                }
++            }
++            finally
++            {
++                _places.Release();
++            }
++
++            return await AloneAsync(() => RestoreAsync(project, cancellationToken), cancellationToken).ConfigureAwait(false);
++        }
++
++        // The restore of a project that uses this one can have been enough, while this one waited.
++        return await AloneAsync(() => IsRestored(project) ? RunAsync(project, withRestore: false, cancellationToken) : RestoreAsync(project, cancellationToken), cancellationToken).ConfigureAwait(false);
++    }
++
++    public void Dispose()
++    {
++        _places.Dispose();
++        _restore.Dispose();
++    }
++
++    /// <summary>The references to NuGet packages are only there after a restore, which takes longer.</summary>
++    private async Task<Evaluation> RestoreAsync(string project, CancellationToken cancellationToken)
++    {
++        var start = DateTime.UtcNow;
++        var result = await RunAsync(project, withRestore: true, cancellationToken).ConfigureAwait(false);
++        _restored[project] = start;
++        return result;
++    }
++
++    /// <summary>
++    /// A restore also writes in the folders of the projects that this one references. Windows refuses to read or to write
++    /// such a file while another MSBuild has it, so nothing else runs meanwhile.
++    /// </summary>
++    private async Task<Evaluation> AloneAsync(Func<Task<Evaluation>> evaluate, CancellationToken cancellationToken)
++    {
++        // Two that each have a part of the places would wait for each other.
++        await _restore.WaitAsync(cancellationToken).ConfigureAwait(false);
++        var taken = 0;
+         try
+         {
+-            // The references to NuGet packages are only there after a restore, which takes longer.
+-            var isRestored = IsRestored(project);
+-            var start = DateTime.UtcNow;
+-            var result = await RunAsync(project, withRestore: !isRestored, cancellationToken).ConfigureAwait(false);
+-            _restored[project] = isRestored ? _restored.GetValueOrDefault(project) : start;
+-            return result.ManifestPath is null && isRestored ? await RunAsync(project, withRestore: true, cancellationToken).ConfigureAwait(false) : result;
++            for (; taken < _count; taken++)
++            {
++                await _places.WaitAsync(cancellationToken).ConfigureAwait(false);
++            }
++
++            return await evaluate().ConfigureAwait(false);
+         }
+         finally
+         {
+-            _places.Release();
++            if (taken > 0)
++            {
++                _places.Release(taken);
++            }
++
++            _restore.Release();
+         }
+     }
+ 
+-    public void Dispose() => _places.Dispose();
+-
+     /// <summary>Whether NuGet looked at the project after its last change.</summary>
+     private bool IsRestored(string project)
+     {
+@@ -90,7 +147,7 @@ internal sealed class MSBuildEvaluator(IReadOnlyDictionary<string, string>? envi
+             start.Environment.Remove(name);
+         }
+ 
+-        foreach (var (name, value) in environment ?? new Dictionary<string, string>())
++        foreach (var (name, value) in _environment)
+         {
+             start.Environment[name] = value;
+         }
