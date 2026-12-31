@@ -134,6 +134,69 @@ internal static class Screen
         }
     }
 
+    /// <summary>The texts of a window whose contrast is under 3, the least that the accessibility rules (WCAG) accept for any text. What is disabled can be pale.</summary>
+    public static List<string> Unreadable(AutomationElement root)
+    {
+        List<AutomationElement> texts;
+        // The text of a button is not in the view that a screen reader has.
+        using (new CacheRequest { TreeFilter = Automation.RawViewCondition }.Activate())
+        {
+            texts = [.. root.FindAll(TreeScope.Descendants, new AndCondition(new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Text), new PropertyCondition(AutomationElement.IsOffscreenProperty, false))).Cast<AutomationElement>()];
+        }
+
+        texts.Count.Should().BeGreaterThan(3, "the window has texts");
+        List<string> unreadable = [];
+        foreach (var text in texts.Where(text => !string.IsNullOrWhiteSpace(text.Current.Name) && IsEnabled(text)))
+        {
+            var place = text.Current.BoundingRectangle;
+            if (place.IsEmpty || place.Width < 4 || place.Height < 4)
+            {
+                continue;
+            }
+
+            using var image = new Bitmap((int)place.Width, (int)place.Height);
+            using (var graphics = Graphics.FromImage(image))
+            {
+                graphics.CopyFromScreen((int)place.X, (int)place.Y, 0, 0, image.Size);
+            }
+
+            var colors = Enumerable.Range(0, image.Width).SelectMany(x => Enumerable.Range(0, image.Height).Select(y => image.GetPixel(x, y))).GroupBy(color => color).OrderByDescending(group => group.Count()).Select(group => group.Key).ToList();
+            var contrast = colors.Max(color => Contrast(color, colors[0]));
+            if (contrast < 3)
+            {
+                unreadable.Add($"{text.Current.Name}: {contrast:0.0} on {colors[0].Name}");
+            }
+        }
+
+        return unreadable;
+
+        static bool IsEnabled(AutomationElement element)
+        {
+            for (var parent = element; parent is not null && parent.Current.ControlType != ControlType.Window; parent = TreeWalker.RawViewWalker.GetParent(parent))
+            {
+                if (!parent.Current.IsEnabled)
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        static double Contrast(Color one, Color other)
+        {
+            var (a, b) = (Light(one), Light(other));
+            return (Math.Max(a, b) + 0.05) / (Math.Min(a, b) + 0.05);
+        }
+
+        static double Light(Color color)
+        {
+            return 0.2126 * Part(color.R) + 0.7152 * Part(color.G) + 0.0722 * Part(color.B);
+
+            static double Part(byte value) => value / 255.0 is var part && part <= 0.03928 ? part / 12.92 : Math.Pow((part + 0.055) / 1.055, 2.4);
+        }
+    }
+
     private static IEnumerable<AutomationElement> Children(AutomationElement element) => element.FindAll(TreeScope.Children, Condition.TrueCondition).Cast<AutomationElement>();
 
     public static void Save(string name)

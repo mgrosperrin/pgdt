@@ -78,6 +78,35 @@ public sealed class EditorTests(VisualStudioFixture visualStudio) : VisualStudio
     });
 
     [Fact]
+    public void A_script_that_changes_on_the_disk_keeps_its_folds() => VisualStudio.Run(dte =>
+    {
+        const string Table = "CREATE TABLE customer (\n    id bigint PRIMARY KEY,\n    name text\n);\n";
+        var project = NewProject(dte, "Folds");
+        Write(project, "customer.sql", Table + "\nCREATE VIEW names AS\nSELECT name\nFROM customer;");
+        Ready(dte, project);
+        var script = Open(dte, project, "customer.sql");
+        Thread.Sleep(3000);
+
+        // Another program writes it, such as pgdt or git.
+        for (var turn = 0; turn < 6; turn++)
+        {
+            var text = turn % 2 == 0 ? "-- Short\n" : "-- Long\n" + Table + "\nCREATE VIEW names AS\nSELECT name\nFROM customer;";
+            Write(project, "customer.sql", text);
+            Wait.Until(() => Text(dte).StartsWith(text.Substring(0, 6), StringComparison.Ordinal), "the editor has what the disk has");
+            Thread.Sleep(turn % 3 * 1000);
+        }
+
+        // From the first line of the table, the next one that a person sees is after the table.
+        Thread.Sleep(3000);
+        script.MoveToLineAndOffset(2, 1);
+        dte.ExecuteCommand("Edit.ToggleOutliningExpansion");
+        script.LineDown();
+        Screen.Save("fold");
+        VisualStudio.Logged().Should().NotContain(entry => entry.Contains("<type>Error") && entry.Contains("Editor Extension"), "the editor stays in good health");
+        script.CurrentLine.Should().Be(6);
+    });
+
+    [Fact]
     public void The_editor_knows_comments() => VisualStudio.Run(dte =>
     {
         var project = NewProject(dte, "Comments");

@@ -45,6 +45,54 @@ internal sealed class Ui(AutomationElement root)
         ((InvokePattern)item.GetCurrentPattern(InvokePattern.Pattern)).Invoke();
     }
 
+    /// <summary>Opens a menu of the main window, and gives what it has.</summary>
+    /// <param name="act">Does something with the last menu, before it closes.</param>
+    /// <param name="path">The names of the menus, from the menu bar.</param>
+    public static List<string> Menu(Action? act, params string[] path)
+    {
+        var opened = new Stack<ExpandCollapsePattern>();
+        var before = new HashSet<string>();
+        List<string> names = [];
+        foreach (var name in path)
+        {
+            before = [.. Items().Select(Id)];
+            var pattern = (ExpandCollapsePattern)Wait.For(() => Items().FirstOrDefault(item => item.Current.Name == name), $"a menu has {name}, and not only {string.Join(", ", names)}").GetCurrentPattern(ExpandCollapsePattern.Pattern);
+            pattern.Expand();
+            opened.Push(pattern);
+            Wait.Until(() => (names = [.. Items().Where(item => !before.Contains(Id(item))).Select(item => item.Current.Name)]).Count > 0, name + " is open");
+        }
+
+        act?.Invoke();
+        foreach (var pattern in opened)
+        {
+            try
+            {
+                pattern.Collapse();
+            }
+            catch (Exception exception) when (exception is InvalidOperationException or ElementNotAvailableException)
+            {
+                // It closed with the choice.
+            }
+        }
+
+        return names;
+
+        static string Id(AutomationElement item) => string.Join(".", item.GetRuntimeId());
+
+        static IEnumerable<AutomationElement> Items()
+        {
+            var process = AutomationElement.FromHandle(VisualStudioFixture.MainWindow).Current.ProcessId;
+            var condition = new AndCondition(new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.MenuItem), new PropertyCondition(AutomationElement.ProcessIdProperty, process), new PropertyCondition(AutomationElement.IsOffscreenProperty, false));
+            return AutomationElement.RootElement.FindAll(TreeScope.Children, new PropertyCondition(AutomationElement.ProcessIdProperty, process)).Cast<AutomationElement>().SelectMany(window => window.FindAll(TreeScope.Descendants, condition).Cast<AutomationElement>());
+        }
+    }
+
+    /// <summary>The area that has a control, and those beside it.</summary>
+    public Ui Around(string id) => new(TreeWalker.ControlViewWalker.GetParent(Control(id)));
+
+    /// <summary>The texts that nobody can read, because their color is almost the one behind them.</summary>
+    public List<string> Unreadable() => Screen.Unreadable(root);
+
     /// <summary>What a screen reader says for each line of the list of Differences.</summary>
     public List<string> Lines(string id) =>
         Control(id).FindAll(TreeScope.Descendants, new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.TreeItem)).Cast<AutomationElement>().Select(line => line.Current.Name).ToList();
