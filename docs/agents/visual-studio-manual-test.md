@@ -61,7 +61,7 @@ Prepare: run `eng/build.ps1 local-feed`, then `extensions/visualstudio/deploy.ps
 30. Fold a statement with the sign in the margin, then press `Ctrl+T` and write `client`. *The table is in the list.*
 31. Press `Ctrl+K`, `Ctrl+C`, then `Ctrl+K`, `Ctrl+U`. *The line becomes a comment, and comes back.*
 32. Open a `.sql` file of another folder. *No help and no error of PGDT.*
-33. **Tools**, **Options**, **PostgreSQL Data Tools**: page **Language Server**: in **Details in the Output window**, choose **Everything the server does**. Then **Tools**, **PostgreSQL Data Tools**, **Restart the Language Server**. *The Output window, pane PGDT, says that the server stopped, then that it started, and shows what it does.*
+33. **Tools**, **Options**, **PostgreSQL Data Tools**: page **Language Server**: in **Details in the Output window**, choose **Everything the server does**. Open a script of the project, because the server starts with the first one. Then **Tools**, **PostgreSQL Data Tools**, **Restart the Language Server**. *The Output window, pane PGDT, says that the server stopped, then that it started, and shows what it does.*
 34. End `pgdt-language-server.exe` in the Task Manager. *It comes back, and so does the help.* Close the solution. *The program is gone.*
 
 ## Compare, publish, import
